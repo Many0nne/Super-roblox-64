@@ -91,6 +91,10 @@ Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à 
     la main, plugin Rojo en mode Edit : Disconnect, saisir le port, Connect. Seulement alors demander le clic à
     l'utilisateur par une question et attendre sa réponse.
   - La connexion applique le patch de Rojo sans confirmation : une instance ajoutée à la main dans Studio y est supprimée.
+- Nettoyage : `.\scripts\sr64-worktree-cleanup.ps1 -DryRun` liste ce qui serait supprimé ; sans `-DryRun` il confirme
+  chaque suppression (`-Confirm:$false` pour automatiser). PR mergée → Rojo arrêté, Studio libéré, worktree et branche
+  locale supprimés ; PR fermée → idem sauf la branche ; PR ouverte ou absente → rien. Refus (jamais de force) si
+  modifications non commitées ou commits postérieurs au merge. Les worktrees de T3 ne sont pas concernés.
 - Blender : la session avec interface (MCP `blender`) sert une tâche à la fois ; les traitements par script passent par
   `"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup`.
 
