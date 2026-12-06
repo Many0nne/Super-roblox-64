@@ -14,7 +14,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$BasePort = 34972 # checkout principal ; les worktrees prennent 34973, 34974…
+$BasePort = 34972 # checkout principal ; 34973 est réservé à la tâche déléguée par T3, les worktrees du script prennent 34974+
 $Root = Split-Path -Parent $PSScriptRoot
 $Slug = $Branch -replace "[/\\]", "-"
 $WorktreeDir = Join-Path $Root "worktrees\sr64-$Slug"
@@ -42,7 +42,7 @@ function Stop-Rojo {
 function Get-WorktreePort {
 	if (Test-Path $PortFile) { return [int](Get-Content $PortFile) }
 	$used = @(Get-ChildItem $RunDir -Filter "*.port" | ForEach-Object { [int](Get-Content $_.FullName) })
-	$port = $BasePort + 1
+	$port = $BasePort + 2
 	while ($used -contains $port) { $port++ }
 	Set-Content -Path $PortFile -Value $port
 	return $port
@@ -92,7 +92,8 @@ $proc = Start-Process -FilePath $rojo -ArgumentList "serve", "--port", $port -Wo
 Set-Content -Path $PidFile -Value $proc.Id
 
 $ok = $false
-foreach ($i in 1..20) {
+# Rojo met parfois plus de 10 s à répondre au premier lancement : on attend jusqu'à 45 s
+foreach ($i in 1..90) {
 	Start-Sleep -Milliseconds 500
 	try {
 		$r = Invoke-WebRequest -Uri "http://localhost:$port/api/rojo" -UseBasicParsing -TimeoutSec 2
