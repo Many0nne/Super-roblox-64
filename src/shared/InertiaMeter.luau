@@ -8,7 +8,8 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 
 -- Changement de vitesse horizontale entre deux paliers, au sol ou en l'air. `ticks` : durée du changement ;
 -- `distance` : déplacement net pendant ce temps ; `lostTicks` et `slide` : durée et glisse jusqu'à l'annulation de
--- l'élan de départ (arrêt ou demi-tour) ; `cut` : interrompu par un décollage ou un atterrissage.
+-- l'élan de départ (arrêt ou demi-tour) ; `cut` : interrompu par un décollage ou un atterrissage alors que la
+-- vitesse changeait encore.
 export type SpeedChange = {
 	kind: "speed",
 	grounded: boolean,
@@ -137,7 +138,8 @@ function InertiaMeter.push(meter: Meter, previous: Movement.State, current: Move
 	local grounded = previous.grounded and current.grounded
 	local segment = meter.segment
 	if segment and segment.grounded ~= grounded then
-		table.insert(events, close(segment, true))
+		-- Coupé seulement si la vitesse changeait encore : un changement déjà stabilisé est une mesure complète
+		table.insert(events, close(segment, segment.quiet == 0))
 		segment = nil
 	elseif segment and delta ~= 0 and (delta > 0) ~= segment.rising then
 		table.insert(events, close(segment, false))

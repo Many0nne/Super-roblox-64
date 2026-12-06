@@ -373,31 +373,41 @@ return function(T, Loader)
 			function()
 				local kept = statsWith({ jumpSquatDeceleration = 0 })
 				local braked = statsWith({ jumpSquatDeceleration = STATS.groundDeceleration })
+				-- Direction relâchée, ou ramenée à la marche (stick qui revient, touche de marche) à l'appui sur saut :
+				-- dans les deux cas seule la préparation freine, au taux du décollage
+				local walkJump = { moveX = 1, run = false, jump = true, down = false }
 				for _, case in { { stats = kept, loss = 0 }, { stats = braked, loss = STATS.groundDeceleration * DT } } do
-					local state = runWith(case.stats, standing(-30, 0), RIGHT, 30)
-					T.expectNear(state.vx, STATS.runSpeed)
-					-- Direction relâchée à l'appui sur saut : seule la préparation freine, au taux du décollage
-					state = runWith(case.stats, state, JUMP, case.stats.jumpSquatTicks, function(before, after)
-						T.expectEqual(after.name, States.JumpSquat)
-						T.expectNear(before.vx - after.vx, case.loss, 1e-9, "perte par tick de préparation")
-					end)
+					for _, input in { JUMP, walkJump } do
+						local state = runWith(case.stats, standing(-30, 0), RIGHT, 30)
+						T.expectNear(state.vx, STATS.runSpeed)
+						state = runWith(case.stats, state, input, case.stats.jumpSquatTicks, function(before, after)
+							T.expectEqual(after.name, States.JumpSquat)
+							T.expectNear(before.vx - after.vx, case.loss, 1e-9, "perte par tick de préparation")
+						end)
+					end
 				end
 			end
 		)
 
 		T.it("dose la relance du saut en l'air selon l'inclinaison du stick", function()
-			local tilt = { moveX = 0.2, run = false, jump = false, down = false }
-			local tiltJump = { moveX = 0.2, run = false, jump = true, down = false }
-			local state = runUntil(standing(0, 0), tiltJump, function(s)
+			local stats = statsWith({ airJumpRelaunchSpeed = STATS.airMaxSpeed })
+			-- Saut sur place sans direction, puis saut en l'air avec le stick à peine incliné, ou à fond
+			local state = runUntil(standing(0, 0), JUMP, function(s)
 				return not s.grounded and s.vy <= 0
 			end)
-			state = Movement.step(state, tilt, STATS, STAGE)
-			state = Movement.step(state, tiltJump, STATS, STAGE)
-			T.expectEqual(state.name, States.AirJump)
-			T.expect(
-				state.vx <= STATS.airMaxSpeed * 0.2 + 1e-6,
-				string.format("stick à peine incliné : %.1f studs/s après le saut en l'air", state.vx)
-			)
+			state = Movement.step(state, NEUTRAL, stats, STAGE)
+			T.expectEqual(state.vx, 0)
+			for _, tilt in { 0.2, 1 } do
+				local jumped =
+					Movement.step(state, { moveX = tilt, run = false, jump = true, down = false }, stats, STAGE)
+				T.expectEqual(jumped.name, States.AirJump)
+				T.expectNear(
+					jumped.vx,
+					stats.airJumpRelaunchSpeed * tilt,
+					1e-9,
+					string.format("stick incliné à %.1f : vitesse après le saut en l'air", tilt)
+				)
+			end
 		end)
 
 		T.it("saute du bord quand le saut est appuyé juste avant de quitter le bloc", function()

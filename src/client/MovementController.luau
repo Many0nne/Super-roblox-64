@@ -49,7 +49,7 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 	if typeof(spawn) ~= "Vector3" or typeof(rootHeight) ~= "number" or not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local stats = Characters[GameConfig.DEFAULT_CHARACTER].movement
+	local stats = statsOverride or Characters[GameConfig.DEFAULT_CHARACTER].movement
 	local state = Movement.newState(spawn.X, spawn.Y, spawn.Z, stats, stage)
 	return {
 		model = model,

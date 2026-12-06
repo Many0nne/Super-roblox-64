@@ -198,10 +198,11 @@ end
 -- accélération vers la marche ou la course, freinage sans direction, freinage propre au demi-tour.
 local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
 	local direction = directionOf(input.moveX)
+	-- Pendant la préparation du saut, le freinage est celui du décollage : il peut garder l'élan de la course, que
+	-- la direction soit relâchée ou ramenée à la marche
+	local braking = if s.jumpSquat > 0 then stats.jumpSquatDeceleration else stats.groundDeceleration
 	if direction == 0 then
-		-- Pendant la préparation du saut, le freinage est celui du décollage : il peut garder l'élan de la course
-		local rate = if s.jumpSquat > 0 then stats.jumpSquatDeceleration else stats.groundDeceleration
-		s.vx = approach(s.vx, 0, rate * dt)
+		s.vx = approach(s.vx, 0, braking * dt)
 		return
 	end
 	local speed = if input.run then stats.runSpeed else stats.walkSpeed * math.min(1, math.abs(input.moveX))
@@ -210,7 +211,7 @@ local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
 	if s.vx * direction < 0 then
 		rate = stats.turnDeceleration
 	elseif math.abs(s.vx) > speed then
-		rate = stats.groundDeceleration
+		rate = braking
 	else
 		rate = stats.groundAcceleration
 	end

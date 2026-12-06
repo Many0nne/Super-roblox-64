@@ -222,14 +222,35 @@ do
 	)
 end
 
+-- Stage sans aucun bloc : un combattant y tombe sans jamais atterrir, pour les mesures du contrôle aérien
+local AIR_STAGE = table.clone(STAGE)
+AIR_STAGE.platforms = {}
+
+-- Cette méthode permet d'avancer un combattant en chute libre jusqu'à ce qu'une condition soit vraie lorsqu'une
+-- mesure du contrôle aérien ne doit pas être écourtée par un atterrissage ; retourne nil au-delà de 20 s.
+local function fallUntil(state, input, condition: (any) -> boolean)
+	for index = 1, 1200 do
+		state = Movement.step(state, input, STATS, AIR_STAGE)
+		if condition(state) then
+			return state, index
+		end
+	end
+	return nil, nil
+end
+
+-- Cette méthode permet d'écrire une durée mesurée en ticks lorsqu'elle est imprimée ; nil : jamais atteinte.
+local function seconds(ticks: number?): string
+	return if ticks then string.format("%.2f s", ticks * DT) else "plus de 20 s"
+end
+
 do
 	local state = runUntil(standing(0, 0), JUMP, function(s)
 		return not s.grounded
 	end)
-	local _, ticks = runUntil(state, RUN_JUMP, function(s)
+	local cruising, ticks = fallUntil(Movement.newState(0, 0, 1, STATS, AIR_STAGE), RIGHT, function(s)
 		return s.vx >= STATS.airMaxSpeed
 	end)
-	print(string.format("Air           : %.0f studs/s au plus, atteints en %.2f s depuis l'arrêt", STATS.airMaxSpeed, ticks * DT))
+	print(string.format("Air           : %.0f studs/s au plus, atteints en %s depuis l'arrêt", STATS.airMaxSpeed, seconds(ticks)))
 	local drifted = runUntil(state, RUN_JUMP, function(s)
 		return s.grounded
 	end)
@@ -248,51 +269,53 @@ do
 		)
 	)
 
-	-- En chute libre, loin au-dessus du stage : les mesures ne sont pas écourtées par l'atterrissage
-	local cruising = runUntil(Movement.newState(0, 400, 1, STATS, STAGE), RIGHT, function(s)
-		return s.vx >= STATS.airMaxSpeed
-	end)
-	local _, lostTicks = runUntil(cruising, LEFT, function(s)
-		return s.vx <= 0
-	end)
-	local _, reverseTicks = runUntil(cruising, LEFT, function(s)
-		return s.vx <= -STATS.airMaxSpeed
-	end)
-	print(
-		string.format(
-			"Inversion air : de +%.0f à 0 en %.2f s, à -%.0f en %.2f s",
-			STATS.airMaxSpeed,
-			lostTicks * DT,
-			STATS.airMaxSpeed,
-			reverseTicks * DT
+	-- La suite part de la vitesse max en l'air, toujours en chute libre
+	if cruising then
+		local _, lostTicks = fallUntil(cruising, LEFT, function(s)
+			return s.vx <= 0
+		end)
+		local _, reverseTicks = fallUntil(cruising, LEFT, function(s)
+			return s.vx <= -STATS.airMaxSpeed
+		end)
+		print(
+			string.format(
+				"Inversion air : de +%.0f à 0 en %s, à -%.0f en %s",
+				STATS.airMaxSpeed,
+				seconds(lostTicks),
+				STATS.airMaxSpeed,
+				seconds(reverseTicks)
+			)
 		)
-	)
-	local second = run(cruising, NEUTRAL, 60)
-	local _, driftTicks = runUntil(cruising, NEUTRAL, function(s)
-		return s.vx == 0
-	end)
-	print(
-		string.format(
-			"Friction air  : sans direction, %.1f studs/s perdus en 1 s, arrêt depuis %.0f en %.2f s",
-			cruising.vx - second.vx,
-			STATS.airMaxSpeed,
-			driftTicks * DT
+		local second = cruising
+		for _ = 1, 60 do
+			second = Movement.step(second, NEUTRAL, STATS, AIR_STAGE)
+		end
+		local _, driftTicks = fallUntil(cruising, NEUTRAL, function(s)
+			return s.vx == 0
+		end)
+		print(
+			string.format(
+				"Friction air  : sans direction, %.1f studs/s perdus en 1 s, arrêt depuis %.0f en %s",
+				cruising.vx - second.vx,
+				STATS.airMaxSpeed,
+				seconds(driftTicks)
+			)
 		)
-	)
-	local relaunched = Movement.step(
-		Movement.step(cruising, LEFT, STATS, STAGE),
-		{ moveX = -1, run = true, jump = true, down = false },
-		STATS,
-		STAGE
-	)
-	print(
-		string.format(
-			"Saut en l'air : à contresens depuis +%.0f studs/s, vitesse horizontale %.1f au tick du saut (%s)",
-			STATS.airMaxSpeed,
-			relaunched.vx,
-			relaunched.name
+		local relaunched = Movement.step(
+			Movement.step(cruising, LEFT, STATS, AIR_STAGE),
+			{ moveX = -1, run = true, jump = true, down = false },
+			STATS,
+			AIR_STAGE
 		)
-	)
+		print(
+			string.format(
+				"Saut en l'air : à contresens depuis +%.0f studs/s, vitesse horizontale %.1f au tick du saut (%s)",
+				STATS.airMaxSpeed,
+				relaunched.vx,
+				relaunched.name
+			)
+		)
+	end
 end
 
 for _, platform in STAGE.platforms do

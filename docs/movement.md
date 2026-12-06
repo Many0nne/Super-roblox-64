@@ -360,8 +360,8 @@ Non mesuré en jeu : le ressenti à la manette (stick analogique) et la chute ra
   que rattrapé en un bond.
 - **Le freinage de la préparation du saut est une stat à part** (`jumpSquatDeceleration`). Avec le freinage du sol,
   sauter en relâchant la direction faisait perdre un quart de l'élan avant même le décollage (3 ticks de freinage) :
-  le saut « cassait » la course. À zéro, l'élan arrive entier au décollage ; une direction opposée tenue freine
-  toujours.
+  le saut « cassait » la course. À zéro, l'élan arrive entier au décollage, que la direction soit relâchée ou
+  ramenée à la marche (stick qui revient vers le centre à l'appui) ; une direction opposée tenue freine toujours.
 - **Relance du saut en l'air : une seule formule.** `airJumpRelaunchSpeed` est la vitesse donnée dans la direction
   tenue si le personnage va moins vite dans ce sens ; à zéro, elle se réduit à « annuler l'élan contraire ». Ne pas
   en faire deux comportements : un saut en l'air sur place avec une direction tenue ne donne alors rien, c'est voulu.
@@ -386,13 +386,14 @@ La même sonde écrit des lignes `[inertie]`, relevées tick par tick sur la sim
 branché par `MovementController.onTick`), donc exactes au tick près et comparables à l'outil de mesure :
 
 - chaque changement de vitesse horizontale entre deux paliers, au sol ou en l'air : vitesses de départ et d'arrivée,
-  durée, déplacement, et pour un arrêt ou un demi-tour le temps et la glisse jusqu'à la perte de l'élan
+  durée, déplacement, et pour un demi-tour le temps et la glisse jusqu'à la perte de l'élan
   (`sol : +24.0 -> -24.0 studs/s en 0.33 s, déplacement -1.2 studs (élan perdu en 0.13 s, +1.4 studs de glisse)`) ;
+  pour un arrêt, la glisse est le déplacement ;
 - chaque passage en l'air : vitesse horizontale à l'appui sur saut, au décollage et à l'atterrissage, avec la part
   gardée (`en l'air 0.95 s : +24.0 studs/s à l'appui, +24.0 au décollage (100 %), +14.3 à l'atterrissage (60 %)`).
 
 Une mesure se termine après `DebugConfig.INERTIA_QUIET_TICKS` ticks à vitesse constante, ou plus tôt si le
-personnage décolle ou atterrit (« coupé par… »).
+personnage décolle ou atterrit ; « coupé par… » signale que la vitesse changeait encore à ce moment-là.
 
 ### Comparer des réglages en jeu
 
@@ -406,8 +407,10 @@ Outil de debug, Studio seulement, pour choisir un réglage à l'essai plutôt qu
 4. Une fois le choix fait, reporter les valeurs dans les stats du personnage et ne laisser que `A`.
 
 Avec moins de deux préréglages, l'outil reste éteint (pas de bandeau, pas de touche) : c'est son état normal. Le
-préréglage en cours est l'attribut `MovementPreset` de `Workspace` ; l'écrire (console, MCP) change de préréglage, et
-les lignes `[inertie]` portent sa lettre. Les préréglages remplacent les stats du seul joueur local
+préréglage en cours est l'attribut `MovementPreset` de `Workspace`, **côté client** : l'écrire dans le DataModel
+Client (console, MCP) change de préréglage, et les lignes `[inertie]` portent sa lettre. Ne pas l'écrire côté
+serveur : la touche l'écrit chez le client sans que le serveur le sache, et réécrire au serveur la valeur qu'il a déjà
+ne redescend pas. Les préréglages remplacent les stats du seul joueur local
 (`MovementController.setStatsOverride`) : rien n'est envoyé au serveur ni aux autres joueurs.
 
 Méthode qui a servi pour l'issue #9 : un seul comportement à la fois, trois préréglages gradués (l'existant et deux

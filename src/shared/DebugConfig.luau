@@ -19,7 +19,8 @@ local DebugConfig = {
 	INERTIA_QUIET_TICKS = 12,
 
 	-- Attribut chaîne de Workspace : lettre du préréglage de mouvement appliqué au personnage local
-	-- (Client.Debug.PresetSwitcher, valeurs dans Shared.MovementPresets). L'écrire change de préréglage.
+	-- (Client.Debug.PresetSwitcher, valeurs dans Shared.MovementPresets). L'écrire côté client change de préréglage ;
+	-- le serveur ne le connaît pas (la touche l'écrit chez le client, rien ne remonte).
 	MOVEMENT_PRESET_ATTRIBUTE = "MovementPreset",
 }
 
