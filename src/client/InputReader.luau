@@ -7,11 +7,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fighter = require(Shared.Combat.Fighter)
 local InputConfig = require(Shared.InputConfig)
 
--- Entrées d'un tick : celles du combattant (déplacement, haut, attaque), plus les touches réservées à la suite du
--- combat (lues, sans effet pour l'instant).
+-- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, bouclier), plus la touche réservée à la
+-- suite du combat (spécial : lue, sans effet pour l'instant).
 export type Input = Fighter.Input & {
 	special: boolean,
-	shield: boolean,
 }
 
 local InputReader = {}

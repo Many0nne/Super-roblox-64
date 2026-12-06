@@ -16,9 +16,11 @@ local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local MovementConfig = require(Shared.MovementConfig)
 local Moves = require(Shared.Combat.Moves)
+local ShieldConfig = require(Shared.ShieldConfig)
 local Types = require(Shared.Combat.Types)
 
 local MovementController = require(script.Parent.MovementController)
+local ShieldDisplay = require(script.Parent.ShieldDisplay)
 
 local PoseController = {}
 
@@ -123,7 +125,8 @@ local function localPose(state: Fighter.State, character: CharacterTypes.Charact
 end
 
 -- Cette méthode permet de choisir la pose d'un combattant distant et son poids lorsqu'une image est rendue,
--- d'après les annonces du serveur : étourdissement en cours, sinon coup en cours, minutés sur l'horloge locale.
+-- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon coup en cours,
+-- minutés sur l'horloge locale.
 local function remotePose(
 	model: Model,
 	rig: Rig,
@@ -139,6 +142,13 @@ local function remotePose(
 	end
 	if rig.stunTicks > 0 and (now - rig.stunStart) * tickRate < rig.stunTicks then
 		return character.poses[Fighter.States.Tumble], 1
+	end
+
+	local shield = ShieldDisplay.remoteStatus(model, now)
+	if shield == ShieldConfig.KIND_BREAK then
+		return character.poses[Fighter.States.ShieldBreak], 1
+	elseif shield == ShieldConfig.KIND_UP then
+		return character.poses[Fighter.States.Shield], 1
 	end
 
 	local moveStamp = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)

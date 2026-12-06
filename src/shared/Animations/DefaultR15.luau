@@ -50,6 +50,10 @@ local DefaultR15: Types.AnimationSet = {
 		AttackLand = { clip = "Idle", fade = 0.08 },
 		Tumble = { clip = "Fall", fade = 0.05, rate = 1.6 },
 		Stunned = { clip = "Idle", fade = 0.05 },
+		Shield = { clip = "Idle", fade = 0.05 },
+		ShieldStun = { clip = "Idle", fade = 0.05 },
+		ShieldDrop = { clip = "Idle", fade = 0.08 },
+		ShieldBreak = { clip = "Idle", fade = 0.05 },
 	},
 }
 

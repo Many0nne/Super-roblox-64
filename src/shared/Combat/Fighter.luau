@@ -16,12 +16,14 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 type Character = CharacterTypes.Character
 type Stage = StageTypes.Stage
 
--- Entrées d'un tick : celles du déplacement, plus `up` (haut tenu), `attack` (attaque tenue) et `attackPressed`
--- (nouvel appui depuis le tick précédent ; absent, il est déduit du passage de relâché à tenu).
+-- Entrées d'un tick : celles du déplacement, plus `up` (haut tenu), `attack` (attaque tenue), `attackPressed`
+-- (nouvel appui depuis le tick précédent ; absent, il est déduit du passage de relâché à tenu) et `shield`
+-- (bouclier tenu).
 export type Input = Movement.Input & {
 	up: boolean?,
 	attack: boolean?,
 	attackPressed: boolean?,
+	shield: boolean?,
 }
 
 -- État d'un combattant. `body` : état du déplacement (position des pieds, vitesse, regard) ; `name` : état nommé
@@ -55,6 +57,12 @@ export type State = {
 	-- Vrai depuis un coup lancé bas tenu, jusqu'à ce que bas soit relâché : ce bas-là a servi à choisir le coup, il
 	-- ne déclenche ni chute rapide ni descente de plateforme
 	downLock: boolean,
+	-- Bouclier : réserve (points), ticks restants de figement après un coup bloqué, de baisse du bouclier, et
+	-- d'étourdissement après une casse
+	shield: number,
+	shieldStun: number,
+	shieldDrop: number,
+	shieldBreak: number,
 }
 
 -- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte.
@@ -75,13 +83,18 @@ export type Strike = {
 local Fighter = {}
 
 -- États nommés : ceux du déplacement, plus coup au sol, coup aérien, récupération d'un coup aérien à
--- l'atterrissage, vol d'éjection (étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu) et étourdi au sol.
+-- l'atterrissage, vol d'éjection (étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu), étourdi au sol,
+-- et ceux du bouclier : levé, figé par un coup bloqué, baisse, étourdi après une casse.
 local states = table.clone(Movement.States) :: { [string]: string }
 states.Attack = "Attack"
 states.AirAttack = "AirAttack"
 states.AttackLand = "AttackLand"
 states.Tumble = "Tumble"
 states.Stunned = "Stunned"
+states.Shield = "Shield"
+states.ShieldStun = "ShieldStun"
+states.ShieldDrop = "ShieldDrop"
+states.ShieldBreak = "ShieldBreak"
 Fighter.States = table.freeze(states)
 local States = Fighter.States
 
@@ -257,9 +270,49 @@ local function stunName(s: State): string
 	return if s.pending or not s.body.grounded then States.Tumble else States.Stunned
 end
 
--- Cette méthode permet de créer l'état d'un combattant lorsqu'il apparaît : immobile, sans coup en cours. Une
--- attaque déjà tenue ne déclenche rien.
-function Fighter.newState(x: number, y: number, facing: number, character: Character, stage: Stage): State
+-- Cette méthode permet de savoir si un combattant libre lève (ou garde) son bouclier à ce tick : bouclier tenu, au
+-- sol, hors de la préparation d'un saut, et réserve non vide.
+local function wantsShield(s: State, input: Input): boolean
+	return input.shield == true and s.body.grounded and s.body.jumpSquat == 0 and s.shield > 0
+end
+
+-- Cette méthode permet d'avancer d'un tick un combattant sans contrôle mais posé (figé derrière son bouclier,
+-- bouclier qui se baisse, étourdi après une casse) : il glisse sur son élan, freiné par le sol.
+local function stepLocked(s: State, input: Input, character: Character, stage: Stage)
+	s.body = Movement.step(s.body, lockedInput(input), character.movement, stage)
+end
+
+-- Cette méthode permet de faire évoluer la réserve du bouclier à la fin d'un tick, selon l'état qu'il a simulé :
+-- elle s'use bouclier levé (figement compris) et casse à zéro, reste en l'état pendant l'étourdissement de casse
+-- (rendue en partie à sa fin), et se recharge sinon. Retourne le nom de l'état, changé si le bouclier casse.
+local function updateShield(s: State, name: string, stats: Types.ShieldStats): string
+	if name == States.Shield or name == States.ShieldStun then
+		s.shield -= stats.holdDrain
+		if s.shield <= 0 then
+			s.shield = 0
+			s.shieldStun = 0
+			-- Ce tick est le premier de l'étourdissement
+			s.shieldBreak = stats.breakStun - 1
+			return States.ShieldBreak
+		end
+	elseif name ~= States.ShieldBreak then
+		s.shield = math.min(s.shield + stats.regen, stats.max)
+	end
+	return name
+end
+
+-- Cette méthode permet de créer l'état d'un combattant lorsqu'il apparaît : immobile, sans coup en cours, réserve
+-- du bouclier pleine (`tuning` : réglages en vigueur, CombatConfig.TUNING par défaut). Une attaque déjà tenue ne
+-- déclenche rien.
+function Fighter.newState(
+	x: number,
+	y: number,
+	facing: number,
+	character: Character,
+	stage: Stage,
+	tuning: Types.Tuning?
+): State
+	local stats = (tuning or CombatConfig.TUNING).shield
 	local body = Movement.newState(x, y, facing, character.movement, stage)
 	return {
 		body = body,
@@ -278,16 +331,23 @@ function Fighter.newState(x: number, y: number, facing: number, character: Chara
 		attackHeld = true,
 		airTurnTicks = CombatConfig.AIR_BACK_WINDOW_TICKS,
 		downLock = false,
+		shield = stats.max,
+		shieldStun = 0,
+		shieldDrop = 0,
+		shieldBreak = 0,
 	}
 end
 
 -- Cette méthode permet d'avancer un combattant d'un tick lorsque ses entrées sont connues ; elle retourne un
--- nouvel état sans modifier celui qu'elle reçoit. Ordre : arrêt sur image, étourdissement, récupération
--- d'atterrissage, coup en cours ou nouveau coup, sinon déplacement libre. L'état porte le nom de ce que le tick a
--- simulé : un coup de N ticks est nommé « coup » pendant N ticks exactement.
-function Fighter.step(state: State, input: Input, character: Character, stage: Stage): State
+-- nouvel état sans modifier celui qu'elle reçoit. Ordre : arrêt sur image, étourdissement, étourdissement de casse,
+-- figement derrière le bouclier, récupération d'atterrissage, baisse du bouclier, coup en cours, bouclier, nouveau
+-- coup, sinon déplacement libre. L'état porte le nom de ce que le tick a simulé : un coup de N ticks est nommé
+-- « coup » pendant N ticks exactement. `tuning` : réglages en vigueur (CombatConfig.TUNING par défaut).
+function Fighter.step(state: State, input: Input, character: Character, stage: Stage, tuning: Types.Tuning?): State
 	local s = table.clone(state)
 	local name = state.name
+	local shieldStats = (tuning or CombatConfig.TUNING).shield
+	s.shield = math.min(s.shield, shieldStats.max)
 
 	local pressed = input.attack == true and not state.attackHeld
 	if input.attackPressed ~= nil then
@@ -314,24 +374,62 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			end
 		end
 	else
+		local wasShielding = state.name == States.Shield or state.name == States.ShieldStun
+		-- Nouvel appui sur saut, déduit comme le fait le déplacement : il fait sauter depuis le bouclier
+		local jumpPressed = input.jump == true and not s.body.jumpHeld
+		if input.jumpPressed ~= nil then
+			jumpPressed = input.jumpPressed
+		end
 		if s.hitstun > 0 then
 			stepTumble(s, input, character, stage)
 			name = stunName(s)
+		elseif s.shieldBreak > 0 then
+			stepLocked(s, input, character, stage)
+			s.shieldBreak -= 1
+			if s.shieldBreak == 0 then
+				s.shield = shieldStats.max * shieldStats.breakRefill
+			end
+			name = States.ShieldBreak
+		elseif s.shieldStun > 0 then
+			-- Figé derrière le bouclier, poussé par le coup bloqué ; poussé hors du bord, il tombe
+			stepLocked(s, input, character, stage)
+			s.shieldStun = if s.body.grounded then s.shieldStun - 1 else 0
+			name = if s.body.grounded then States.ShieldStun else s.body.name
 		elseif s.landingLag > 0 then
 			s.body = Movement.step(s.body, lockedInput(input), character.movement, stage)
 			s.landingLag = if s.body.grounded then s.landingLag - 1 else 0
 			name = States.AttackLand
 		else
-			if not s.moveId and s.attackBuffer > 0 then
-				tryStartMove(s, input, character)
+			-- Bouclier relâché (sans saut) : il se baisse, sans protection ni action
+			if wasShielding and not wantsShield(s, input) and not jumpPressed and s.body.grounded then
+				s.shieldDrop = shieldStats.dropLag
 			end
 			local move = if s.moveId then character.moves[s.moveId] else nil
-			if move then
+			if s.shieldDrop > 0 then
+				stepLocked(s, input, character, stage)
+				s.shieldDrop = if s.body.grounded then s.shieldDrop - 1 else 0
+				name = States.ShieldDrop
+			elseif move then
 				stepMove(s, input, character, stage)
 				name = if move.air then States.AirAttack else States.Attack
+			elseif wantsShield(s, input) and not jumpPressed then
+				-- Bouclier levé : immobile (il glisse sur son élan), aucune action sauf le saut ; glissé hors du
+				-- bord, le bouclier tombe
+				stepLocked(s, input, character, stage)
+				name = if s.body.grounded then States.Shield else s.body.name
 			else
-				stepFree(s, input, character, stage)
-				name = s.body.name
+				-- Saut depuis le bouclier : le bouclier tombe sans délai, le saut part
+				if not s.moveId and s.attackBuffer > 0 and not wasShielding then
+					tryStartMove(s, input, character)
+				end
+				move = if s.moveId then character.moves[s.moveId] else nil
+				if move then
+					stepMove(s, input, character, stage)
+					name = if move.air then States.AirAttack else States.Attack
+				else
+					stepFree(s, input, character, stage)
+					name = s.body.name
+				end
 			end
 		end
 		if s.attackBuffer > 0 then
@@ -339,20 +437,29 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		end
 	end
 
+	name = updateShield(s, name, shieldStats)
 	s.ticksInState = if name == state.name then state.ticksInState + 1 else 0
 	s.name = name
 	return s
 end
 
 -- Cette méthode permet de faire encaisser une éjection à un combattant lorsqu'un coup le touche : ce qu'il faisait
--- est interrompu, il est figé le temps de l'arrêt sur image puis part étourdi. Reçu au sol, un coup vers le bas le
--- fait repartir vers le haut.
-function Fighter.applyHit(state: State, launch: Types.Launch): State
+-- est interrompu (bouclier compris), il est figé le temps de l'arrêt sur image puis part étourdi. Reçu au sol, un
+-- coup vers le bas le fait repartir vers le haut. Touché pendant l'étourdissement d'une casse, il récupère tout de
+-- suite la part de réserve rendue à sa fin (`tuning` : réglages en vigueur, CombatConfig.TUNING par défaut).
+function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuning?): State
 	local s = table.clone(state)
 	endMove(s)
 	s.landingLag = 0
 	s.attackBuffer = 0
 	s.hitstun = 0
+	if s.shieldBreak > 0 then
+		local stats = (tuning or CombatConfig.TUNING).shield
+		s.shield = stats.max * stats.breakRefill
+	end
+	s.shieldStun = 0
+	s.shieldDrop = 0
+	s.shieldBreak = 0
 	local vy = launch.vy
 	if s.body.grounded and vy < 0 then
 		vy = -vy * CombatConfig.GROUND_REFLECT
@@ -371,6 +478,42 @@ function Fighter.applyHit(state: State, launch: Types.Launch): State
 	s.name = stunName(s)
 	s.ticksInState = 0
 	return s
+end
+
+-- Cette méthode permet de faire encaisser à un combattant un coup bloqué par son bouclier lorsque le serveur l'a
+-- résolu : il est figé le temps de l'arrêt sur image, puis poussé et figé (shield stun) ; si la réserve est tombée
+-- à zéro, le bouclier casse et il reste étourdi sur place. La réserve devient celle calculée par le serveur.
+function Fighter.applyBlock(state: State, block: Types.Block): State
+	local s = table.clone(state)
+	endMove(s)
+	s.landingLag = 0
+	s.attackBuffer = 0
+	s.hitstun = 0
+	s.pending = nil
+	s.shieldDrop = 0
+	s.shield = block.shield
+	s.hitlag = block.hitlag
+	local body = table.clone(s.body)
+	if block.broken then
+		s.shieldStun = 0
+		s.shieldBreak = block.stun
+		body.vx = 0
+		s.name = States.ShieldBreak
+	else
+		s.shieldStun = block.stun
+		s.shieldBreak = 0
+		body.vx = block.vx
+		s.name = States.ShieldStun
+	end
+	s.body = body
+	s.ticksInState = 0
+	return s
+end
+
+-- Cette méthode permet de savoir si un combattant a son bouclier levé lorsqu'on l'annonce ou qu'on le dessine
+-- (figé par un coup bloqué compris).
+function Fighter.isShielding(state: State): boolean
+	return state.name == States.Shield or state.name == States.ShieldStun
 end
 
 -- Cette méthode permet de lister les zones du coup en cours placées dans le plan lorsqu'on cherche des cibles ou

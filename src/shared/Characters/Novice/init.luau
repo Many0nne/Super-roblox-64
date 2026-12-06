@@ -1,3 +1,18 @@
+-- Pose provisoire du bouclier : accroupi, avant-bras croisés devant le visage. Aussi jouée quand il est figé par
+-- un coup bloqué.
+local SHIELD_POSE = {
+	Waist = { 12, 0, 0 },
+	Neck = { -10, 0, 0 },
+	LeftShoulder = { 80, 0, 25 },
+	RightShoulder = { 80, 0, -25 },
+	LeftElbow = { 70, 0, 0 },
+	RightElbow = { 70, 0, 0 },
+	LeftHip = { 25, 0, 0 },
+	RightHip = { -10, 0, 0 },
+	LeftKnee = { -35, 0, 0 },
+	RightKnee = { -20, 0, 0 },
+}
+
 -- Premier personnage : polyvalent, valeurs réglées pour ce jeu et le stage de test (plateformes à 12 et 22 studs).
 -- Repères : le saut haut seul atteint la plateforme basse, saut haut + saut en l'air atteignent la plus haute.
 -- Les valeurs mesurées (hauteurs, durées) sont dans docs/movement.md ; `lune run tools/measure-movement.luau` les recalcule.
@@ -53,7 +68,8 @@ local Novice: Types.Character = {
 	-- Boîte touchée par les coups : un peu plus large que le corps des collisions (bras et jambes en mouvement)
 	hurtbox = { halfWidth = 0.9, height = 5.2 },
 	moves = require(ReplicatedStorage.Shared.Characters.Novice.Moves),
-	-- Poses provisoires des états de combat (docs/combat.md) : éjecté en l'air, étourdi au sol
+	-- Poses provisoires des états de combat (docs/combat.md) : éjecté en l'air, étourdi au sol, bouclier levé (et
+	-- figé par un coup bloqué), étourdi après une casse du bouclier
 	poses = {
 		Tumble = {
 			Waist = { 20, 0, 0 },
@@ -69,6 +85,17 @@ local Novice: Types.Character = {
 			Neck = { -15, 0, 0 },
 			LeftShoulder = { -35, 0, 0 },
 			RightShoulder = { -35, 0, 0 },
+		},
+		Shield = SHIELD_POSE,
+		ShieldStun = SHIELD_POSE,
+		-- Sonné : buste penché sur le côté, tête tombante, bras ballants, genoux fléchis
+		ShieldBreak = {
+			Waist = { 10, 0, 18 },
+			Neck = { 30, 0, -20 },
+			LeftShoulder = { -10, 0, -20 },
+			RightShoulder = { -10, 0, 20 },
+			LeftKnee = { -25, 0, 0 },
+			RightKnee = { -25, 0, 0 },
 		},
 	},
 }

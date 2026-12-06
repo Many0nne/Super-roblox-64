@@ -21,18 +21,19 @@ Décisions de l'utilisateur (2026-12-06) :
   à l'écran, sans sortir des limites du stage.
 - **Contrôles :** clavier et manette pour la première version jouable, tactile plus tard. Clavier : Q/D (et A/D en
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
-  J attaque ; K spécial et L bouclier réservés à la suite du combat. Manette : stick gauche ou croix déplacer, A ou Y
-  sauter, stick ou croix vers le bas descendre ; X attaque ; B spécial et L1/R1 bouclier réservés.
+  J attaque ; L bouclier (tenu) ; K spécial réservé à la suite du combat. Manette : stick gauche ou croix déplacer, A
+  ou Y sauter, stick ou croix vers le bas descendre ; X attaque ; L1/R1 bouclier ; B spécial réservé.
 - **Mouvement du premier personnage :** marche, course, saut court ou haut selon la durée d'appui, double saut, chute
-  rapide, traversée des plateformes par le bas et descente avec la touche bas. Accroche au rebord, bouclier et esquive
-  viennent avec le combat.
+  rapide, traversée des plateformes par le bas et descente avec la touche bas. Accroche au rebord et esquive viennent
+  avec le combat.
 - **Animations :** pistes R15 par défaut de Roblox branchées sur les états du mouvement, le temps de valider le
   ressenti ; les animations originales (Blender) font l'objet d'un chantier à part, validé sur vidéo.
 - **Rig basique identique pour tous :** le personnage du joueur est remplacé par un rig commun, pas son avatar (ni
   ses vêtements, ni ses proportions). Plus simple pour les animations et les hitbox.
 - **Première passe de combat** (issue #17) : kit « coups de base », sans coup spécial ni coup chargé : au sol neutre,
   avant, haut, bas ; en l'air neutre, avant, arrière, haut, bas. 3 vies par joueur, le dernier en jeu gagne, puis la
-  partie recommence. Bouclier, esquive, saisie et accroche au rebord viennent ensuite.
+  partie recommence. Puis le bouclier (issue #18, au sol seulement, `docs/combat.md`) ; esquive, saisie et accroche au
+  rebord viennent ensuite.
 
 Choix techniques qui en découlent :
 
@@ -72,7 +73,8 @@ Choix techniques qui en découlent :
   - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
   - Force d'éjection globale × 0,8 et arrêt sur image de 3 à 8 images selon le coup : choix de l'utilisateur du
     2026-12-06, après une partie de 13 minutes au réglage × 1 et sur recommandation (il n'a pas pu comparer les
-    variantes en jeu, la touche de l'outil ne répondant pas chez lui ; elles restent proposées, touches `V` et `B`).
+    variantes en jeu, la touche de l'outil ne répondant pas chez lui ; il a confirmé ce choix et les variantes ont
+    été retirées avec l'issue #18).
     À ce réglage, le Coup d'élan sort une cible inerte depuis le centre du stage à partir de 117 %, le Montant à
     partir de 203 %.
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
@@ -85,8 +87,8 @@ Choix techniques qui en découlent :
 1. Stage de test et caméra dynamique.
 2. Mouvement du premier personnage.
 3. Animations provisoires branchées sur les états.
-4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; puis bouclier (issue #18), esquive,
-   saisie, accroche au rebord.
+4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; bouclier (fait, issue #18) ; puis
+   esquive, saisie, accroche au rebord.
 5. Personnages : format de kit en données, deuxième personnage.
 6. Partie : sélection du personnage, règles, HUD, fin de partie.
 7. Bots, puis partie avec des joueurs au hasard (matchmaking).

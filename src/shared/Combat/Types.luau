@@ -78,10 +78,37 @@ export type Launch = {
 	hitlag: number,
 }
 
+-- Réglages du bouclier (Shared.ShieldConfig.STATS par défaut). Réserve en points, durées en ticks, vitesses en
+-- studs/s, usure et recharge par tick.
+export type ShieldStats = {
+	max: number,
+	holdDrain: number,
+	regen: number,
+	damageScale: number,
+	stunBase: number,
+	stunPerDamage: number,
+	pushBase: number,
+	pushPerDamage: number,
+	breakStun: number,
+	breakRefill: number,
+	dropLag: number,
+}
+
+-- Coup bloqué par un bouclier, calculé par le serveur : poussée horizontale du défenseur (studs/s), figement
+-- (ticks : shield stun, ou étourdissement de casse si `broken`), arrêt sur image, réserve restante
+export type Block = {
+	vx: number,
+	stun: number,
+	hitlag: number,
+	shield: number,
+	broken: boolean,
+}
+
 -- Réglages globaux que les préréglages de debug font varier (CombatConfig.TUNING par défaut)
 export type Tuning = {
 	knockbackScale: number,
 	hitlagScale: number,
+	shield: ShieldStats,
 }
 
 return {}

@@ -11,9 +11,10 @@ local InputConfig = {
 		-- Tenue : la direction fait marcher au lieu de courir
 		walk = { Enum.KeyCode.LeftShift },
 		attack = { Enum.KeyCode.J },
-		-- Réservées à la suite du combat : lues, sans effet pour l'instant
-		special = { Enum.KeyCode.K },
+		-- Bouclier, tenu
 		shield = { Enum.KeyCode.L },
+		-- Réservée à la suite du combat : lue, sans effet pour l'instant
+		special = { Enum.KeyCode.K },
 	},
 
 	-- Manette : le stick gauche dose marche et course, la croix fait courir

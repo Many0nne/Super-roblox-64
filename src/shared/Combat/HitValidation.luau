@@ -1,5 +1,6 @@
 -- Validation par le serveur de ce qu'annonce un client, en fonctions pures : le coup existe et peut s'enchaîner,
--- le coup porté tombe dans la fenêtre active de sa zone, la cible est à portée plausible. Le déplacement restant
+-- le coup porté tombe dans la fenêtre active de sa zone, la cible est à portée plausible, le bouclier levé a de
+-- quoi l'être. Le déplacement restant
 -- simulé par les clients (issue #7), ces contrôles sont larges : ils écartent l'impossible, pas le douteux.
 -- Voir docs/combat.md, « Réseau ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local HitValidation = {}
@@ -19,6 +21,10 @@ HitValidation.Reasons = table.freeze({
 	UnknownHitbox = "zone inconnue",
 	OutOfWindow = "hors de la fenêtre active",
 	OutOfRange = "cible hors de portée",
+	ShieldBroken = "bouclier cassé",
+	ShieldEmpty = "réserve du bouclier vide",
+	ShieldStunned = "étourdi",
+	ShieldBusy = "coup en cours",
 })
 local Reasons = HitValidation.Reasons
 
@@ -74,6 +80,35 @@ function HitValidation.checkHit(
 		return true, nil
 	end
 	return false, Reasons.OutOfRange
+end
+
+-- Cette méthode permet de décider si un bouclier annoncé peut être levé lorsque le serveur reçoit "shield" levé.
+-- `guard` : réserve vue par le serveur, déjà avancée à l'heure `now` (ticks) ; `previousId` et `elapsedTicks` :
+-- dernier coup annoncé et ticks écoulés depuis son départ. Refusé pendant l'étourdissement d'une casse ou d'une
+-- éjection reçue, réserve vide, ou coup pas encore terminé (à START_TOLERANCE_TICKS près). Retourne vrai, ou faux
+-- et le motif.
+function HitValidation.checkShield(
+	guard: Shield.Guard,
+	now: number,
+	moves: Types.MoveSet,
+	previousId: string?,
+	elapsedTicks: number
+): (boolean, string?)
+	local tolerance = CombatConfig.START_TOLERANCE_TICKS
+	if now < guard.brokenUntil - tolerance then
+		return false, Reasons.ShieldBroken
+	end
+	if now < guard.stunnedUntil - tolerance then
+		return false, Reasons.ShieldStunned
+	end
+	if guard.reserve <= 0 and now >= guard.brokenUntil then
+		return false, Reasons.ShieldEmpty
+	end
+	local previous = if previousId then moves[previousId] else nil
+	if previous and elapsedTicks < Moves.minimumInterval(previous) - tolerance then
+		return false, Reasons.ShieldBusy
+	end
+	return true, nil
 end
 
 return HitValidation

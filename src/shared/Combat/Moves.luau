@@ -112,7 +112,8 @@ Moves.CATEGORY_OF = table.freeze(categoryOf)
 
 -- Emplacements qu'un kit doit remplir aujourd'hui : les coups de base, sans coup chargé, dash attack, spécial, prise
 -- ni action défensive. Les autres emplacements sont réservés mais encore vides ; les remplir est le travail des
--- issues #28 (dash attack et smashes), #29 (spéciaux) et #18/#30 (bouclier, esquive, prises).
+-- issues #28 (dash attack et smashes), #29 (spéciaux) et #30 (esquive, prises). Le bouclier (`Shield`) n'est pas un
+-- coup du kit : c'est une action commune du moteur (Shared.Combat.Fighter, réglages dans Shared.ShieldConfig).
 Moves.REQUIRED = table.freeze({
 	Slots.GroundNeutral,
 	Slots.TiltForward,
