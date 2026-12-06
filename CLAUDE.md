@@ -30,7 +30,9 @@ modification hors du dépôt) se confirme toujours avec lui.
 ## Workflow d'une tâche (feature, bug…)
 
 1. Créer le worktree et son serveur Rojo : `.\scripts\sr64-worktree.ps1 <feature|fix>/<n>-<slug>`. Travailler uniquement
-   dans ce worktree.
+   dans ce worktree. **Tâche déléguée par T3** (`delegate_task` avec `isolation: worktree`) : le worktree et la branche
+   existent déjà, ne pas lancer le script ; servir Rojo soi-même par `rojo serve --port 34973`, en processus détaché
+   (une tâche de fond de la session meurt à la fin du tour), et l'arrêter après le merge.
 2. Implémenter, puis `bash tools/check.sh` dans le worktree. Vérifier en jeu via le MCP Studio si le changement le demande.
 3. Besoin d'un avis de l'utilisateur (ressenti, rendu, UI) : lui donner le port Rojo du worktree, la procédure de
    connexion Studio ci-dessous et le scénario (étapes, quoi observer). Attendre son retour.
@@ -38,7 +40,8 @@ modification hors du dépôt) se confirme toujours avec lui.
    `gh pr create --base main` avec `Closes #<n>`.
 5. Merger soi-même, sans attendre d'ordre (règle propre à ce dépôt) : CI verte, puis `gh pr merge <n> --merge`. Si
    l'étape 3 s'appliquait, ne merger qu'après le retour positif de l'utilisateur. Puis fermer le thread.
-6. Après le merge : `.\scripts\sr64-worktree.ps1 <branche> -Remove`, puis supprimer la branche locale.
+6. Après le merge : `.\scripts\sr64-worktree.ps1 <branche> -Remove`, puis supprimer la branche locale. Un worktree créé
+   par T3 se retire depuis T3.
 
 Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à part devient une issue, créée sans demander
 (chercher d'abord une issue ouverte qui le couvre). Labels : 1 `type:` (`bug`, `feature`, `refactor`, `docs`), 1 ou 2
@@ -56,8 +59,10 @@ Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à 
 
 ## Worktrees et Studio
 
-- Ports Rojo : checkout principal `34972` (`rojo serve --port 34972`), worktrees `34973+` (affiché par le script, état
-  dans `worktrees/.run/`).
+- Ports Rojo : checkout principal `34972` (`rojo serve --port 34972`), tâche déléguée par T3 `34973`, worktrees du
+  script `34974+` (affiché par le script, état dans `worktrees/.run/`).
+- Le plugin Rojo ne se connecte que par un clic de l'utilisateur : le lui demander par une question et attendre sa
+  réponse, sans terminer la tâche. Après un redémarrage du serveur Rojo, il doit refaire Connect.
 - Une seule fenêtre Studio sert tous les worktrees : **une seule tâche à la fois vérifie dans Studio.** Faire d'abord
   tout ce qui se passe de Studio (code, `check.sh`, tests Lune, `rojo build`).
 - Connecter Studio à un worktree (plugin Rojo, mode **Edit** uniquement) : Disconnect, saisir le port, Connect.
