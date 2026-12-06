@@ -23,6 +23,9 @@ Décisions de l'utilisateur (2026-12-06) :
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
   J attaque ; L bouclier (tenu) ; K spécial réservé à la suite du combat. Manette : stick gauche ou croix déplacer, A
   ou Y sauter, stick ou croix vers le bas descendre ; X attaque ; L1/R1 bouclier ; B spécial réservé.
+- **Smash (issue #28, 2026-12-06) :** pas de bouton d'attaque forte. Direction tapée et attaque dans la même courte
+  fenêtre (quelques images) donnent le smash, tenu il se charge ; sinon c'est un tilt. Manette : stick gauche donné
+  d'un coup, ou stick droit. Attaque en pleine course : dash attack. Détail dans `docs/combat.md`, « Entrées ».
 - **Mouvement du premier personnage :** marche, course, saut court ou haut selon la durée d'appui, double saut, chute
   rapide, traversée des plateformes par le bas et descente avec la touche bas. Accroche au rebord et esquive viennent
   avec le combat.

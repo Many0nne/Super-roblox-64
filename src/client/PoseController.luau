@@ -35,6 +35,8 @@ type Rig = {
 	pose: { [string]: CFrame }?,
 	weight: number,
 	move: string?,
+	-- Vrai tant que le coup annoncé est un smash en charge
+	charging: boolean,
 	moveStamp: unknown,
 	moveStart: number,
 	stunTicks: number,
@@ -80,6 +82,7 @@ local function rigOf(model: Model): Rig
 		pose = nil,
 		weight = 0,
 		move = nil,
+		charging = false,
 		moveStamp = nil,
 		moveStart = 0,
 		stunTicks = 0,
@@ -94,8 +97,8 @@ local function rigOf(model: Model): Rig
 	return created
 end
 
--- Cette méthode permet de calculer le poids de la pose d'un coup lorsque son tick est connu : elle se met en
--- place pendant la préparation, tient pendant la fenêtre active et se défait pendant la récupération.
+-- Cette méthode permet de calculer le poids de la pose d'un coup lorsque son tick est connu (charge non comprise) :
+-- elle se met en place pendant la préparation, tient pendant la fenêtre active et se défait pendant la récupération.
 local function moveWeight(move: Types.Move, tick: number): number
 	if tick <= move.startup then
 		return tick / move.startup
@@ -118,8 +121,10 @@ end
 -- de sa simulation : coup en cours, sinon état de combat.
 local function localPose(state: Fighter.State, character: CharacterTypes.Character): (Types.Pose?, number)
 	local move = if state.moveId then character.moves[state.moveId] else nil
-	if move then
-		return move.pose, moveWeight(move, state.moveTick)
+	if move and state.charging then
+		return move.chargePose or move.pose, 1
+	elseif move then
+		return move.pose, moveWeight(move, state.moveTick - state.charge)
 	end
 	return character.poses[state.name], 1
 end
@@ -154,11 +159,18 @@ local function remotePose(
 	local moveStamp = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
 	if moveStamp ~= rig.moveStamp then
 		rig.moveStamp = moveStamp
-		rig.move = parse(moveStamp)
+		local announced = parse(moveStamp)
+		local slot, suffix = string.match(announced or "", "^([^:]+):?(.*)$")
+		rig.move = slot
+		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 		rig.moveStart = now
 	end
 	local move = if rig.move then character.moves[rig.move] else nil
-	if move then
+	-- Smash en charge : sa pose tient jusqu'à l'annonce du départ du coup (au plus la charge pleine, marge comprise)
+	local chargeLimit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
+	if move and rig.charging and (now - rig.moveStart) * tickRate < chargeLimit then
+		return move.chargePose or move.pose, 1
+	elseif move and not rig.charging then
 		local tick = (now - rig.moveStart) * tickRate + 1
 		if tick <= Moves.duration(move) then
 			return move.pose, moveWeight(move, tick)

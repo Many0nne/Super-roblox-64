@@ -1,6 +1,6 @@
--- Kit de coups du premier personnage : « coups de base », sans coup spécial ni coup chargé. Valeurs conçues pour
--- ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles et mesures dans docs/combat.md,
--- `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
+-- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
+-- sans coup spécial. Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
+-- et mesures dans docs/combat.md, `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
 -- Zones : x vers l'avant et y vers le haut depuis les pieds. Poses : rotations en degrés (x positif lève un membre
 -- vers l'avant, négatif vers l'arrière), provisoires en attendant les animations originales.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -89,6 +89,135 @@ local Moves: Types.MoveSet = {
 			RightHip = { 85, 0, 0 },
 			LeftShoulder = { -40, 0, 0 },
 			RightShoulder = { -40, 0, 0 },
+		},
+	},
+	-- Ruée : la dash attack, lancée en pleine course. Épaule en avant, le combattant glisse sur son élan pendant le
+	-- coup ; plus faible que le Coup d'élan, longue récupération si elle est esquivée.
+	DashAttack = {
+		id = "DashAttack",
+		label = "Ruée",
+		air = false,
+		startup = 6,
+		active = 6,
+		recovery = 22,
+		hit = { damage = 10, angle = 55, baseKnockback = 34, knockbackGrowth = 38, hitlag = 6 },
+		hitboxes = {
+			{ shape = "circle", x = 1.8, y = 2.8, radius = 1.6 },
+			-- Fin de la fenêtre : il ne reste que l'élan, le coup touche moins fort
+			{
+				shape = "circle",
+				x = 1.6,
+				y = 2.8,
+				radius = 1.4,
+				from = 10,
+				to = 12,
+				hit = { damage = 7, angle = 60, baseKnockback = 28, knockbackGrowth = 28, hitlag = 4 },
+			},
+		},
+		pose = {
+			Waist = { -25, 0, 0 },
+			LeftShoulder = { 70, 0, 0 },
+			RightShoulder = { -40, 0, 0 },
+			LeftHip = { 45, 0, 0 },
+			LeftKnee = { -30, 0, 0 },
+			RightHip = { -35, 0, 0 },
+		},
+	},
+	-- Frappe lourde : le smash avant. Préparation lente, grande portée, le coup qui tue le plus tôt à l'horizontale.
+	SmashForward = {
+		id = "SmashForward",
+		label = "Frappe lourde",
+		air = false,
+		chargeable = true,
+		startup = 15,
+		active = 3,
+		recovery = 30,
+		hit = { damage = 16, angle = 38, baseKnockback = 38, knockbackGrowth = 58, hitlag = 10 },
+		hitboxes = {
+			{ shape = "circle", x = 3.2, y = 3.0, radius = 1.7 },
+			{ shape = "circle", x = 1.4, y = 3.0, radius = 1.3 },
+		},
+		pose = {
+			RightShoulder = { 100, 0, 0 },
+			LeftShoulder = { 100, 0, 0 },
+			Waist = { -28, 0, 0 },
+			LeftHip = { 45, 0, 0 },
+			LeftKnee = { -40, 0, 0 },
+			RightHip = { -35, 0, 0 },
+		},
+		-- Charge : bras armés en arrière, buste tourné, poids sur la jambe arrière
+		chargePose = {
+			RightShoulder = { -70, 0, 0 },
+			LeftShoulder = { -55, 0, 0 },
+			Waist = { 18, 30, 0 },
+			LeftHip = { 20, 0, 0 },
+			RightKnee = { -25, 0, 0 },
+		},
+	},
+	-- Coup de bélier : le smash haut. Les deux bras jaillissent au-dessus de la tête, envoie à la verticale.
+	SmashUp = {
+		id = "SmashUp",
+		label = "Coup de bélier",
+		air = false,
+		chargeable = true,
+		startup = 10,
+		active = 5,
+		recovery = 28,
+		hit = { damage = 15, angle = 88, baseKnockback = 48, knockbackGrowth = 84, hitlag = 8 },
+		hitboxes = {
+			{ shape = "circle", x = 0.3, y = 6.6, radius = 1.9 },
+			-- Les bras partent de devant : ils prennent aussi un adversaire au contact au début de la fenêtre
+			{ shape = "circle", x = 1.5, y = 4.0, radius = 1.3, from = 11, to = 12 },
+		},
+		pose = {
+			RightShoulder = { 175, 0, 0 },
+			LeftShoulder = { 175, 0, 0 },
+			Neck = { 20, 0, 0 },
+			Waist = { 8, 0, 0 },
+		},
+		-- Charge : accroupi, bras serrés le long du corps
+		chargePose = {
+			Waist = { 20, 0, 0 },
+			LeftHip = { 45, 0, 0 },
+			RightHip = { 45, 0, 0 },
+			LeftKnee = { -60, 0, 0 },
+			RightKnee = { -60, 0, 0 },
+			LeftShoulder = { -20, 0, 0 },
+			RightShoulder = { -20, 0, 0 },
+		},
+	},
+	-- Grand balayage : le smash bas. Touche au ras du sol des deux côtés, devant puis derrière ; la cible part du
+	-- côté où elle se trouve, à l'horizontale basse.
+	SmashDown = {
+		id = "SmashDown",
+		label = "Grand balayage",
+		air = false,
+		chargeable = true,
+		startup = 8,
+		active = 8,
+		recovery = 28,
+		hit = { damage = 13, angle = 28, baseKnockback = 36, knockbackGrowth = 50, hitlag = 8, away = true },
+		hitboxes = {
+			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
+			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
+		},
+		pose = {
+			Root = { 0, 0, 0, 0, -1, 0 },
+			Waist = { -20, 0, 0 },
+			LeftHip = { 80, 0, 0 },
+			LeftKnee = { -110, 0, 0 },
+			RightHip = { 85, 0, 0 },
+			LeftShoulder = { -50, 0, 30 },
+			RightShoulder = { -50, 0, -30 },
+		},
+		-- Charge : accroupi, une jambe tendue de côté, prêt à pivoter
+		chargePose = {
+			Root = { 0, 0, 0, 0, -0.8, 0 },
+			LeftHip = { 70, 0, 0 },
+			LeftKnee = { -100, 0, 0 },
+			RightHip = { 20, 0, 40 },
+			LeftShoulder = { 30, 0, 0 },
+			RightShoulder = { 30, 0, 0 },
 		},
 	},
 	-- Toupie : touche tout autour du corps pendant longtemps, faible. Le coup aérien sûr, qui repousse du côté

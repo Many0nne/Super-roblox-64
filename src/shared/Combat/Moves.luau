@@ -51,11 +51,34 @@ Moves.Categories = table.freeze({
 	Defense = "Defense",
 })
 
--- Phases d'un coup
+-- Phases d'un coup. `Charge` précède la préparation des coups chargeables (smashes) : sa durée dépend du joueur
+-- (de 0 à CombatConfig.SMASH_CHARGE_MAX_TICKS), les trois autres sont fixées par le coup.
 Moves.Phases = table.freeze({
+	Charge = "Charge",
 	Startup = "Startup",
 	Active = "Active",
 	Recovery = "Recovery",
+})
+
+-- Sortes d'impulsion de direction (Types.Tap)
+Moves.TapKinds = table.freeze({
+	Side = "Side",
+	Up = "Up",
+	Down = "Down",
+})
+
+-- Smash donné au sol par chaque sorte d'impulsion
+Moves.SMASH_OF_TAP = table.freeze({
+	Side = Slots.SmashForward,
+	Up = Slots.SmashUp,
+	Down = Slots.SmashDown,
+})
+
+-- Emplacements des coups chargeables : les smashes, et eux seuls
+Moves.CHARGEABLE = table.freeze({
+	[Slots.SmashForward] = true,
+	[Slots.SmashUp] = true,
+	[Slots.SmashDown] = true,
 })
 
 -- Emplacements par catégorie, dans l'ordre d'affichage (documentation, outil de mesure)
@@ -110,15 +133,19 @@ end
 Moves.ORDER = table.freeze(order)
 Moves.CATEGORY_OF = table.freeze(categoryOf)
 
--- Emplacements qu'un kit doit remplir aujourd'hui : les coups de base, sans coup chargé, dash attack, spécial, prise
--- ni action défensive. Les autres emplacements sont réservés mais encore vides ; les remplir est le travail des
--- issues #28 (dash attack et smashes), #29 (spéciaux) et #30 (esquive, prises). Le bouclier (`Shield`) n'est pas un
--- coup du kit : c'est une action commune du moteur (Shared.Combat.Fighter, réglages dans Shared.ShieldConfig).
+-- Emplacements qu'un kit doit remplir aujourd'hui : les attaques au sol (dash attack et smashes compris, issue #28)
+-- et aériennes, sans spécial, prise ni action défensive. Les autres emplacements sont réservés mais encore vides ;
+-- les remplir est le travail des issues #29 (spéciaux) et #30 (esquive, prises). Le bouclier (`Shield`) n'est pas
+-- un coup du kit : c'est une action commune du moteur (Shared.Combat.Fighter, réglages dans Shared.ShieldConfig).
 Moves.REQUIRED = table.freeze({
 	Slots.GroundNeutral,
 	Slots.TiltForward,
 	Slots.TiltUp,
 	Slots.TiltDown,
+	Slots.DashAttack,
+	Slots.SmashForward,
+	Slots.SmashUp,
+	Slots.SmashDown,
 	Slots.AirNeutral,
 	Slots.AirForward,
 	Slots.AirBack,
@@ -126,36 +153,45 @@ Moves.REQUIRED = table.freeze({
 	Slots.AirDown,
 })
 
--- Cette méthode permet de donner la durée totale d'un coup en ticks lorsqu'on déroule ou valide ce coup.
-function Moves.duration(move: Move): number
-	return move.startup + move.active + move.recovery
+-- Cette méthode permet de donner la durée totale d'un coup en ticks lorsqu'on déroule ou valide ce coup ;
+-- `charge` : ticks de charge de cette fois-ci (0 par défaut), qui précèdent la préparation.
+function Moves.duration(move: Move, charge: number?): number
+	return (charge or 0) + move.startup + move.active + move.recovery
 end
 
 -- Cette méthode permet de savoir dans quelle phase se trouve un coup lorsque son tick est connu (1 = premier
--- tick) ; retourne nil avant le début ou après la fin.
-function Moves.phase(move: Move, tick: number): string?
-	if tick < 1 or tick > Moves.duration(move) then
+-- tick, charge comprise) ; `charge` : ticks de charge, ceux déjà faits pendant qu'elle dure. Retourne nil avant le
+-- début ou après la fin.
+function Moves.phase(move: Move, tick: number, charge: number?): string?
+	local charged = charge or 0
+	if tick < 1 or tick > Moves.duration(move, charged) then
 		return nil
-	elseif tick <= move.startup then
+	elseif tick <= charged then
+		return Moves.Phases.Charge
+	end
+	local own = tick - charged
+	if own <= move.startup then
 		return Moves.Phases.Startup
-	elseif tick <= move.startup + move.active then
+	elseif own <= move.startup + move.active then
 		return Moves.Phases.Active
 	end
 	return Moves.Phases.Recovery
 end
 
 -- Cette méthode permet de donner les ticks (premier et dernier) pendant lesquels une zone touche lorsqu'on déroule
--- un coup : ceux de la zone si elle les précise, sinon toute la fenêtre active.
-function Moves.window(move: Move, hitbox: Hitbox): (number, number)
-	return hitbox.from or (move.startup + 1), hitbox.to or (move.startup + move.active)
+-- un coup : ceux de la zone si elle les précise, sinon toute la fenêtre active, décalés de la charge (`charge`
+-- ticks, 0 par défaut).
+function Moves.window(move: Move, hitbox: Hitbox, charge: number?): (number, number)
+	local offset = charge or 0
+	return (hitbox.from or (move.startup + 1)) + offset, (hitbox.to or (move.startup + move.active)) + offset
 end
 
--- Cette méthode permet de lister les zones qui touchent à un tick donné du coup lorsqu'on cherche des cibles ;
--- retourne leurs index dans move.hitboxes, dans l'ordre de priorité.
-function Moves.activeHitboxes(move: Move, tick: number): { number }
+-- Cette méthode permet de lister les zones qui touchent à un tick donné du coup (charge comprise, `charge` ticks)
+-- lorsqu'on cherche des cibles ; retourne leurs index dans move.hitboxes, dans l'ordre de priorité.
+function Moves.activeHitboxes(move: Move, tick: number, charge: number?): { number }
 	local indexes = {}
 	for index, hitbox in move.hitboxes do
-		local from, to = Moves.window(move, hitbox)
+		local from, to = Moves.window(move, hitbox, charge)
 		if tick >= from and tick <= to then
 			table.insert(indexes, index)
 		end
@@ -169,10 +205,36 @@ function Moves.hitOf(move: Move, hitbox: Hitbox): Types.Hit
 	return hitbox.hit or move.hit
 end
 
+-- Cette méthode permet de donner le multiplicateur de dégâts d'une charge lorsqu'un smash touche : 1 sans charge,
+-- CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE à charge pleine, linéaire entre les deux ; la charge est bornée.
+function Moves.chargeScale(charge: number): number
+	local maximum = CombatConfig.SMASH_CHARGE_MAX_TICKS
+	local ratio = math.clamp(charge, 0, maximum) / maximum
+	return 1 + (CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE - 1) * ratio
+end
+
+-- Cette méthode permet de donner ce qu'inflige un coup chargé lorsqu'il touche : seuls les dégâts sont multipliés,
+-- l'éjection en découle par la formule (pourcentage plus haut), sans second facteur. Sans charge, le coup tel quel.
+function Moves.chargedHit(hit: Types.Hit, charge: number?): Types.Hit
+	if not charge or charge <= 0 then
+		return hit
+	end
+	local charged = table.clone(hit)
+	charged.damage = hit.damage * Moves.chargeScale(charge)
+	return charged
+end
+
+-- Cette méthode permet de savoir si un coup déjà lancé peut être remplacé par un autre lorsqu'une impulsion de
+-- direction arrive juste après l'attaque : le Direct, encore en préparation, devient le smash de cette direction.
+function Moves.canUpgrade(fromSlot: string, toSlot: string): boolean
+	return fromSlot == Slots.GroundNeutral and Moves.CHARGEABLE[toSlot] == true
+end
+
 -- Cette méthode permet de donner le temps minimal (ticks) avant le coup suivant lorsque le serveur valide un
--- enchaînement : la durée du coup au sol ; en l'air, l'atterrissage peut l'écourter jusqu'à sa récupération au sol.
-function Moves.minimumInterval(move: Move): number
-	local duration = Moves.duration(move)
+-- enchaînement : la durée du coup au sol (charge comprise, `charge` ticks) ; en l'air, l'atterrissage peut
+-- l'écourter jusqu'à sa récupération au sol.
+function Moves.minimumInterval(move: Move, charge: number?): number
+	local duration = Moves.duration(move, charge)
 	if move.air then
 		return math.min(duration, move.landingLag or 0)
 	end
@@ -182,16 +244,30 @@ end
 -- Cette méthode permet de choisir le coup et le sens du regard lorsque l'attaque est pressée : au sol ou en l'air,
 -- haut et bas l'emportent sur la direction horizontale. `turnedRecently` : le combattant vient de se retourner en
 -- l'air ; la direction était alors pressée dans son dos, ce qui donne le coup arrière en reprenant l'ancien regard.
--- Ne choisit que parmi les emplacements implémentés (`Moves.REQUIRED`) : la dash attack, les smashes et les spéciaux
--- demandent des entrées qui n'existent pas encore (course, attaque forte, bouton spécial), traitées avec leur issue.
+-- `running` : il courait au tick précédent ; avec la direction de sa course tenue, c'est la dash attack. `tap` :
+-- impulsion de direction faite avec l'attaque (dans la fenêtre du smash) ; au sol elle donne le smash de sa
+-- direction, quelles que soient les directions tenues ; en l'air, celle du stick d'attaque dirige le coup aérien.
+-- Les spéciaux demandent un bouton à eux (issue #29).
 function Moves.select(
 	grounded: boolean,
 	moveX: number,
 	up: boolean,
 	down: boolean,
 	facing: number,
-	turnedRecently: boolean
+	turnedRecently: boolean,
+	running: boolean?,
+	tap: Types.Tap?
 ): (string, number)
+	if tap and grounded then
+		local slot = Moves.SMASH_OF_TAP[tap.kind]
+		return slot, if tap.kind == Moves.TapKinds.Side then tap.sign else facing
+	elseif tap and tap.aim then
+		-- Stick d'attaque en l'air : il dirige le coup sans retourner le combattant
+		moveX = if tap.kind == Moves.TapKinds.Side then tap.sign else 0
+		up = tap.kind == Moves.TapKinds.Up
+		down = tap.kind == Moves.TapKinds.Down
+		turnedRecently = false
+	end
 	local direction = if moveX > 0 then 1 elseif moveX < 0 then -1 else 0
 	if grounded then
 		local turned = if direction ~= 0 then direction else facing
@@ -199,6 +275,8 @@ function Moves.select(
 			return Slots.TiltUp, turned
 		elseif down then
 			return Slots.TiltDown, turned
+		elseif running and direction == facing then
+			return Slots.DashAttack, facing
 		elseif direction ~= 0 then
 			return Slots.TiltForward, direction
 		end
@@ -303,6 +381,14 @@ function Moves.validate(moves: Types.MoveSet): { string }
 		end
 		if move.startup < 1 or move.active < 1 or move.recovery < 0 then
 			table.insert(problems, name .. " : durées invalides")
+		end
+		if (move.chargeable == true) ~= (Moves.CHARGEABLE[key] == true) then
+			table.insert(problems, name .. " : chargeable ne correspond pas à l'emplacement (les smashes, eux seuls)")
+		end
+		if (move.chargePose ~= nil) ~= (move.chargeable == true) then
+			table.insert(problems, name .. " : pose de charge attendue pour un coup chargeable, et pour lui seul")
+		elseif move.chargePose then
+			validatePose(problems, name .. " charge", move.chargePose)
 		end
 		if move.air and (move.landingLag or 0) < 0 then
 			table.insert(problems, name .. " : récupération d'atterrissage négative")

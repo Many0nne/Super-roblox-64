@@ -59,6 +59,20 @@ export type Move = {
 	-- Dans l'ordre de priorité : la première zone qui recouvre la cible décide du coup reçu
 	hitboxes: { Hitbox },
 	pose: Pose,
+	-- Vrai : coup chargeable (smash). Une phase de charge, tenue par l'attaque, précède la préparation ; elle
+	-- multiplie les dégâts (CombatConfig.SMASH_CHARGE_*). Les ticks des zones (`from`, `to`) se comptent sans elle.
+	chargeable: boolean?,
+	-- Pose tenue pendant la charge (coup chargeable seulement)
+	chargePose: Pose?,
+}
+
+-- Impulsion de direction (touche fraîchement pressée, stick donné d'un coup) : de côté (`sign` : 1 vers +X, -1
+-- vers -X), vers le haut ou vers le bas. `aim` : elle vient du stick d'attaque (stick droit), qui attaque aussi et
+-- dirige le coup sans déplacer le combattant.
+export type Tap = {
+	kind: string,
+	sign: number,
+	aim: boolean,
 }
 
 -- Kit d'un personnage : un coup par emplacement
