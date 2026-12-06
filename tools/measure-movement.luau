@@ -1,5 +1,7 @@
 -- Mesure le mouvement d'un personnage en rejouant la simulation (Shared.Movement) sur le stage de test :
--- vitesses, durées, hauteurs de saut. Usage, depuis la racine du dépôt : lune run tools/measure-movement.luau [id]
+-- vitesses, durées, hauteurs de saut, inertie. Usage, depuis la racine du dépôt :
+--   lune run tools/measure-movement.luau [id] [préréglage]
+-- `préréglage` : lettre d'un préréglage de Shared.MovementPresets, pour mesurer une variante avant de la retenir.
 -- Les valeurs imprimées sont celles à reporter dans docs/movement.md et dans la PR après un réglage.
 local process = require("@lune/process")
 
@@ -8,6 +10,7 @@ local Loader = require("../tests/lib/Loader")
 local loader = Loader.new()
 local Movement = loader:require("src/shared/Movement")
 local MovementConfig = loader:require("src/shared/MovementConfig")
+local MovementPresets = loader:require("src/shared/MovementPresets")
 local Characters = loader:require("src/shared/Characters")
 local Stages = loader:require("src/shared/Stages")
 
@@ -18,6 +21,16 @@ if not character then
 	process.exit(1)
 end
 local STATS = character.movement
+local presetId = process.args[2]
+if presetId then
+	local preset = MovementPresets.find(presetId)
+	if not preset then
+		print("Préréglage inconnu : " .. presetId)
+		process.exit(1)
+	end
+	STATS = MovementPresets.apply(STATS, preset)
+	print(string.format("Préréglage %s (%s) : %s", preset.id, MovementPresets.title, preset.label))
+end
 local STAGE = Stages.Test
 local DT = MovementConfig.TICK_DURATION
 
@@ -102,6 +115,12 @@ do
 	local turned, turnTicks = runUntil(state, LEFT, function(s)
 		return s.vx <= -STATS.runSpeed
 	end)
+	local _, lostTicks = runUntil(state, LEFT, function(s)
+		return s.vx <= 0
+	end)
+	local _, leaveTicks = runUntil(state, LEFT, function(s)
+		return s.vx < 0
+	end)
 	local farthest = state
 	for _ = 1, turnTicks do
 		local nextState = Movement.step(farthest, LEFT, STATS, STAGE)
@@ -112,12 +131,49 @@ do
 	end
 	print(
 		string.format(
-			"Demi-tour     : %.2f s pour repartir à pleine vitesse, %.1f studs de glisse (état final %s)",
+			"Demi-tour     : élan perdu en %.2f s, repart après %.2f s, pleine vitesse inverse en %.2f s, %.1f studs de glisse (état final %s)",
+			lostTicks * DT,
+			(leaveTicks - 1) * DT,
 			turnTicks * DT,
 			farthest.x - startX,
 			turned.name
 		)
 	)
+end
+
+-- Cette méthode permet de mesurer l'élan gardé par un saut haut lancé en pleine course lorsque la direction est
+-- tenue ou relâchée à l'appui : vitesse horizontale à l'appui, au décollage et à l'atterrissage.
+local function measureTakeoff(held: boolean)
+	local state = run(standing(-30, 0), RIGHT, 60)
+	local atPress = state.vx
+	local atTakeoff = atPress
+	local airborne = false
+	repeat
+		local wasGrounded = state.grounded
+		if wasGrounded and not airborne then
+			atTakeoff = state.vx
+		end
+		state = Movement.step(state, if held then RUN_JUMP else JUMP, STATS, STAGE)
+		airborne = airborne or not state.grounded
+	until state.grounded and airborne
+	return atPress, atTakeoff, state.vx
+end
+
+do
+	for _, held in { true, false } do
+		local atPress, atTakeoff, atLanding = measureTakeoff(held)
+		print(
+			string.format(
+				"Élan au saut  : direction %s, %.1f studs/s à l'appui, %.1f au décollage (%.0f %%), %.1f à l'atterrissage (%.0f %%)",
+				if held then "tenue" else "relâchée",
+				atPress,
+				atTakeoff,
+				atTakeoff / atPress * 100,
+				atLanding,
+				atLanding / atPress * 100
+			)
+		)
+	end
 end
 
 do
@@ -166,14 +222,100 @@ do
 	)
 end
 
+-- Stage sans aucun bloc : un combattant y tombe sans jamais atterrir, pour les mesures du contrôle aérien
+local AIR_STAGE = table.clone(STAGE)
+AIR_STAGE.platforms = {}
+
+-- Cette méthode permet d'avancer un combattant en chute libre jusqu'à ce qu'une condition soit vraie lorsqu'une
+-- mesure du contrôle aérien ne doit pas être écourtée par un atterrissage ; retourne nil au-delà de 20 s.
+local function fallUntil(state, input, condition: (any) -> boolean)
+	for index = 1, 1200 do
+		state = Movement.step(state, input, STATS, AIR_STAGE)
+		if condition(state) then
+			return state, index
+		end
+	end
+	return nil, nil
+end
+
+-- Cette méthode permet d'écrire une durée mesurée en ticks lorsqu'elle est imprimée ; nil : jamais atteinte.
+local function seconds(ticks: number?): string
+	return if ticks then string.format("%.2f s", ticks * DT) else "plus de 20 s"
+end
+
 do
 	local state = runUntil(standing(0, 0), JUMP, function(s)
 		return not s.grounded
 	end)
-	local _, ticks = runUntil(state, RUN_JUMP, function(s)
+	local cruising, ticks = fallUntil(Movement.newState(0, 0, 1, STATS, AIR_STAGE), RIGHT, function(s)
 		return s.vx >= STATS.airMaxSpeed
 	end)
-	print(string.format("Air           : %.0f studs/s au plus, atteints en %.2f s depuis l'arrêt", STATS.airMaxSpeed, ticks * DT))
+	print(string.format("Air           : %.0f studs/s au plus, atteints en %s depuis l'arrêt", STATS.airMaxSpeed, seconds(ticks)))
+	local drifted = runUntil(state, RUN_JUMP, function(s)
+		return s.grounded
+	end)
+	print(
+		string.format(
+			"Dérive        : saut haut sur place, direction tenue dès le décollage, %.1f studs parcourus",
+			drifted.x - state.x
+		)
+	)
+	print(
+		string.format(
+			"Contrôle air  : accélération %.0f studs/s², soit %.0f %% de celle du sol (%.0f)",
+			STATS.airAcceleration,
+			STATS.airAcceleration / STATS.groundAcceleration * 100,
+			STATS.groundAcceleration
+		)
+	)
+
+	-- La suite part de la vitesse max en l'air, toujours en chute libre
+	if cruising then
+		local _, lostTicks = fallUntil(cruising, LEFT, function(s)
+			return s.vx <= 0
+		end)
+		local _, reverseTicks = fallUntil(cruising, LEFT, function(s)
+			return s.vx <= -STATS.airMaxSpeed
+		end)
+		print(
+			string.format(
+				"Inversion air : de +%.0f à 0 en %s, à -%.0f en %s",
+				STATS.airMaxSpeed,
+				seconds(lostTicks),
+				STATS.airMaxSpeed,
+				seconds(reverseTicks)
+			)
+		)
+		local second = cruising
+		for _ = 1, 60 do
+			second = Movement.step(second, NEUTRAL, STATS, AIR_STAGE)
+		end
+		local _, driftTicks = fallUntil(cruising, NEUTRAL, function(s)
+			return s.vx == 0
+		end)
+		print(
+			string.format(
+				"Friction air  : sans direction, %.1f studs/s perdus en 1 s, arrêt depuis %.0f en %s",
+				cruising.vx - second.vx,
+				STATS.airMaxSpeed,
+				seconds(driftTicks)
+			)
+		)
+		local relaunched = Movement.step(
+			Movement.step(cruising, LEFT, STATS, AIR_STAGE),
+			{ moveX = -1, run = true, jump = true, down = false },
+			STATS,
+			AIR_STAGE
+		)
+		print(
+			string.format(
+				"Saut en l'air : à contresens depuis +%.0f studs/s, vitesse horizontale %.1f au tick du saut (%s)",
+				STATS.airMaxSpeed,
+				relaunched.vx,
+				relaunched.name
+			)
+		)
+	end
 end
 
 for _, platform in STAGE.platforms do

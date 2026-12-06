@@ -1,6 +1,8 @@
 -- Sonde de mouvement (Studio seulement) : mesure le personnage tel qu'il est affiché (position du
 -- HumanoidRootPart, image par image) et écrit les valeurs dans la console, pour les comparer aux tests de la
--- simulation. Active tant que Workspace porte l'attribut DebugConfig.MOVEMENT_PROBE_ATTRIBUTE à vrai.
+-- simulation. Elle relève aussi l'inertie tick par tick sur la simulation du joueur (Shared.InertiaMeter) : mise
+-- en vitesse, arrêt, demi-tour, élan gardé par un saut, contrôle aérien.
+-- Active tant que Workspace porte l'attribut DebugConfig.MOVEMENT_PROBE_ATTRIBUTE à vrai.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -9,8 +11,11 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DebugConfig = require(Shared.DebugConfig)
 local GameConfig = require(Shared.GameConfig)
+local InertiaMeter = require(Shared.InertiaMeter)
 local Movement = require(Shared.Movement)
 local MovementConfig = require(Shared.MovementConfig)
+
+local MovementController = require(script.Parent.Parent.MovementController)
 
 local MovementProbe = {}
 
@@ -25,9 +30,32 @@ local AIR_STATES = {
 	[Movement.States.FastFall] = true,
 }
 
+-- Cette méthode permet de brancher le relevé d'inertie lorsque la sonde démarre : chaque changement de vitesse et
+-- chaque passage en l'air de la simulation est écrit dans la console, avec la lettre du préréglage en cours.
+local function startInertia()
+	local meter = InertiaMeter.new(DebugConfig.INERTIA_QUIET_TICKS)
+	MovementController.onTick(function(previous: Movement.State, current: Movement.State)
+		if Workspace:GetAttribute(DebugConfig.MOVEMENT_PROBE_ATTRIBUTE) ~= true then
+			InertiaMeter.reset(meter)
+			return
+		end
+		for _, event in InertiaMeter.push(meter, previous, current) do
+			local preset = Workspace:GetAttribute(DebugConfig.MOVEMENT_PRESET_ATTRIBUTE)
+			print(
+				string.format(
+					"[inertie%s] %s",
+					if typeof(preset) == "string" then " " .. preset else "",
+					InertiaMeter.describe(event, MovementConfig.TICK_DURATION)
+				)
+			)
+		end
+	end)
+end
+
 -- Cette méthode permet de brancher la sonde lorsque le client démarre dans Studio : elle relève hauteur et durée
 -- de chaque passage en l'air et, par fenêtre d'une seconde, les vitesses extrêmes et l'écart au plan de combat.
 function MovementProbe.start()
+	startInertia()
 	local player = Players.LocalPlayer
 	local lastPosition: Vector3? = nil
 	local lastRoot: Instance? = nil

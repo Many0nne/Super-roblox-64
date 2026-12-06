@@ -168,9 +168,9 @@ local function airControls(s: State, input: Input, stats: Stats, downPressed: bo
 		s.fastFalling = false
 		s.fastFallArmed = false
 		-- Le saut en l'air permet de repartir dans la direction tenue, à la vitesse que dose l'inclinaison, sans
-		-- ralentir un élan plus fort
+		-- ralentir un élan plus fort ; à contresens, l'élan contraire est toujours annulé
 		local direction = directionOf(input.moveX)
-		local relaunch = stats.airMaxSpeed * math.min(1, math.abs(input.moveX))
+		local relaunch = stats.airJumpRelaunchSpeed * math.min(1, math.abs(input.moveX))
 		if direction ~= 0 and s.vx * direction < relaunch then
 			s.vx = direction * relaunch
 		end
@@ -195,11 +195,14 @@ local function airControls(s: State, input: Input, stats: Stats, downPressed: bo
 end
 
 -- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est au sol :
--- accélération vers la marche ou la course, freinage sans direction, freinage fort en demi-tour.
+-- accélération vers la marche ou la course, freinage sans direction, freinage propre au demi-tour.
 local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
 	local direction = directionOf(input.moveX)
+	-- Pendant la préparation du saut, le freinage est celui du décollage : il peut garder l'élan de la course, que
+	-- la direction soit relâchée ou ramenée à la marche
+	local braking = if s.jumpSquat > 0 then stats.jumpSquatDeceleration else stats.groundDeceleration
 	if direction == 0 then
-		s.vx = approach(s.vx, 0, stats.groundDeceleration * dt)
+		s.vx = approach(s.vx, 0, braking * dt)
 		return
 	end
 	local speed = if input.run then stats.runSpeed else stats.walkSpeed * math.min(1, math.abs(input.moveX))
@@ -208,7 +211,7 @@ local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
 	if s.vx * direction < 0 then
 		rate = stats.turnDeceleration
 	elseif math.abs(s.vx) > speed then
-		rate = stats.groundDeceleration
+		rate = braking
 	else
 		rate = stats.groundAcceleration
 	end

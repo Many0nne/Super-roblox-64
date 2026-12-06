@@ -15,6 +15,8 @@ pièges. Les valeurs vivent dans `src/shared` ; ce document dit où, et pourquoi
 | `Client.InputReader` | Clavier et manette vers les entrées abstraites de la simulation |
 | `Client.MovementController` | Fait tourner la simulation du joueur local et pose son personnage |
 | `Server.FighterSpawner` | Charge le rig commun, le retire à la physique de Roblox, donne le point d'apparition |
+| `Shared.InertiaMeter` | Relevé pur de l'inertie : changements de vitesse et passages en l'air, tick par tick (sonde) |
+| `Shared.MovementPresets` | Préréglages de stats à comparer en jeu (debug), appliqués par `Client.Debug.PresetSwitcher` |
 
 La simulation ne touche ni `workspace` ni raycast : elle lit la table du stage (`Shared.Stages`), la même que celle
 dont le serveur tire les pièces. Elle tourne à **60 ticks par seconde**, quelle que soit la cadence des images.
@@ -43,8 +45,8 @@ haut) utilisée pour l'appui comme pour les murs.
 entrées, simule les ticks dus, puis affiche la position **interpolée** entre les deux derniers ticks
 (`Movement.interpolate`, fraction donnée par `FixedTimestep.alpha`). L'affichage a donc un tick de retard sur la
 simulation (17 ms), ce qui le rend régulier à toute cadence d'images. Le demi-tour affiché dure
-`MovementConfig.TURN_TIME` (le personnage pivote en passant face à la caméra) ; la simulation, elle, change de sens en
-un tick.
+`MovementConfig.TURN_TIME` (le personnage pivote en passant face à la caméra) ; dans la simulation, le sens du regard
+change en un tick, alors que la vitesse, elle, ne s'inverse jamais d'un coup (voir « Inertie »).
 
 ## États
 
@@ -83,8 +85,9 @@ réplique aux autres.
   en l'air.
 - **Descendre d'une plateforme traversable :** un appui sur bas au sol. Bas tenu depuis une chute rapide ne fait pas
   redescendre : il faut un nouvel appui.
-- **Saut en l'air :** un seul, rechargé à l'atterrissage ; avec une direction tenue, il relance dans cette direction
-  à `airMaxSpeed`. Marcher hors d'un bord ne le consomme pas.
+- **Saut en l'air :** un seul, rechargé à l'atterrissage. Avec une direction tenue, il annule l'élan contraire et
+  donne `airJumpRelaunchSpeed` dans cette direction ; pour `Novice` cette relance est nulle : le saut en l'air arrête
+  l'élan contraire, puis le contrôle en l'air repart de zéro. Marcher hors d'un bord ne le consomme pas.
 - **Tampon de saut :** un appui fait jusqu'à `JUMP_BUFFER_TICKS` ticks avant d'atterrir part à l'atterrissage (utile
   quand le saut en l'air est déjà pris).
 - **Orientation :** le personnage se tourne vers la direction tenue, au sol comme en l'air (`AIR_TURN`).
@@ -127,8 +130,10 @@ saut en l'air atteignent la plus haute (22 studs).
 | Stat | Valeur |
 |---|---|
 | Marche / course | 10 / 24 studs/s |
-| Accélération, freinage, freinage en demi-tour (sol) | 208 / 176 / 320 studs/s² |
-| Air : vitesse max, accélération, freinage | 19 studs/s, 88 / 24 studs/s² |
+| Accélération, freinage, freinage en demi-tour (sol) | 120 / 120 / 180 studs/s² |
+| Freinage sans direction pendant la préparation du saut | 0 (l'élan de la course est gardé jusqu'au décollage) |
+| Air : vitesse max, accélération, freinage | 19 studs/s, 48 / 10 studs/s² |
+| Relance du saut en l'air dans la direction tenue | 0 studs/s (il annule seulement l'élan contraire) |
 | Gravité, chute max, chute rapide | 120 studs/s², 45 / 70 studs/s |
 | Vitesse de saut haut / court / en l'air | 57,8 / 37,4 / 53,5 studs/s |
 | Élan gardé quand le saut haut est relâché tard | 16 studs/s |
@@ -159,24 +164,89 @@ Règles pour un prochain réglage :
 - **Changer une vitesse max sans changer la nervosité :** multiplier les accélérations par le même facteur.
 - La vitesse max en l'air suit la course (rapport 0,8) : avec un saut plus long, la portée du saut reste la même.
 
+### Inertie (issue #9, 2026-12-06)
+
+Demande de l'utilisateur : des mouvements plus posés, avec une vraie inertie au sol et en l'air. Les vitesses, les
+hauteurs de saut et les vitesses de chute, déjà validées, n'ont pas bougé. Chaque comportement a été réglé seul, dans
+l'ordre du tableau : l'utilisateur a comparé en jeu trois préréglages A / B / C (A : le réglage en place) et choisi par
+lettre, puis le choix a été figé avant le suivant.
+
+| Comportement | Avant | Retenu | Variantes écartées |
+|---|---|---|---|
+| Mise en vitesse (0 à 24 studs/s) | 0,12 s | **0,20 s** (accélération 120) | A : 0,12 s (208) ; C : 0,28 s (85) |
+| Arrêt après relâchement | 0,15 s, 1,4 stud de glisse | **0,20 s, 2,2 studs** (freinage 120) | A : 0,15 s (176) ; C : 0,27 s, 3,0 studs (90) |
+| Demi-tour en course | élan perdu en 0,08 s, 0,7 stud de glisse, −24 en 0,20 s | **élan perdu en 0,13 s, 1,4 stud, −24 en 0,33 s** (freinage 180) | A : freinage 320, −24 en 0,27 s ; C : comme B avec 4 ticks (0,07 s) d'arrêt avant de repartir, −24 en 0,38 s |
+| Élan d'un saut en course, direction relâchée à l'appui | 63 % au décollage, 0 % à l'atterrissage | **100 % au décollage, 60 % à l'atterrissage** (préparation sans freinage, frottement de l'air 10) | A : préparation qui freine, frottement 24 ; C : frottement 5, 80 % à l'atterrissage |
+| Élan d'un saut en course, direction tenue | 100 % au décollage, 79 % à l'atterrissage | inchangé (la vitesse revient à `airMaxSpeed` en 0,50 s au lieu de 0,22 s) | sans objet |
+| Portée du saut haut en course | 18,5 studs | **19,2 studs** | C de l'élan : 20,4 studs |
+| Contrôle en l'air (accélération) | 88 studs/s², 42 % de celle du sol | **48 studs/s², 40 %** | A : 88 (73 % du nouveau sol) ; C : 30 (25 %) |
+| De l'arrêt à 19 studs/s en l'air | 0,22 s | **0,40 s** | A : 0,22 s ; C : 0,63 s |
+| Changement de sens complet en l'air (+19 à −19) | 0,43 s | **0,80 s** | A : 0,43 s ; C : 1,27 s |
+| Saut haut sur place, direction tenue dès le décollage | 16,2 studs parcourus | **14,4 studs** | C : 12,2 studs |
+| Saut en l'air à contresens, depuis +19 studs/s | −19 d'un coup | **0 : l'élan contraire est annulé**, puis −19 en 0,40 s | A : −19 d'un coup ; B : −9,5 d'un coup |
+
+Colonne « Avant » : réglage de la PR #6, mesuré dans la simulation et en jeu avant tout changement. Les variantes
+écartées l'ont été par l'utilisateur après essai en jeu, par lettre et sans commentaire ; ce qu'on peut en retenir :
+
+- **Sol (C écarté) :** à 0,28 s et 3 studs de glisse, on s'arrête moins facilement où l'on veut. B est le bas de la
+  fourchette visée (0,20 à 0,30 s).
+- **Demi-tour avec temps d'arrêt (C écarté) :** la pause immobile avant de repartir n'a pas été retenue ; le code qui
+  la portait a été retiré plutôt que laissé à zéro. Si un personnage lourd en veut une, le principe essayé : une
+  stat de pause en ticks et un compteur dans l'état ; au tick où le freinage du demi-tour annule la vitesse, elle
+  reste nulle pendant la pause (état `Skid`), puis la course repart. La pause n'est due que si le demi-tour est
+  lancé plus vite que la marche (les petits ajustements restent vifs), et elle est oubliée si la direction est
+  relâchée ou si le personnage quitte le sol.
+- **Frottement de l'air très faible (C écarté) :** à 5 studs/s², tenir ou relâcher la direction en l'air ne change
+  presque plus rien (80 % de l'élan dans les deux cas) : relâcher n'est plus un moyen de ralentir.
+- **Contrôle en l'air à 25 % (C écarté) :** un changement de sens complet (1,27 s) ne tient plus dans un saut haut
+  (0,95 s).
+- **Relance du saut en l'air (A et B écartés) :** toute relance non nulle inverse la vitesse d'un coup, ce que le
+  brief exclut. À zéro, le saut en l'air reste un outil de retour vers le stage : il arrête l'élan contraire.
+
+Ce qui n'a pas changé, et pourquoi :
+
+- **Accélérations constantes.** Mise en vitesse et arrêt restent linéaires ; l'« élan brièvement conservé » à
+  l'arrêt vient de la glisse (2,2 studs), pas d'un délai avant le freinage.
+- **`airMaxSpeed` (19) et le sens du regard**, qui se retourne toujours en un tick, au sol comme en l'air.
+- **Chute rapide** : 70 pour 45 (× 1,56), en descente seulement, stat à part de la gravité. Déjà conforme.
+- **Hauteur des sauts** : à revoir avec la taille du stage (issue #10).
+
+Règles tirées de ce réglage :
+
+- **Une durée de mise en vitesse ou de freinage se règle en ticks** : `ticks = ⌈vitesse / (accélération / 60)⌉`. Pour
+  viser une durée, prendre `accélération = vitesse / durée` et vérifier le nombre de ticks avec l'outil de mesure.
+- **Le contrôle en l'air se règle en proportion de l'accélération au sol** (40 % pour `Novice`) : changer l'une sans
+  l'autre change ce rapport, que le joueur ressent plus que la valeur.
+- **Le frottement de l'air règle deux choses à la fois :** l'élan qui reste quand on relâche en l'air, et le temps que
+  met un saut en course à revenir à `airMaxSpeed`. Vérifier les deux lignes « Élan au saut » de l'outil de mesure.
+- **Les tests ne portent pas de durée en dur** : ils la calculent à partir des stats (`ticksFor`), sinon chaque
+  réglage casse des tests qui ne vérifient rien d'utile.
+
 ### Mesures de la simulation
 
 `lune run tools/measure-movement.luau` rejoue la simulation et imprime ces valeurs ; à relancer après chaque réglage.
+Un second argument mesure un préréglage avant de le retenir : `lune run tools/measure-movement.luau Novice B`.
 
 | Mesure | Valeur |
 |---|---|
-| Marche | 10,0 studs/s, atteinte en 0,05 s |
-| Course | 24,0 studs/s, atteinte en 0,12 s |
-| Arrêt depuis la course | 0,15 s, 1,4 stud de glisse |
-| Demi-tour en course | 0,20 s pour repartir à pleine vitesse, 0,7 stud de glisse |
+| Marche | 10,0 studs/s, atteinte en 0,08 s |
+| Course | 24,0 studs/s, atteinte en 0,20 s |
+| Arrêt depuis la course | 0,20 s, 2,2 studs de glisse |
+| Demi-tour en course | élan perdu en 0,13 s, 1,4 stud de glisse, pleine vitesse inverse en 0,33 s |
+| Élan d'un saut haut en course, direction tenue | 24,0 studs/s au décollage (100 %), 19,0 à l'atterrissage (79 %) |
+| Élan d'un saut haut en course, direction relâchée à l'appui | 24,0 au décollage (100 %), 14,3 à l'atterrissage (60 %) |
 | Délai de saut | 3 ticks (50 ms) |
 | Saut court | 5,52 studs, sommet en 0,30 s, 0,60 s en l'air |
 | Saut haut | 13,44 studs, sommet en 0,47 s, 0,95 s en l'air |
 | Hauteur selon la durée d'appui | 17 à 133 ms : 5,5 à 5,7 studs ; 167 ms : 6,7 ; 200 ms : 8,1 ; 267 ms : 10,4 ; 333 ms : 12,2 ; 433 ms et plus : 13,4 |
-| Saut haut en course | 18,5 studs de portée |
+| Saut haut en course | 19,2 studs de portée |
 | Saut en l'air | +11,44 studs ; saut haut + saut en l'air au sommet : 24,87 studs |
 | Chute depuis le sommet du saut haut | 0,48 s ; en chute rapide 0,20 s |
-| Contrôle aérien | 19 studs/s atteints en 0,22 s depuis l'arrêt |
+| Contrôle aérien | 48 studs/s², 40 % de l'accélération au sol ; 19 studs/s atteints en 0,40 s depuis l'arrêt |
+| Saut haut sur place, direction tenue dès le décollage | 14,4 studs parcourus |
+| Changement de sens en l'air | de +19 à 0 en 0,40 s, à −19 en 0,80 s |
+| Frottement de l'air, sans direction | 10 studs/s perdus par seconde ; arrêt depuis 19 studs/s en 1,92 s |
+| Saut en l'air à contresens, depuis +19 studs/s | −0,8 stud/s au tick du saut (élan annulé, un tick de contrôle aérien) |
 | Descente d'une plateforme | de 12 studs : 0,45 s ; de 22 studs : 0,68 s |
 
 ### Mesures en jeu
@@ -204,6 +274,27 @@ studs en 0,77 s, saut court 5,68 studs en 0,43 s, chute −62,0 et chute rapide 
 
 Non vérifié en jeu : la manette. Le MCP envoie des touches de manette, mais sans manette branchée le moteur n'en
 déclare aucune (`GetGamepadConnected` faux) ; seul l'appui sur `ButtonA` a été reçu (saut court de 5,49 studs).
+
+Inertie, playtest Studio du 2026-12-06 (clavier simulé par le MCP, lignes `[inertie]` de la sonde : simulation du
+joueur local relevée tick par tick, avec ses vraies entrées). « Avant » : réglage de la PR #6 ; « Après » : réglage
+retenu, outil de préréglages éteint.
+
+| Mesure en jeu | Avant | Après | Simulation (après) |
+|---|---|---|---|
+| Mise en vitesse, 0 à 24 studs/s | 0,12 s | 0,20 s | 0,20 s |
+| Arrêt depuis la course | 0,15 s, 1,4 stud | 0,20 s, 2,2 studs | 0,20 s, 2,2 studs |
+| Demi-tour en course, +24 à −24 | 0,20 s, élan perdu en 0,08 s, 0,7 stud de glisse | 0,33 s, élan perdu en 0,13 s, 1,4 stud | 0,33 s, 0,13 s, 1,4 stud |
+| Marche, 0 à 10 studs/s | non mesuré | 0,08 s | 0,08 s |
+| Saut haut en course, direction tenue | 100 % au décollage, 79 % à l'atterrissage | 100 %, 79 % | 100 %, 79 % |
+| Saut haut en course, direction relâchée à l'appui | 63 % au décollage, 0 % à l'atterrissage | 100 %, 60 % | 100 %, 60 % |
+| En l'air, de 0 à 19 studs/s | 0,22 s | 0,40 s | 0,40 s |
+| En l'air, de +19 à −19 studs/s | 0,43 s, élan perdu en 0,22 s | 0,80 s, élan perdu en 0,40 s | 0,80 s, 0,40 s |
+| Saut en l'air à contresens | +19 à −19 d'un coup | élan annulé au saut, puis −19 atteint 0,40 s plus tard (mesuré sous le préréglage C, même valeur) | 0 puis −19 en 0,40 s |
+| Saut haut (inchangé) | 13,44 studs, 0,95 s en l'air | 13,44 studs, 0,95 s | 13,44 studs, 0,95 s |
+| Saut haut + saut en l'air au sommet (inchangé) | non mesuré | 24,87 studs | 24,87 studs |
+| Course / marche | 24,0 / non mesuré | 24,0 / 10,0 studs/s | 24,0 / 10,0 |
+
+Non mesuré en jeu : le ressenti à la manette (stick analogique) et la chute rapide (stats inchangées).
 
 ## Pièges
 
@@ -267,6 +358,22 @@ déclare aucune (`GetGamepadConnected` faux) ; seul l'appui sur `ButtonA` a ét�
   de `FixedTimestep.spec` mesure la vitesse affichée image par image.
 - **Image très longue :** au-delà de `MAX_TICKS_PER_FRAME` ticks dus, le retard est abandonné (le jeu ralentit) plutôt
   que rattrapé en un bond.
+- **Le freinage de la préparation du saut est une stat à part** (`jumpSquatDeceleration`). Avec le freinage du sol,
+  sauter en relâchant la direction faisait perdre un quart de l'élan avant même le décollage (3 ticks de freinage) :
+  le saut « cassait » la course. À zéro, l'élan arrive entier au décollage, que la direction soit relâchée ou
+  ramenée à la marche (stick qui revient vers le centre à l'appui) ; une direction opposée tenue freine toujours.
+- **Relance du saut en l'air : une seule formule.** `airJumpRelaunchSpeed` est la vitesse donnée dans la direction
+  tenue si le personnage va moins vite dans ce sens ; à zéro, elle se réduit à « annuler l'élan contraire ». Ne pas
+  en faire deux comportements : un saut en l'air sur place avec une direction tenue ne donne alors rien, c'est voulu.
+- **Mesurer un changement de sens en l'air en jeu :** il dure 0,80 s, un saut haut 0,95 s ; l'accélération puis
+  l'inversion ne tiennent pas dans un saut du sol. Protocole : monter sur la plateforme basse (saut sur place depuis
+  le point d'apparition), saut haut, saut en l'air au sommet sans direction, puis la direction 0,5 s et son opposée
+  jusqu'au sol : 1,9 s en l'air.
+- **Le relevé d'inertie compte en l'air le tick du décollage et celui de l'atterrissage :** la vitesse horizontale
+  de ces deux ticks est calculée par les règles de l'air. Compté au sol, le tick de l'atterrissage donnait une mesure
+  en l'air qui s'arrêtait un tick trop tôt (14,5 au lieu de 14,3 studs/s).
+- **Un préréglage modifié ne se charge qu'au lancement du jeu :** Rojo pousse `Shared.MovementPresets` dans Studio en
+  mode Edit, mais une partie en cours garde les modules déjà chargés. Arrêter puis relancer.
 
 ## Vérifier en jeu
 
@@ -274,3 +381,38 @@ Sonde (Studio seulement) : mettre l'attribut `MovementProbe` de `Workspace` à v
 répliqué). `Client.Debug.MovementProbe` écrit alors dans la console, à partir de la position réellement affichée :
 à chaque atterrissage, la durée en l'air et la hauteur du sommet ; chaque seconde, les vitesses extrêmes et l'écart
 au plan de combat.
+
+La même sonde écrit des lignes `[inertie]`, relevées tick par tick sur la simulation du joueur (`Shared.InertiaMeter`,
+branché par `MovementController.onTick`), donc exactes au tick près et comparables à l'outil de mesure :
+
+- chaque changement de vitesse horizontale entre deux paliers, au sol ou en l'air : vitesses de départ et d'arrivée,
+  durée, déplacement, et pour un demi-tour le temps et la glisse jusqu'à la perte de l'élan
+  (`sol : +24.0 -> -24.0 studs/s en 0.33 s, déplacement -1.2 studs (élan perdu en 0.13 s, +1.4 studs de glisse)`) ;
+  pour un arrêt, la glisse est le déplacement ;
+- chaque passage en l'air : vitesse horizontale à l'appui sur saut, au décollage et à l'atterrissage, avec la part
+  gardée (`en l'air 0.95 s : +24.0 studs/s à l'appui, +24.0 au décollage (100 %), +14.3 à l'atterrissage (60 %)`).
+
+Une mesure se termine après `DebugConfig.INERTIA_QUIET_TICKS` ticks à vitesse constante, ou plus tôt si le
+personnage décolle ou atterrit ; « coupé par… » signale que la vitesse changeait encore à ce moment-là.
+
+### Comparer des réglages en jeu
+
+Outil de debug, Studio seulement, pour choisir un réglage à l'essai plutôt que sur une description :
+
+1. Écrire les variantes dans `Shared.MovementPresets` : `A` sans rien (le réglage en place), puis `B`, `C`… avec les
+   stats qu'elles remplacent et une phrase qui dit ce qu'elles changent. Donner à `title` ce que l'on compare.
+2. Les mesurer : `lune run tools/measure-movement.luau Novice B`.
+3. Lancer le jeu : un bandeau en haut de l'écran affiche le préréglage en cours ; la touche `P` (ou `Select` à la
+   manette) passe au suivant, appliqué à chaud au personnage local, sans relancer ni se reconnecter.
+4. Une fois le choix fait, reporter les valeurs dans les stats du personnage et ne laisser que `A`.
+
+Avec moins de deux préréglages, l'outil reste éteint (pas de bandeau, pas de touche) : c'est son état normal. Le
+préréglage en cours est l'attribut `MovementPreset` de `Workspace`, **côté client** : l'écrire dans le DataModel
+Client (console, MCP) change de préréglage, et les lignes `[inertie]` portent sa lettre. Ne pas l'écrire côté
+serveur : la touche l'écrit chez le client sans que le serveur le sache, et réécrire au serveur la valeur qu'il a déjà
+ne redescend pas. Les préréglages remplacent les stats du seul joueur local
+(`MovementController.setStatsOverride`) : rien n'est envoyé au serveur ni aux autres joueurs.
+
+Méthode qui a servi pour l'issue #9 : un seul comportement à la fois, trois préréglages gradués (l'existant et deux
+pas vers la cible), un scénario de deux minutes, le choix par lettre, puis on fige avant le comportement suivant.
+Quand deux variantes diffèrent par plus d'une stat, le dire dans leur phrase.

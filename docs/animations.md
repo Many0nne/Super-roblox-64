@@ -53,8 +53,10 @@ Choix faits avec les pistes par défaut :
   le personnage : pendant un demi-tour en course, la piste de course n'est ni relancée ni fondue (mesuré image par
   image : sa position de lecture avance sans saut, poids 1, vitesse de lecture de 2,14 à 0,40 puis 2,14). Si une
   autre piste joue (personnage sans temps d'atterrissage qui se pose avec de l'élan), le freinage prend la course
-  ralentie plutôt que de laisser la chute ou le repos glisser au sol. Avec les stats de `Novice`, ce cas n'arrive
-  pas : après les 4 ticks d'atterrissage, la vitesse est déjà retombée à celle de la marche.
+  ralentie plutôt que de laisser la chute ou le repos glisser au sol. Avec les stats de `Novice`, ce cas dure au plus
+  3 ticks (50 ms) : depuis le réglage de l'inertie (issue #9), un saut garde son élan, et un atterrissage à plus de
+  18 studs/s, direction relâchée, glisse encore plus vite que la marche après les 4 ticks d'atterrissage (calculé
+  d'après les stats, non mesuré en jeu).
 - **Préparation du saut :** la piste de saut commence par un accroupi (0,05 s) puis une extension ; la lancer dès
   `JumpSquat` (3 ticks, 50 ms) place l'accroupi sur la préparation et l'extension sur le décollage.
 - **Saut en l'air :** pas de piste distincte dans les pistes par défaut. La piste de saut repart du début, lue à 0,6 :

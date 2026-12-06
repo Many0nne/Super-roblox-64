@@ -13,6 +13,7 @@ local CameraController = require(script.Parent.CameraController)
 local DummyControls = require(script.Parent.Debug.DummyControls)
 local MovementController = require(script.Parent.MovementController)
 local MovementProbe = require(script.Parent.Debug.MovementProbe)
+local PresetSwitcher = require(script.Parent.Debug.PresetSwitcher)
 
 -- Le serveur construit le stage et l'identifie par un attribut du dossier
 local stageFolder = Workspace:WaitForChild(GameConfig.STAGE_FOLDER)
@@ -26,5 +27,6 @@ AnimationController.start()
 if RunService:IsStudio() then
 	MovementProbe.start()
 	AnimationProbe.start()
+	task.spawn(PresetSwitcher.start)
 	task.spawn(DummyControls.start)
 end
