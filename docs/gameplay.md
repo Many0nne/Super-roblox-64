@@ -78,7 +78,7 @@ Choix techniques qui en découlent :
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
   d'apparition, cadre de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
 - **Premier stage (test) :** un sol principal et deux plateformes traversables à des hauteurs différentes, en blocs
-  unis. Disposition originale, sans reprise d'un stage existant.
+  unis.
 
 ## Feuille de route
 
