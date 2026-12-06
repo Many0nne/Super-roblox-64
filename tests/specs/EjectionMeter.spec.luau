@@ -13,7 +13,7 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 	local STAGE = Stages.Test
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
-	local HIT = NOVICE.moves.GroundForward.hit
+	local HIT = NOVICE.moves.TiltForward.hit
 
 	-- Cette méthode permet de rejouer le coup d'élan sur une cible au repos au centre du sol, à un pourcentage
 	-- donné, et de rendre le relevé de la sonde avec l'éjection calculée.

@@ -164,9 +164,9 @@ return function(T, Loader)
 			T.expectNear(state.body.vx, STATS.runSpeed, 1e-6)
 			local startX = state.body.x
 			state = Fighter.step(state, input({ moveX = 1, run = true, attack = true }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.GroundForward)
+			T.expectEqual(state.moveId, Slots.TiltForward)
 			local previous = state.body.vx
-			state = run(state, RIGHT, Moves.duration(MOVES.GroundForward) - 2, function(_, after)
+			state = run(state, RIGHT, Moves.duration(MOVES.TiltForward) - 2, function(_, after)
 				T.expect(after.body.vx <= previous, "la vitesse ne remonte pas")
 				previous = after.body.vx
 			end)
@@ -178,10 +178,10 @@ return function(T, Loader)
 		T.it("choisit le coup au sol d'après les directions tenues", function()
 			local cases = {
 				{ input({ attack = true }), Slots.GroundNeutral, 1 },
-				{ input({ attack = true, moveX = 1, run = true }), Slots.GroundForward, 1 },
-				{ input({ attack = true, moveX = -1, run = true }), Slots.GroundForward, -1 },
-				{ input({ attack = true, up = true, jump = true }), Slots.GroundUp, 1 },
-				{ input({ attack = true, down = true }), Slots.GroundDown, 1 },
+				{ input({ attack = true, moveX = 1, run = true }), Slots.TiltForward, 1 },
+				{ input({ attack = true, moveX = -1, run = true }), Slots.TiltForward, -1 },
+				{ input({ attack = true, up = true, jump = true }), Slots.TiltUp, 1 },
+				{ input({ attack = true, down = true }), Slots.TiltDown, 1 },
 			}
 			for _, case in cases do
 				local state = Fighter.step(standing(0, 0), case[1], NOVICE, STAGE)
@@ -196,8 +196,8 @@ return function(T, Loader)
 			local state = Fighter.step(standing(0, 0), up, NOVICE, STAGE)
 			T.expectEqual(state.name, States.JumpSquat)
 			state = Fighter.step(state, input({ up = true, jump = true, attack = true }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.GroundUp)
-			state = run(state, up, Moves.duration(MOVES.GroundUp) - 1, function(_, after)
+			T.expectEqual(state.moveId, Slots.TiltUp)
+			state = run(state, up, Moves.duration(MOVES.TiltUp) - 1, function(_, after)
 				T.expect(after.body.grounded, "le saut est annulé")
 			end)
 			T.expectEqual(state.moveId, nil)
@@ -241,7 +241,7 @@ return function(T, Loader)
 				return s.body.x >= 39.4
 			end)
 			state = Fighter.step(state, input({ moveX = 1, run = true, attack = true }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.GroundForward)
+			T.expectEqual(state.moveId, Slots.TiltForward)
 			state = runUntil(state, NEUTRAL, function(s)
 				return not s.body.grounded
 			end, 40)
@@ -397,9 +397,9 @@ return function(T, Loader)
 		end)
 
 		T.it("touche du côté du regard seulement", function()
-			local tick = MOVES.GroundForward.startup + 1
-			local right = midMove(0, 0, 1, Slots.GroundForward, tick)
-			local left = midMove(0, 0, -1, Slots.GroundForward, tick)
+			local tick = MOVES.TiltForward.startup + 1
+			local right = midMove(0, 0, 1, Slots.TiltForward, tick)
+			local left = midMove(0, 0, -1, Slots.TiltForward, tick)
 			T.expectEqual(#Fighter.detectHits(right, NOVICE, { target("devant", 4, 0) }), 1)
 			T.expectEqual(#Fighter.detectHits(right, NOVICE, { target("derrière", -4, 0) }), 0)
 			T.expectEqual(#Fighter.detectHits(left, NOVICE, { target("derrière", -4, 0) }), 1)
@@ -408,9 +408,9 @@ return function(T, Loader)
 		T.it("chaque coup du kit touche là où son rôle l'annonce", function()
 			local cases = {
 				{ Slots.GroundNeutral, 0, target("au contact", 2.5, 0) },
-				{ Slots.GroundForward, 0, target("à distance", 4.5, 0) },
-				{ Slots.GroundUp, 0, target("au-dessus", 0.5, 6.5) },
-				{ Slots.GroundDown, 0, target("loin au ras du sol", 4.8, 0) },
+				{ Slots.TiltForward, 0, target("à distance", 4.5, 0) },
+				{ Slots.TiltUp, 0, target("au-dessus", 0.5, 6.5) },
+				{ Slots.TiltDown, 0, target("loin au ras du sol", 4.8, 0) },
 				{ Slots.AirNeutral, 10, target("derrière", -2.5, 9) },
 				{ Slots.AirNeutral, 10, target("devant", 2.5, 9) },
 				{ Slots.AirForward, 10, target("devant", 4, 10) },
@@ -424,9 +424,9 @@ return function(T, Loader)
 				T.expectEqual(#Fighter.detectHits(state, NOVICE, { victim }), 1, slot .. " sur une cible " .. victim.id)
 			end
 			-- Et pas ailleurs : le coup haut ne touche pas devant au ras du sol, le balayage ne touche pas en l'air
-			local up = midMove(0, 0, 1, Slots.GroundUp, MOVES.GroundUp.startup + MOVES.GroundUp.active)
+			local up = midMove(0, 0, 1, Slots.TiltUp, MOVES.TiltUp.startup + MOVES.TiltUp.active)
 			T.expectEqual(#Fighter.detectHits(up, NOVICE, { target("devant", 4, 0) }), 0)
-			local sweep = midMove(0, 0, 1, Slots.GroundDown, MOVES.GroundDown.startup + 1)
+			local sweep = midMove(0, 0, 1, Slots.TiltDown, MOVES.TiltDown.startup + 1)
 			T.expectEqual(#Fighter.detectHits(sweep, NOVICE, { target("en l'air", 2, 2) }), 0)
 		end)
 
@@ -648,7 +648,7 @@ return function(T, Loader)
 		end)
 
 		T.it("sort des limites à haut pourcentage et y perd une vie, pas à bas pourcentage", function()
-			local hit = MOVES.GroundForward.hit
+			local hit = MOVES.TiltForward.hit
 			-- Cette méthode permet de rejouer le coup d'élan sur une cible au repos à mi-chemin du bord droit, à un
 			-- pourcentage donné, et de dire si elle sort des limites.
 			local function knockedOut(percent: number): boolean
@@ -675,7 +675,7 @@ return function(T, Loader)
 		end)
 
 		T.it("éjecte plus loin une cible plus abîmée ou plus légère", function()
-			local hit = MOVES.GroundForward.hit
+			local hit = MOVES.TiltForward.hit
 			-- Cette méthode permet de mesurer jusqu'où va une cible pendant son étourdissement, selon son
 			-- pourcentage et son poids.
 			local function reach(percent: number, weight: number): number

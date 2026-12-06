@@ -23,16 +23,16 @@ return function(T, Loader)
 		end)
 
 		T.it("refuse un coup annoncé avant la fin possible du précédent", function()
-			local total = Moves.duration(MOVES.GroundForward)
+			local total = Moves.duration(MOVES.TiltForward)
 			local tolerance = CombatConfig.START_TOLERANCE_TICKS
-			local ok, reason = HitValidation.checkStart(MOVES, "GroundNeutral", "GroundForward", total - tolerance - 1)
+			local ok, reason = HitValidation.checkStart(MOVES, "GroundNeutral", "TiltForward", total - tolerance - 1)
 			T.expect(not ok, "trop tôt")
 			T.expectEqual(reason, Reasons.TooEarly)
 			T.expect(
-				HitValidation.checkStart(MOVES, "GroundNeutral", "GroundForward", total - tolerance),
+				HitValidation.checkStart(MOVES, "GroundNeutral", "TiltForward", total - tolerance),
 				"à la tolérance"
 			)
-			T.expect(HitValidation.checkStart(MOVES, "GroundNeutral", "GroundForward", total + 30), "bien après")
+			T.expect(HitValidation.checkStart(MOVES, "GroundNeutral", "TiltForward", total + 30), "bien après")
 		end)
 
 		T.it("accepte un coup après un coup aérien écourté par l'atterrissage", function()
@@ -54,7 +54,7 @@ return function(T, Loader)
 		end)
 
 		T.it("n'accepte un coup porté que dans la fenêtre active, à la tolérance près", function()
-			local move = MOVES.GroundForward
+			local move = MOVES.TiltForward
 			local from, to = Moves.window(move, move.hitboxes[1])
 			local tolerance = CombatConfig.WINDOW_TOLERANCE_TICKS
 			-- Cette méthode permet de valider un coup porté au contact, à un tick donné du coup.
@@ -74,7 +74,7 @@ return function(T, Loader)
 		end)
 
 		T.it("refuse une cible hors de portée plausible, du côté du regard annoncé", function()
-			local move = MOVES.GroundForward
+			local move = MOVES.TiltForward
 			local tick = move.startup + 1
 			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + HURTBOX.halfWidth
 			local margin = CombatConfig.RANGE_TOLERANCE

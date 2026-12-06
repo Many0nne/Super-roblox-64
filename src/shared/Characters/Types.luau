@@ -61,7 +61,7 @@ export type Character = {
 	animationSet: string,
 	-- Boîte dans laquelle le personnage peut être touché
 	hurtbox: CombatTypes.Hurtbox,
-	-- Kit de coups : un coup par emplacement (Shared.Combat.Moves.Slots)
+	-- Kit de coups : un coup par emplacement du moveset (Shared.Combat.Moves.Slots), au moins ceux de Moves.REQUIRED
 	moves: CombatTypes.MoveSet,
 	-- Poses provisoires des états de combat sans coup (clé : état de Shared.Combat.Fighter.States)
 	poses: { [string]: CombatTypes.Pose },

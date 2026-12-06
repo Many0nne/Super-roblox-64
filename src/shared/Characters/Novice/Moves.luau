@@ -27,8 +27,8 @@ local Moves: Types.MoveSet = {
 		},
 	},
 	-- Coup d'élan : lent et fort, grande portée devant. Le coup qui sort du stage à haut pourcentage.
-	GroundForward = {
-		id = "GroundForward",
+	TiltForward = {
+		id = "TiltForward",
 		label = "Coup d'élan",
 		air = false,
 		startup = 14,
@@ -49,8 +49,8 @@ local Moves: Types.MoveSet = {
 		},
 	},
 	-- Montant : anti-aérien, couvre le dessus de la tête, envoie à la verticale.
-	GroundUp = {
-		id = "GroundUp",
+	TiltUp = {
+		id = "TiltUp",
 		label = "Montant",
 		air = false,
 		startup = 6,
@@ -70,8 +70,8 @@ local Moves: Types.MoveSet = {
 		},
 	},
 	-- Balayage : touche au ras du sol, loin devant, et soulève la cible juste au-dessus de soi pour la suite.
-	GroundDown = {
-		id = "GroundDown",
+	TiltDown = {
+		id = "TiltDown",
 		label = "Balayage",
 		air = false,
 		startup = 5,

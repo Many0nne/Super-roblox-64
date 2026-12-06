@@ -9,6 +9,45 @@ return function(T, Loader)
 	local Phases = Moves.Phases
 
 	T.describe("Moves", function()
+		T.it("tient une structure de moveset commune : 21 emplacements en 4 catégories", function()
+			local counts = { Ground = 8, Air = 5, Special = 3, Defense = 5 }
+			local total = 0
+			for category, expected in counts do
+				T.expectEqual(#Moves.BY_CATEGORY[category], expected, "emplacements de " .. category)
+				total += expected
+			end
+			T.expectEqual(#Moves.ORDER, total, "tous les emplacements sont dans ORDER")
+
+			local seen = {}
+			for _, slot in Moves.ORDER do
+				T.expect(Slots[slot] == slot, slot .. " : absent de Slots")
+				T.expect(not seen[slot], slot .. " : en double dans ORDER")
+				T.expect(Moves.CATEGORY_OF[slot] ~= nil, slot .. " : sans catégorie")
+				seen[slot] = true
+			end
+			for slot in Slots do
+				T.expect(seen[slot], slot .. " : absent de ORDER")
+			end
+			-- Deux absences voulues : pas de spécial latéral, pas de projection haute ni basse
+			T.expectEqual(Slots.SpecialForward, nil)
+			T.expectEqual(Slots.ThrowUp, nil)
+			T.expectEqual(Slots.ThrowDown, nil)
+
+			-- Les emplacements exigés aujourd'hui sont un sous-ensemble de la structure
+			for _, slot in Moves.REQUIRED do
+				T.expect(seen[slot], slot .. " : exigé mais hors de la structure")
+			end
+		end)
+
+		T.it("accepte un kit qui laisse vide un emplacement réservé, pas un emplacement exigé", function()
+			local kit = table.clone(Characters.Novice.moves)
+			T.expectEqual(table.concat(Moves.validate(kit), " ; "), "", "kit du Novice, emplacements vides compris")
+			T.expectEqual(#Moves.filledSlots(kit), #Moves.REQUIRED, "le Novice remplit les emplacements exigés")
+
+			kit.AirUp = nil
+			T.expectEqual(table.concat(Moves.validate(kit), " ; "), "AirUp : coup manquant")
+		end)
+
 		T.it("chaque personnage a un kit complet et cohérent", function()
 			for id, character in Characters do
 				local problems = table.concat(Moves.validate(character.moves), " ; ")
@@ -91,14 +130,14 @@ return function(T, Loader)
 			T.expectEqual(slot, Slots.GroundNeutral)
 			T.expectEqual(facing, 1)
 			slot, facing = Moves.select(true, -1, false, false, 1, false)
-			T.expectEqual(slot, Slots.GroundForward)
+			T.expectEqual(slot, Slots.TiltForward)
 			T.expectEqual(facing, -1, "le coup avant se porte dans la direction tenue")
 			slot = Moves.select(true, 0.3, false, false, 1, false)
-			T.expectEqual(slot, Slots.GroundForward, "un stick peu incliné suffit")
-			T.expectEqual(Moves.select(true, 0, true, false, 1, false), Slots.GroundUp)
-			T.expectEqual(Moves.select(true, 0, false, true, 1, false), Slots.GroundDown)
+			T.expectEqual(slot, Slots.TiltForward, "un stick peu incliné suffit")
+			T.expectEqual(Moves.select(true, 0, true, false, 1, false), Slots.TiltUp)
+			T.expectEqual(Moves.select(true, 0, false, true, 1, false), Slots.TiltDown)
 			slot, facing = Moves.select(true, -1, true, false, 1, false)
-			T.expectEqual(slot, Slots.GroundUp, "haut l'emporte sur la direction")
+			T.expectEqual(slot, Slots.TiltUp, "haut l'emporte sur la direction")
 			T.expectEqual(facing, -1)
 		end)
 
@@ -121,7 +160,7 @@ return function(T, Loader)
 
 		T.it("signale un kit incohérent", function()
 			local broken = table.clone(Characters.Novice.moves)
-			broken.GroundUp = nil
+			broken.TiltUp = nil
 			local jab = table.clone(broken.GroundNeutral)
 			jab.startup = 0
 			jab.hitboxes =
@@ -133,7 +172,7 @@ return function(T, Loader)
 			local problems = table.concat(Moves.validate(broken), " ; ")
 			for _, expected in
 				{
-					"GroundUp : coup manquant",
+					"TiltUp : coup manquant",
 					"durées invalides",
 					"forme inconnue triangle",
 					"fenêtre hors de la fenêtre active",
@@ -151,7 +190,7 @@ return function(T, Loader)
 
 		T.it("borne l'enchaînement de deux coups", function()
 			local moves = Characters.Novice.moves
-			T.expectEqual(Moves.minimumInterval(moves.GroundForward), Moves.duration(moves.GroundForward))
+			T.expectEqual(Moves.minimumInterval(moves.TiltForward), Moves.duration(moves.TiltForward))
 			T.expectEqual(Moves.minimumInterval(moves.AirDown), moves.AirDown.landingLag)
 		end)
 	end)
