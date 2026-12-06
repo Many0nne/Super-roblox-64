@@ -1,17 +1,19 @@
 -- Préréglages de combat à comparer en jeu (outil de debug, Studio seulement) : chaque groupe fait varier un réglage
 -- global (Types.Tuning) le temps de choisir. Le préréglage en cours de chaque groupe est un attribut de Workspace,
 -- écrit par le serveur : il s'applique à tous. Client.Debug.PresetSwitcher les affiche et les fait défiler ;
--- `lune run tools/measure-combat.luau Novice knockback=B` les mesure. Voir docs/combat.md, « Comparer des réglages ».
+-- `lune run tools/measure-combat.luau Novice groupe=B` les mesure. Aucun groupe n'est déclaré quand tous les choix
+-- sont faits : l'outil reste alors éteint. Voir docs/combat.md, « Comparer des réglages ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
--- Un préréglage : sa lettre, ce qu'il change en une phrase (affichée à l'écran), et les réglages qu'il remplace.
+-- Un préréglage : sa lettre, ce qu'il change en une phrase (affichée à l'écran), et les réglages qu'il remplace (un
+-- nombre, ou une table entière comme les réglages du bouclier).
 export type Preset = {
 	id: string,
 	label: string,
-	overrides: { [string]: number },
+	overrides: { [string]: any },
 }
 
 -- Un groupe de préréglages : ce que l'on compare, l'attribut de Workspace qui porte la lettre en cours, la lettre
@@ -25,38 +27,22 @@ export type Group = {
 }
 
 local CombatPresets = {
-	groups = {
-		{
-			id = "knockback",
-			title = "Force d'éjection",
-			attribute = "KnockbackPreset",
-			default = "A",
-			presets = {
-				{ id = "A", label = "réglage retenu (× 0,8)", overrides = {} },
-				{
-					id = "B",
-					label = "éjection plus forte (× 1) : le premier réglage, les vies partent plus vite",
-					overrides = { knockbackScale = 1 },
-				},
-				{
-					id = "C",
-					label = "éjection plus faible (× 0,65) : il faut plus de dégâts pour sortir quelqu'un",
-					overrides = { knockbackScale = 0.65 },
-				},
-			},
-		},
-		{
-			id = "hitlag",
-			title = "Arrêt sur image",
-			attribute = "HitlagPreset",
-			default = "A",
-			presets = {
-				{ id = "A", label = "réglage retenu (3 à 8 images selon le coup)", overrides = {} },
-				{ id = "B", label = "aucun arrêt sur image", overrides = { hitlagScale = 0 } },
-				{ id = "C", label = "arrêt marqué (× 2 : 6 à 16 images)", overrides = { hitlagScale = 2 } },
-			},
-		},
-	} :: { Group },
+	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig.TUNING (force d'éjection
+	-- × 0,8 et arrêt sur image × 1, choix de l'utilisateur du 2026-12-06) et dans Shared.ShieldConfig (bouclier
+	-- « équilibré », même date). Pour la prochaine question de ressenti, déclarer ici un groupe, par exemple :
+	-- {
+	-- 	id = "knockback",
+	-- 	title = "Force d'éjection",
+	-- 	attribute = "KnockbackPreset",
+	-- 	default = "A",
+	-- 	presets = {
+	-- 		{ id = "A", label = "réglage retenu", overrides = {} },
+	-- 		{ id = "B", label = "éjection plus forte", overrides = { knockbackScale = 1 } },
+	-- 	},
+	-- },
+	-- puis lui donner une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de
+	-- Types.Tuning, ou une table entière (`shield`, partir d'une copie de ShieldConfig.STATS).
+	groups = {} :: { Group },
 }
 
 -- Cette méthode permet de retrouver un groupe par son identifiant lorsqu'un outil le demande ; nil s'il n'existe pas.

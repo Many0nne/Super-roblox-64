@@ -1,6 +1,7 @@
--- Combat côté serveur : reçoit les coups annoncés par les clients, les valide (Shared.Combat.HitValidation), puis
--- calcule les dégâts et l'éjection, qu'il fait appliquer à la cible. Le serveur est la référence des pourcentages
--- et de l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7). Voir docs/combat.md.
+-- Combat côté serveur : reçoit les coups et les boucliers annoncés par les clients, les valide
+-- (Shared.Combat.HitValidation), puis calcule les dégâts et l'éjection, ou le coup bloqué, qu'il fait appliquer à
+-- la cible. Le serveur est la référence des pourcentages, de la réserve des boucliers et de l'éjection appliquée ;
+-- le déplacement reste simulé par chaque client (issue #7). Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +17,8 @@ local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
+local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local MatchService = require(script.Parent.MatchService)
@@ -24,7 +27,9 @@ local CombatService = {}
 
 -- Combattant connu du combat. `model` : son modèle s'il est en jeu ; `position` : ses pieds vus par le serveur ;
 -- `launch` : applique une éjection (envoi au client du joueur, ou simulation du serveur pour le mannequin), avec
--- une phrase qui dit quel coup pour la sonde.
+-- une phrase qui dit quel coup pour la sonde ; `block` : applique un coup bloqué par son bouclier ; `guard` (combattant
+-- simulé par le serveur) : son bouclier est-il levé, et sa réserve. Sans `guard`, le serveur suit le bouclier
+-- d'après les annonces du client.
 export type Combatant = {
 	id: string,
 	name: string,
@@ -32,6 +37,8 @@ export type Combatant = {
 	model: () -> Model?,
 	position: () -> (number, number),
 	launch: (Types.Launch, string) -> (),
+	block: (Types.Block) -> (),
+	guard: (() -> (boolean, number))?,
 }
 
 -- Coup en cours ou dernier coup d'un joueur : emplacement, regard annoncé, heure de départ, arrêts sur image
@@ -46,6 +53,9 @@ type Attack = {
 
 local combatants: { [string]: Combatant } = {}
 local attacks: { [Player]: Attack } = {}
+-- Bouclier de chaque combattant tenu par un client, vu par le serveur, et le modèle auquel il se rapporte (un
+-- nouveau personnage repart d'une réserve pleine)
+local guards: { [string]: { guard: Shield.Guard, model: Model? } } = {}
 local playerIds: { [Player]: string } = {}
 -- Numéro des annonces (coup, étourdissement) écrites sur les modèles : il change à chaque annonce
 local stamp = 0
@@ -90,6 +100,82 @@ local function combatantOf(model: unknown): Combatant?
 	return nil
 end
 
+-- Cette méthode permet de donner l'heure du serveur en ticks lorsqu'on fait avancer une réserve de bouclier.
+local function nowTicks(): number
+	return os.clock() * MovementConfig.TICK_RATE
+end
+
+-- Cette méthode permet de lire la réserve de bouclier d'un combattant tenu par un client, avancée à maintenant,
+-- lorsqu'une annonce ou un coup le concerne ; elle repart pleine pour un nouveau personnage.
+local function guardOf(combatant: Combatant, tuning: Types.Tuning): Shield.Guard
+	local model = combatant.model()
+	local entry = guards[combatant.id]
+	local now = nowTicks()
+	if not entry or entry.model ~= model then
+		entry = { guard = Shield.newGuard(tuning.shield, now), model = model }
+		guards[combatant.id] = entry
+	end
+	entry.guard = Shield.advance(entry.guard, now, tuning.shield)
+	return entry.guard
+end
+
+-- Cette méthode permet d'annoncer sur le modèle d'un combattant l'état de son bouclier lorsqu'il change : levé
+-- (avec la réserve), cassé (avec la durée de l'étourdissement), ou baissé (nil). Les autres clients dessinent la
+-- bulle et jouent la pose.
+function CombatService.announceShield(model: Model?, kind: string?, value: number?)
+	if not model then
+		return
+	end
+	if kind then
+		stamp += 1
+		model:SetAttribute(ShieldConfig.ATTRIBUTE, string.format("%d:%s:%.2f", stamp, kind, value or 0))
+	else
+		model:SetAttribute(ShieldConfig.ATTRIBUTE, "")
+	end
+end
+
+-- Cette méthode permet de traiter l'annonce d'un bouclier lorsqu'un client le lève, le baisse ou le casse : levé,
+-- il doit avoir de quoi l'être (HitValidation.checkShield) ; un bouclier refusé reste baissé pour le serveur, et
+-- les coups qui le visent touchent. Baissé ou cassé, rien à contrôler : c'est au détriment du client.
+local function onShield(player: Player, defender: Combatant, kind: unknown)
+	local model = modelInPlay(defender)
+	if not model then
+		return
+	end
+	local tuning = CombatTuning.current()
+	local guard = guardOf(defender, tuning)
+	local now = guard.at
+	if kind == CombatConfig.SHIELD_UP then
+		local attack = attacks[player]
+		local elapsed = if attack then (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE else 0
+		local ok, reason = HitValidation.checkShield(
+			guard,
+			now,
+			defender.character.moves,
+			if attack then attack.moveId else nil,
+			elapsed
+		)
+		if not ok then
+			probe(string.format("bouclier refusé à %s : %s", defender.name, reason or "?"))
+			return
+		end
+		guard.up = true
+		CombatService.announceShield(model, ShieldConfig.KIND_UP, guard.reserve)
+	elseif kind == CombatConfig.SHIELD_DOWN then
+		-- Déjà baissé pour le serveur (bouclier refusé, ou cassé par un coup) : rien à annoncer
+		if guard.up then
+			guard.up = false
+			CombatService.announceShield(model, nil)
+		end
+	elseif kind == CombatConfig.SHIELD_BREAK and now >= guard.brokenUntil then
+		local stats = tuning.shield
+		guard.up = false
+		guard.reserve = 0
+		guard.brokenUntil = now + stats.breakStun
+		CombatService.announceShield(model, ShieldConfig.KIND_BREAK, stats.breakStun)
+	end
+end
+
 -- Cette méthode permet de traiter l'annonce d'un coup lorsqu'un client le lance : le coup doit exister dans son kit
 -- et pouvoir s'enchaîner sur le précédent ; il est alors retenu avec son heure de départ et annoncé aux autres clients.
 local function onStart(player: Player, attacker: Combatant, moveId: unknown, facing: unknown)
@@ -105,6 +191,12 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	if not ok or (facing ~= 1 and facing ~= -1) then
 		probe(string.format("coup refusé à %s : %s", attacker.name, reason or "regard invalide"))
 		return
+	end
+	-- Un coup lancé baisse le bouclier : un client ne peut pas attaquer derrière lui
+	local entry = guards[attacker.id]
+	if entry and entry.guard.up then
+		guardOf(attacker, CombatTuning.current()).up = false
+		CombatService.announceShield(model, nil)
 	end
 	attacks[player] = {
 		moveId = moveId :: string,
@@ -151,13 +243,60 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 
 	local hit = Moves.hitOf(move, move.hitboxes[hitboxIndex :: number])
+	local tuning = CombatTuning.current()
+	local side = if targetX > attackerX then 1 elseif targetX < attackerX then -1 else attack.facing
+	attack.struck[target.id] = true
+
+	-- Bouclier levé : le coup est bloqué, ni dégâts ni éjection
+	local guard = if target.guard then nil else guardOf(target, tuning)
+	local shielding, reserve
+	if target.guard then
+		shielding, reserve = target.guard()
+	else
+		shielding, reserve = (guard :: Shield.Guard).up, (guard :: Shield.Guard).reserve
+	end
+	if shielding then
+		local block = Shield.block(hit, reserve, side, tuning)
+		attack.hitlag += block.hitlag
+		if guard then
+			guard.reserve = block.shield
+			if block.broken then
+				guard.up = false
+				guard.brokenUntil = guard.at + block.hitlag + block.stun
+			end
+		end
+		if block.broken then
+			CombatService.announceShield(model, ShieldConfig.KIND_BREAK, block.stun)
+		else
+			CombatService.announceShield(model, ShieldConfig.KIND_UP, block.shield)
+		end
+		probe(
+			string.format(
+				"%s de %s bloqué par %s : réserve %.1f -> %.1f%s",
+				move.label,
+				attacker.name,
+				target.name,
+				reserve,
+				block.shield,
+				if block.broken then ", bouclier cassé" else string.format(", figé %d ticks", block.stun)
+			)
+		)
+		target.block(block)
+		return
+	end
+
 	local before = MatchService.percent(target.id)
 	local percent = Knockback.percentAfter(before, hit)
-	local side = if targetX > attackerX then 1 elseif targetX < attackerX then -1 else attack.facing
-	local launch =
-		Knockback.launch(hit, percent, target.character.movement.weight, attack.facing, side, CombatTuning.current())
-	attack.struck[target.id] = true
+	local launch = Knockback.launch(hit, percent, target.character.movement.weight, attack.facing, side, tuning)
 	attack.hitlag += launch.hitlag
+	if guard then
+		guard.stunnedUntil = guard.at + launch.hitlag + launch.hitstun
+		-- Touché pendant l'étourdissement d'une casse : il en sort avec la part de réserve rendue
+		if guard.brokenUntil > guard.at then
+			guard.brokenUntil = guard.at
+			guard.reserve = tuning.shield.max * tuning.shield.breakRefill
+		end
+	end
 	MatchService.setPercent(target.id, percent)
 	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local label = string.format("%s de %s sur %s à %d %%", move.label, attacker.name, target.name, before)
@@ -177,6 +316,7 @@ end
 -- Cette méthode permet de retirer un combattant du combat lorsqu'il quitte le jeu.
 function CombatService.unregister(id: string, player: Player?)
 	combatants[id] = nil
+	guards[id] = nil
 	if player then
 		playerIds[player] = nil
 		attacks[player] = nil
@@ -205,6 +345,13 @@ function CombatService.sendLaunch(player: Player, launch: Types.Launch)
 	remote:FireClient(player, CombatConfig.ACTION_LAUNCH, launch.vx, launch.vy, launch.hitstun, launch.hitlag)
 end
 
+-- Cette méthode permet d'envoyer un coup bloqué au client d'un joueur lorsque son bouclier l'a encaissé : c'est sa
+-- simulation qui l'applique.
+function CombatService.sendBlock(player: Player, block: Types.Block)
+	local remote = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
+	remote:FireClient(player, CombatConfig.ACTION_BLOCK, block.vx, block.stun, block.hitlag, block.shield, block.broken)
+end
+
 -- Cette méthode permet d'ouvrir le combat lorsque le serveur démarre : elle crée le RemoteEvent et traite les
 -- annonces des clients, dont chaque argument est contrôlé.
 function CombatService.start()
@@ -220,6 +367,8 @@ function CombatService.start()
 			onStart(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_HIT then
 			onHit(player, attacker, first, second)
+		elseif action == CombatConfig.ACTION_SHIELD then
+			onShield(player, attacker, first)
 		elseif action == CombatConfig.ACTION_END then
 			local model = attacker.model()
 			if model then

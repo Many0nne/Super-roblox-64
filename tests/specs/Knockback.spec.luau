@@ -1,10 +1,12 @@
 -- Vérifie les dégâts et l'éjection (Shared.Combat.Knockback) : pourcentage, vitesse selon le pourcentage et le
--- poids, direction, étourdissement, arrêt sur image, préréglages globaux et stats du vol d'éjection.
+-- poids, direction, étourdissement, arrêt sur image, réglages globaux retenus, mécanique des préréglages et stats
+-- du vol d'éjection.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Knockback = loader:require("src/shared/Combat/Knockback")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local CombatPresets = loader:require("src/shared/CombatPresets")
+	local ShieldConfig = loader:require("src/shared/ShieldConfig")
 	local Characters = loader:require("src/shared/Characters")
 
 	-- Réglages neutres : les tests de la formule ne dépendent pas du réglage global retenu (CombatConfig.TUNING)
@@ -88,35 +90,34 @@ return function(T, Loader)
 			)
 		end)
 
-		T.it("applique la force d'éjection globale, celle retenue comme celle de chaque préréglage", function()
+		T.it("applique la force d'éjection globale, celle retenue comme une autre", function()
 			local neutral = Knockback.speed(HIT, 100, REFERENCE, TUNING)
 			T.expectNear(
 				Knockback.speed(HIT, 100, REFERENCE, CombatConfig.TUNING),
 				neutral * CombatConfig.TUNING.knockbackScale
 			)
-			local group = CombatPresets.group("knockback")
-			local scales = {}
-			for _, preset in group.presets do
-				local tuning = CombatPresets.tuning({ knockback = preset.id })
-				T.expectNear(Knockback.speed(HIT, 100, REFERENCE, tuning), neutral * tuning.knockbackScale)
-				T.expect(not scales[tuning.knockbackScale], "deux préréglages de même force : " .. preset.id)
-				scales[tuning.knockbackScale] = true
+			for _, scale in { 0.65, 1, 1.25 } do
+				local tuning = { knockbackScale = scale, hitlagScale = 1 }
+				T.expectNear(Knockback.speed(HIT, 100, REFERENCE, tuning), neutral * scale)
 				-- Plus de force : plus d'étourdissement, le vol dure plus longtemps
-				T.expect(
-					Knockback.launch(HIT, 100, REFERENCE, 1, 1, tuning).hitstun
-						== Knockback.hitstun(HIT, neutral * tuning.knockbackScale)
+				T.expectEqual(
+					Knockback.launch(HIT, 100, REFERENCE, 1, 1, tuning).hitstun,
+					Knockback.hitstun(HIT, neutral * scale)
 				)
 			end
 		end)
 
-		T.it("applique les préréglages d'arrêt sur image", function()
+		T.it("applique le réglage global d'arrêt sur image", function()
 			T.expectEqual(Knockback.hitlag(HIT, TUNING), 6)
-			T.expectEqual(
-				Knockback.hitlag(HIT, CombatPresets.tuning({ hitlag = "A" })),
-				6 * CombatConfig.TUNING.hitlagScale
-			)
-			T.expectEqual(Knockback.hitlag(HIT, CombatPresets.tuning({ hitlag = "B" })), 0)
-			T.expectEqual(Knockback.hitlag(HIT, CombatPresets.tuning({ hitlag = "C" })), 12)
+			T.expectEqual(Knockback.hitlag(HIT, CombatConfig.TUNING), 6 * CombatConfig.TUNING.hitlagScale)
+			T.expectEqual(Knockback.hitlag(HIT, { knockbackScale = 1, hitlagScale = 0 }), 0)
+			T.expectEqual(Knockback.hitlag(HIT, { knockbackScale = 1, hitlagScale = 2 }), 12)
+		end)
+
+		T.it("garde les réglages retenus par l'utilisateur le 2026-12-06", function()
+			T.expectEqual(CombatConfig.TUNING.knockbackScale, 0.8)
+			T.expectEqual(CombatConfig.TUNING.hitlagScale, 1)
+			T.expectEqual(CombatConfig.TUNING.shield, ShieldConfig.STATS)
 		end)
 
 		T.it("dérive les stats du vol d'éjection sans toucher à celles du personnage", function()
@@ -137,7 +138,32 @@ return function(T, Loader)
 	end)
 
 	T.describe("CombatPresets", function()
-		T.it("chaque groupe part du réglage en place et porte des préréglages cohérents", function()
+		-- Groupe d'essai : la mécanique des préréglages doit marcher même quand aucun groupe n'est déclaré (tous
+		-- les choix de ressenti tranchés)
+		local TEST_GROUP = {
+			id = "essai",
+			title = "Essai",
+			attribute = "EssaiPreset",
+			default = "A",
+			presets = {
+				{ id = "A", label = "en place", overrides = {} },
+				{ id = "B", label = "plus fort", overrides = { knockbackScale = 1.5 } },
+				{ id = "C", label = "autre bouclier", overrides = { shield = { max = 1 } } },
+			},
+		}
+
+		-- Cette méthode permet de déclarer le groupe d'essai le temps d'un test lorsque la résolution des réglages
+		-- est vérifiée, puis de rendre la liste des groupes telle quelle.
+		local function withTestGroup(fn: () -> ())
+			table.insert(CombatPresets.groups, TEST_GROUP)
+			local ok, err = pcall(fn)
+			table.remove(CombatPresets.groups, table.find(CombatPresets.groups, TEST_GROUP))
+			if not ok then
+				error(err, 0)
+			end
+		end
+
+		T.it("chaque groupe déclaré part du réglage en place et porte des préréglages cohérents", function()
 			local attributes = {}
 			for _, group in CombatPresets.groups do
 				T.expect(not attributes[group.attribute], "attribut en double : " .. group.attribute)
@@ -152,37 +178,60 @@ return function(T, Loader)
 					seen[preset.id] = true
 					T.expect(#preset.label > 0, group.id .. "." .. preset.id .. " : libellé vide")
 					for key, value in preset.overrides do
-						T.expectEqual(type(CombatConfig.TUNING[key]), "number", key .. " n'est pas un réglage")
-						T.expectEqual(type(value), "number", key)
+						local current = CombatConfig.TUNING[key]
+						T.expect(current ~= nil, key .. " n'est pas un réglage")
+						T.expectEqual(type(value), type(current), key)
+						-- Table de réglages (bouclier) : remplacée entière, avec les mêmes clés et des nombres
+						if type(current) == "table" then
+							for name, number in current do
+								T.expectEqual(type(value[name]), type(number), key .. "." .. name)
+							end
+							for name in value do
+								T.expect(current[name] ~= nil, key .. "." .. name .. " inconnu")
+							end
+						end
 					end
 				end
 			end
 		end)
 
-		T.it("garde le réglage en place sans lettre ou avec une lettre inconnue", function()
+		T.it("donne le réglage en place sans groupe, sans lettre ou avec une lettre inconnue", function()
 			local before = table.clone(CombatConfig.TUNING)
 			for key, value in before do
 				T.expectEqual(CombatPresets.tuning({})[key], value)
-				T.expectEqual(CombatPresets.tuning({ knockback = "Z", hitlag = 3 })[key], value)
 			end
-			-- Appliquer un préréglage ne modifie pas le réglage en place
-			CombatPresets.tuning({ knockback = "B", hitlag = "C" })
+			withTestGroup(function()
+				for key, value in before do
+					T.expectEqual(CombatPresets.tuning({})[key], value)
+					T.expectEqual(CombatPresets.tuning({ essai = "Z" })[key], value)
+					T.expectEqual(CombatPresets.tuning({ essai = 3 })[key], value)
+				end
+			end)
+		end)
+
+		T.it("applique le préréglage choisi sans toucher au réglage en place", function()
+			local before = table.clone(CombatConfig.TUNING)
+			withTestGroup(function()
+				T.expectEqual(CombatPresets.tuning({ essai = "B" }).knockbackScale, 1.5)
+				T.expectEqual(CombatPresets.tuning({ essai = "B" }).hitlagScale, before.hitlagScale)
+				T.expectEqual(CombatPresets.tuning({ essai = "C" }).shield.max, 1)
+			end)
 			for key, value in before do
 				T.expectEqual(CombatConfig.TUNING[key], value, "CombatConfig.TUNING modifié : " .. key)
 			end
 		end)
 
 		T.it("passe au préréglage suivant et revient au premier après le dernier", function()
-			for _, group in CombatPresets.groups do
-				local presets = group.presets
-				for index, preset in presets do
-					T.expectEqual(CombatPresets.following(group, preset.id), presets[index % #presets + 1].id)
-				end
-				T.expectEqual(CombatPresets.following(group, nil), presets[1].id)
-				T.expectEqual(CombatPresets.find(group, "inconnu"), nil)
+			local presets = TEST_GROUP.presets
+			for index, preset in presets do
+				T.expectEqual(CombatPresets.following(TEST_GROUP, preset.id), presets[index % #presets + 1].id)
 			end
-			T.expect(CombatPresets.group("knockback") ~= nil)
-			T.expectEqual(CombatPresets.group("inconnu"), nil)
+			T.expectEqual(CombatPresets.following(TEST_GROUP, nil), presets[1].id)
+			T.expectEqual(CombatPresets.find(TEST_GROUP, "inconnu"), nil)
+			T.expectEqual(CombatPresets.group("essai"), nil)
+			withTestGroup(function()
+				T.expectEqual(CombatPresets.group("essai"), TEST_GROUP)
+			end)
 		end)
 	end)
 end

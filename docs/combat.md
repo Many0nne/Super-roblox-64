@@ -4,8 +4,8 @@ Coups de base, pourcentages de dégâts, éjection, vies et partie : format des 
 de test, mesures et pièges. Les valeurs vivent dans `src/shared` ; ce document dit où, et pourquoi elles sont ainsi.
 
 Périmètre de cette première passe (issue #17) : un kit « coups de base » sans coup spécial ni coup chargé, 3 vies, le
-dernier en jeu gagne. Pas encore : bouclier (issue #18), esquive, saisie, accroche au rebord, bots, menus, autorité
-serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
+dernier en jeu gagne. Puis le bouclier (issue #18, section « Bouclier »). Pas encore : esquive, saisie, accroche au
+rebord, bots, menus, autorité serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
 
 La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code, 9
 sont remplis. La section suivante dit lesquels et ce qu'il reste.
@@ -21,14 +21,16 @@ sont remplis. La section suivante dit lesquels et ce qu'il reste.
 | `Shared.Combat.Hitboxes` | Pur : zone placée dans le plan, boîte d'un combattant, recouvrement |
 | `Shared.Combat.Knockback` | Pur : pourcentage, vitesse et direction d'éjection, étourdissement, arrêt sur image, stats du vol |
 | `Shared.Combat.Fighter` | Pur : machine à états du combattant, au-dessus de `Shared.Movement` ; coups portés et reçus |
-| `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client |
+| `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client (coup, coup porté, bouclier) |
+| `Shared.Combat.Shield`, `Shared.ShieldConfig` | Pur : coup bloqué, casse, taille de la bulle, réserve vue par le serveur ; réglages du bouclier |
 | `Shared.Combat.Match` | Pur : vies, élimination, fin de partie, vainqueur |
 | `Shared.Combat.EjectionMeter` | Pur : relevé d'une éjection (sonde, outil de mesure) |
-| `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu, et réglages en vigueur dans la partie |
+| `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
 | `Client.MovementController` | Fait tourner `Fighter.step` pour le joueur local et pose son personnage |
 | `Client.CombatController` | Annonce les coups, détecte ceux qui touchent, applique les éjections reçues |
 | `Client.PoseController` | Joue les poses provisoires de tous les combattants |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
+| `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
 | `Server.CombatService` | Reçoit les annonces, les valide, calcule dégâts et éjection |
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
 | `Server.FighterSpawner` | Vie perdue hors limites, réapparition invulnérable, spectateur une fois éliminé |
@@ -56,7 +58,7 @@ Deux niveaux, donc : `Shared.Combat.Moves` tient la structure commune (`Slots`, 
 | | `DashAttack`, `SmashForward`, `SmashUp`, `SmashDown` | réservés (issue #28) |
 | Attaques aériennes | `AirNeutral`, `AirForward`, `AirBack`, `AirUp`, `AirDown` | implémentés |
 | Attaques spéciales | `SpecialNeutral`, `SpecialUp`, `SpecialDown` | réservés (issue #29) |
-| Actions défensives et prises | `Shield` | réservé (issue #18) |
+| Actions défensives et prises | `Shield` | action commune du moteur, pas un coup du kit (section « Bouclier ») |
 | | `DodgeRoll`, `Grab`, `ThrowForward`, `ThrowBack` | réservés (issue #30) |
 
 Deux absences volontaires : **pas de spécial latéral** (trois spéciaux, neutre, haut et bas) et **pas de projection
@@ -160,16 +162,24 @@ N ticks exactement).
 | `AttackLand` | `landingLag` ticks après un coup aérien interrompu par l'atterrissage | Aucun |
 | `Tumble` | Éjecté et étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu | Influence légère de la direction |
 | `Stunned` | Étourdi, posé au sol | Aucun ; glisse sur son élan |
+| `Shield`, `ShieldStun`, `ShieldDrop`, `ShieldBreak` | Bouclier : voir « Bouclier » | |
 
 Un tick (`Fighter.step`), dans l'ordre :
 
 1. **Appui** sur attaque : il ouvre le tampon.
 2. **Arrêt sur image** (`hitlag`) : rien ne bouge, ni le coup ni le corps ; à la fin, l'éjection reçue part.
 3. **Étourdissement** (`hitstun`) : vol d'éjection, ou glisse au sol.
-4. **Récupération d'atterrissage** (`landingLag`).
-5. **Coup** : départ d'un coup si le tampon est ouvert, puis avance du coup en cours. Un coup au sol s'arrête si
-   l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage.
-6. Sinon **déplacement libre** (`Movement.step`).
+4. **Étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
+5. **Récupération d'atterrissage** (`landingLag`).
+6. **Baisse du bouclier** (relâché sans saut).
+7. **Coup** en cours, sinon **bouclier** tenu (saut excepté), sinon départ d'un coup si le tampon est ouvert. Un coup
+   au sol s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage.
+8. Sinon **déplacement libre** (`Movement.step`).
+9. **Réserve du bouclier** : usure s'il est levé (casse à zéro), recharge sinon.
+
+`Fighter.step` et `Fighter.newState` prennent en dernier argument les réglages en vigueur (`Types.Tuning`,
+`CombatConfig.TUNING` par défaut) : le client et le mannequin leur passent `CombatTuning.current()`, pour qu'un
+préréglage de debug qui touche au bouclier s'applique.
 
 Coups portés : `Fighter.detectHits(état, personnage, cibles)` rend les cibles que recouvre une zone active ;
 `Fighter.registerHit` les marque (un coup ne touche qu'une fois chaque cible) et fige l'attaquant. Coup reçu :
@@ -214,6 +224,57 @@ plateformes traversables).
   (`Knockback.recoveryStats`). Le saut en l'air, lui, annule l'élan contraire à la direction tenue : c'est l'outil de
   retour vers le stage.
 
+## Bouclier
+
+Issue #18. Une action défensive commune à tous les personnages, pas un coup du kit : l'emplacement `Shield` du
+moveset reste vide, le moteur (`Shared.Combat.Fighter`) la donne à tout le monde avec les réglages de
+`Shared.ShieldConfig` (`Types.ShieldStats`, portés par `Types.Tuning.shield` pour qu'un préréglage de debug puisse
+les faire varier). Si un personnage doit un jour avoir son bouclier propre, ses réglages iront dans sa table.
+
+Touche `L`, boutons `L1`/`R1`, **tenus**. Règles retenues avec l'utilisateur le 2026-12-06 (d'après les épisodes
+modernes du genre ; seul le tout premier interdisait de sauter depuis le bouclier) :
+
+- **Au sol seulement.** En l'air, le bouton ne fait rien : le genre y donne une esquive aérienne, qui reste à faire
+  (issue #30). Le bouclier se lève hors d'un coup, d'un étourdissement, d'une récupération d'atterrissage et de la
+  préparation d'un saut. Le combattant s'arrête en glissant sur son élan ; glissé (ou poussé) hors du bord, le
+  bouclier tombe.
+- **Saut autorisé depuis le bouclier**, sans délai : le bouclier tombe et le saut part. **Rien d'autre** : ni
+  marcher ni attaquer avant d'avoir baissé le bouclier. Relâché, il se baisse en `dropLag` ticks (`ShieldDrop`), sans
+  protection ni action ; un appui sur attaque fait pendant la baisse est perdu.
+- **Protection totale** tant qu'il est levé : la bulle protège tout le corps, sa taille ne sert qu'à montrer la
+  réserve (pas de coup qui passe à côté d'une bulle réduite).
+- **Réserve** (`max` points) : s'use de `holdDrain` par tick levé (figement compris), se recharge de `regen` par tick
+  sinon. Un coup bloqué en retire ses dégâts × `damageScale`.
+- **Coup bloqué** : ni dégâts ni éjection. Arrêt sur image du coup pour les deux, puis le défenseur est poussé à
+  l'opposé de l'attaquant (`pushBase + pushPerDamage × dégâts` studs/s, freiné par le sol) et figé
+  (`stunBase + stunPerDamage × dégâts` ticks, état `ShieldStun`) ; s'il tient toujours le bouclier, il reste levé.
+- **Casse** : réserve à zéro (en le tenant ou sous un coup). Le coup qui casse ne fait ni dégâts ni éjection ; le
+  combattant reste debout sur place, étourdi `breakStun` ticks (`ShieldBreak`, pose à lui, boule jaune au-dessus de
+  la tête), puis la réserve repart à `breakRefill` (la moitié). Touché pendant cet étourdissement, il est éjecté
+  normalement et en sort aussitôt avec cette moitié.
+
+| État | Quand | Contrôle |
+|---|---|---|
+| `Shield` | Bouclier levé | Saut seulement |
+| `ShieldStun` | Figé après un coup bloqué (arrêt sur image compris) | Aucun ; glisse sur la poussée |
+| `ShieldDrop` | Baisse du bouclier relâché | Aucun |
+| `ShieldBreak` | Étourdi après une casse | Aucun |
+
+Rendu provisoire (`Client.ShieldDisplay`) : une bulle centrée sur le corps, de 1,3 stud de rayon (vide) à 3,3
+(pleine), bleue pleine et rouge vide, plus claire pendant le figement d'un coup bloqué. Poses `Shield` (accroupi,
+avant-bras croisés, aussi jouée pendant `ShieldStun`) et `ShieldBreak` (sonné) dans `Characters.<id>.poses`.
+
+**Réseau et contrôle du serveur.** Le client annonce `shield` (`up`, `down` ou `break` quand sa réserve s'est vidée en
+le tenant). Le serveur tient sa propre réserve (`Shield.Guard`, avancée à chaque annonce et à chaque coup avec les
+mêmes formules) et refuse un bouclier levé (`HitValidation.checkShield`) pendant l'étourdissement d'une casse ou
+d'une éjection reçue, réserve vide, ou avant la fin possible du dernier coup annoncé (`START_TOLERANCE_TICKS` près).
+Refusé, le bouclier reste baissé pour lui : les coups touchent. Un coup annoncé baisse le bouclier. Un bouclier
+tenu sans fin par un client modifié s'use quand même côté serveur et casse au bout de la réserve. Sur un bouclier
+levé, le serveur calcule le coup bloqué (`Shield.block`) et l'envoie au client (`block`), qui l'applique
+(`Fighter.applyBlock`) avec la réserve du serveur. Pour les autres clients, il écrit `CombatShield` sur le modèle :
+`numéro:up:réserve` (levé, à l'annonce ; chaque client en déduit l'usure), `numéro:break:ticks`, vide sinon. Le
+mannequin, simulé par le serveur, donne directement son état (`Combatant.guard`).
+
 ## Vies et partie
 
 Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
@@ -243,7 +304,9 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `start` | emplacement du coup, regard (1 ou -1) |
 | client → serveur | `end` | rien : coup interrompu avant son terme (atterrissage, coup reçu) |
 | client → serveur | `hit` | modèle de la cible, index de la zone |
+| client → serveur | `shield` | `up`, `down` ou `break` (réserve vidée en le tenant) |
 | serveur → client | `launch` | vitesse x et y, ticks d'étourdissement, ticks d'arrêt sur image |
+| serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |
 
 Déroulé : le client de l'attaquant simule son coup, cherche à chaque tick les cibles que recouvrent ses zones (là où
 il les voit), se fige tout de suite (arrêt sur image) et envoie `hit`. Le serveur valide, ajoute les dégâts, calcule
@@ -259,17 +322,23 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
   placée du côté du regard annoncé et agrandie de `RANGE_TOLERANCE` (8 studs), recouvre sa boîte là où le serveur
   la voit ; la cible est en jeu, a encore une vie, n'est ni invulnérable ni déjà touchée par ce coup ; la partie
   n'est pas finie.
+- `shield` levé : voir « Bouclier » (`HitValidation.checkShield`) ; sur une cible au bouclier levé, `hit` donne un coup
+  bloqué au lieu de dégâts et d'éjection.
 - Chaque argument est contrôlé en type ; une annonce refusée est ignorée (et écrite dans la console par la sonde).
 
 Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres clients : `CharacterId`,
-`CombatMove` (`numéro:emplacement`) et `CombatStun` (`numéro:ticks`).
+`CombatMove` (`numéro:emplacement`), `CombatStun` (`numéro:ticks`) et `CombatShield` (`numéro:up:réserve` ou
+`numéro:break:ticks`).
 
 **Limites restantes** (à lever avec l'autorité serveur du déplacement, issue #7) :
 
 - Le serveur ne sait pas si l'attaquant est au sol ou en l'air : il ne refuse pas un coup aérien annoncé au sol.
 - Les tolérances sont larges : un client modifié peut toucher jusqu'à 8 studs plus loin et 0,2 s hors fenêtre.
 - La cible applique elle-même son éjection : un client modifié peut l'ignorer. Son pourcentage et ses vies restent
-  ceux du serveur.
+  ceux du serveur. Même chose pour un coup bloqué et l'étourdissement d'une casse ; le serveur, lui, refuse le
+  bouclier tant que dure la casse.
+- Le serveur ne sait pas si le défenseur est au sol : il ne refuse pas un bouclier annoncé en l'air.
+- Un bouclier levé juste avant qu'un coup arrive peut, avec la latence, être annoncé après lui : le coup touche.
 - L'attaquant se fige avant la réponse du serveur : un coup refusé laisse quelques ticks d'arrêt sur image sans effet.
 - La détection se fait sur les positions vues par l'attaquant : avec de la latence, un coup peut toucher une cible
   qui, de son point de vue, était déjà partie.
@@ -294,10 +363,10 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 |---|---|
 | Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît |
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
+| `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable) et les zones actives du coup local (rouges) |
-| `V`, `B` | Préréglage suivant : force d'éjection, arrêt sur image |
-| Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant` |
-| Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés et relevé d'éjection dans la console |
+| Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
+| Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés, coups bloqués, boucliers refusés et relevé d'éjection dans la console |
 
 - `Participant` vrai (par défaut) : le mannequin compte dans la partie, avec 3 vies. Faux : il réapparaît sans fin et
   la partie se joue sans lui, pour enchaîner des mesures.
@@ -309,24 +378,44 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 ### Comparer des réglages en jeu
 
 `Shared.CombatPresets` porte des groupes de préréglages : chaque groupe fait varier un réglage global
-(`Types.Tuning`), et la lettre en cours est un attribut de `Workspace` écrit par le serveur (`KnockbackPreset`,
-`HitlagPreset`), donc valable pour tous. Le bandeau du haut de l'écran les affiche avec leur touche. `A` est le
-réglage en place ; une fois le choix fait, reporter la valeur dans `CombatConfig.TUNING` (ou dans les coups) et ne
-laisser que `A`.
+(`Types.Tuning`), et la lettre en cours est un attribut de `Workspace` écrit par le serveur (l'attribut du groupe,
+par exemple `KnockbackPreset`), donc valable pour tous. Un préréglage remplace un nombre, ou une table entière (les
+réglages du bouclier). Le bandeau du haut de l'écran les affiche avec leur touche (`COMBAT_KEYS` de
+`Client.Debug.PresetSwitcher`). `A` est le réglage en place ; une fois le choix fait, reporter la valeur dans
+`CombatConfig.TUNING` ou `Shared.ShieldConfig` (ou dans les coups) et **retirer le groupe et sa touche**.
 
-| Groupe | Touche | A (en place) | B | C |
-|---|---|---|---|---|
-| Force d'éjection | `V` | × 0,8 | × 1 | × 0,65 |
-| Arrêt sur image | `B` | × 1 (3 à 8 ticks selon le coup) | aucun | × 2 |
+**Aucun groupe en ce moment** : tous les choix sont faits, le bandeau ne montre rien (sauf un groupe de mouvement
+actif, `docs/movement.md`). La mécanique reste en place pour la prochaine question de ressenti
+(`Server.Debug.PresetService` crée toujours le RemoteEvent `DebugPreset`, `Shared.CombatTuning` résout une liste vide en
+`CombatConfig.TUNING`) ; un test la vérifie avec un groupe d'essai. Touches libres déjà utilisées et sans conflit :
+`V`, `B`, `N`. `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage avant de le retenir.
 
-`lune run tools/measure-combat.luau Novice knockback=B` mesure un préréglage avant de le retenir.
+Choix retenus, à garder en tête :
 
-Choix du 2026-12-06 : force d'éjection × 0,8 et arrêt sur image × 1, sur les variantes proposées alors (× 1,
-× 0,8, × 1,25 ; arrêt × 1, aucun, × 2). L'utilisateur a joué une partie de 13 minutes au réglage × 1, mais **n'a
-pas pu comparer en jeu** : la touche `O` de l'outil ne répondait pas chez lui (voir les pièges). Il a retenu × 0,8
-sur recommandation, parce que le retour vers le stage est court tant qu'il n'y a pas d'accroche au rebord
-(issue #22). Les variantes restent donc en place, sur d'autres touches, pour une vraie comparaison : `B` est le
-réglage de sa partie.
+| Réglage | Retenu | Variantes comparées | Décision |
+|---|---|---|---|
+| Force d'éjection | × 0,8 | × 1, × 0,65 (au départ × 1, × 0,8, × 1,25) | 2026-12-06 |
+| Arrêt sur image | × 1 (3 à 8 ticks selon le coup) | aucun, × 2 | 2026-12-06 |
+| Bouclier | « équilibré » (`Shared.ShieldConfig`) | « généreux », « fragile » (tableau ci-dessous) | 2026-12-06 |
+
+Force d'éjection et arrêt sur image : l'utilisateur a joué une partie de 13 minutes au réglage × 1, mais **n'a pas pu
+comparer en jeu** : la touche `O` de l'outil ne répondait pas chez lui (voir les pièges). Il a retenu × 0,8 sur
+recommandation, parce que le retour vers le stage est court tant qu'il n'y a pas d'accroche au rebord (issue #22),
+puis a confirmé son choix en demandant de retirer ces variantes (issue #18).
+
+Bouclier (issue #18) : les trois préréglages proposés en jeu sur la touche `N` ; « équilibré » retenu après le
+playtest, bulle et poses jugées lisibles.
+
+| Réglage | A : équilibré (retenu) | B : généreux | C : fragile |
+|---|---|---|---|
+| Réserve | 50 | 60 | 40 |
+| Usure tenu (par tick) | 0,12 | 0,08 | 0,16 |
+| Recharge baissé (par tick) | 0,08 | 0,12 | 0,06 |
+| Réserve retirée par point de dégâts | × 1,2 | × 0,9 | × 1,5 |
+| Figement (ticks) | 2 + 0,5 × dégâts | 2 + 0,4 × dégâts | 3 + 0,6 × dégâts |
+| Poussée (studs/s) | 5 + 1,1 × dégâts | 4 + 0,9 × dégâts | 6 + 1,3 × dégâts |
+| Étourdissement de casse | 150 ticks | 110 ticks | 200 ticks |
+| Baisse | 8 ticks | 6 ticks | 10 ticks |
 
 ## Mesures
 
@@ -381,9 +470,42 @@ Playtest Studio du 2026-12-06 (clavier simulé par le MCP, sonde `CombatProbe`),
 joueur, 4 pourcentages par coup. Tous les relevés sont **identiques à la simulation** (le mannequin tourne la même
 fonction sur le serveur) :
 
-- les neuf coups, 36 relevés, avec le premier réglage (force d'éjection × 1, aujourd'hui le préréglage `B`) ;
+- les neuf coups, 36 relevés, avec le premier réglage (force d'éjection × 1, écarté depuis) ;
 - après le choix de l'utilisateur, Coup d'élan et Montant, 8 relevés, avec le réglage en place (× 0,8) : 7,6 / 19,0 /
   33,8 / sorti en 2,52 s, et 6,8 / 19,2 / 37,7 / 62,3 studs.
+
+### Bouclier
+
+`lune run tools/measure-combat.luau`, réglage en place (préréglage « équilibré »). Cible à 0 %, réserve pleine :
+
+| Coup | Sans bouclier : % après, éloignement (studs) | Bloqué : % après, poussée (studs) | Figement (ticks) | Réserve retirée |
+|---|---|---|---|---|
+| Direct | 3 %, 1,0 | 0 %, 0,22 | 4 | 3,6 |
+| Coup d'élan | 14 %, 7,6 | 0 %, 1,57 | 9 | 16,8 |
+| Montant | 8 %, 6,8 | 0 %, 0,68 | 6 | 9,6 |
+| Balayage | 6 %, 3,9 | 0 %, 0,47 | 5 | 7,2 |
+| Toupie | 5 %, 1,8 | 0 %, 0,38 | 5 | 6,0 |
+| Fauchée | 9 %, 4,3 | 0 %, 0,81 | 7 | 10,8 |
+| Ruade | 11 %, 5,5 | 0 %, 1,08 | 8 | 13,2 |
+| Percée | 7 %, 4,2 | 0 %, 0,57 | 6 | 8,4 |
+| Talon plongeant | 10 %, 1,4 | 0 %, 0,93 | 7 | 12,0 |
+
+Coups répétés au plus vite (durée du coup + arrêt sur image) sur un bouclier plein tenu entre deux coups, pour les
+trois préréglages comparés par l'utilisateur (A retenu ; l'outil ne mesure plus que le réglage en place) :
+
+| Préréglage | Tenu jusqu'à la casse | Recharge de vide à plein | Coups d'élan avant casse | Directs avant casse | Étourdi après casse | Baisse |
+|---|---|---|---|---|---|---|
+| A | 7,0 s | 10,4 s | 3 (1,6 s) | 9 (2,4 s) | 2,50 s | 8 ticks |
+| B | 12,5 s | 8,3 s | 4 (2,4 s) | 15 (4,2 s) | 1,83 s | 6 ticks |
+| C | 4,2 s | 11,1 s | 2 (0,8 s) | 6 (1,5 s) | 3,33 s | 10 ticks |
+
+En jeu (playtest Studio du 2026-12-06, clavier simulé, préréglage A) : Direct bloqué par le mannequin, réserve
+−3,6 et figé 4 ticks, pourcentage resté à 0 ; coup bloqué envoyé au joueur, poussée de 1,57 stud (comme la
+simulation) et bouclier toujours levé ; Coup d'élan qui casse le bouclier, puis Coup d'élan pendant l'étourdissement
+éjecté normalement (0 → 14 %, 7,6 studs) ; bouclier du joueur tenu jusqu'à la casse, annoncé `break` aux autres ;
+saut depuis le bouclier sans baisse (`Shield` → `JumpSquat`), baisse de 8 ticks au relâchement, `J` pendant la baisse
+sans effet ; touches `N` et `G` pressées au clavier simulé ; bouclier annoncé pendant un coup refusé par le serveur
+(« coup en cours »). Non vérifié en jeu : un coup bloqué entre deux joueurs réels, la manette (`L1`/`R1`).
 
 Seules les durées de sortie dépendent de la position de la cible (à × 1, Coup d'élan à 150 % : sorti en 2,87 s en jeu
 avec la cible en x = -6,5 ; la simulation donne 2,87 s avec `x=-6.5` et 2,65 s au centre).
@@ -391,9 +513,9 @@ avec la cible en x = -6,5 ; la simulation donne 2,87 s avec `x=-6.5` et 2,65 s a
 | Vérification en jeu | Résultat |
 |---|---|
 | Chaque coup touche le mannequin (9 coups × 4 pourcentages) | 36 sur 36 après les deux corrections ci-dessous |
-| Arrêt sur image, Direct qui touche | état `Attack` pendant 0,300 s (15 + 3 ticks) ; 0,349 s avec le préréglage × 2 (15 + 6) |
+| Arrêt sur image, Direct qui touche | état `Attack` pendant 0,300 s (15 + 3 ticks) ; 0,349 s avec l'ancien préréglage × 2 (15 + 6) |
 | Force d'éjection, Coup d'élan à 50 % | 19,0 studs à × 0,8 (en place), 28,8 à × 1 ; Direct à 0 % : 1,5 stud à × 1, 2,4 à × 1,25 |
-| Touches de debug, pressées au clavier simulé | `V` et `B` changent le préréglage, `U` le pourcentage du mannequin, `H` l'affichage des zones |
+| Touches de debug, pressées au clavier simulé | `V` et `B` changeaient le préréglage (groupes retirés depuis), `U` le pourcentage du mannequin, `H` l'affichage des zones |
 | Poses pendant un vrai coup | épaule droite à 95° pendant le Direct, 175° pendant le Montant (valeurs des données) |
 | Vie perdue par le mannequin, hors limites | 3 → 2 → 1 → 0 ; réapparition 1,02 s après, invulnérable |
 | Vie perdue par le joueur (sorti en courant hors du stage) | 3 → 2 → 1 → 0 ; réapparition 1,02 s après, invulnérable 2,0 s |
@@ -442,9 +564,14 @@ latence), et la manette.
   comparer les variantes. Cause **non établie** : au clavier simulé du MCP, `O` et `I` changent bien le préréglage
   (appui reçu avec `gameProcessed` faux, aucune action liée à ces touches, pas de `PlayerModule` chargé). Deux
   pistes : une confusion de lecture (`O` et zéro, `I` et `l` ou `1`), ou un comportement propre à un vrai clavier.
-  Les touches sont passées à `V` et `B`, vérifiées au clavier simulé seulement : à confirmer sur un vrai clavier.
-  Deux règles à garder : **vérifier une touche de debug en la pressant** (un attribut écrit par le MCP ne prouve
+  Les touches sont passées à `V` et `B`, puis `N` pour le bouclier, toutes vérifiées au clavier simulé seulement ;
+  aucune n'a été confirmée explicitement sur un vrai clavier avant le retrait des groupes (issue #18). Deux règles à
+  garder : **vérifier une touche de debug en la pressant** (un attribut écrit par le MCP ne prouve
   rien sur la touche), et choisir des lettres qui ne se lisent pas comme un chiffre.
+- **Une session de jeu lancée juste après une modification peut porter l'ancien code** : la synchro de Rojo vers
+  Studio n'avait pas fini (relevé du 2026-12-06 : les préréglages retirés répondaient encore au premier Play). Avant
+  de conclure d'un playtest qui suit une modification, lire un marqueur du nouveau code dans la `Source` du module,
+  côté **Server**.
 - **Ne pas lire `Transform` dans `PreSimulation` pour vérifier une pose** : les fonctions branchées sur un même
   signal ne s'exécutent pas dans l'ordre de branchement, la lecture peut passer avant l'écriture. Lire dans
   `PostSimulation` (c'est ainsi que les poses ont été vérifiées).
@@ -468,6 +595,9 @@ latence), et la manette.
   envoyée à plus d'une quinzaine de studs du bord, à hauteur du sol, ne revient pas.
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
-- **12 emplacements du moveset sur 21 sont vides** (dash attack, smashes, spéciaux, bouclier, esquive, prises) : voir
+- **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas d'esquive aérienne (le bouton ne fait rien en
+  l'air, issue #30), pas de saisie pour punir un bouclier (issue #30), pas de poussée pour l'attaquant qui frappe un
+  bouclier.
+- **12 emplacements du moveset sur 21 sont vides** (dash attack, smashes, spéciaux, esquive, prises ; `Shield` reste vide, le bouclier venant du moteur) : voir
   « Structure du moveset ». Conséquence la plus lourde en jeu : sans spécial haut, un combattant éjecté n'a aucun
   moyen de récupération au-delà de son saut en l'air.

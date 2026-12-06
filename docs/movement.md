@@ -79,7 +79,7 @@ réplique aux autres.
 
 `Client.InputReader` rend à chaque tick `moveX` (-1 à 1), `run`, `jump`, `down`, plus `jumpPressed` et `downPressed`
 (appuis survenus depuis le tick précédent). Pour le combat il rend aussi `up` (haut tenu), `attack` et
-`attackPressed` (`docs/combat.md`) ; `special` et `shield` sont lus mais sans effet.
+`attackPressed`, et `shield` (bouclier tenu) (`docs/combat.md`) ; `special` est lu mais sans effet.
 
 - **Marche ou course : « appui franc ».** Au stick, l'inclinaison dose : sous `STICK_DEADZONE` rien, jusqu'à
   `STICK_RUN_THRESHOLD` une marche d'autant plus rapide que le stick est incliné, au-delà la course. Au clavier et à
@@ -416,8 +416,8 @@ Outil de debug, Studio seulement, pour choisir un réglage à l'essai plutôt qu
 4. Une fois le choix fait, reporter les valeurs dans les stats du personnage et ne laisser que `A`.
 
 Avec moins de deux préréglages, le groupe de mouvement reste éteint (pas de ligne au bandeau, pas de touche) : c'est
-son état normal. Le même bandeau porte les groupes de combat (force d'éjection, arrêt sur image, touches `V` et
-`B`), qui eux passent par le serveur : voir `docs/combat.md`. Le
+son état normal. Le même bandeau porte les groupes de combat, qui eux passent par le serveur (aucun en ce moment) :
+voir `docs/combat.md`. Le
 préréglage en cours est l'attribut `MovementPreset` de `Workspace`, **côté client** : l'écrire dans le DataModel
 Client (console, MCP) change de préréglage, et les lignes `[inertie]` portent sa lettre. Ne pas l'écrire côté
 serveur : la touche l'écrit chez le client sans que le serveur le sache, et réécrire au serveur la valeur qu'il a déjà

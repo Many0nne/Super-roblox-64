@@ -229,6 +229,9 @@ local function addPlayer(player: Player, stage: Types.Stage)
 			launch = function(launch)
 				CombatService.sendLaunch(player, launch)
 			end,
+			block = function(block)
+				CombatService.sendBlock(player, block)
+			end,
 		}, player)
 	end
 	FighterSpawner.spawn(player, stage)

@@ -1,7 +1,7 @@
 -- Mannequin de test (Studio seulement) : un deuxième combattant sans entrées, simulé par le serveur avec la même
 -- machine à états que les joueurs (Shared.Combat.Fighter). Il encaisse les coups, est éjecté, sort des limites et
 -- réapparaît ; la caméra le cadre. On le pilote par ses attributs (PlanePosition, Enabled, DebugPercent,
--- Participant) ou par les touches de debug du client. Voir docs/stage-camera.md et docs/combat.md.
+-- Participant, DebugShield) ou par les touches de debug du client. Voir docs/stage-camera.md et docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -9,12 +9,14 @@ local Workspace = game:GetService("Workspace")
 
 local Characters = require(ReplicatedStorage.Shared.Characters)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local CombatTuning = require(ReplicatedStorage.Shared.CombatTuning)
 local DebugConfig = require(ReplicatedStorage.Shared.DebugConfig)
 local EjectionMeter = require(ReplicatedStorage.Shared.Combat.EjectionMeter)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
@@ -31,8 +33,9 @@ local BODY_COLOR = Color3.fromRGB(226, 88, 88)
 local ANTI_GRAVITY_NAME = "AntiGravity"
 -- Rang du mannequin au HUD : après les joueurs
 local HUD_ORDER = 1000
--- Le mannequin ne tient aucune touche
-local NO_INPUT = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
+-- Le mannequin ne tient aucune touche, sauf le bouclier quand on le lui demande (attribut DebugShield)
+local NO_INPUT = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false, shield = false }
+local SHIELD_INPUT = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false, shield = true }
 
 -- Blocs de la silhouette : taille et position par rapport au centre du corps, de face vers -Z comme un rig (le
 -- modèle est tourné vers son regard : la caméra le voit de profil)
@@ -102,8 +105,10 @@ function TestDummy.start(stage: Types.Stage)
 	-- Deuxième point d'apparition : face au premier joueur, près du centre du stage
 	local spawn = stage.spawnPoints[math.min(2, #stage.spawnPoints)]
 	local model, root = createModel()
-	local state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage)
+	local state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
 	local accumulator = 0
+	-- Dernier état du bouclier annoncé aux clients ("up", "break" ou nil)
+	local announcedShield: string? = nil
 	local meter = EjectionMeter.new()
 	-- Hors du jeu : en attente de réapparition, ou éliminé jusqu'à la partie suivante
 	local down = false
@@ -113,6 +118,7 @@ function TestDummy.start(stage: Types.Stage)
 	model:SetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE, true)
 	model:SetAttribute(DebugConfig.DUMMY_PARTICIPANT_ATTRIBUTE, true)
 	model:SetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE, 0)
+	model:SetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE, false)
 	model:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, ROOT_HEIGHT)
 	model:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, character.id)
 
@@ -150,7 +156,7 @@ function TestDummy.start(stage: Types.Stage)
 	-- Cette méthode permet de remettre le mannequin sur son point d'apparition lorsqu'il réapparaît ou qu'une
 	-- partie commence ; `shielded` : invulnérable un court instant.
 	local function respawn(shielded: boolean)
-		state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage)
+		state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
 		meter.record = nil
 		down = false
 		refreshPresence()
@@ -198,7 +204,13 @@ function TestDummy.start(stage: Types.Stage)
 				if Workspace:GetAttribute(DebugConfig.COMBAT_PROBE_ATTRIBUTE) == true then
 					EjectionMeter.begin(meter, state.body.x, state.body.y, launch, label)
 				end
-				state = Fighter.applyHit(state, launch)
+				state = Fighter.applyHit(state, launch, CombatTuning.current())
+			end,
+			block = function(block)
+				state = Fighter.applyBlock(state, block)
+			end,
+			guard = function()
+				return Fighter.isShielding(state), state.shield
 			end,
 		})
 		eliminated = false
@@ -237,6 +249,31 @@ function TestDummy.start(stage: Types.Stage)
 			end
 			model:SetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE, nil)
 			model:SetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE, following)
+		elseif action == "shield" then
+			model:SetAttribute(
+				DebugConfig.DUMMY_SHIELD_ATTRIBUTE,
+				model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) ~= true
+			)
+		end
+	end
+
+	-- Cette méthode permet d'annoncer aux clients l'état du bouclier du mannequin lorsqu'il change (levé, cassé,
+	-- baissé), comme le serveur le fait pour un joueur : ils dessinent la bulle et jouent la pose.
+	local function announceShield()
+		local kind = if Fighter.isShielding(state)
+			then ShieldConfig.KIND_UP
+			elseif state.name == Fighter.States.ShieldBreak then ShieldConfig.KIND_BREAK
+			else nil
+		if kind == announcedShield then
+			return
+		end
+		announcedShield = kind
+		if kind == ShieldConfig.KIND_UP then
+			CombatService.announceShield(model, kind, state.shield)
+		elseif kind == ShieldConfig.KIND_BREAK then
+			CombatService.announceShield(model, kind, state.shieldBreak + state.hitlag)
+		else
+			CombatService.announceShield(model, nil)
 		end
 	end
 
@@ -256,7 +293,14 @@ function TestDummy.start(stage: Types.Stage)
 		-- Téléportation : le mannequin repart au repos (ou en chute) du point demandé, centre du corps
 		local position = model:GetAttribute(DebugConfig.DUMMY_POSITION_ATTRIBUTE)
 		if typeof(position) == "Vector2" then
-			state = Fighter.newState(position.X, position.Y - ROOT_HEIGHT, state.body.facing, character, stage)
+			state = Fighter.newState(
+				position.X,
+				position.Y - ROOT_HEIGHT,
+				state.body.facing,
+				character,
+				stage,
+				CombatTuning.current()
+			)
 			meter.record = nil
 		end
 	end)
@@ -290,8 +334,11 @@ function TestDummy.start(stage: Types.Stage)
 		local ticks
 		ticks, accumulator =
 			FixedTimestep.advance(accumulator, dt, MovementConfig.TICK_DURATION, MovementConfig.MAX_TICKS_PER_FRAME)
+		local tuning = CombatTuning.current()
+		local input = if model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) == true then SHIELD_INPUT else NO_INPUT
 		for _ = 1, ticks do
-			state = Fighter.step(state, NO_INPUT, character, stage)
+			state = Fighter.step(state, input, character, stage, tuning)
+			announceShield()
 			local outside = StageGeometry.isOutsideBlastZone(stage, state.body.x, state.body.y)
 			local record = EjectionMeter.push(meter, state, outside)
 			if record then

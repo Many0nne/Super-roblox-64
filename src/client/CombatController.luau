@@ -1,6 +1,7 @@
--- Combat du joueur local : annonce au serveur les coups lancés, cherche les cibles touchées à chaque tick de la
--- simulation et les lui signale, et applique au combattant local les éjections que le serveur lui envoie. Le serveur
--- reste la référence des pourcentages, des vies et de l'éjection appliquée. Voir docs/combat.md, « Réseau ».
+-- Combat du joueur local : annonce au serveur les coups lancés et le bouclier (levé, baissé, cassé), cherche les
+-- cibles touchées à chaque tick de la simulation et les lui signale, et applique au combattant local les éjections
+-- et les coups bloqués que le serveur lui envoie. Le serveur reste la référence des pourcentages, des vies, de la
+-- réserve du bouclier et de l'éjection appliquée. Voir docs/combat.md, « Réseau ».
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -71,22 +72,32 @@ end
 -- tick par tick pour annoncer ses coups, signaler ceux qui touchent et lui faire encaisser ceux qu'il reçoit.
 function CombatController.start(stage: StageTypes.Stage)
 	local remote = ReplicatedStorage:WaitForChild(CombatConfig.REMOTE) :: RemoteEvent
-	-- Éjections envoyées par le serveur, appliquées au tick suivant de la simulation
+	-- Éjections et coups bloqués envoyés par le serveur, appliqués au tick suivant de la simulation
 	local launches: { Types.Launch } = {}
+	local blocks: { Types.Block } = {}
 	-- Dernier coup annoncé, et modèle pour lequel il l'a été (un nouveau personnage repart de zéro)
 	local announcedSeq = 0
 	local announcedModel: Model? = nil
 	local meter = EjectionMeter.new()
 
-	remote.OnClientEvent:Connect(function(action, vx, vy, hitstun, hitlag)
+	remote.OnClientEvent:Connect(function(action, first, second, third, fourth, fifth)
 		if
 			action == CombatConfig.ACTION_LAUNCH
-			and typeof(vx) == "number"
-			and typeof(vy) == "number"
-			and typeof(hitstun) == "number"
-			and typeof(hitlag) == "number"
+			and typeof(first) == "number"
+			and typeof(second) == "number"
+			and typeof(third) == "number"
+			and typeof(fourth) == "number"
 		then
-			table.insert(launches, { vx = vx, vy = vy, hitstun = hitstun, hitlag = hitlag })
+			table.insert(launches, { vx = first, vy = second, hitstun = third, hitlag = fourth })
+		elseif
+			action == CombatConfig.ACTION_BLOCK
+			and typeof(first) == "number"
+			and typeof(second) == "number"
+			and typeof(third) == "number"
+			and typeof(fourth) == "number"
+			and typeof(fifth) == "boolean"
+		then
+			table.insert(blocks, { vx = first, stun = second, hitlag = third, shield = fourth, broken = fifth })
 		end
 	end)
 
@@ -98,17 +109,35 @@ function CombatController.start(stage: StageTypes.Stage)
 			announcedModel = model
 			announcedSeq = 0
 			table.clear(launches)
+			table.clear(blocks)
 			meter.record = nil
 		end
 
-		-- Coups reçus : le dernier l'emporte s'il y en a plusieurs dans le même tick
+		-- Coups reçus, bloqués puis non bloqués : le dernier l'emporte s'il y en a plusieurs dans le même tick
+		local tuning = CombatTuning.current()
+		for _, block in blocks do
+			state = Fighter.applyBlock(state, block)
+		end
+		table.clear(blocks)
 		for _, launch in launches do
 			if probing then
 				EjectionMeter.begin(meter, state.body.x, state.body.y, launch, "joueur local")
 			end
-			state = Fighter.applyHit(state, launch)
+			state = Fighter.applyHit(state, launch, tuning)
 		end
 		table.clear(launches)
+
+		-- Bouclier : levé, baissé, ou cassé en le tenant (une casse par un coup bloqué vient du serveur, qui la connaît)
+		local wasShielding, isShielding = Fighter.isShielding(previous), Fighter.isShielding(state)
+		if isShielding and not wasShielding then
+			remote:FireServer(CombatConfig.ACTION_SHIELD, CombatConfig.SHIELD_UP)
+		elseif wasShielding and not isShielding then
+			local broken = state.name == Fighter.States.ShieldBreak and state.hitlag == 0
+			remote:FireServer(
+				CombatConfig.ACTION_SHIELD,
+				if broken then CombatConfig.SHIELD_BREAK else CombatConfig.SHIELD_DOWN
+			)
+		end
 
 		-- Annonces : départ d'un coup, et fin quand il est interrompu avant son terme (atterrissage, coup reçu)
 		if state.moveId and state.moveSeq ~= announcedSeq then
@@ -123,7 +152,6 @@ function CombatController.start(stage: StageTypes.Stage)
 
 		-- Coups portés : l'attaquant se fige tout de suite, le serveur décide des dégâts et de l'éjection
 		if state.moveId then
-			local tuning = CombatTuning.current()
 			for _, strike in Fighter.detectHits(state, character, collectTargets(model)) do
 				state = Fighter.registerHit(state, strike.id, Knockback.hitlag(strike.hit, tuning))
 				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox)

@@ -1,4 +1,5 @@
--- Point d'entrée du client : démarre la caméra, les contrôles, le combat, les animations et l'interface.
+-- Point d'entrée du client : démarre la caméra, les contrôles, le combat, les animations, le rendu des boucliers et
+-- l'interface.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -18,6 +19,7 @@ local MovementController = require(script.Parent.MovementController)
 local MovementProbe = require(script.Parent.Debug.MovementProbe)
 local PoseController = require(script.Parent.PoseController)
 local PresetSwitcher = require(script.Parent.Debug.PresetSwitcher)
+local ShieldDisplay = require(script.Parent.ShieldDisplay)
 
 -- Le serveur construit le stage et l'identifie par un attribut du dossier
 local stageFolder = Workspace:WaitForChild(GameConfig.STAGE_FOLDER)
@@ -27,6 +29,7 @@ CameraController.start(stage)
 MovementController.start(stage)
 AnimationController.start()
 PoseController.start()
+ShieldDisplay.start()
 -- Ils attendent ce que le serveur publie (RemoteEvent du combat, état de la partie) : sans bloquer le reste
 task.spawn(CombatController.start, stage)
 task.spawn(HudController.start)

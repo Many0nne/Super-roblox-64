@@ -1,5 +1,9 @@
 -- Réglages du combat communs à tous les personnages (les coups propres à chacun sont dans Shared.Characters).
 -- Durées en ticks de simulation (1/60 s) sauf mention contraire, vitesses en studs/s. Voir docs/combat.md.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
+
 local CombatConfig = {
 	-- Partie : vies par combattant, invulnérabilité à la réapparition (secondes), délai avant la partie suivante
 	-- (secondes), plafond du pourcentage
@@ -40,21 +44,30 @@ local CombatConfig = {
 	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
 	GROUND_REFLECT = 0.7,
 
-	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) en proposent des variantes.
+	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) peuvent en proposer des variantes.
 	-- Force d'éjection × 0,8 : choix de l'utilisateur du 2026-12-06, pour que les vies durent tant que le retour
 	-- vers le stage est court (pas encore d'accroche au rebord)
+	-- Arrêt sur image × 1 : même choix, même date. Bouclier : réglages de Shared.ShieldConfig
 	TUNING = {
 		knockbackScale = 0.8,
 		hitlagScale = 1,
+		shield = ShieldConfig.STATS,
 	},
 
-	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "end" (coup interrompu)
-	-- et "hit" (cible, zone) ; le serveur envoie "launch" (éjection à appliquer) au client de la cible
+	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "end" (coup interrompu),
+	-- "hit" (cible, zone) et "shield" (bouclier levé, baissé ou cassé) ; le serveur envoie "launch" (éjection à
+	-- appliquer) ou "block" (coup bloqué) au client de la cible
 	REMOTE = "Combat",
 	ACTION_START = "start",
 	ACTION_END = "end",
 	ACTION_HIT = "hit",
+	ACTION_SHIELD = "shield",
 	ACTION_LAUNCH = "launch",
+	ACTION_BLOCK = "block",
+	-- Ce qu'annonce "shield"
+	SHIELD_UP = "up",
+	SHIELD_DOWN = "down",
+	SHIELD_BREAK = "break",
 	-- Validation du serveur : avance ou retard toléré (ticks) entre son horloge et la fenêtre active du coup, marge
 	-- (studs) ajoutée aux zones pour juger la portée, et avance tolérée (ticks) pour enchaîner un coup sur le précédent
 	WINDOW_TOLERANCE_TICKS = 12,

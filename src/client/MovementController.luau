@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Characters = require(Shared.Characters)
 local CharacterTypes = require(Shared.Characters.Types)
+local CombatTuning = require(Shared.CombatTuning)
 local Fighter = require(Shared.Combat.Fighter)
 local FixedTimestep = require(Shared.FixedTimestep)
 local GameConfig = require(Shared.GameConfig)
@@ -64,7 +65,7 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 	if typeof(spawn) ~= "Vector3" or typeof(rootHeight) ~= "number" or not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local state = Fighter.newState(spawn.X, spawn.Y, spawn.Z, activeCharacter(), stage)
+	local state = Fighter.newState(spawn.X, spawn.Y, spawn.Z, activeCharacter(), stage, CombatTuning.current())
 	return {
 		model = model,
 		root = root,
@@ -179,9 +180,10 @@ function MovementController.start(stage: StageTypes.Stage)
 		)
 		active.accumulator = accumulator
 		local character = activeCharacter()
+		local tuning = if ticks > 0 then CombatTuning.current() else nil
 		for _ = 1, ticks do
 			local previous = active.current
-			local current = Fighter.step(previous, InputReader.read(), character, stage)
+			local current = Fighter.step(previous, InputReader.read(), character, stage, tuning)
 			for _, hook in tickHooks do
 				current = hook(previous, current, model) or current
 			end
