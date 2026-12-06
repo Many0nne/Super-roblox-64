@@ -5,9 +5,6 @@
 Jeu de combat de plateforme sur Roblox : caméra fixe de profil, combat dans le plan X/Y, dégâts en pourcentage qui
 augmentent l'éjection, sortie des limites du stage = vie perdue. Projet Rojo synchronisé depuis `src/`.
 
-Le jeu reprend un **genre**, pas un jeu existant : personnages, kits, stages, nom, sons et look sont originaux. Ne
-recopier ni personnage, ni coup signature, ni stage, ni élément visuel ou sonore d'un jeu du commerce.
-
 ## Où trouver quoi
 
 Lire le document du domaine avant de travailler dessus, et seulement celui-là. Créer `docs/<domaine>.md` quand un sujet
