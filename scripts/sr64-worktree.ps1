@@ -53,6 +53,7 @@ $ControlPort = 34870
 $ControlVersion = 3
 $ControlDir = if ($env:ROJO_AUTOCONNECT_DIR) { $env:ROJO_AUTOCONNECT_DIR } else { Join-Path $env:LOCALAPPDATA "RojoAutoconnect" }
 $ConnectWait = 15 # secondes d'attente de la connexion signalée par le plugin après une réservation
+$LockMaxHours = 4 # une réservation plus ancienne est reprise d'office (agent disparu dont le Rojo tourne encore)
 
 # Cette fonction permet de lire un entier dans un fichier lorsqu'il existe (port, pid) ; 0 sinon.
 function Read-Int([string]$Path) {
@@ -102,10 +103,24 @@ function Get-StudioLock {
 # Cette fonction permet de décrire en une ligne le détenteur du verrou Studio lorsqu'on l'affiche.
 function Format-StudioLock($Lock) { "'$($Lock.branch)' (port $($Lock.port), depuis $($Lock.since))" }
 
-# Cette fonction permet de dire pourquoi le détenteur du verrou ne l'utilise plus (son Rojo n'écoute plus) lorsqu'une autre
-# branche le demande ; renvoie $null si le détenteur est encore actif.
+# Cette fonction permet de trouver le pid du processus qui écoute sur un port lorsqu'on note le Rojo du détenteur dans le
+# verrou ou qu'on vérifie que c'est toujours le même ; 0 si personne n'écoute.
+function Get-PortOwnerPid([int]$P) {
+	$c = Get-NetTCPConnection -LocalPort $P -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+	if ($c) { return [int]$c.OwningProcess }
+	return 0
+}
+
+# Cette fonction permet de dire pourquoi le détenteur du verrou ne l'utilise plus lorsqu'une autre branche le demande :
+# son Rojo n'écoute plus, un autre processus a pris son port (34973 est partagé par les tâches T3), ou la réservation a
+# plus de $LockMaxHours h (agent disparu, Rojo resté lancé ; -AcquireStudio la renouvelle). $null si le détenteur est actif.
 function Get-StudioLockStaleReason($Lock) {
-	if (-not (Test-PortListening ([int]$Lock.port))) { return "Rojo arrêté" }
+	$owner = Get-PortOwnerPid ([int]$Lock.port)
+	if ($owner -eq 0) { return "Rojo arrêté" }
+	if ($Lock.rojoPid -and [int]$Lock.rojoPid -ne $owner) { return "port repris par un autre Rojo" }
+	$at = if ($Lock.renewed) { $Lock.renewed } else { $Lock.since }
+	$age = try { (Get-Date) - [datetime]::ParseExact("$at", "yyyy-MM-dd HH:mm", $null) } catch { $null }
+	if ($age -and $age.TotalHours -gt $LockMaxHours) { return "réservation de plus de $LockMaxHours h" }
 	return $null
 }
 
@@ -311,12 +326,16 @@ if ($AcquireStudio) {
 				if (-not $stale) { return @{ ok = $false; lock = $lock } }
 				$taken = "verrou de $(Format-StudioLock $lock) repris ($stale)"
 			}
-			$since = if ($lock -and $lock.branch -eq $Branch) { $lock.since } else { Get-Date -Format "yyyy-MM-dd HH:mm" }
-			Write-Text $StudioLock ([pscustomobject]@{ branch = $Branch; port = $p; since = $since } | ConvertTo-Json)
+			$now = Get-Date -Format "yyyy-MM-dd HH:mm"
+			$since = if ($lock -and $lock.branch -eq $Branch) { $lock.since } else { $now }
+			Write-Text $StudioLock ([pscustomobject]@{ branch = $Branch; port = $p; since = $since; renewed = $now; rojoPid = (Get-PortOwnerPid $p) } | ConvertTo-Json)
+			# Déjà connecté à ce port (réservation répétée de la même tâche) : le plugin ne reconnecte pas et ne re-signale rien.
+			$before = Get-StudioState
+			$already = $before -and $before.state -eq "connected" -and "$($before.port)" -eq "$p"
 			# Cible publiée sous le mutex : deux agents ne publient jamais dans le désordre de leurs réservations. Échec
 			# (fichier occupé) : le verrou reste pris, connexion à la main.
 			$rev = try { Set-StudioTarget "$p" } catch { Write-Warning "Cible Studio non publiée ($($_.Exception.Message)) : pas d'auto-connexion."; $null }
-			return @{ ok = $true; taken = $taken; rev = $rev }
+			return @{ ok = $true; taken = $taken; rev = $rev; already = [bool]$already }
 		}
 		if ($result.ok) { break }
 		if ((Get-Date) -ge $deadline) {
@@ -329,7 +348,7 @@ if ($AcquireStudio) {
 	if ($result.taken) { Write-Host "Note : $($result.taken)." }
 	Write-Host "Studio réservé pour '$Branch' (port $p). Libérer dès la vérification finie : -ReleaseStudio."
 	$controlUp = $result.rev -and (Start-RojoControl)
-	if ($controlUp -and (Wait-StudioConnected $result.rev $p)) {
+	if ($controlUp -and ($result.already -or (Wait-StudioConnected $result.rev $p))) {
 		Write-Host "Studio connecté au port $p (plugin Rojo autoconnect, place $($PlaceIds -join ', ')). Vérifier le port affiché par le plugin avant de tester."
 	} else {
 		if (-not $controlUp) { Write-Host "Pas d'auto-connexion : cible non publiée ou serveur de commande du plugin indisponible (avertissement ci-dessus)." }

@@ -31,8 +31,9 @@ modification hors du dépôt) se confirme toujours avec lui.
 
 1. Créer le worktree et son serveur Rojo : `.\scripts\sr64-worktree.ps1 <feature|fix>/<n>-<slug>`. Travailler uniquement
    dans ce worktree. **Tâche déléguée par T3** (`delegate_task` avec `isolation: worktree`) : le worktree et la branche
-   existent déjà, ne pas lancer le script ; servir Rojo soi-même par `rojo serve --port 34973`, en processus détaché
-   (une tâche de fond de la session meurt à la fin du tour), et l'arrêter après le merge.
+   existent déjà, ne pas lancer le script pour les créer ; servir Rojo soi-même par `rojo serve --port 34973`, en
+   processus détaché (une tâche de fond de la session meurt à la fin du tour), et l'arrêter après le merge. Studio se
+   réserve quand même par le script : `-AcquireStudio -Port 34973`, puis `-ReleaseStudio -Port 34973` (voir « Worktrees et Studio »).
 2. Implémenter, puis `bash tools/check.sh` dans le worktree. Vérifier en jeu via le MCP Studio si le changement le demande,
    en réservant Studio d'abord (`-AcquireStudio`, voir « Worktrees et Studio ») et en le libérant dès la vérification finie.
 3. Besoin d'un avis de l'utilisateur (ressenti, rendu, UI) : réserver Studio (il se connecte seul au worktree), lui
@@ -42,7 +43,7 @@ modification hors du dépôt) se confirme toujours avec lui.
 5. Merger soi-même, sans attendre d'ordre (règle propre à ce dépôt) : CI verte, puis `gh pr merge <n> --merge`. Si
    l'étape 3 s'appliquait, ne merger qu'après le retour positif de l'utilisateur. Puis fermer le thread.
 6. Après le merge : `.\scripts\sr64-worktree.ps1 <branche> -Remove`, puis supprimer la branche locale. Un worktree créé
-   par T3 se retire depuis T3.
+   par T3 se retire depuis T3, après `-ReleaseStudio <branche> -Port 34973` si Studio était encore réservé.
 
 Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à part devient une issue, créée sans demander
 (chercher d'abord une issue ouverte qui le couvre). Labels : 1 `type:` (`bug`, `feature`, `refactor`, `docs`), 1 ou 2
@@ -79,8 +80,9 @@ Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à 
     déconnecter Studio d'un autre worktree sans le verrou.
   - Un Rojo qui ne vient pas du script se réserve avec son port : checkout principal = branche `main` (34972),
     tâche déléguée par T3 = son nom de branche et `-Port 34973`. Rojo doit déjà répondre sur ce port.
-  - Un verrou est repris d'office si le Rojo de son détenteur n'écoute plus : un agent qui s'arrête sans libérer ne bloque
-    pas les autres. Une tâche qui attend l'avis de l'utilisateur garde le verrou jusqu'à son retour : regrouper ces demandes.
+  - Un verrou est repris d'office si le Rojo de son détenteur n'écoute plus, si un autre Rojo a pris son port, ou après
+    4 h : un agent qui s'arrête sans libérer ne bloque pas les autres. Une tâche qui attend l'avis de l'utilisateur
+    garde le verrou jusqu'à son retour (relancer `-AcquireStudio` renouvelle les 4 h) : regrouper ces demandes.
   - **Auto-connexion, sans clic de l'utilisateur** : la réservation connecte la fenêtre Studio de SR64 au worktree par le
     plugin Rojo « CSGO autoconnect » (patch du plugin officiel, commun aux projets du poste ; sources et installation :
     `CSGO_surf_combat\tools\rojo-plugin\install.ps1` à lancer une fois par poste, puis redémarrer Studio). La libération
