@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Characters = require(Shared.Characters)
+local CharacterTypes = require(Shared.Characters.Types)
 local FixedTimestep = require(Shared.FixedTimestep)
 local GameConfig = require(Shared.GameConfig)
 local Movement = require(Shared.Movement)
@@ -19,6 +20,11 @@ local InputReader = require(script.Parent.InputReader)
 local MovementController = {}
 
 local RENDER_STEP_NAME = "FighterMovement"
+
+-- Outils de debug : stats qui remplacent celles du personnage (préréglage à comparer), et fonctions appelées à
+-- chaque tick simulé avec l'état d'avant et l'état d'après (sonde)
+local statsOverride: CharacterTypes.MovementStats? = nil
+local tickListeners: { (Movement.State, Movement.State) -> () } = {}
 
 -- Personnage en cours de simulation : son modèle, ses pièces, les deux derniers états de la simulation (la
 -- position affichée est interpolée entre eux) et l'avancement du demi-tour affiché (0 : vers +X, 1 : vers -X).
@@ -89,6 +95,18 @@ local function render(session: Session, alpha: number, dt: number)
 	end
 end
 
+-- Cette méthode permet de remplacer à chaud les stats de mouvement du personnage local lorsqu'un outil de debug
+-- compare des réglages ; nil rend les stats du personnage. L'état en cours est gardé.
+function MovementController.setStatsOverride(stats: CharacterTypes.MovementStats?)
+	statsOverride = stats
+end
+
+-- Cette méthode permet de suivre la simulation tick par tick lorsqu'un outil de debug la mesure : `listener` reçoit
+-- l'état d'avant et l'état d'après chaque tick simulé.
+function MovementController.onTick(listener: (Movement.State, Movement.State) -> ())
+	table.insert(tickListeners, listener)
+end
+
 -- Cette méthode permet de prendre le contrôle du personnage du joueur lorsque le client a reçu le stage : à
 -- chaque image, avant la caméra, elle simule les ticks dus et place le personnage.
 function MovementController.start(stage: StageTypes.Stage)
@@ -124,9 +142,13 @@ function MovementController.start(stage: StageTypes.Stage)
 			MovementConfig.MAX_TICKS_PER_FRAME
 		)
 		active.accumulator = accumulator
+		local activeStats = statsOverride or stats
 		for _ = 1, ticks do
 			active.previous = active.current
-			active.current = Movement.step(active.current, InputReader.read(), stats, stage)
+			active.current = Movement.step(active.current, InputReader.read(), activeStats, stage)
+			for _, listener in tickListeners do
+				listener(active.previous, active.current)
+			end
 		end
 		render(active, FixedTimestep.alpha(accumulator, MovementConfig.TICK_DURATION), dt)
 	end)

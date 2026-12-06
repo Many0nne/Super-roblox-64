@@ -11,12 +11,18 @@ export type MovementStats = {
 	groundAcceleration: number,
 	groundDeceleration: number,
 	turnDeceleration: number,
+	-- Freinage sans direction pendant la préparation du saut : groundDeceleration freine comme en course, 0 garde
+	-- tout l'élan jusqu'au décollage
+	jumpSquatDeceleration: number,
 
 	-- Air : vitesse horizontale que le joueur peut atteindre en l'air, accélération pour y arriver, et freinage
 	-- appliqué sans direction ou quand on va plus vite que airMaxSpeed (élan d'un saut en course)
 	airMaxSpeed: number,
 	airAcceleration: number,
 	airDeceleration: number,
+	-- Vitesse horizontale donnée d'un coup par le saut en l'air dans la direction tenue (0 : il annule seulement
+	-- l'élan contraire)
+	airJumpRelaunchSpeed: number,
 
 	-- Chute
 	gravity: number,
