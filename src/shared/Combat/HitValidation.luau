@@ -43,12 +43,13 @@ end
 
 -- Cette méthode permet de décider si un coup porté est plausible lorsque le serveur reçoit "hit". `elapsedTicks` :
 -- ticks écoulés depuis le départ du coup, arrêts sur image accordés déduits ; `attackerX`, `attackerY`, `targetX`,
--- `targetY` : pieds vus par le serveur. Le regard de l'attaquant n'étant pas connu du serveur, la zone est essayée
--- des deux côtés, agrandie de la marge de portée. Retourne vrai, ou faux et le motif.
+-- `targetY` : pieds vus par le serveur ; `facing` : regard annoncé par l'attaquant au départ du coup. La zone est
+-- placée de ce côté, agrandie de la marge de portée. Retourne vrai, ou faux et le motif.
 function HitValidation.checkHit(
 	move: Types.Move?,
 	hitboxIndex: unknown,
 	elapsedTicks: number,
+	facing: number,
 	attackerX: number,
 	attackerY: number,
 	targetX: number,
@@ -68,11 +69,9 @@ function HitValidation.checkHit(
 		return false, Reasons.OutOfWindow
 	end
 	local rect = Hitboxes.hurtRect(targetX, targetY, hurtbox)
-	for _, facing in { 1, -1 } do
-		local shape = Hitboxes.place(hitbox, attackerX, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
-		if Hitboxes.overlaps(shape, rect) then
-			return true, nil
-		end
+	local shape = Hitboxes.place(hitbox, attackerX, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
+	if Hitboxes.overlaps(shape, rect) then
+		return true, nil
 	end
 	return false, Reasons.OutOfRange
 end

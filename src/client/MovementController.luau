@@ -1,6 +1,7 @@
--- Contrôleur de déplacement du joueur local : fait tourner la simulation (Shared.Movement) à pas fixe avec les
--- entrées du joueur, puis pose le personnage sur la position calculée. Les autres joueurs le voient par la
--- réplication : le client est propriétaire réseau de son personnage. Voir docs/movement.md.
+-- Contrôleur du combattant du joueur local : fait tourner sa simulation (Shared.Combat.Fighter, qui enveloppe
+-- Shared.Movement) à pas fixe avec les entrées du joueur, puis pose le personnage sur la position calculée. Les
+-- autres joueurs le voient par la réplication : le client est propriétaire réseau de son personnage.
+-- Voir docs/movement.md et docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Characters = require(Shared.Characters)
 local CharacterTypes = require(Shared.Characters.Types)
+local Fighter = require(Shared.Combat.Fighter)
 local FixedTimestep = require(Shared.FixedTimestep)
 local GameConfig = require(Shared.GameConfig)
 local Movement = require(Shared.Movement)
@@ -21,10 +23,15 @@ local MovementController = {}
 
 local RENDER_STEP_NAME = "FighterMovement"
 
--- Outils de debug : stats qui remplacent celles du personnage (préréglage à comparer), et fonctions appelées à
--- chaque tick simulé avec l'état d'avant et l'état d'après (sonde)
-local statsOverride: CharacterTypes.MovementStats? = nil
+-- Fonction appelée à chaque tick simulé avec l'état d'avant, l'état d'après et le modèle du personnage ; l'état
+-- qu'elle retourne, s'il y en a un, remplace l'état d'après (coup reçu, coup porté).
+export type TickHook = (Fighter.State, Fighter.State, Model) -> Fighter.State?
+
+-- Outils de debug : personnage aux stats remplacées (préréglage à comparer), et fonctions appelées à chaque tick
+-- simulé avec l'état du déplacement d'avant et d'après (sonde)
+local characterOverride: CharacterTypes.Character? = nil
 local tickListeners: { (Movement.State, Movement.State) -> () } = {}
+local tickHooks: { TickHook } = {}
 
 -- Personnage en cours de simulation : son modèle, ses pièces, les deux derniers états de la simulation (la
 -- position affichée est interpolée entre eux) et l'avancement du demi-tour affiché (0 : vers +X, 1 : vers -X).
@@ -32,11 +39,19 @@ type Session = {
 	model: Model,
 	root: BasePart,
 	rootHeight: number,
-	previous: Movement.State,
-	current: Movement.State,
+	previous: Fighter.State,
+	current: Fighter.State,
 	accumulator: number,
 	turn: number,
 }
+
+local session: Session? = nil
+
+-- Cette méthode permet de donner le personnage simulé lorsqu'un tick ou une session en a besoin : celui du jeu,
+-- ou sa copie aux stats remplacées par un outil de debug.
+local function activeCharacter(): CharacterTypes.Character
+	return characterOverride or Characters[GameConfig.DEFAULT_CHARACTER]
+end
 
 -- Cette méthode permet de démarrer la simulation d'un personnage lorsque le serveur vient de le faire apparaître
 -- (tag Fighter et point d'apparition posés) ; retourne nil tant qu'il n'est pas prêt.
@@ -49,8 +64,7 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 	if typeof(spawn) ~= "Vector3" or typeof(rootHeight) ~= "number" or not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local stats = statsOverride or Characters[GameConfig.DEFAULT_CHARACTER].movement
-	local state = Movement.newState(spawn.X, spawn.Y, spawn.Z, stats, stage)
+	local state = Fighter.newState(spawn.X, spawn.Y, spawn.Z, activeCharacter(), stage)
 	return {
 		model = model,
 		root = root,
@@ -58,61 +72,83 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 		previous = state,
 		current = state,
 		accumulator = 0,
-		turn = if state.facing > 0 then 0 else 1,
+		turn = if state.body.facing > 0 then 0 else 1,
 	}
 end
 
 -- Cette méthode permet de poser le personnage sur la position de la simulation lorsqu'une image est rendue :
 -- position interpolée entre les deux derniers ticks, dans le plan de combat, tourné vers son sens de regard.
-local function render(session: Session, alpha: number, dt: number)
-	local current = session.current
-	local x, y = Movement.interpolate(session.previous, current, alpha)
-	local position = Vector3.new(x, y + session.rootHeight, GameConfig.PLANE_Z)
+local function render(active: Session, alpha: number, dt: number)
+	local current = active.current
+	local body = current.body
+	local x, y = Movement.interpolate(active.previous.body, body, alpha)
+	local position = Vector3.new(x, y + active.rootHeight, GameConfig.PLANE_Z)
 
 	-- Demi-tour affiché : le personnage pivote en passant face à la caméra (+Z), en TURN_TIME secondes
-	local target = if current.facing > 0 then 0 else 1
+	local target = if body.facing > 0 then 0 else 1
 	local maxDelta = if MovementConfig.TURN_TIME > 0 then dt / MovementConfig.TURN_TIME else 1
-	session.turn = if session.turn < target
-		then math.min(session.turn + maxDelta, target)
-		else math.max(session.turn - maxDelta, target)
-	local angle = session.turn * math.pi
+	active.turn = if active.turn < target
+		then math.min(active.turn + maxDelta, target)
+		else math.max(active.turn - maxDelta, target)
+	local angle = active.turn * math.pi
 	local look = Vector3.new(math.cos(angle), 0, math.sin(angle))
 
-	local root = session.root
+	local root = active.root
 	root.CFrame = CFrame.lookAt(position, position + look)
 	-- La vitesse de la simulation est donnée au moteur physique : c'est elle que la réplication transmet, les
 	-- autres clients extrapolent le mouvement avec. Le moteur n'a pas d'autre effet : la position est reposée à
-	-- chaque image.
-	root.AssemblyLinearVelocity = Vector3.new(current.vx, current.vy, 0)
+	-- chaque image. Pendant un arrêt sur image, le corps est immobile.
+	local frozen = current.hitlag > 0
+	root.AssemblyLinearVelocity = if frozen then Vector3.zero else Vector3.new(body.vx, body.vy, 0)
 	root.AssemblyAngularVelocity = Vector3.zero
 
-	local model = session.model
+	local model = active.model
 	if model:GetAttribute(MovementConfig.STATE_ATTRIBUTE) ~= current.name then
 		model:SetAttribute(MovementConfig.STATE_ATTRIBUTE, current.name)
 	end
-	if model:GetAttribute(MovementConfig.FACING_ATTRIBUTE) ~= current.facing then
-		model:SetAttribute(MovementConfig.FACING_ATTRIBUTE, current.facing)
+	if model:GetAttribute(MovementConfig.FACING_ATTRIBUTE) ~= body.facing then
+		model:SetAttribute(MovementConfig.FACING_ATTRIBUTE, body.facing)
 	end
 end
 
 -- Cette méthode permet de remplacer à chaud les stats de mouvement du personnage local lorsqu'un outil de debug
 -- compare des réglages ; nil rend les stats du personnage. L'état en cours est gardé.
 function MovementController.setStatsOverride(stats: CharacterTypes.MovementStats?)
-	statsOverride = stats
+	if stats then
+		local character = table.clone(Characters[GameConfig.DEFAULT_CHARACTER])
+		character.movement = stats
+		characterOverride = character
+	else
+		characterOverride = nil
+	end
 end
 
--- Cette méthode permet de suivre la simulation tick par tick lorsqu'un outil de debug la mesure : `listener` reçoit
--- l'état d'avant et l'état d'après chaque tick simulé.
+-- Cette méthode permet de suivre la simulation du déplacement tick par tick lorsqu'un outil de debug la mesure :
+-- `listener` reçoit l'état du déplacement d'avant et d'après chaque tick simulé.
 function MovementController.onTick(listener: (Movement.State, Movement.State) -> ())
 	table.insert(tickListeners, listener)
+end
+
+-- Cette méthode permet de brancher le combat sur la simulation lorsque le client démarre : `hook` reçoit l'état du
+-- combattant avant et après chaque tick, et peut rendre un état qui remplace le second (coup reçu, coup porté).
+function MovementController.onFighterTick(hook: TickHook)
+	table.insert(tickHooks, hook)
+end
+
+-- Cette méthode permet de lire l'état du combattant local et son modèle lorsqu'un autre module l'affiche (poses,
+-- zones de debug) ; nil tant qu'aucun personnage n'est simulé.
+function MovementController.getState(): (Fighter.State?, Model?)
+	local active = session
+	if active then
+		return active.current, active.model
+	end
+	return nil, nil
 end
 
 -- Cette méthode permet de prendre le contrôle du personnage du joueur lorsque le client a reçu le stage : à
 -- chaque image, avant la caméra, elle simule les ticks dus et place le personnage.
 function MovementController.start(stage: StageTypes.Stage)
 	local player = Players.LocalPlayer
-	local stats = Characters[GameConfig.DEFAULT_CHARACTER].movement
-	local session: Session? = nil
 
 	InputReader.start()
 
@@ -142,12 +178,17 @@ function MovementController.start(stage: StageTypes.Stage)
 			MovementConfig.MAX_TICKS_PER_FRAME
 		)
 		active.accumulator = accumulator
-		local activeStats = statsOverride or stats
+		local character = activeCharacter()
 		for _ = 1, ticks do
-			active.previous = active.current
-			active.current = Movement.step(active.current, InputReader.read(), activeStats, stage)
+			local previous = active.current
+			local current = Fighter.step(previous, InputReader.read(), character, stage)
+			for _, hook in tickHooks do
+				current = hook(previous, current, model) or current
+			end
+			active.previous = previous
+			active.current = current
 			for _, listener in tickListeners do
-				listener(active.previous, active.current)
+				listener(previous.body, current.body)
 			end
 		end
 		render(active, FixedTimestep.alpha(accumulator, MovementConfig.TICK_DURATION), dt)

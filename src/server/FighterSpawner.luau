@@ -1,6 +1,7 @@
 -- Apparition des joueurs sur les points du stage, et réapparition après une sortie des limites ou une mort.
 -- Tous les joueurs reçoivent le même rig R15 en blocs (pas leur avatar), à la couleur de leur point d'apparition.
--- Les vies arrivent avec le combat : pour l'instant, sortir des limites fait simplement réapparaître.
+-- Sortir des limites coûte une vie (Server.MatchService) : le joueur réapparaît invulnérable un court instant, ou
+-- reste spectateur jusqu'à la partie suivante s'il n'a plus de vie.
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
@@ -8,10 +9,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Characters = require(ReplicatedStorage.Shared.Characters)
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
+
+local CombatService = require(script.Parent.CombatService)
+local MatchService = require(script.Parent.MatchService)
 
 local FighterSpawner = {}
 
@@ -24,6 +30,11 @@ local loading: { [Player]: boolean } = {}
 
 -- Nom de l'attache et de la force qui annulent la gravité du moteur sur un personnage
 local ANTI_GRAVITY_NAME = "AntiGravity"
+
+-- Cette méthode permet de donner l'identifiant de combattant d'un joueur lorsque la partie ou le combat le désigne.
+local function combatantId(player: Player): string
+	return "Player" .. player.UserId
+end
 
 -- Cette méthode permet d'attribuer à un joueur le premier point d'apparition libre lorsqu'il rejoint la partie ;
 -- au-delà du nombre de points, les joueurs se partagent les points à tour de rôle.
@@ -44,12 +55,18 @@ local function claimSlot(player: Player, stage: Types.Stage): number
 	return slot
 end
 
+-- Cette méthode permet de donner la couleur d'un point d'apparition lorsqu'on colore le rig ou le HUD du joueur
+-- qui l'occupe.
+local function slotColor(slot: number): Color3
+	local colors = GameConfig.PLAYER_COLORS
+	local rgb = colors[(slot - 1) % #colors + 1]
+	return Color3.fromRGB(rgb[1], rgb[2], rgb[3])
+end
+
 -- Cette méthode permet de décrire le rig commun à tous les joueurs lorsqu'un personnage va être chargé : une
 -- description vide (R15 en blocs, sans vêtement ni accessoire), aux proportions classiques, d'une seule couleur.
 local function buildDescription(slot: number): HumanoidDescription
-	local colors = GameConfig.PLAYER_COLORS
-	local rgb = colors[(slot - 1) % #colors + 1]
-	local color = Color3.fromRGB(rgb[1], rgb[2], rgb[3])
+	local color = slotColor(slot)
 
 	local description = Instance.new("HumanoidDescription")
 	-- Proportions fixées plutôt que laissées aux valeurs par défaut du moteur : mêmes hitbox pour tous
@@ -119,21 +136,30 @@ local function placeOnSpawn(character: Model, humanoid: Humanoid, root: BasePart
 	character:PivotTo(CFrame.lookAt(position, position + Vector3.new(spawn.facing, 0, 0)))
 	character:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, rootHeight)
 	character:SetAttribute(MovementConfig.SPAWN_ATTRIBUTE, Vector3.new(spawn.x, spawn.y, spawn.facing))
+	character:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, GameConfig.DEFAULT_CHARACTER)
 end
 
--- Cette méthode permet de retirer un combattant du jeu puis de le faire réapparaître après le délai prévu
--- lorsqu'il sort des limites ou meurt ; pendant ce délai la caméra ne le cadre plus.
+-- Cette méthode permet de retirer un combattant du jeu lorsqu'il sort des limites ou meurt : il perd une vie, puis
+-- après le délai prévu réapparaît invulnérable, ou perd son personnage s'il est éliminé (spectateur). Pendant ce
+-- délai la caméra ne le cadre plus.
 local function knockOut(player: Player, stage: Types.Stage)
 	if respawning[player] then
 		return
 	end
 	respawning[player] = true
-	if player.Character then
-		CollectionService:RemoveTag(player.Character, GameConfig.FIGHTER_TAG)
+	local character = player.Character
+	if character then
+		CollectionService:RemoveTag(character, GameConfig.FIGHTER_TAG)
 	end
+	local respawns = MatchService.knockOut(combatantId(player))
 	task.delay(GameConfig.RESPAWN_DELAY, function()
 		if player.Parent then
-			FighterSpawner.spawn(player, stage)
+			if respawns then
+				FighterSpawner.spawn(player, stage, true)
+			elseif character and player.Character == character then
+				player.Character = nil
+				character:Destroy()
+			end
 		end
 		-- Seulement après le chargement : tant qu'il dure, l'ancien personnage est encore hors limites et
 		-- déclencherait une deuxième réapparition
@@ -143,7 +169,8 @@ end
 
 -- Cette méthode permet de charger le rig d'un joueur et de le placer sur son point d'apparition lorsqu'il
 -- rejoint la partie ou réapparaît ; le tag Fighter, posé en dernier, donne la main à la simulation du client.
-function FighterSpawner.spawn(player: Player, stage: Types.Stage)
+-- `shielded` : il est invulnérable un court instant (réapparition après une vie perdue).
+function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: boolean?)
 	-- Un seul chargement à la fois par joueur : au démarrage du serveur, le même joueur peut arriver à la fois par
 	-- PlayerAdded et par la boucle sur les joueurs déjà présents, et deux chargements simultanés prépareraient deux
 	-- fois le même personnage
@@ -163,11 +190,45 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage)
 	end
 	prepareRig(character, humanoid, root)
 	placeOnSpawn(character, humanoid, root, stage.spawnPoints[slot])
+	if shielded then
+		CombatService.shield(character)
+	end
 	CollectionService:AddTag(character, GameConfig.FIGHTER_TAG)
 
 	humanoid.Died:Once(function()
 		knockOut(player, stage)
 	end)
+end
+
+-- Cette méthode permet de faire entrer un joueur dans la partie et dans le combat lorsqu'il rejoint le jeu, puis de
+-- le faire apparaître. Déjà entré (arrivée signalée deux fois au démarrage du serveur), seule l'apparition est tentée.
+local function addPlayer(player: Player, stage: Types.Stage)
+	local id = combatantId(player)
+	if not slots[player] then
+		local slot = claimSlot(player, stage)
+		MatchService.join(id, player.DisplayName, slotColor(slot), true)
+		CombatService.register({
+			id = id,
+			name = player.DisplayName,
+			character = Characters[GameConfig.DEFAULT_CHARACTER],
+			model = function()
+				return player.Character
+			end,
+			position = function()
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				local rootHeight = character and character:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
+				if root and root:IsA("BasePart") and typeof(rootHeight) == "number" then
+					return root.Position.X, root.Position.Y - rootHeight
+				end
+				return math.huge, math.huge
+			end,
+			launch = function(launch)
+				CombatService.sendLaunch(player, launch)
+			end,
+		}, player)
+	end
+	FighterSpawner.spawn(player, stage)
 end
 
 -- Cette méthode permet de faire réapparaître les combattants sortis des limites d'éjection lorsqu'une image
@@ -196,22 +257,32 @@ local function registerCollisionGroup()
 end
 
 -- Cette méthode permet de prendre en charge l'apparition de tous les joueurs lorsque le serveur démarre :
--- le chargement automatique de Roblox est coupé, chaque personnage est placé sur un point du stage.
+-- le chargement automatique de Roblox est coupé, chaque personnage est placé sur un point du stage, et tous
+-- réapparaissent quand une nouvelle partie commence.
 function FighterSpawner.start(stage: Types.Stage)
 	Players.CharacterAutoLoads = false
 	registerCollisionGroup()
 
 	Players.PlayerAdded:Connect(function(player)
-		FighterSpawner.spawn(player, stage)
+		addPlayer(player, stage)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
+		local id = combatantId(player)
 		slots[player] = nil
 		respawning[player] = nil
 		loading[player] = nil
+		CombatService.unregister(id, player)
+		MatchService.leave(id)
 	end)
 	for _, player in Players:GetPlayers() do
-		task.spawn(FighterSpawner.spawn, player, stage)
+		task.spawn(addPlayer, player, stage)
 	end
+
+	MatchService.onRestart(function()
+		for _, player in Players:GetPlayers() do
+			task.spawn(FighterSpawner.spawn, player, stage)
+		end
+	end)
 
 	RunService.Heartbeat:Connect(function()
 		checkBlastZone(stage)

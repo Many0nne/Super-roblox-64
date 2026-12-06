@@ -1,0 +1,209 @@
+-- Rendu provisoire des coups : une pose par coup (rotations d'articulations en données, Characters.*.moves) et une
+-- pose par état de combat (éjecté, étourdi), appliquées par-dessus l'animation en cours. Chaque client joue les
+-- poses de tous les combattants : celles du joueur local d'après sa simulation, celles des autres d'après les
+-- attributs que le serveur écrit sur leur modèle. Les animations originales les remplaceront (issue #12).
+-- Voir docs/combat.md, « Poses ».
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Characters = require(Shared.Characters)
+local CharacterTypes = require(Shared.Characters.Types)
+local CombatConfig = require(Shared.CombatConfig)
+local Fighter = require(Shared.Combat.Fighter)
+local GameConfig = require(Shared.GameConfig)
+local MovementConfig = require(Shared.MovementConfig)
+local Moves = require(Shared.Combat.Moves)
+local Types = require(Shared.Combat.Types)
+
+local MovementController = require(script.Parent.MovementController)
+
+local PoseController = {}
+
+-- Durée (secondes) du fondu d'une pose : entrée, sortie, et lissage du poids pendant un coup
+local BLEND_TIME = 0.06
+
+-- Pose en cours d'un modèle : ses articulations (par nom), la pose jouée et son poids (0 : animation seule, 1 :
+-- pose seule), et pour un combattant distant le coup et l'étourdissement annoncés par le serveur avec l'heure
+-- locale de leur arrivée.
+type Rig = {
+	joints: { [string]: Instance },
+	pose: { [string]: CFrame }?,
+	weight: number,
+	move: string?,
+	moveStamp: unknown,
+	moveStart: number,
+	stunTicks: number,
+	stunStamp: unknown,
+	stunStart: number,
+}
+
+local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
+-- Poses déjà converties en CFrame, par table de pose
+local compiled: { [Types.Pose]: { [string]: CFrame } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de convertir une pose en données (degrés, studs) en transformations d'articulations
+-- lorsqu'elle est jouée pour la première fois.
+local function compile(pose: Types.Pose): { [string]: CFrame }
+	local cached = compiled[pose]
+	if cached then
+		return cached
+	end
+	local result = {}
+	for joint, values in pose do
+		local rotation = CFrame.Angles(math.rad(values[1]), math.rad(values[2]), math.rad(values[3]))
+		result[joint] = CFrame.new(values[4] or 0, values[5] or 0, values[6] or 0) * rotation
+	end
+	compiled[pose] = result
+	return result
+end
+
+-- Cette méthode permet de retrouver les articulations d'un modèle lorsqu'il est posé pour la première fois : les
+-- AnimationConstraint du rig R15 (ou des Motor6D sur un ancien rig), par nom.
+local function rigOf(model: Model): Rig
+	local rig = rigs[model]
+	if rig then
+		return rig
+	end
+	local joints = {}
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("AnimationConstraint") or descendant:IsA("Motor6D") then
+			joints[descendant.Name] = descendant
+		end
+	end
+	local created: Rig = {
+		joints = joints,
+		pose = nil,
+		weight = 0,
+		move = nil,
+		moveStamp = nil,
+		moveStart = 0,
+		stunTicks = 0,
+		stunStamp = nil,
+		stunStart = 0,
+	}
+	-- Un modèle sans articulation (mannequin, ou rig pas encore arrivé chez le client) n'est pas retenu : il sera
+	-- relu à l'image suivante
+	if next(joints) ~= nil then
+		rigs[model] = created
+	end
+	return created
+end
+
+-- Cette méthode permet de calculer le poids de la pose d'un coup lorsque son tick est connu : elle se met en
+-- place pendant la préparation, tient pendant la fenêtre active et se défait pendant la récupération.
+local function moveWeight(move: Types.Move, tick: number): number
+	if tick <= move.startup then
+		return tick / move.startup
+	elseif tick <= move.startup + move.active then
+		return 1
+	end
+	return math.max(1 - (tick - move.startup - move.active) / math.max(move.recovery, 1), 0)
+end
+
+-- Cette méthode permet de lire une annonce du serveur ("numéro:valeur") lorsqu'un attribut de combat change ;
+-- retourne la valeur, ou nil si l'attribut est vide ou mal formé.
+local function parse(value: unknown): string?
+	if typeof(value) ~= "string" then
+		return nil
+	end
+	return string.match(value, "^%d+:(.+)$")
+end
+
+-- Cette méthode permet de choisir la pose du joueur local et son poids lorsqu'une image est rendue, d'après l'état
+-- de sa simulation : coup en cours, sinon état de combat.
+local function localPose(state: Fighter.State, character: CharacterTypes.Character): (Types.Pose?, number)
+	local move = if state.moveId then character.moves[state.moveId] else nil
+	if move then
+		return move.pose, moveWeight(move, state.moveTick)
+	end
+	return character.poses[state.name], 1
+end
+
+-- Cette méthode permet de choisir la pose d'un combattant distant et son poids lorsqu'une image est rendue,
+-- d'après les annonces du serveur : étourdissement en cours, sinon coup en cours, minutés sur l'horloge locale.
+local function remotePose(
+	model: Model,
+	rig: Rig,
+	character: CharacterTypes.Character,
+	now: number
+): (Types.Pose?, number)
+	local tickRate = MovementConfig.TICK_RATE
+	local stunStamp = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE)
+	if stunStamp ~= rig.stunStamp then
+		rig.stunStamp = stunStamp
+		rig.stunTicks = tonumber(parse(stunStamp)) or 0
+		rig.stunStart = now
+	end
+	if rig.stunTicks > 0 and (now - rig.stunStart) * tickRate < rig.stunTicks then
+		return character.poses[Fighter.States.Tumble], 1
+	end
+
+	local moveStamp = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
+	if moveStamp ~= rig.moveStamp then
+		rig.moveStamp = moveStamp
+		rig.move = parse(moveStamp)
+		rig.moveStart = now
+	end
+	local move = if rig.move then character.moves[rig.move] else nil
+	if move then
+		local tick = (now - rig.moveStart) * tickRate + 1
+		if tick <= Moves.duration(move) then
+			return move.pose, moveWeight(move, tick)
+		end
+	end
+	return nil, 0
+end
+
+-- Cette méthode permet d'appliquer la pose d'un modèle lorsqu'une image est rendue, après l'Animator : chaque
+-- articulation de la pose est tournée vers elle selon le poids, les autres gardent l'animation.
+local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
+	local target = if pose then weight else 0
+	if pose then
+		rig.pose = compile(pose)
+	end
+	local maxDelta = dt / BLEND_TIME
+	rig.weight = if rig.weight < target
+		then math.min(rig.weight + maxDelta, target)
+		else math.max(rig.weight - maxDelta, target)
+	local playing = rig.pose
+	if not playing or rig.weight <= 0 then
+		rig.pose = if pose then rig.pose else nil
+		return
+	end
+	for name, transform in playing do
+		local joint = rig.joints[name] :: any
+		if joint then
+			joint.Transform = (joint.Transform :: CFrame):Lerp(transform, rig.weight)
+		end
+	end
+end
+
+-- Cette méthode permet de jouer les poses de combat lorsque le client démarre : à chaque image, juste après
+-- l'Animator et avant la physique, pour tous les combattants en jeu qui ont un rig articulé.
+function PoseController.start()
+	local player = Players.LocalPlayer
+	RunService.PreSimulation:Connect(function(dt: number)
+		local localState, localModel = MovementController.getState()
+		local now = os.clock()
+		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
+			local rig = rigOf(model)
+			if next(rig.joints) ~= nil then
+				local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
+				local character = (if typeof(id) == "string" then Characters[id] else nil)
+					or Characters[GameConfig.DEFAULT_CHARACTER]
+				if model == localModel and localState then
+					local pose, weight = localPose(localState, character)
+					apply(rig, pose, weight, dt)
+				elseif model ~= player.Character then
+					local pose, weight = remotePose(model, rig, character, now)
+					apply(rig, pose, weight, dt)
+				end
+			end
+		end
+	end)
+end
+
+return PoseController

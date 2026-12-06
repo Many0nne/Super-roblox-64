@@ -43,11 +43,11 @@ return function(T, Loader)
 		end)
 
 		T.it("refuse un coup porté sans coup en cours ou sur une zone inconnue", function()
-			local ok, reason = HitValidation.checkHit(nil, 1, 5, 0, 0, 2, 0, HURTBOX)
+			local ok, reason = HitValidation.checkHit(nil, 1, 5, 1, 0, 0, 2, 0, HURTBOX)
 			T.expect(not ok)
 			T.expectEqual(reason, Reasons.NoMove)
 			for _, index in { 0, 9, "1", 1.5 } do
-				ok, reason = HitValidation.checkHit(MOVES.GroundNeutral, index, 5, 0, 0, 2, 0, HURTBOX)
+				ok, reason = HitValidation.checkHit(MOVES.GroundNeutral, index, 5, 1, 0, 0, 2, 0, HURTBOX)
 				T.expect(not ok)
 				T.expectEqual(reason, Reasons.UnknownHitbox)
 			end
@@ -59,7 +59,7 @@ return function(T, Loader)
 			local tolerance = CombatConfig.WINDOW_TOLERANCE_TICKS
 			-- Cette méthode permet de valider un coup porté au contact, à un tick donné du coup.
 			local function check(tick: number)
-				return HitValidation.checkHit(move, 1, tick, 0, 0, 3, 0, HURTBOX)
+				return HitValidation.checkHit(move, 1, tick, 1, 0, 0, 3, 0, HURTBOX)
 			end
 			T.expect(check(from), "début de fenêtre")
 			T.expect(check(to), "fin de fenêtre")
@@ -73,26 +73,29 @@ return function(T, Loader)
 			T.expectEqual(reason, Reasons.OutOfWindow)
 		end)
 
-		T.it("refuse une cible hors de portée plausible, des deux côtés", function()
+		T.it("refuse une cible hors de portée plausible, du côté du regard annoncé", function()
 			local move = MOVES.GroundForward
 			local tick = move.startup + 1
 			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + HURTBOX.halfWidth
 			local margin = CombatConfig.RANGE_TOLERANCE
-			T.expect(HitValidation.checkHit(move, 1, tick, 10, 0, 10 + reach, 0, HURTBOX), "à portée devant")
-			T.expect(
-				HitValidation.checkHit(move, 1, tick, 10, 0, 10 - reach, 0, HURTBOX),
-				"regard inconnu : derrière aussi"
-			)
-			T.expect(
-				HitValidation.checkHit(move, 1, tick, 10, 0, 10 + reach + margin - 0.1, 0, HURTBOX),
-				"dans la marge"
-			)
-			local ok, reason = HitValidation.checkHit(move, 1, tick, 10, 0, 10 + reach + margin + 0.5, 0, HURTBOX)
+			-- Cette méthode permet de valider le coup d'élan d'un attaquant posé en x = 10 sur une cible posée à
+			-- `offset` studs de lui, selon son regard.
+			local function check(facing: number, offset: number, height: number?)
+				return HitValidation.checkHit(move, 1, tick, facing, 10, 0, 10 + offset, height or 0, HURTBOX)
+			end
+			T.expect(check(1, reach), "à portée devant")
+			T.expect(check(-1, -reach), "à portée devant, regard vers la gauche")
+			T.expect(check(1, reach + margin - 0.1), "dans la marge")
+			local ok, reason = check(1, reach + margin + 0.5)
 			T.expect(not ok, "au-delà de la marge")
 			T.expectEqual(reason, Reasons.OutOfRange)
-			ok = HitValidation.checkHit(move, 1, tick, 10, 0, 10, 40, HURTBOX)
+			-- Dans le dos : la marge couvre le contact, pas la portée du coup
+			T.expect(check(1, -3), "au contact dans le dos : dans la marge")
+			ok = check(1, -(reach + margin - 0.1))
+			T.expect(not ok, "à portée de coup mais dans le dos")
+			ok = check(1, 0, 40)
 			T.expect(not ok, "bien au-dessus")
-			ok = HitValidation.checkHit(move, 1, tick, -60, 0, 60, 0, HURTBOX)
+			ok = HitValidation.checkHit(move, 1, tick, 1, -60, 0, 60, 0, HURTBOX)
 			T.expect(not ok, "à l'autre bout du stage")
 		end)
 	end)

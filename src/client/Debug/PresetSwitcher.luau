@@ -1,7 +1,10 @@
--- Préréglages de mouvement à comparer en jeu (Studio seulement) : une touche passe au préréglage suivant, appliqué à
--- chaud au personnage local, et son nom reste affiché en haut de l'écran. Les préréglages sont des données
--- (Shared.MovementPresets) ; le préréglage en cours est l'attribut DebugConfig.MOVEMENT_PRESET_ATTRIBUTE de
--- Workspace, que l'on peut aussi écrire à la main ou par le MCP.
+-- Préréglages à comparer en jeu (Studio seulement) : chaque groupe a sa touche, qui passe au préréglage suivant, et
+-- son préréglage en cours reste affiché en haut de l'écran. Deux sortes de groupes :
+-- - mouvement (Shared.MovementPresets) : stats du personnage local, appliquées à chaud ; l'attribut de Workspace
+--   est écrit côté client ;
+-- - combat (Shared.CombatPresets) : réglages globaux résolus par le serveur ; la touche le lui demande, et
+--   l'attribut de Workspace, écrit par le serveur, vaut pour tous.
+-- Un groupe de moins de deux préréglages reste éteint. Voir docs/movement.md et docs/combat.md.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -9,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Characters = require(Shared.Characters)
+local CombatPresets = require(Shared.CombatPresets)
 local DebugConfig = require(Shared.DebugConfig)
 local GameConfig = require(Shared.GameConfig)
 local MovementPresets = require(Shared.MovementPresets)
@@ -17,17 +21,32 @@ local MovementController = require(script.Parent.Parent.MovementController)
 
 local PresetSwitcher = {}
 
--- Touches qui passent au préréglage suivant : clavier et manette
-local NEXT_KEYS = { Enum.KeyCode.P, Enum.KeyCode.ButtonSelect }
-local NEXT_KEY_HINT = "P ou Select : préréglage suivant"
+-- Touches du groupe de mouvement, et touche de chaque groupe de combat (identifiant du groupe -> touche)
+local MOVEMENT_KEYS = { Enum.KeyCode.P, Enum.KeyCode.ButtonSelect }
+local MOVEMENT_KEY_HINT = "P ou Select"
+local COMBAT_KEYS: { [string]: Enum.KeyCode } = {
+	knockback = Enum.KeyCode.O,
+	hitlag = Enum.KeyCode.I,
+}
 
-local GUI_NAME = "MovementPresets"
-local TEXT_SIZE = 20
+local GUI_NAME = "DebugPresets"
+local TEXT_SIZE = 16
 local MARGIN = 12
-local PADDING = 10
+local PADDING = 8
 local BACKGROUND_TRANSPARENCY = 0.35
 
--- Cette méthode permet de créer le bandeau qui affiche le préréglage en cours lorsque l'outil démarre : un texte
+-- Groupe affiché : ce que l'on compare, la touche à rappeler, ses touches, et de quoi lire le préréglage en cours
+-- (lettre et phrase) et passer au suivant.
+type Entry = {
+	title: string,
+	hint: string,
+	keys: { Enum.KeyCode },
+	attribute: string,
+	describe: () -> (string, string),
+	advance: () -> (),
+}
+
+-- Cette méthode permet de créer le bandeau qui affiche les préréglages en cours lorsque l'outil démarre : un texte
 -- centré en haut de l'écran, qui survit aux réapparitions.
 local function createLabel(): TextLabel
 	local gui = Instance.new("ScreenGui")
@@ -59,48 +78,120 @@ local function createLabel(): TextLabel
 	return label
 end
 
--- Cette méthode permet de brancher l'outil lorsque le client démarre dans Studio : elle applique le préréglage de
--- départ, puis suit la touche et l'attribut de Workspace. Avec moins de deux préréglages, elle ne fait rien.
-function PresetSwitcher.start()
+-- Cette méthode permet de décrire le groupe de mouvement lorsque l'outil démarre : son préréglage remplace les
+-- stats du personnage local, à chaud. Retourne nil s'il n'y a rien à comparer.
+local function movementEntry(): Entry?
 	if #MovementPresets.presets < 2 then
-		return
+		return nil
 	end
 	local attribute = DebugConfig.MOVEMENT_PRESET_ATTRIBUTE
 	local base = Characters[GameConfig.DEFAULT_CHARACTER].movement
-	local label = createLabel()
 
 	-- Cette méthode permet d'appliquer le préréglage nommé par l'attribut lorsqu'il change ; une lettre inconnue
 	-- ramène au préréglage de départ.
-	local function apply()
+	local function current(): MovementPresets.Preset
 		local id = Workspace:GetAttribute(attribute)
 		local preset = if typeof(id) == "string" then MovementPresets.find(id) else nil
 		if not preset then
 			Workspace:SetAttribute(attribute, MovementPresets.default)
-			return
+			preset = MovementPresets.find(MovementPresets.default) :: MovementPresets.Preset
 		end
-		MovementController.setStatsOverride(MovementPresets.apply(base, preset))
-		label.Text = string.format(
-			"<b>Préréglage %s</b> · %s\n%s\n<i>%s</i>",
-			preset.id,
-			MovementPresets.title,
-			preset.label,
-			NEXT_KEY_HINT
-		)
-		print(string.format("[préréglage] %s : %s", preset.id, preset.label))
+		return preset
 	end
 
-	Workspace:GetAttributeChangedSignal(attribute):Connect(apply)
+	return {
+		title = MovementPresets.title,
+		hint = MOVEMENT_KEY_HINT,
+		keys = MOVEMENT_KEYS,
+		attribute = attribute,
+		describe = function()
+			local preset = current()
+			MovementController.setStatsOverride(MovementPresets.apply(base, preset))
+			return preset.id, preset.label
+		end,
+		advance = function()
+			local id = Workspace:GetAttribute(attribute)
+			Workspace:SetAttribute(attribute, MovementPresets.following(if typeof(id) == "string" then id else nil))
+		end,
+	}
+end
+
+-- Cette méthode permet de décrire un groupe de combat lorsque l'outil démarre : sa touche demande au serveur le
+-- préréglage suivant, et l'attribut que le serveur écrit donne celui en cours.
+local function combatEntry(group: CombatPresets.Group, remote: RemoteEvent): Entry?
+	local key = COMBAT_KEYS[group.id]
+	if not key or #group.presets < 2 then
+		return nil
+	end
+	return {
+		title = group.title,
+		hint = key.Name,
+		keys = { key },
+		attribute = group.attribute,
+		describe = function()
+			local preset = CombatPresets.find(group, Workspace:GetAttribute(group.attribute))
+				or CombatPresets.find(group, group.default) :: CombatPresets.Preset
+			return preset.id, preset.label
+		end,
+		advance = function()
+			remote:FireServer(group.id)
+		end,
+	}
+end
+
+-- Cette méthode permet de brancher l'outil lorsque le client démarre dans Studio : elle affiche le préréglage en
+-- cours de chaque groupe actif, puis suit les touches et les attributs de Workspace. Sans groupe actif, elle ne
+-- fait rien.
+function PresetSwitcher.start()
+	local remote = ReplicatedStorage:WaitForChild(DebugConfig.PRESET_REMOTE) :: RemoteEvent
+	local entries: { Entry } = {}
+	local movement = movementEntry()
+	if movement then
+		table.insert(entries, movement)
+	end
+	for _, group in CombatPresets.groups do
+		local entry = combatEntry(group, remote)
+		if entry then
+			table.insert(entries, entry)
+		end
+	end
+	if #entries == 0 then
+		return
+	end
+	local label = createLabel()
+
+	-- Cette méthode permet de réécrire le bandeau lorsqu'un préréglage change : une ligne par groupe.
+	local function refresh(changed: Entry?)
+		local lines = {}
+		for _, entry in entries do
+			local id, text = entry.describe()
+			table.insert(
+				lines,
+				string.format("<b>%s : %s</b> · %s  <i>(touche %s)</i>", entry.title, id, text, entry.hint)
+			)
+			if entry == changed then
+				print(string.format("[préréglage] %s : %s, %s", entry.title, id, text))
+			end
+		end
+		label.Text = table.concat(lines, "\n")
+	end
+
+	for _, entry in entries do
+		Workspace:GetAttributeChangedSignal(entry.attribute):Connect(function()
+			refresh(entry)
+		end)
+	end
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed or not table.find(NEXT_KEYS, input.KeyCode) then
+		if gameProcessed then
 			return
 		end
-		local current = Workspace:GetAttribute(attribute)
-		Workspace:SetAttribute(
-			attribute,
-			MovementPresets.following(if typeof(current) == "string" then current else nil)
-		)
+		for _, entry in entries do
+			if table.find(entry.keys, input.KeyCode) then
+				entry.advance()
+			end
+		end
 	end)
-	apply()
+	refresh(nil)
 end
 
 return PresetSwitcher

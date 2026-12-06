@@ -46,8 +46,8 @@ local CombatConfig = {
 		hitlagScale = 1,
 	},
 
-	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup), "end" (coup interrompu) et "hit"
-	-- (cible, zone) ; le serveur envoie "launch" (éjection à appliquer) au client de la cible
+	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "end" (coup interrompu)
+	-- et "hit" (cible, zone) ; le serveur envoie "launch" (éjection à appliquer) au client de la cible
 	REMOTE = "Combat",
 	ACTION_START = "start",
 	ACTION_END = "end",
@@ -73,13 +73,15 @@ local CombatConfig = {
 	-- Attributs du dossier : phase ("Playing" ou "Ended"), nom du vainqueur (vide : aucun), heure serveur
 	-- (Workspace:GetServerTimeNow) de la prochaine partie
 	PHASE_ATTRIBUTE = "Phase",
+	PHASE_PLAYING = "Playing",
+	PHASE_ENDED = "Ended",
 	WINNER_ATTRIBUTE = "Winner",
 	RESTART_AT_ATTRIBUTE = "RestartAt",
-	-- Attributs d'une entrée : nom affiché, pourcentage, vies restantes, point d'apparition (couleur), ordre d'arrivée
+	-- Attributs d'une entrée : nom affiché, pourcentage, vies restantes, couleur du combattant (Color3), ordre d'arrivée
 	NAME_ATTRIBUTE = "DisplayName",
 	PERCENT_ATTRIBUTE = "Percent",
 	LIVES_ATTRIBUTE = "Lives",
-	SLOT_ATTRIBUTE = "Slot",
+	COLOR_ATTRIBUTE = "Color",
 	ORDER_ATTRIBUTE = "Order",
 
 	-- Articulations du rig R15 qu'une pose peut tourner

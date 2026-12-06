@@ -6,8 +6,24 @@ local DebugConfig = {
 	DUMMY_POSITION_ATTRIBUTE = "PlanePosition",
 	-- Attribut booléen du mannequin : présent (cadré, visible) ou retiré du jeu
 	DUMMY_ENABLED_ATTRIBUTE = "Enabled",
-	-- RemoteEvent de ReplicatedStorage : le client demande "move" (x, y) ou "toggle"
+	-- RemoteEvent de ReplicatedStorage : le client demande "move" (x, y), "toggle" ou "percent" (pourcentage suivant)
 	DUMMY_REMOTE = "DebugDummy",
+	-- Attribut nombre du mannequin : l'écrire fixe son pourcentage de dégâts (il reprend la valeur à chaque écriture)
+	DUMMY_PERCENT_ATTRIBUTE = "DebugPercent",
+	-- Pourcentages que la touche de debug fait défiler sur le mannequin
+	DUMMY_PERCENT_STEPS = { 0, 50, 100, 150 },
+	-- Attribut booléen du mannequin : vrai, il compte dans la partie (3 vies, peut gagner ou être éliminé) ; faux,
+	-- il réapparaît sans fin et la partie se joue sans lui (mesures)
+	DUMMY_PARTICIPANT_ATTRIBUTE = "Participant",
+
+	-- Attribut booléen de Workspace : vrai, le serveur écrit dans la console chaque coup validé ou refusé et
+	-- l'éjection du mannequin, et le client l'éjection du joueur local (distance, durée)
+	COMBAT_PROBE_ATTRIBUTE = "CombatProbe",
+	-- Attribut booléen de Workspace, côté client : vrai, les boîtes des combattants et les zones des coups sont
+	-- dessinées (Client.Debug.HitboxDisplay)
+	HITBOX_DISPLAY_ATTRIBUTE = "HitboxDisplay",
+	-- RemoteEvent de ReplicatedStorage : le client demande le préréglage suivant d'un groupe de Shared.CombatPresets
+	PRESET_REMOTE = "DebugPreset",
 
 	-- Attribut booléen de Workspace : vrai, le client écrit dans la console les mesures du mouvement affiché
 	-- (Client.Debug.MovementProbe)

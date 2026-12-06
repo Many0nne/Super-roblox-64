@@ -1,20 +1,39 @@
--- Mannequin de test (Studio seulement) : un deuxième « combattant » immobile, cadré par la caméra, que l'on déplace
--- par ses attributs (PlanePosition, Enabled) ou par les touches de debug du client, pour vérifier le cadrage.
+-- Mannequin de test (Studio seulement) : un deuxième combattant sans entrées, simulé par le serveur avec la même
+-- machine à états que les joueurs (Shared.Combat.Fighter). Il encaisse les coups, est éjecté, sort des limites et
+-- réapparaît ; la caméra le cadre. On le pilote par ses attributs (PlanePosition, Enabled, DebugPercent,
+-- Participant) ou par les touches de debug du client. Voir docs/stage-camera.md et docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Characters = require(ReplicatedStorage.Shared.Characters)
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local DebugConfig = require(ReplicatedStorage.Shared.DebugConfig)
+local EjectionMeter = require(ReplicatedStorage.Shared.Combat.EjectionMeter)
+local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
+local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
+
+local CombatService = require(script.Parent.Parent.CombatService)
+local MatchService = require(script.Parent.Parent.MatchService)
 
 local TestDummy = {}
 
+local COMBATANT_ID = "Dummy"
+local DISPLAY_NAME = "Mannequin"
 -- Hauteur du centre du corps au-dessus des pieds (studs), comme un R15 standard
 local ROOT_HEIGHT = 3
 local BODY_COLOR = Color3.fromRGB(226, 88, 88)
+local ANTI_GRAVITY_NAME = "AntiGravity"
+-- Le mannequin ne tient aucune touche
+local NO_INPUT = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
 
--- Blocs de la silhouette : taille et position par rapport au centre du corps
+-- Blocs de la silhouette : taille et position par rapport au centre du corps, de face vers -Z comme un rig (le
+-- modèle est tourné vers son regard : la caméra le voit de profil)
 local BODY_PARTS = {
 	{ name = "Torso", size = Vector3.new(2, 2, 1), offset = Vector3.new(0, 0, 0) },
 	{ name = "Head", size = Vector3.new(1.2, 1.2, 1.2), offset = Vector3.new(0, 1.6, 0) },
@@ -24,89 +43,265 @@ local BODY_PARTS = {
 	{ name = "RightLeg", size = Vector3.new(1, 2, 1), offset = Vector3.new(0.5, -2, 0) },
 }
 
--- Cette méthode permet de créer un bloc ancré et sans collision du mannequin lorsque sa silhouette est assemblée.
+-- Cette méthode permet de créer un bloc du mannequin lorsque sa silhouette est assemblée : libre (c'est le serveur
+-- qui le place à chaque image), sans collision, dans le groupe des combattants.
 local function createPart(name: string, size: Vector3, offset: Vector3, transparency: number): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Size = size
 	part.Position = offset
-	part.Anchored = true
+	part.Anchored = false
 	part.CanCollide = false
 	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = name ~= "HumanoidRootPart"
+	part.CollisionGroup = MovementConfig.COLLISION_GROUP
 	part.Material = Enum.Material.SmoothPlastic
 	part.Color = BODY_COLOR
 	part.Transparency = transparency
 	return part
 end
 
--- Cette méthode permet d'assembler le modèle du mannequin (silhouette de la taille d'un R15) lorsque le serveur
--- démarre dans Studio ; son HumanoidRootPart invisible est le point que la caméra cadre.
-local function createModel(): Model
+-- Cette méthode permet d'assembler le modèle du mannequin (silhouette de la taille d'un R15, soudée à une racine
+-- invisible) lorsque le serveur démarre dans Studio ; la racine est le point que la caméra cadre.
+local function createModel(): (Model, Part)
 	local model = Instance.new("Model")
 	model.Name = DebugConfig.DUMMY_NAME
 	local root = createPart("HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.zero, 1)
 	root.Parent = model
 	model.PrimaryPart = root
 	for _, body in BODY_PARTS do
-		createPart(body.name, body.size, body.offset, 0).Parent = model
+		local part = createPart(body.name, body.size, body.offset, 0)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = part
+		weld.Parent = part
+		part.Parent = model
 	end
-	return model
+
+	-- Comme pour les joueurs : la gravité du moteur est annulée, la simulation décide seule de la position
+	local attachment = Instance.new("Attachment")
+	attachment.Name = ANTI_GRAVITY_NAME
+	attachment.Parent = root
+	local force = Instance.new("VectorForce")
+	force.Name = ANTI_GRAVITY_NAME
+	force.Attachment0 = attachment
+	force.RelativeTo = Enum.ActuatorRelativeTo.World
+	force.ApplyAtCenterOfMass = true
+	force.Force = Vector3.new(0, root:GetMass() * Workspace.Gravity, 0)
+	force.Parent = root
+	return model, root
 end
 
--- Cette méthode permet d'appliquer les attributs du mannequin (position, présence) à son modèle lorsqu'ils
--- changent : retiré, il devient invisible et la caméra ne le cadre plus.
-local function apply(model: Model)
-	local position = model:GetAttribute(DebugConfig.DUMMY_POSITION_ATTRIBUTE)
-	local enabled = model:GetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE) == true
-	if typeof(position) == "Vector2" then
-		model:PivotTo(CFrame.new(position.X, position.Y, GameConfig.PLANE_Z))
-	end
-	for _, part in model:GetChildren() do
-		if part:IsA("BasePart") and part ~= model.PrimaryPart then
-			part.Transparency = if enabled then 0 else 1
-		end
-	end
-	if enabled then
-		CollectionService:AddTag(model, GameConfig.FIGHTER_TAG)
-	else
-		CollectionService:RemoveTag(model, GameConfig.FIGHTER_TAG)
-	end
-end
-
--- Cette méthode permet de traiter une demande de debug du client ("move" vers un point du plan, ou "toggle")
--- lorsqu'elle arrive par le RemoteEvent ; la position est bornée aux limites d'éjection du stage.
-local function onRequest(model: Model, stage: Types.Stage, action: unknown, x: unknown, y: unknown)
-	if action == "toggle" then
-		local enabled = model:GetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE) == true
-		model:SetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE, not enabled)
-	elseif action == "move" and typeof(x) == "number" and typeof(y) == "number" and x == x and y == y then
-		local zone = stage.blastZone
-		model:SetAttribute(
-			DebugConfig.DUMMY_POSITION_ATTRIBUTE,
-			Vector2.new(math.clamp(x, zone.left, zone.right), math.clamp(y, zone.bottom, zone.top))
-		)
-	end
-end
-
--- Cette méthode permet de créer le mannequin sur le dernier point d'apparition du stage et d'écouter ses
--- commandes lorsque le serveur démarre dans Studio.
+-- Cette méthode permet de créer le mannequin, de le faire entrer dans la partie et de simuler son combattant à
+-- chaque image serveur lorsque le serveur démarre dans Studio.
 function TestDummy.start(stage: Types.Stage)
-	local spawn = stage.spawnPoints[#stage.spawnPoints]
-	local model = createModel()
+	local character = Characters[GameConfig.DEFAULT_CHARACTER]
+	-- Deuxième point d'apparition : face au premier joueur, près du centre du stage
+	local spawn = stage.spawnPoints[math.min(2, #stage.spawnPoints)]
+	local model, root = createModel()
+	local state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage)
+	local accumulator = 0
+	local meter = EjectionMeter.new()
+	-- Hors du jeu : en attente de réapparition, ou éliminé jusqu'à la partie suivante
+	local down = false
+	local eliminated = false
+
 	model:SetAttribute(DebugConfig.DUMMY_POSITION_ATTRIBUTE, Vector2.new(spawn.x, spawn.y + ROOT_HEIGHT))
 	model:SetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE, true)
-	apply(model)
-	model.AttributeChanged:Connect(function()
-		apply(model)
+	model:SetAttribute(DebugConfig.DUMMY_PARTICIPANT_ATTRIBUTE, true)
+	model:SetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE, 0)
+	model:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, ROOT_HEIGHT)
+	model:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, character.id)
+
+	-- Cette méthode permet de savoir si le mannequin est demandé en jeu par son attribut.
+	local function isEnabled(): boolean
+		return model:GetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE) == true
+	end
+
+	-- Cette méthode permet de montrer ou cacher le mannequin lorsque sa présence en jeu change : hors du jeu il est
+	-- invisible et la caméra ne le cadre plus.
+	local function refreshPresence()
+		local present = isEnabled() and not down and not eliminated
+		for _, part in model:GetChildren() do
+			if part:IsA("BasePart") and part ~= root then
+				part.Transparency = if present then 0 else 1
+			end
+		end
+		if present then
+			CollectionService:AddTag(model, GameConfig.FIGHTER_TAG)
+		else
+			CollectionService:RemoveTag(model, GameConfig.FIGHTER_TAG)
+		end
+	end
+
+	-- Cette méthode permet de poser le modèle sur la position de la simulation lorsqu'une image serveur passe ; la
+	-- vitesse est donnée au moteur physique pour que les clients interpolent le mouvement.
+	local function render()
+		local body = state.body
+		local position = Vector3.new(body.x, body.y + ROOT_HEIGHT, GameConfig.PLANE_Z)
+		root.CFrame = CFrame.lookAt(position, position + Vector3.new(body.facing, 0, 0))
+		root.AssemblyLinearVelocity = if state.hitlag > 0 then Vector3.zero else Vector3.new(body.vx, body.vy, 0)
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+
+	-- Cette méthode permet de remettre le mannequin sur son point d'apparition lorsqu'il réapparaît ou qu'une
+	-- partie commence ; `shielded` : invulnérable un court instant.
+	local function respawn(shielded: boolean)
+		state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage)
+		meter.record = nil
+		down = false
+		refreshPresence()
+		render()
+		if shielded and isEnabled() then
+			CombatService.shield(model)
+		end
+	end
+
+	-- Cette méthode permet de traiter la sortie des limites du mannequin : il perd une vie s'il compte dans la
+	-- partie, puis réapparaît après le délai prévu, ou reste hors du jeu jusqu'à la partie suivante s'il est éliminé.
+	local function knockOut()
+		if down or eliminated then
+			return
+		end
+		down = true
+		refreshPresence()
+		local respawns = MatchService.knockOut(COMBATANT_ID)
+		task.delay(GameConfig.RESPAWN_DELAY, function()
+			if respawns then
+				respawn(true)
+			else
+				eliminated = true
+				down = false
+			end
+		end)
+	end
+
+	-- Cette méthode permet de faire entrer le mannequin dans la partie et le combat lorsqu'il est mis en jeu ou que
+	-- son mode change : avec des vies comme un joueur, ou hors partie (réapparition sans fin, pour les mesures).
+	local function join()
+		local participant = model:GetAttribute(DebugConfig.DUMMY_PARTICIPANT_ATTRIBUTE) == true
+		MatchService.join(COMBATANT_ID, DISPLAY_NAME, BODY_COLOR, participant)
+		CombatService.register({
+			id = COMBATANT_ID,
+			name = DISPLAY_NAME,
+			character = character,
+			model = function()
+				return model
+			end,
+			position = function()
+				return state.body.x, state.body.y
+			end,
+			launch = function(launch, label)
+				if Workspace:GetAttribute(DebugConfig.COMBAT_PROBE_ATTRIBUTE) == true then
+					EjectionMeter.begin(meter, state.body.x, state.body.y, launch, label)
+				end
+				state = Fighter.applyHit(state, launch)
+			end,
+		})
+		eliminated = false
+		respawn(false)
+	end
+
+	-- Cette méthode permet de retirer le mannequin de la partie et du combat lorsqu'il est retiré du jeu.
+	local function leave()
+		CombatService.unregister(COMBATANT_ID)
+		MatchService.leave(COMBATANT_ID)
+		refreshPresence()
+	end
+
+	-- Cette méthode permet de traiter une demande de debug du client lorsqu'elle arrive par le RemoteEvent :
+	-- "move" vers un point du plan (borné aux limites d'éjection), "toggle", ou "percent" (pourcentage suivant).
+	local function onRequest(action: unknown, x: unknown, y: unknown)
+		if action == "toggle" then
+			model:SetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE, not isEnabled())
+		elseif action == "move" and typeof(x) == "number" and typeof(y) == "number" and x == x and y == y then
+			local zone = stage.blastZone
+			-- Écrit en deux temps : redemander le même point doit aussi téléporter
+			model:SetAttribute(DebugConfig.DUMMY_POSITION_ATTRIBUTE, nil)
+			model:SetAttribute(
+				DebugConfig.DUMMY_POSITION_ATTRIBUTE,
+				Vector2.new(math.clamp(x, zone.left, zone.right), math.clamp(y, zone.bottom, zone.top))
+			)
+		elseif action == "percent" then
+			local steps = DebugConfig.DUMMY_PERCENT_STEPS
+			local current = MatchService.percent(COMBATANT_ID)
+			local following = steps[1]
+			for _, step in steps do
+				if step > current then
+					following = step
+					break
+				end
+			end
+			model:SetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE, nil)
+			model:SetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE, following)
+		end
+	end
+
+	model:GetAttributeChangedSignal(DebugConfig.DUMMY_ENABLED_ATTRIBUTE):Connect(function()
+		if isEnabled() then
+			join()
+		else
+			leave()
+		end
 	end)
+	model:GetAttributeChangedSignal(DebugConfig.DUMMY_PARTICIPANT_ATTRIBUTE):Connect(function()
+		if isEnabled() then
+			join()
+		end
+	end)
+	model:GetAttributeChangedSignal(DebugConfig.DUMMY_POSITION_ATTRIBUTE):Connect(function()
+		-- Téléportation : le mannequin repart au repos (ou en chute) du point demandé, centre du corps
+		local position = model:GetAttribute(DebugConfig.DUMMY_POSITION_ATTRIBUTE)
+		if typeof(position) == "Vector2" then
+			state = Fighter.newState(position.X, position.Y - ROOT_HEIGHT, state.body.facing, character, stage)
+			meter.record = nil
+		end
+	end)
+	model:GetAttributeChangedSignal(DebugConfig.DUMMY_PERCENT_ATTRIBUTE):Connect(function()
+		local percent = model:GetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE)
+		if typeof(percent) == "number" and percent == percent then
+			MatchService.setPercent(COMBATANT_ID, percent)
+		end
+	end)
+
 	model.Parent = Workspace
+	-- Le serveur garde la main sur la physique du mannequin : sans cela elle serait confiée au client le plus proche
+	root:SetNetworkOwner(nil)
+	join()
+	MatchService.onRestart(function()
+		eliminated = false
+		respawn(false)
+	end)
 
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = DebugConfig.DUMMY_REMOTE
 	remote.OnServerEvent:Connect(function(_player, action, x, y)
-		onRequest(model, stage, action, x, y)
+		onRequest(action, x, y)
 	end)
 	remote.Parent = ReplicatedStorage
+
+	RunService.Heartbeat:Connect(function(dt: number)
+		if not isEnabled() or down or eliminated then
+			return
+		end
+		local ticks
+		ticks, accumulator =
+			FixedTimestep.advance(accumulator, dt, MovementConfig.TICK_DURATION, MovementConfig.MAX_TICKS_PER_FRAME)
+		for _ = 1, ticks do
+			state = Fighter.step(state, NO_INPUT, character, stage)
+			local outside = StageGeometry.isOutsideBlastZone(stage, state.body.x, state.body.y)
+			local record = EjectionMeter.push(meter, state, outside)
+			if record then
+				print("[éjection] " .. EjectionMeter.describe(record, MovementConfig.TICK_DURATION))
+			end
+			if outside then
+				knockOut()
+				return
+			end
+		end
+		render()
+	end)
 end
 
 return TestDummy

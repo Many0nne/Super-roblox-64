@@ -1,0 +1,147 @@
+-- Affichage des zones de combat (Studio seulement) : la boîte dans laquelle chaque combattant peut être touché, et
+-- les zones actives du coup du joueur local, dessinées devant le plan de combat. La touche H l'allume ou l'éteint ;
+-- c'est l'attribut DebugConfig.HITBOX_DISPLAY_ATTRIBUTE de Workspace, côté client. Voir docs/combat.md.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Characters = require(Shared.Characters)
+local CombatConfig = require(Shared.CombatConfig)
+local DebugConfig = require(Shared.DebugConfig)
+local Fighter = require(Shared.Combat.Fighter)
+local GameConfig = require(Shared.GameConfig)
+local Hitboxes = require(Shared.Combat.Hitboxes)
+local MovementConfig = require(Shared.MovementConfig)
+
+local MovementController = require(script.Parent.Parent.MovementController)
+
+local HitboxDisplay = {}
+
+local RENDER_STEP_NAME = "HitboxDisplay"
+local FOLDER_NAME = "HitboxDebug"
+local TOGGLE_KEY = Enum.KeyCode.H
+-- Les zones sont dessinées entre le combattant et la caméra : décalage en Z (studs) et épaisseur des pièces
+local Z_OFFSET = 1.6
+local THICKNESS = 0.1
+local TRANSPARENCY = 0.6
+local HURT_COLOR = Color3.fromRGB(80, 220, 120)
+local SHIELDED_COLOR = Color3.fromRGB(90, 160, 255)
+local HIT_COLOR = Color3.fromRGB(255, 60, 60)
+
+-- Cette méthode permet de retrouver le personnage joué par un modèle lorsqu'on dessine sa boîte.
+local function characterOf(model: Instance)
+	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
+	return (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
+end
+
+-- Cette méthode permet de créer une pièce de dessin (boîte ou disque) lorsque la réserve n'en a plus : ancrée,
+-- sans collision, sans ombre.
+local function createPart(shape: Enum.PartType, parent: Instance): Part
+	local part = Instance.new("Part")
+	part.Shape = shape
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Transparency = TRANSPARENCY
+	part.Parent = parent
+	return part
+end
+
+-- Cette méthode permet de brancher l'affichage lorsque le client démarre dans Studio : à chaque image, après le
+-- déplacement, les boîtes et les zones actives sont redessinées avec une réserve de pièces.
+function HitboxDisplay.start()
+	local attribute = DebugConfig.HITBOX_DISPLAY_ATTRIBUTE
+	if Workspace:GetAttribute(attribute) == nil then
+		Workspace:SetAttribute(attribute, true)
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = FOLDER_NAME
+	folder.Parent = Workspace
+
+	local boxes: { Part } = {}
+	local discs: { Part } = {}
+	local usedBoxes, usedDiscs = 0, 0
+	local z = GameConfig.PLANE_Z + Z_OFFSET
+
+	-- Cette méthode permet de dessiner un rectangle du plan de combat lorsqu'une boîte est à afficher.
+	local function drawBox(x: number, y: number, halfWidth: number, halfHeight: number, color: Color3)
+		usedBoxes += 1
+		local part = boxes[usedBoxes]
+		if not part then
+			part = createPart(Enum.PartType.Block, folder)
+			boxes[usedBoxes] = part
+		end
+		part.Size = Vector3.new(halfWidth * 2, halfHeight * 2, THICKNESS)
+		part.CFrame = CFrame.new(x, y, z)
+		part.Color = color
+		part.Transparency = TRANSPARENCY
+	end
+
+	-- Cette méthode permet de dessiner un disque du plan de combat lorsqu'une zone circulaire est à afficher.
+	local function drawDisc(x: number, y: number, radius: number, color: Color3)
+		usedDiscs += 1
+		local part = discs[usedDiscs]
+		if not part then
+			part = createPart(Enum.PartType.Cylinder, folder)
+			discs[usedDiscs] = part
+		end
+		part.Size = Vector3.new(THICKNESS, radius * 2, radius * 2)
+		-- L'axe du cylindre (X) est tourné vers la caméra
+		part.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(90), 0)
+		part.Color = color
+		part.Transparency = TRANSPARENCY
+	end
+
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if not gameProcessed and input.KeyCode == TOGGLE_KEY then
+			Workspace:SetAttribute(attribute, Workspace:GetAttribute(attribute) ~= true)
+		end
+	end)
+
+	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value - 1, function()
+		usedBoxes, usedDiscs = 0, 0
+		if Workspace:GetAttribute(attribute) == true then
+			for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
+				local root = model:FindFirstChild("HumanoidRootPart")
+				local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
+				if root and root:IsA("BasePart") and typeof(rootHeight) == "number" then
+					local hurtbox = characterOf(model).hurtbox
+					local shielded = model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) ~= nil
+					drawBox(
+						root.Position.X,
+						root.Position.Y - rootHeight + hurtbox.height / 2,
+						hurtbox.halfWidth,
+						hurtbox.height / 2,
+						if shielded then SHIELDED_COLOR else HURT_COLOR
+					)
+				end
+			end
+			local state, model = MovementController.getState()
+			if state and model then
+				for _, entry in Fighter.activeShapes(state, characterOf(model)) do
+					local shape: Hitboxes.Shape = entry.shape
+					if shape.shape == "circle" then
+						drawDisc(shape.x, shape.y, shape.radius, HIT_COLOR)
+					else
+						drawBox(shape.x, shape.y, shape.halfWidth, shape.halfHeight, HIT_COLOR)
+					end
+				end
+			end
+		end
+		-- Les pièces de la réserve non utilisées à cette image sont cachées
+		for index = usedBoxes + 1, #boxes do
+			boxes[index].Transparency = 1
+		end
+		for index = usedDiscs + 1, #discs do
+			discs[index].Transparency = 1
+		end
+	end)
+end
+
+return HitboxDisplay
