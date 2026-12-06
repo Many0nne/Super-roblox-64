@@ -60,13 +60,23 @@ de vision et du ratio d'écran.
 2. `constrain` : borne le zoom (`MIN_FRAME_HEIGHT`, `MAX_FRAME_HEIGHT`, taille de `cameraBounds`), puis recale le
    centre pour que le cadre reste dans `cameraBounds`.
 3. `step` : lissage par ressort amorti critique (pas de dépassement, départ à vitesse nulle donc pas d'à-coup quand la
-   cible saute, par exemple à une réapparition), puis `constrain` à nouveau : le cadre lissé ne sort jamais du stage.
+   cible saute, par exemple à une réapparition), avec le même temps sur les trois axes, puis `constrain` en garde-fou.
 
 Réglages dans `Shared.CameraConfig` : champ de vision, hauteurs de cadre minimale et maximale, marges, temps de
-lissage (le dézoom est plus vif que le rezoom).
+lissage (`SMOOTH_TIME`, unique).
 
 Pièges :
 
+- **Un seul temps de lissage pour x, y et le zoom.** La première version lissait la position en 0,25 s et le rezoom en
+  0,6 s : quand la caméra devait se décaler vers un bord et se resserrer à la fois (mannequin en haut à droite retiré,
+  joueur au bord gauche du sol), le centre arrivait contre le cadre du stage alors que le zoom était encore large,
+  butait dessus, puis rampait au rythme du zoom. À-coup signalé par l'utilisateur ; mesuré par le test « continuité » :
+  la vitesse en x chutait de 89 % en une image (image 42, 16:9). Avec le même ressort sur les trois axes, le cadre
+  lissé reste dans le cadre du stage sans jamais toucher la borne. Un dézoom plus vif que le rezoom devra se faire
+  sur la cible (retarder le resserrement de la boîte des combattants), pas par des temps de lissage différents.
+- **La vitesse n'est annulée que par une vraie butée.** Un cadre qui part du dézoom maximal vers un bord longe
+  exactement la borne et la franchit d'un arrondi à chaque image : annuler la vitesse à chaque correction hachait le
+  mouvement (chute de 85 % à l'image 6 en ratio 2,40). Tolérance `BOUND_EPSILON` dans `CameraFraming.step`.
 - Un combattant éjecté au-delà de `cameraBounds` est ramené au bord avant le calcul : la caméra ne le suit pas dehors.
 - Sans combattant (réapparition en cours), la caméra garde son dernier cadre.
 - Le cadre est garanti dans le plan de combat (Z = `PLANE_Z`). Avec la perspective, ce qui est plus loin que le plan

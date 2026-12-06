@@ -10,9 +10,7 @@ return function(T, Loader)
 		MARGIN_X = 12,
 		MARGIN_TOP = 12,
 		MARGIN_BOTTOM = 6,
-		POSITION_SMOOTH_TIME = 0.25,
-		ZOOM_OUT_SMOOTH_TIME = 0.25,
-		ZOOM_IN_SMOOTH_TIME = 0.6,
+		SMOOTH_TIME = 0.3,
 	}
 
 	-- Cette méthode permet de vérifier qu'un cadre ne montre rien au-delà des bornes lorsqu'un test le contrôle.
@@ -147,19 +145,6 @@ return function(T, Loader)
 			T.expectNear(state.frame.halfHeight, farTarget.halfHeight, 0.01)
 		end)
 
-		T.it("dézoome plus vite qu'il ne rezoome", function()
-			local out = CameraFraming.newState(startFrame)
-			local back = CameraFraming.newState(farTarget)
-			for _ = 1, 15 do
-				out = CameraFraming.step(out, farTarget, 1 / 60, BOUNDS, ASPECT, CONFIG)
-				back = CameraFraming.step(back, startFrame, 1 / 60, BOUNDS, ASPECT, CONFIG)
-			end
-			local range = farTarget.halfHeight - startFrame.halfHeight
-			local outProgress = (out.frame.halfHeight - startFrame.halfHeight) / range
-			local backProgress = (farTarget.halfHeight - back.frame.halfHeight) / range
-			T.expect(outProgress > backProgress, string.format("dézoom %.2f, rezoom %.2f", outProgress, backProgress))
-		end)
-
 		T.it("donne le même résultat en une image longue ou en plusieurs courtes", function()
 			local long = CameraFraming.step(CameraFraming.newState(startFrame), farTarget, 0.1, BOUNDS, ASPECT, CONFIG)
 			local short = CameraFraming.newState(startFrame)
@@ -182,6 +167,47 @@ return function(T, Loader)
 			end
 			T.expectNear(state.frame.x, to.x, 0.05)
 			T.expectNear(state.frame.halfHeight, to.halfHeight, 0.05)
+		end)
+	end)
+
+	T.describe("CameraFraming.step, continuité", function()
+		-- Cette méthode permet de relever la plus forte chute de vitesse d'une image à l'autre (en fraction de la
+		-- vitesse précédente) lorsqu'un lissage est rejoué image par image : une butée se voit comme un à-coup.
+		local function worstSpeedDrop(from, to, aspect: number): (number, number)
+			local dt = 1 / 60
+			local state = CameraFraming.newState(from)
+			local previous = { x = 0, y = 0, halfHeight = 0 }
+			local worst, worstFrame = 0, 0
+			for index = 1, 240 do
+				local before = state.frame
+				state = CameraFraming.step(state, to, dt, BOUNDS, aspect, CONFIG)
+				for _, axis in { "x", "y", "halfHeight" } do
+					local speed = math.abs(state.frame[axis] - before[axis]) / dt
+					-- Sous 2 studs/s le mouvement ne se voit plus : la fin du lissage n'est pas un à-coup
+					if previous[axis] > 2 then
+						local drop = (previous[axis] - speed) / previous[axis]
+						if drop > worst then
+							worst, worstFrame = drop, index
+						end
+					end
+					previous[axis] = speed
+				end
+			end
+			return worst, worstFrame
+		end
+
+		T.it("ne bute pas sur le bord du stage en se décalant et en rezoomant à la fois", function()
+			-- Mannequin en haut à droite retiré, joueur au bord gauche du sol : la caméra part à gauche et se resserre
+			for _, aspect in { 16 / 9, 2.4, 4 / 3 } do
+				local from =
+					CameraFraming.computeTarget({ { x = -38, y = 3 }, { x = 60, y = 50 } }, BOUNDS, aspect, CONFIG)
+				local to = CameraFraming.computeTarget({ { x = -38, y = 3 } }, BOUNDS, aspect, CONFIG)
+				local worst, frame = worstSpeedDrop(from, to, aspect)
+				T.expect(
+					worst < 0.2,
+					string.format("ratio %.2f : la vitesse chute de %.0f %% à l'image %d", aspect, worst * 100, frame)
+				)
+			end
 		end)
 	end)
 

@@ -20,12 +20,13 @@ export type Config = {
 	MARGIN_X: number,
 	MARGIN_TOP: number,
 	MARGIN_BOTTOM: number,
-	POSITION_SMOOTH_TIME: number,
-	ZOOM_OUT_SMOOTH_TIME: number,
-	ZOOM_IN_SMOOTH_TIME: number,
+	SMOOTH_TIME: number,
 }
 
 local CameraFraming = {}
+
+-- Écart (studs) sous lequel une correction par les bornes du stage est tenue pour un arrondi de calcul
+local BOUND_EPSILON = 1e-6
 
 -- Cette méthode permet de donner les demi-hauteurs minimale et maximale du cadre lorsque le ratio d'écran et
 -- le cadre du stage sont connus ; le cadre du stage l'emporte sur le zoom minimal s'il est plus petit.
@@ -108,7 +109,7 @@ function CameraFraming.newState(frame: Frame): State
 end
 
 -- Cette méthode permet d'avancer le cadre lissé d'un pas de temps vers la cible lorsqu'une image est rendue ;
--- le résultat est rebordé par le stage, et la vitesse d'un axe arrêté par une borne est remise à zéro.
+-- le résultat est rebordé par le stage, et la vitesse d'un axe réellement arrêté par une borne est remise à zéro.
 function CameraFraming.step(
 	state: State,
 	target: Frame,
@@ -118,21 +119,23 @@ function CameraFraming.step(
 	config: Config
 ): State
 	local frame, velocity = state.frame, state.velocity
-	local zoomTime = if target.halfHeight > frame.halfHeight
-		then config.ZOOM_OUT_SMOOTH_TIME
-		else config.ZOOM_IN_SMOOTH_TIME
-
-	local x, vx = springStep(frame.x, velocity.x, target.x, config.POSITION_SMOOTH_TIME, dt)
-	local y, vy = springStep(frame.y, velocity.y, target.y, config.POSITION_SMOOTH_TIME, dt)
-	local halfHeight, vh = springStep(frame.halfHeight, velocity.halfHeight, target.halfHeight, zoomTime, dt)
+	-- Même ressort sur les trois axes : le cadre lissé est alors une moyenne pondérée des cadres visés passés, tous
+	-- dans le cadre du stage, donc il y reste de lui-même. La borne ci-dessous n'est plus qu'un garde-fou
+	-- (changement de ratio d'écran, arrondis) et ne freine pas le mouvement.
+	local smoothTime = config.SMOOTH_TIME
+	local x, vx = springStep(frame.x, velocity.x, target.x, smoothTime, dt)
+	local y, vy = springStep(frame.y, velocity.y, target.y, smoothTime, dt)
+	local halfHeight, vh = springStep(frame.halfHeight, velocity.halfHeight, target.halfHeight, smoothTime, dt)
 
 	local constrained = CameraFraming.constrain({ x = x, y = y, halfHeight = halfHeight }, bounds, aspect, config)
 	return {
 		frame = constrained,
 		velocity = {
-			x = if constrained.x == x then vx else 0,
-			y = if constrained.y == y then vy else 0,
-			halfHeight = if constrained.halfHeight == halfHeight then vh else 0,
+			-- Tolérance : un cadre qui longe exactement une borne la franchit d'un arrondi à chaque image ;
+			-- annuler sa vitesse pour si peu hacherait le mouvement
+			x = if math.abs(constrained.x - x) < BOUND_EPSILON then vx else 0,
+			y = if math.abs(constrained.y - y) < BOUND_EPSILON then vy else 0,
+			halfHeight = if math.abs(constrained.halfHeight - halfHeight) < BOUND_EPSILON then vh else 0,
 		},
 	}
 end

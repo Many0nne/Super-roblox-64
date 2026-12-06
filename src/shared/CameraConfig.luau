@@ -14,11 +14,9 @@ local CameraConfig = {
 	MARGIN_TOP = 12,
 	MARGIN_BOTTOM = 6,
 
-	-- Temps de lissage (secondes) : environ le temps mis pour rejoindre la cible
-	POSITION_SMOOTH_TIME = 0.25,
-	-- Le dézoom est plus vif que le rezoom : un combattant qui s'éloigne ne doit pas sortir de l'écran
-	ZOOM_OUT_SMOOTH_TIME = 0.25,
-	ZOOM_IN_SMOOTH_TIME = 0.6,
+	-- Temps de lissage (secondes) : environ le temps mis pour rejoindre la cible. Un seul temps pour la position
+	-- et le zoom : lissés à des rythmes différents, le cadre bute sur le bord du stage (cf. docs/stage-camera.md).
+	SMOOTH_TIME = 0.3,
 }
 
 return CameraConfig
