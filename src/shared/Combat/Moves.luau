@@ -10,19 +10,46 @@ type Hitbox = Types.Hitbox
 
 local Moves = {}
 
--- Emplacements du kit « coups de base » : au sol neutre, avant, haut, bas ; en l'air neutre, avant, arrière, haut, bas
+-- Emplacements du moveset, communs à tous les personnages : mêmes catégories pour tout le monde, seules les valeurs
+-- changent d'un personnage à l'autre (animation, zones, dégâts, portée, timings, éjection, propriétés). Les
+-- emplacements sont tous réservés ici, mais tous ne sont pas encore implémentés : `Moves.REQUIRED` dit lesquels un
+-- kit doit remplir aujourd'hui. Pas de spécial latéral, pas de projection haute ni basse. Voir docs/combat.md.
 Moves.Slots = table.freeze({
+	-- Attaques au sol
 	GroundNeutral = "GroundNeutral",
-	GroundForward = "GroundForward",
-	GroundUp = "GroundUp",
-	GroundDown = "GroundDown",
+	TiltForward = "TiltForward",
+	TiltUp = "TiltUp",
+	TiltDown = "TiltDown",
+	DashAttack = "DashAttack",
+	SmashForward = "SmashForward",
+	SmashUp = "SmashUp",
+	SmashDown = "SmashDown",
+	-- Attaques aériennes
 	AirNeutral = "AirNeutral",
 	AirForward = "AirForward",
 	AirBack = "AirBack",
 	AirUp = "AirUp",
 	AirDown = "AirDown",
+	-- Attaques spéciales : même emplacement pour tous, fonctionnement propre à chaque personnage
+	SpecialNeutral = "SpecialNeutral",
+	SpecialUp = "SpecialUp",
+	SpecialDown = "SpecialDown",
+	-- Actions défensives et prises
+	Shield = "Shield",
+	DodgeRoll = "DodgeRoll",
+	Grab = "Grab",
+	ThrowForward = "ThrowForward",
+	ThrowBack = "ThrowBack",
 })
 local Slots = Moves.Slots
+
+-- Catégories du moveset : elles disent à quoi sert un emplacement, pas comment il se déclenche
+Moves.Categories = table.freeze({
+	Ground = "Ground",
+	Air = "Air",
+	Special = "Special",
+	Defense = "Defense",
+})
 
 -- Phases d'un coup
 Moves.Phases = table.freeze({
@@ -31,12 +58,66 @@ Moves.Phases = table.freeze({
 	Recovery = "Recovery",
 })
 
--- Emplacements dans l'ordre d'affichage (documentation, outil de mesure)
-Moves.ORDER = table.freeze({
+-- Emplacements par catégorie, dans l'ordre d'affichage (documentation, outil de mesure)
+Moves.BY_CATEGORY = table.freeze({
+	Ground = table.freeze({
+		Slots.GroundNeutral,
+		Slots.TiltForward,
+		Slots.TiltUp,
+		Slots.TiltDown,
+		Slots.DashAttack,
+		Slots.SmashForward,
+		Slots.SmashUp,
+		Slots.SmashDown,
+	}),
+	Air = table.freeze({
+		Slots.AirNeutral,
+		Slots.AirForward,
+		Slots.AirBack,
+		Slots.AirUp,
+		Slots.AirDown,
+	}),
+	Special = table.freeze({
+		Slots.SpecialNeutral,
+		Slots.SpecialUp,
+		Slots.SpecialDown,
+	}),
+	Defense = table.freeze({
+		Slots.Shield,
+		Slots.DodgeRoll,
+		Slots.Grab,
+		Slots.ThrowForward,
+		Slots.ThrowBack,
+	}),
+})
+
+-- Ordre des catégories, puis tous les emplacements à plat dans cet ordre, et la catégorie de chacun
+Moves.CATEGORY_ORDER = table.freeze({
+	Moves.Categories.Ground,
+	Moves.Categories.Air,
+	Moves.Categories.Special,
+	Moves.Categories.Defense,
+})
+
+local order = {}
+local categoryOf = {}
+for _, category in Moves.CATEGORY_ORDER do
+	for _, slot in Moves.BY_CATEGORY[category] do
+		table.insert(order, slot)
+		categoryOf[slot] = category
+	end
+end
+Moves.ORDER = table.freeze(order)
+Moves.CATEGORY_OF = table.freeze(categoryOf)
+
+-- Emplacements qu'un kit doit remplir aujourd'hui : les coups de base, sans coup chargé, dash attack, spécial, prise
+-- ni action défensive. Les autres emplacements sont réservés mais encore vides ; les remplir est le travail des
+-- issues #28 (dash attack et smashes), #29 (spéciaux) et #18/#30 (bouclier, esquive, prises).
+Moves.REQUIRED = table.freeze({
 	Slots.GroundNeutral,
-	Slots.GroundForward,
-	Slots.GroundUp,
-	Slots.GroundDown,
+	Slots.TiltForward,
+	Slots.TiltUp,
+	Slots.TiltDown,
 	Slots.AirNeutral,
 	Slots.AirForward,
 	Slots.AirBack,
@@ -100,6 +181,8 @@ end
 -- Cette méthode permet de choisir le coup et le sens du regard lorsque l'attaque est pressée : au sol ou en l'air,
 -- haut et bas l'emportent sur la direction horizontale. `turnedRecently` : le combattant vient de se retourner en
 -- l'air ; la direction était alors pressée dans son dos, ce qui donne le coup arrière en reprenant l'ancien regard.
+-- Ne choisit que parmi les emplacements implémentés (`Moves.REQUIRED`) : la dash attack, les smashes et les spéciaux
+-- demandent des entrées qui n'existent pas encore (course, attaque forte, bouton spécial), traitées avec leur issue.
 function Moves.select(
 	grounded: boolean,
 	moveX: number,
@@ -112,11 +195,11 @@ function Moves.select(
 	if grounded then
 		local turned = if direction ~= 0 then direction else facing
 		if up then
-			return Slots.GroundUp, turned
+			return Slots.TiltUp, turned
 		elseif down then
-			return Slots.GroundDown, turned
+			return Slots.TiltDown, turned
 		elseif direction ~= 0 then
-			return Slots.GroundForward, direction
+			return Slots.TiltForward, direction
 		end
 		return Slots.GroundNeutral, facing
 	end
@@ -184,11 +267,24 @@ local function validatePose(problems: { string }, name: string, pose: Types.Pose
 	end
 end
 
--- Cette méthode permet de lister les incohérences d'un kit lorsqu'un personnage est enregistré : emplacement
--- manquant, durées, zones, valeurs d'éjection, articulations inconnues dans une pose. Liste vide : kit valide.
+-- Cette méthode permet de lister les emplacements qu'un kit remplit lorsqu'on le parcourt (doc, outil de mesure) :
+-- l'ordre du moveset, en sautant les emplacements réservés mais encore vides.
+function Moves.filledSlots(moves: Types.MoveSet): { string }
+	local filled = {}
+	for _, slot in Moves.ORDER do
+		if moves[slot] then
+			table.insert(filled, slot)
+		end
+	end
+	return filled
+end
+
+-- Cette méthode permet de lister les incohérences d'un kit lorsqu'un personnage est enregistré : emplacement exigé
+-- manquant, durées, zones, valeurs d'éjection, articulations inconnues dans une pose. Un emplacement réservé mais
+-- pas encore implémenté peut rester vide. Liste vide : kit valide.
 function Moves.validate(moves: Types.MoveSet): { string }
 	local problems = {}
-	for _, slot in Moves.ORDER do
+	for _, slot in Moves.REQUIRED do
 		if not moves[slot] then
 			table.insert(problems, slot .. " : coup manquant")
 		end

@@ -7,6 +7,9 @@ Périmètre de cette première passe (issue #17) : un kit « coups de base » sa
 dernier en jeu gagne. Pas encore : bouclier (issue #18), esquive, saisie, accroche au rebord, bots, menus, autorité
 serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
 
+La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code, 9
+sont remplis. La section suivante dit lesquels et ce qu'il reste.
+
 ## Architecture
 
 | Module | Rôle |
@@ -35,6 +38,49 @@ déplace exactement comme avant (test « se déplace exactement comme la simulat
 déplacement n'a reçu qu'un ajout, `Movement.launch`, qui arrache un combattant à ce qu'il faisait et lui donne une
 vitesse.
 
+## Structure du moveset
+
+Tous les personnages partagent la même structure : les mêmes catégories d'attaques et d'actions, aux mêmes
+emplacements. Ce qui change d'un personnage à l'autre, c'est le contenu de chaque emplacement — animation et
+transitions, forme, taille et position des zones, dégâts, puissance et trajectoire de l'éjection, portée, préparation,
+fenêtre active, récupération, et les propriétés mécaniques particulières (plusieurs coups, effets, comportements
+atypiques). Les stats de déplacement (vitesse, accélération, poids, hauteur et nombre de sauts) relèvent de la même
+logique : elles vivent dans la table du personnage, pas dans le moteur (`docs/movement.md`).
+
+Deux niveaux, donc : `Shared.Combat.Moves` tient la structure commune (`Slots`, `BY_CATEGORY`, `ORDER`, `REQUIRED`), et
+`Shared.Characters.<id>.Moves` tient l'implémentation d'un personnage, un emplacement à la fois.
+
+| Catégorie | Emplacements | État |
+|---|---|---|
+| Attaques au sol | `GroundNeutral`, `TiltForward`, `TiltUp`, `TiltDown` | implémentés |
+| | `DashAttack`, `SmashForward`, `SmashUp`, `SmashDown` | réservés (issue #28) |
+| Attaques aériennes | `AirNeutral`, `AirForward`, `AirBack`, `AirUp`, `AirDown` | implémentés |
+| Attaques spéciales | `SpecialNeutral`, `SpecialUp`, `SpecialDown` | réservés (issue #29) |
+| Actions défensives et prises | `Shield` | réservé (issue #18) |
+| | `DodgeRoll`, `Grab`, `ThrowForward`, `ThrowBack` | réservés (issue #30) |
+
+Deux absences volontaires : **pas de spécial latéral** (trois spéciaux, neutre, haut et bas) et **pas de projection
+haute ni basse** (deux projections, avant et arrière).
+
+`Moves.REQUIRED` liste les emplacements qu'un kit doit remplir aujourd'hui ; `Moves.validate` n'exige que ceux-là, et
+refuse toujours un emplacement inconnu. Un emplacement réservé mais vide se traverse sans bruit :
+`Moves.filledSlots(kit)` donne, dans l'ordre du moveset, ceux que le kit remplit (c'est ce que parcourt
+`tools/measure-combat.luau`).
+
+Ce que la structure réserve mais que le moteur ne sait pas encore faire — à traiter avec l'issue de chaque catégorie,
+pas avant :
+
+- **Entrées** : un seul bouton d'attaque aujourd'hui. Séparer tilt et smash demande une attaque forte, la dash attack
+  demande de connaître la course au moment de l'appui, les spéciaux demandent un bouton à eux, les prises aussi.
+- **Phases** : `Moves.phase` ne connaît que préparation, active, récupération. Une charge (smash) est une quatrième
+  phase, et le serveur doit savoir la valider.
+- **Coup qui déplace son auteur** : `Types.Move` décrit des zones, pas un déplacement imposé. Le spécial haut, qui sert
+  de récupération, en a besoin — et touche donc `Shared.Movement`.
+- **État partagé entre deux combattants** : la simulation fait avancer un combattant à la fois. Une saisie lie le
+  preneur et le pris ; c'est la question ouverte de l'issue #30.
+- **`air`** : `validate` exige que `air` soit vrai pour les seuls emplacements préfixés `Air`. Un spécial utilisable au
+  sol comme en l'air ne rentrera pas dans cette règle telle quelle.
+
 ## Format d'un coup
 
 Une table `Types.Move`, enregistrée dans le kit du personnage sous son emplacement. Durées en ticks (1/60 s), distances
@@ -61,7 +107,9 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 
 ## Kit du premier personnage (`Characters.Novice`)
 
-Attaque : touche `J`, bouton `X`. Chaque coup a un rôle.
+Attaque : touche `J`, bouton `X`. Chaque coup a un rôle. Le kit remplit 9 emplacements : `GroundNeutral` (Direct),
+`TiltForward` (Coup d'élan), `TiltUp` (Montant), `TiltDown` (Balayage), `AirNeutral` (Toupie), `AirForward` (Fauchée),
+`AirBack` (Ruade), `AirUp` (Percée), `AirDown` (Talon plongeant).
 
 | Coup | Entrée | Rôle | Prép. / active / récup. | Dégâts | Angle | Éjection (base + croissance) | Arrêt sur image |
 |---|---|---|---|---|---|---|---|
@@ -361,9 +409,12 @@ latence), et la manette.
 - **Régler un coup** : changer ses valeurs dans `Characters/<id>/Moves.luau`, relancer `tools/measure-combat.luau` et
   reporter les tableaux ici et dans la PR.
 - **Ajouter une zone** à un coup : une ligne dans `hitboxes`, placée dans la liste selon sa priorité.
-- **Nouvel emplacement de kit** (coup spécial, coup chargé) : l'ajouter à `Moves.Slots` et `Moves.ORDER`, dire dans
-  `Moves.select` quelles entrées le donnent, puis l'écrire dans le kit. Un coup qui ne se déroule pas comme
-  « préparation, active, récupération » (charge, projectile) demandera d'étendre `Fighter.step`.
+- **Remplir un emplacement réservé** (dash attack, smash, spécial, prise) : l'ajouter à `Moves.REQUIRED`, dire dans
+  `Moves.select` quelles entrées le donnent, puis l'écrire dans le kit de chaque personnage — un emplacement exigé
+  mais absent fait échouer le test du registre. L'emplacement lui-même est déjà dans `Moves.Slots` et
+  `Moves.BY_CATEGORY` : voir « Structure du moveset » pour ce qui manque au moteur avant de pouvoir le remplir.
+- **Nouvelle catégorie ou nouvel emplacement hors structure** : la structure est arrêtée (issue #27). En sortir se
+  décide avec l'utilisateur, pas en passant.
 - **Nouveau personnage** : `moves`, `hurtbox` et `poses` dans sa table (`Characters.Types.Character`). Le moteur ne
   change pas.
 
@@ -417,3 +468,6 @@ latence), et la manette.
   envoyée à plus d'une quinzaine de studs du bord, à hauteur du sol, ne revient pas.
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
+- **12 emplacements du moveset sur 21 sont vides** (dash attack, smashes, spéciaux, bouclier, esquive, prises) : voir
+  « Structure du moveset ». Conséquence la plus lourde en jeu : sans spécial haut, un combattant éjecté n'a aucun
+  moyen de récupération au-delà de son saut en l'air.

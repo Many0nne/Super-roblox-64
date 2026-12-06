@@ -83,7 +83,7 @@ print(string.format("Kit de %s : poids %d, cible au repos sur le sol en x = %g",
 print("")
 print("| Coup | Préparation | Active | Récupération | Total | Atterrissage | Dégâts | Angle |")
 print("|---|---|---|---|---|---|---|---|")
-for _, slot in Moves.ORDER do
+for _, slot in Moves.filledSlots(character.moves) do
 	local move = character.moves[slot]
 	print(
 		string.format(
@@ -107,7 +107,7 @@ print("Éloignement maximal du point d'impact (studs), cible sans direction tenu
 print("")
 print("| Coup | 0 % | 50 % | 100 % | 150 % |")
 print("|---|---|---|---|---|")
-for _, slot in Moves.ORDER do
+for _, slot in Moves.filledSlots(character.moves) do
 	local move = character.moves[slot]
 	local cells = {}
 	for _, percent in PERCENTS do
@@ -121,7 +121,7 @@ print("Vitesse d'éjection (studs/s) et étourdissement (ticks) :")
 print("")
 print("| Coup | 0 % | 50 % | 100 % | 150 % |")
 print("|---|---|---|---|---|")
-for _, slot in Moves.ORDER do
+for _, slot in Moves.filledSlots(character.moves) do
 	local move = character.moves[slot]
 	local cells = {}
 	for _, percent in PERCENTS do
@@ -136,7 +136,7 @@ print("Pourcentage (avant le coup) à partir duquel la cible sort des limites :"
 print("")
 print(string.format("| Coup | Cible en x = %g |", targetX))
 print("|---|---|")
-for _, slot in Moves.ORDER do
+for _, slot in Moves.filledSlots(character.moves) do
 	local move = character.moves[slot]
 	local threshold = nil
 	for percent = 0, 300 do
