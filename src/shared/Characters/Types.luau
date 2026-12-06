@@ -48,6 +48,8 @@ export type MovementStats = {
 export type Character = {
 	id: string,
 	movement: MovementStats,
+	-- Jeu d'animations du personnage (clé du registre `Shared.Animations`)
+	animationSet: string,
 }
 
 return {}

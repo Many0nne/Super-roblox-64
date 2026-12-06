@@ -21,6 +21,10 @@
         "DevTouchMovementMode": "Scriptable",
         "EnableMouseLockOption": false
       },
+      "StarterCharacterScripts": {
+        "$className": "StarterCharacterScripts",
+        "$path": "src/character"
+      },
       "StarterPlayerScripts": {
         "Client": {
           "$path": "src/client"

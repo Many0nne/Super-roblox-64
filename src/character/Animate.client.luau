@@ -1,0 +1,3 @@
+-- Script vide, volontairement : un script nommé « Animate » dans StarterCharacterScripts empêche Roblox d'ajouter le
+-- sien, qui jouerait ses animations par défaut par-dessus celles du jeu. Les animations des combattants sont jouées
+-- par Client.AnimationController, à partir des états du contrôleur de déplacement. Voir docs/animations.md.

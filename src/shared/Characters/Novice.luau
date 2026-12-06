@@ -39,6 +39,8 @@ local Novice: Types.Character = {
 
 		weight = 100,
 	},
+	-- Animations provisoires : pistes R15 par défaut de Roblox (docs/animations.md)
+	animationSet = "DefaultR15",
 }
 
 return Novice

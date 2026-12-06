@@ -8,7 +8,10 @@ local ROOTS = {
 	ReplicatedFirst = "src/first",
 	ReplicatedStorage = { Shared = "src/shared" },
 	ServerScriptService = { Server = "src/server" },
-	StarterPlayer = { StarterPlayerScripts = { Client = "src/client" } },
+	StarterPlayer = {
+		StarterCharacterScripts = "src/character",
+		StarterPlayerScripts = { Client = "src/client" },
+	},
 }
 
 local Loader = {}

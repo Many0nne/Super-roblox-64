@@ -12,6 +12,9 @@ local DebugConfig = {
 	-- Attribut booléen de Workspace : vrai, le client écrit dans la console les mesures du mouvement affiché
 	-- (Client.Debug.MovementProbe)
 	MOVEMENT_PROBE_ATTRIBUTE = "MovementProbe",
+	-- Attribut booléen de Workspace : vrai, le client écrit dans la console le glissement des pieds en marche et en
+	-- course (Client.Debug.AnimationProbe)
+	ANIMATION_PROBE_ATTRIBUTE = "AnimationProbe",
 }
 
 return DebugConfig
