@@ -9,6 +9,7 @@ return function(T, Loader)
 	local HitValidation = loader:require("src/shared/Combat/HitValidation")
 	local Knockback = loader:require("src/shared/Combat/Knockback")
 	local Moves = loader:require("src/shared/Combat/Moves")
+	local StageGeometry = loader:require("src/shared/StageGeometry")
 	local Stages = loader:require("src/shared/Stages")
 
 	local NOVICE = Characters.Novice
@@ -91,7 +92,7 @@ return function(T, Loader)
 					T.expectEqual(charged[key], value, key .. " inchangé")
 				end
 			end
-			T.expectEqual(hit.damage, 16, "le kit n'est pas modifié")
+			T.expectEqual(hit.damage, 17, "le kit n'est pas modifié")
 		end)
 
 		T.it("n'applique le facteur qu'une fois : l'éjection découle des dégâts multipliés", function()
@@ -103,12 +104,68 @@ return function(T, Loader)
 				Knockback.launch(charged, percent, 100, 1, 1, tuning).vx ^ 2
 					+ Knockback.launch(charged, percent, 100, 1, 1, tuning).vy ^ 2
 			)
-			local expected = (hit.baseKnockback + hit.knockbackGrowth * (50 + hit.damage * SCALE) / 100)
-				* tuning.knockbackScale
+			-- Formule recalculée à la main avec les seuls dégâts multipliés (terme seul, terme croisé, pourcentage)
+			local damage = hit.damage * SCALE
+			local growth = hit.knockbackGrowth * (1 + CombatConfig.KNOCKBACK_DAMAGE_GROWTH * damage)
+			local expected = (
+				hit.baseKnockback
+				+ CombatConfig.KNOCKBACK_DAMAGE_SPEED * damage
+				+ growth * (50 + damage) / 100
+			) * tuning.knockbackScale
 			T.expectNear(speed, expected, 1e-6)
 			local plain = Knockback.speed(hit, Knockback.percentAfter(50, hit), 100, tuning)
+			T.expect(speed > plain, "la charge éjecte plus fort")
 			T.expect(speed < plain * SCALE, "pas d'éjection × 1,4 en plus")
 		end)
+
+		T.it(
+			"fait sortir une cible ~20 points plus tôt à charge pleine, sans toucher à la sortie sans charge",
+			function()
+				-- Cette méthode permet de dire si une cible inerte au centre du sol sort des limites lorsqu'elle reçoit
+				-- ce coup à ce pourcentage (avant le coup), comme tools/measure-combat.luau.
+				local function knockedOut(hit, percent: number): boolean
+					local launch =
+						Knockback.launch(hit, Knockback.percentAfter(percent, hit), 100, 1, 1, CombatConfig.TUNING)
+					local state = Fighter.applyHit(standing(-1), launch)
+					for _ = 1, 900 do
+						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+						if StageGeometry.isOutsideBlastZone(STAGE, state.body.x, state.body.y) then
+							return true
+						end
+						if state.body.grounded and state.hitstun == 0 and state.hitlag == 0 and state.body.vx == 0 then
+							return false
+						end
+					end
+					return false
+				end
+				-- Cette méthode permet de trouver, par dichotomie entre 0 et 300 %, le pourcentage à partir duquel le
+				-- coup fait sortir la cible lorsqu'un test compare des seuils de sortie.
+				local function threshold(hit): number
+					local low, high = 0, 300
+					while low < high do
+						local middle = (low + high) // 2
+						if knockedOut(hit, middle) then
+							high = middle
+						else
+							low = middle + 1
+						end
+					end
+					return low
+				end
+				-- Seuils sans charge validés par l'utilisateur sur #17 et #28, à quelques points près
+				local REFERENCE = { SmashForward = 81, SmashUp = 126, SmashDown = 96 }
+				for slot, expected in REFERENCE do
+					local hit = MOVES[slot].hit
+					local plain = threshold(hit)
+					local full = threshold(Moves.chargedHit(hit, MAX))
+					T.expect(math.abs(plain - expected) <= 2, string.format("%s sans charge : %d %%", slot, plain))
+					T.expect(
+						plain - full >= 17 and plain - full <= 23,
+						string.format("%s : %d points gagnés à charge pleine", slot, plain - full)
+					)
+				end
+			end
+		)
 
 		T.it("charge tant que l'attaque est tenue, sans rien toucher, puis part au relâchement", function()
 			local state = smashStarted()

@@ -70,7 +70,9 @@ Choix techniques qui en découlent :
     (verticale), Talon plongeant (vers le bas).
   - Un coup au sol immobilise (le combattant glisse sur son élan) ; un coup aérien garde l'élan et s'interrompt à
     l'atterrissage, avec une courte récupération.
-  - Éjection : la vitesse croît avec le pourcentage de la cible après le coup et décroît avec son poids ;
+  - Éjection : la vitesse croît avec le pourcentage de la cible après le coup et avec les dégâts du coup (seuls et
+    croisés avec le pourcentage, issue #36 : une charge pleine de smash fait sortir ~20 points plus tôt), et
+    décroît avec le poids de la cible ;
     étourdissement proportionnel à la force ; pendant le vol, gravité allégée, frottement, influence légère de la
     direction tenue. Arrivée vite au sol, la cible rebondit ; lentement, elle s'y pose et finit son étourdissement.
   - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.

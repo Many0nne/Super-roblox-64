@@ -9,9 +9,10 @@ export type Hit = {
 	-- Angle d'éjection en degrés, par rapport au regard de l'attaquant : 0 droit devant, 90 vers le haut,
 	-- 180 derrière lui, 270 vers le bas
 	angle: number,
-	-- Vitesse d'éjection (studs/s) sur une cible de poids de référence à 0 %
+	-- Part fixe de la vitesse d'éjection (studs/s), avant le terme en dégâts (Shared.Combat.Knockback.speed)
 	baseKnockback: number,
-	-- Vitesse d'éjection ajoutée (studs/s) par tranche de 100 % de la cible, dégâts du coup compris
+	-- Vitesse d'éjection ajoutée (studs/s) par tranche de 100 % de la cible (dégâts du coup compris), avant la
+	-- majoration par les dégâts du coup (CombatConfig.KNOCKBACK_DAMAGE_GROWTH)
 	knockbackGrowth: number,
 	-- Arrêt sur image (ticks) à l'impact, pour l'attaquant comme pour la cible
 	hitlag: number,

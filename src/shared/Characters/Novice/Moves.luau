@@ -1,6 +1,8 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
 -- sans coup spécial. Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
+-- Dégâts alignés sur les ordres de grandeur du genre (issue #36) ; base et croissance de l'éjection recalculées
+-- pour le terme en dégâts de la formule, de sorte qu'un coup non chargé sorte au même pourcentage qu'avant.
 -- Zones : x vers l'avant et y vers le haut depuis les pieds. Poses : rotations en degrés (x positif lève un membre
 -- vers l'avant, négatif vers l'arrière), provisoires en attendant les animations originales.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,7 +18,7 @@ local Moves: Types.MoveSet = {
 		startup = 3,
 		active = 3,
 		recovery = 9,
-		hit = { damage = 3, angle = 68, baseKnockback = 18, knockbackGrowth = 6, hitlag = 3 },
+		hit = { damage = 3, angle = 68, baseKnockback = 15.8, knockbackGrowth = 5.9, hitlag = 3 },
 		hitboxes = {
 			{ shape = "circle", x = 1.9, y = 3.6, radius = 1.2 },
 		},
@@ -34,7 +36,7 @@ local Moves: Types.MoveSet = {
 		startup = 14,
 		active = 4,
 		recovery = 22,
-		hit = { damage = 14, angle = 38, baseKnockback = 34, knockbackGrowth = 46, hitlag = 8 },
+		hit = { damage = 13, angle = 38, baseKnockback = 24.7, knockbackGrowth = 41.7, hitlag = 8 },
 		hitboxes = {
 			{ shape = "circle", x = 2.9, y = 3.1, radius = 1.6 },
 			{ shape = "circle", x = 1.2, y = 3.1, radius = 1.2 },
@@ -56,7 +58,7 @@ local Moves: Types.MoveSet = {
 		startup = 6,
 		active = 5,
 		recovery = 15,
-		hit = { damage = 8, angle = 86, baseKnockback = 40, knockbackGrowth = 60, hitlag = 5 },
+		hit = { damage = 10, angle = 86, baseKnockback = 31.3, knockbackGrowth = 55.6, hitlag = 5 },
 		hitboxes = {
 			{ shape = "circle", x = 0.5, y = 6.3, radius = 1.6 },
 			-- Le bras part de devant : il touche aussi un adversaire au contact pendant les deux premiers ticks
@@ -77,7 +79,7 @@ local Moves: Types.MoveSet = {
 		startup = 5,
 		active = 4,
 		recovery = 14,
-		hit = { damage = 6, angle = 76, baseKnockback = 34, knockbackGrowth = 18, hitlag = 4 },
+		hit = { damage = 10, angle = 76, baseKnockback = 25.8, knockbackGrowth = 16.7, hitlag = 4 },
 		hitboxes = {
 			{ shape = "box", x = 2.1, y = 0.8, halfWidth = 2.1, halfHeight = 0.8 },
 		},
@@ -100,7 +102,7 @@ local Moves: Types.MoveSet = {
 		startup = 6,
 		active = 6,
 		recovery = 22,
-		hit = { damage = 10, angle = 55, baseKnockback = 34, knockbackGrowth = 38, hitlag = 6 },
+		hit = { damage = 12, angle = 55, baseKnockback = 24.2, knockbackGrowth = 34.7, hitlag = 6 },
 		hitboxes = {
 			{ shape = "circle", x = 1.8, y = 2.8, radius = 1.6 },
 			-- Fin de la fenêtre : il ne reste que l'élan, le coup touche moins fort
@@ -111,7 +113,7 @@ local Moves: Types.MoveSet = {
 				radius = 1.4,
 				from = 10,
 				to = 12,
-				hit = { damage = 7, angle = 60, baseKnockback = 28, knockbackGrowth = 28, hitlag = 4 },
+				hit = { damage = 9, angle = 60, baseKnockback = 20.7, knockbackGrowth = 26.1, hitlag = 4 },
 			},
 		},
 		pose = {
@@ -132,7 +134,7 @@ local Moves: Types.MoveSet = {
 		startup = 15,
 		active = 3,
 		recovery = 30,
-		hit = { damage = 16, angle = 38, baseKnockback = 38, knockbackGrowth = 58, hitlag = 10 },
+		hit = { damage = 17, angle = 38, baseKnockback = 24.7, knockbackGrowth = 51.1, hitlag = 10 },
 		hitboxes = {
 			{ shape = "circle", x = 3.2, y = 3.0, radius = 1.7 },
 			{ shape = "circle", x = 1.4, y = 3.0, radius = 1.3 },
@@ -163,7 +165,7 @@ local Moves: Types.MoveSet = {
 		startup = 10,
 		active = 5,
 		recovery = 28,
-		hit = { damage = 15, angle = 88, baseKnockback = 48, knockbackGrowth = 84, hitlag = 8 },
+		hit = { damage = 18, angle = 88, baseKnockback = 32, knockbackGrowth = 73.4, hitlag = 8 },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = 6.6, radius = 1.9 },
 			-- Les bras partent de devant : ils prennent aussi un adversaire au contact au début de la fenêtre
@@ -196,7 +198,7 @@ local Moves: Types.MoveSet = {
 		startup = 8,
 		active = 8,
 		recovery = 28,
-		hit = { damage = 13, angle = 28, baseKnockback = 36, knockbackGrowth = 50, hitlag = 8, away = true },
+		hit = { damage = 16, angle = 28, baseKnockback = 22.5, knockbackGrowth = 44.3, hitlag = 8, away = true },
 		hitboxes = {
 			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
 			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
@@ -230,7 +232,7 @@ local Moves: Types.MoveSet = {
 		active = 12,
 		recovery = 12,
 		landingLag = 6,
-		hit = { damage = 5, angle = 48, baseKnockback = 22, knockbackGrowth = 20, hitlag = 3, away = true },
+		hit = { damage = 9, angle = 48, baseKnockback = 14.4, knockbackGrowth = 18.7, hitlag = 3, away = true },
 		hitboxes = {
 			-- Les zones des coups aériens horizontaux descendent sous les pieds : lancés pendant un saut court
 			-- (sommet à 5,5 studs), ils atteignent encore une cible debout au sol (5,2 studs)
@@ -252,7 +254,7 @@ local Moves: Types.MoveSet = {
 		active = 4,
 		recovery = 16,
 		landingLag = 9,
-		hit = { damage = 9, angle = 40, baseKnockback = 28, knockbackGrowth = 36, hitlag = 5 },
+		hit = { damage = 12, angle = 40, baseKnockback = 17.9, knockbackGrowth = 32.8, hitlag = 5 },
 		hitboxes = {
 			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
 		},
@@ -274,7 +276,7 @@ local Moves: Types.MoveSet = {
 		active = 3,
 		recovery = 17,
 		landingLag = 10,
-		hit = { damage = 11, angle = 142, baseKnockback = 30, knockbackGrowth = 44, hitlag = 6 },
+		hit = { damage = 14, angle = 142, baseKnockback = 18.1, knockbackGrowth = 39.6, hitlag = 6 },
 		hitboxes = {
 			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
 		},
@@ -296,7 +298,7 @@ local Moves: Types.MoveSet = {
 		active = 5,
 		recovery = 14,
 		landingLag = 7,
-		hit = { damage = 7, angle = 84, baseKnockback = 32, knockbackGrowth = 50, hitlag = 4 },
+		hit = { damage = 11, angle = 84, baseKnockback = 21.8, knockbackGrowth = 46, hitlag = 4 },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = 6.1, radius = 1.6 },
 		},
@@ -318,7 +320,7 @@ local Moves: Types.MoveSet = {
 		active = 4,
 		recovery = 20,
 		landingLag = 14,
-		hit = { damage = 10, angle = 282, baseKnockback = 26, knockbackGrowth = 44, hitlag = 7 },
+		hit = { damage = 15, angle = 282, baseKnockback = 12.5, knockbackGrowth = 39.3, hitlag = 7 },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = -0.4, radius = 1.5 },
 		},

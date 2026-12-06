@@ -1,6 +1,6 @@
--- Vérifie les dégâts et l'éjection (Shared.Combat.Knockback) : pourcentage, vitesse selon le pourcentage et le
--- poids, direction, étourdissement, arrêt sur image, réglages globaux retenus, mécanique des préréglages et stats
--- du vol d'éjection.
+-- Vérifie les dégâts et l'éjection (Shared.Combat.Knockback) : pourcentage, vitesse selon le pourcentage, les
+-- dégâts du coup et le poids, direction, étourdissement, arrêt sur image, réglages globaux retenus, re-réglage du
+-- kit pour le terme en dégâts (issue #36), mécanique des préréglages et stats du vol d'éjection.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Knockback = loader:require("src/shared/Combat/Knockback")
@@ -22,15 +22,36 @@ return function(T, Loader)
 		end)
 
 		T.it("éjecte plus vite quand le pourcentage monte", function()
-			T.expectNear(Knockback.speed(HIT, 0, REFERENCE, TUNING), 40)
-			T.expectNear(Knockback.speed(HIT, 50, REFERENCE, TUNING), 65)
-			T.expectNear(Knockback.speed(HIT, 100, REFERENCE, TUNING), 90)
-			T.expectNear(Knockback.speed(HIT, 150, REFERENCE, TUNING), 115)
+			-- 40 + 0,75 × 10 + 50 × (1 + 0,008 × 10) × pourcentage / 100
+			T.expectNear(Knockback.speed(HIT, 0, REFERENCE, TUNING), 47.5)
+			T.expectNear(Knockback.speed(HIT, 50, REFERENCE, TUNING), 74.5)
+			T.expectNear(Knockback.speed(HIT, 100, REFERENCE, TUNING), 101.5)
+			T.expectNear(Knockback.speed(HIT, 150, REFERENCE, TUNING), 128.5)
 			local previous = -1
 			for percent = 0, 300, 10 do
 				local speed = Knockback.speed(HIT, percent, REFERENCE, TUNING)
 				T.expect(speed > previous, "la vitesse croît avec le pourcentage")
 				previous = speed
+			end
+		end)
+
+		T.it("éjecte plus vite un coup plus fort, d'autant plus que la cible est abîmée", function()
+			local strong = table.clone(HIT)
+			strong.damage = 20
+			local weightless = table.clone(HIT)
+			weightless.damage = 0
+			-- Sans dégâts, la formule se réduit à base + croissance × pourcentage / 100
+			T.expectNear(Knockback.speed(weightless, 100, REFERENCE, TUNING), 90)
+			local previousGap = 0
+			for _, percent in { 0, 50, 100, 150, 300 } do
+				local gap = Knockback.speed(strong, percent, REFERENCE, TUNING)
+					- Knockback.speed(HIT, percent, REFERENCE, TUNING)
+				-- Terme seul : 0,75 × 10 points de dégâts de plus ; terme croisé : 50 × 0,008 × 10 × pourcentage / 100
+				local expected = CombatConfig.KNOCKBACK_DAMAGE_SPEED * 10
+					+ HIT.knockbackGrowth * CombatConfig.KNOCKBACK_DAMAGE_GROWTH * 10 * percent / 100
+				T.expectNear(gap, expected, 1e-9, percent .. " %")
+				T.expect(gap > previousGap, "l'écart croît avec le pourcentage")
+				previousGap = gap
 			end
 		end)
 
@@ -52,8 +73,8 @@ return function(T, Loader)
 
 		T.it("oriente l'éjection selon le regard de l'attaquant et l'angle du coup", function()
 			local right = Knockback.launch(HIT, 100, REFERENCE, 1, 1, TUNING)
-			T.expectNear(right.vx, 90 * math.cos(math.rad(30)), 1e-6)
-			T.expectNear(right.vy, 90 * math.sin(math.rad(30)), 1e-6)
+			T.expectNear(right.vx, 101.5 * math.cos(math.rad(30)), 1e-6)
+			T.expectNear(right.vy, 101.5 * math.sin(math.rad(30)), 1e-6)
 			local left = Knockback.launch(HIT, 100, REFERENCE, -1, 1, TUNING)
 			T.expectNear(left.vx, -right.vx, 1e-6)
 			T.expectNear(left.vy, right.vy, 1e-6)
@@ -83,7 +104,7 @@ return function(T, Loader)
 			stunning.stun = 7
 			T.expectEqual(Knockback.hitstun(stunning, 100), Knockback.hitstun(HIT, 100) + 7)
 			local launch = Knockback.launch(HIT, 100, REFERENCE, 1, 1, TUNING)
-			T.expectEqual(launch.hitstun, Knockback.hitstun(HIT, 90))
+			T.expectEqual(launch.hitstun, Knockback.hitstun(HIT, 101.5))
 			T.expect(
 				Knockback.launch(HIT, 150, REFERENCE, 1, 1, TUNING).hitstun > launch.hitstun,
 				"plus de pourcentage, plus d'étourdissement"
@@ -118,6 +139,69 @@ return function(T, Loader)
 			T.expectEqual(CombatConfig.TUNING.knockbackScale, 0.8)
 			T.expectEqual(CombatConfig.TUNING.hitlagScale, 1)
 			T.expectEqual(CombatConfig.TUNING.shield, ShieldConfig.STATS)
+		end)
+
+		T.it("garde le terme en dégâts réglé pour l'objectif du 2026-12-07 (charge pleine : ~20 points)", function()
+			T.expectEqual(CombatConfig.KNOCKBACK_DAMAGE_SPEED, 0.75)
+			T.expectEqual(CombatConfig.KNOCKBACK_DAMAGE_GROWTH, 0.008)
+		end)
+
+		T.it("garde, sans charge, l'éjection validée par l'utilisateur sur #17 pour chaque coup du kit", function()
+			-- Dégâts, éjection de base et croissance de chaque coup avant l'issue #36 (ancienne formule : base +
+			-- croissance × pourcentage après le coup / 100). Le kit a été re-réglé avec des dégâts plus hauts : la
+			-- vitesse, à pourcentage avant le coup égal, doit rester la même.
+			local BEFORE = {
+				GroundNeutral = { 3, 18, 6 },
+				TiltForward = { 14, 34, 46 },
+				TiltUp = { 8, 40, 60 },
+				TiltDown = { 6, 34, 18 },
+				DashAttack = { 10, 34, 38 },
+				SmashForward = { 16, 38, 58 },
+				SmashUp = { 15, 48, 84 },
+				SmashDown = { 13, 36, 50 },
+				AirNeutral = { 5, 22, 20 },
+				AirForward = { 9, 28, 36 },
+				AirBack = { 11, 30, 44 },
+				AirUp = { 7, 32, 50 },
+				AirDown = { 10, 26, 44 },
+			}
+			local LATE_DASH = { 7, 28, 28 }
+			local moves = Characters.Novice.moves
+			local checked = 0
+			-- Cette méthode permet de comparer la vitesse d'un coup du kit à l'ancienne lorsque le re-réglage est
+			-- vérifié, de 0 à 300 % avant le coup (0,3 studs/s d'écart d'arrondi au plus, avant la force globale).
+			local function compare(name: string, hit, before)
+				local damage, base, growth = before[1], before[2], before[3]
+				for percent = 0, 300, 25 do
+					local old = base + growth * (percent + damage) / 100
+					local new = Knockback.speed(hit, Knockback.percentAfter(percent, hit), REFERENCE, TUNING)
+					T.expectNear(new, old, 0.3, string.format("%s à %d %%", name, percent))
+				end
+				checked += 1
+			end
+			for slot, before in BEFORE do
+				local move = moves[slot]
+				T.expect(move ~= nil, slot .. " absent du kit")
+				compare(slot, move.hit, before)
+			end
+			compare("DashAttack (fin de fenêtre)", moves.DashAttack.hitboxes[2].hit, LATE_DASH)
+			T.expectEqual(checked, 14)
+		end)
+
+		T.it("aligne les dégâts du kit sur les ordres de grandeur du genre", function()
+			local moves = Characters.Novice.moves
+			-- Tilts 10 à 14, smashes 16 à 19 ; un smash fait plus de dégâts que le tilt de la même direction
+			for _, slot in { "TiltForward", "TiltUp", "TiltDown" } do
+				local damage = moves[slot].hit.damage
+				T.expect(damage >= 10 and damage <= 14, slot .. " : " .. damage)
+			end
+			for _, slot in { "SmashForward", "SmashUp", "SmashDown" } do
+				local damage = moves[slot].hit.damage
+				T.expect(damage >= 16 and damage <= 19, slot .. " : " .. damage)
+			end
+			T.expect(moves.SmashForward.hit.damage > moves.TiltForward.hit.damage, "avant")
+			T.expect(moves.SmashUp.hit.damage > moves.TiltUp.hit.damage, "haut")
+			T.expect(moves.SmashDown.hit.damage > moves.TiltDown.hit.damage, "bas")
 		end)
 
 		T.it("dérive les stats du vol d'éjection sans toucher à celles du personnage", function()
