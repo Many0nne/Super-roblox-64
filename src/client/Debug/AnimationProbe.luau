@@ -8,13 +8,14 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AnimationConfig = require(Shared.AnimationConfig)
 local DebugConfig = require(Shared.DebugConfig)
 local Movement = require(Shared.Movement)
 local MovementConfig = require(Shared.MovementConfig)
 
-local AnimationController = require(script.Parent.Parent.AnimationController)
-
 local AnimationProbe = {}
+
+local TRACK_PRIORITY = Enum.AnimationPriority[AnimationConfig.TRACK_PRIORITY]
 
 -- Durée (secondes) de chaque relevé
 local WINDOW = 1
@@ -68,7 +69,7 @@ local function dominantTrack(animator: Animator?): (string, number)
 	if animator then
 		for _, track in animator:GetPlayingAnimationTracks() do
 			-- Seulement les pistes du jeu : Roblox joue aussi une piste d'expression du visage, sans effet sur le corps
-			if track.Priority == AnimationController.PRIORITY and track.WeightCurrent > weight then
+			if track.Priority == TRACK_PRIORITY and track.WeightCurrent > weight then
 				name, speed, weight = track.Name, track.Speed, track.WeightCurrent
 			end
 		end

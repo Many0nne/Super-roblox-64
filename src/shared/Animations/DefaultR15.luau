@@ -28,10 +28,11 @@ local DefaultR15: Types.AnimationSet = {
 		Idle = { clip = "Idle", fade = 0.15 },
 		Walk = { clip = "Walk" },
 		Run = { clip = "Run" },
-		-- Freinage et demi-tour : la piste en cours continue, ralentie avec le personnage ; la pose ne saute pas
-		Skid = {},
+		-- Freinage et demi-tour : la marche ou la course en cours continue, ralentie avec le personnage (la pose ne
+		-- saute pas) ; venu d'une autre piste (atterrissage avec de l'élan), le freinage prend la course ralentie
+		Skid = { clip = "Run", keepCycle = true },
 		-- La préparation lance déjà la piste de saut : la pose est en place au décollage
-		JumpSquat = { clip = "Jump", fade = 0.05 },
+		JumpSquat = { clip = "Jump", fade = 0.05, restart = true },
 		Jump = { clip = "Jump", fade = 0.05 },
 		-- Lue au ralenti : le corps reste tendu, bras le long du corps, pendant la montée, et les bras ne se lèvent
 		-- qu'au sommet ; c'est ce qui distingue le saut en l'air du saut du sol (bras levés dès le décollage)

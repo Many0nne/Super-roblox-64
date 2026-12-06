@@ -11,6 +11,7 @@ originales les remplaceront en changeant des données, pas la logique.
 | `Shared.Animations` | Registre des jeux d'animations ; un personnage désigne le sien par `animationSet` |
 | `Shared.Animations.DefaultR15` | Le jeu provisoire : pistes par défaut de Roblox et correspondance état → piste |
 | `Shared.AnimationPlayback` | Logique pure : état + vitesse au sol + jeu → piste, vitesse de lecture, fondu |
+| `Shared.AnimationConfig` | Réglages communs de la lecture : priorité des pistes, seuils techniques |
 | `Client.AnimationController` | Applique ce choix à l'`Animator` du personnage du joueur local, à chaque image |
 | `src/character/Animate.client.luau` | Script vide qui remplace le script `Animate` de Roblox (voir les pièges) |
 | `Client.Debug.AnimationProbe` | Sonde Studio : glissement des pieds en marche et en course |
@@ -30,7 +31,7 @@ serveur et aux autres joueurs.
 | `Idle` | `Idle` (507766388) | 0,15 s | 1 |
 | `Walk` | `Walk` (913402848) | 0,1 s | vitesse au sol / 6,2 |
 | `Run` | `Run` (913376220) | 0,1 s | vitesse au sol / 11,3 |
-| `Skid` | la piste en cours | aucun | suit la vitesse au sol si la piste est une piste de déplacement |
+| `Skid` | la marche ou la course en cours ; sinon `Run` | aucun ; sinon 0,1 s | vitesse au sol / celle de la piste |
 | `JumpSquat`, `Jump` | `Jump` (507765000) | 0,05 s | 1 |
 | `AirJump` | `AirJump` (même asset, piste à part) | 0,08 s | 0,6 |
 | `Fall` | `Fall` (507767968) | 0,2 s | 1 |
@@ -39,16 +40,21 @@ serveur et aux autres joueurs.
 
 - **Une piste (`clips`)** : `id` de l'asset ; `groundSpeed` si c'est une piste de déplacement ; `cycle` pour les
   pistes en phase entre elles.
-- **Un état (`states`)** : `clip` (absent : l'état garde la piste en cours), `fade`, `rate`.
-- Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`).
+- **Un état (`states`)** : `clip`, `fade`, `rate` ; `keepCycle` (la piste en cours continue si elle est de la même
+  famille de cycles que `clip`) ; `restart` (entrer dans l'état relance la piste même si elle joue déjà).
+- Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`),
+  sauf si l'état d'arrivée porte `restart` (`JumpSquat` : un nouveau saut repart toujours du début).
 - `AnimationPlayback.validate` liste les incohérences d'un jeu ; un test vérifie que chaque état de
   `Movement.States` a une animation dans chaque jeu du registre.
 
 Choix faits avec les pistes par défaut :
 
-- **Demi-tour et freinage (`Skid`) :** aucune piste propre. La piste en cours continue, ralentie avec le personnage :
-  pendant un demi-tour en course, la piste de course n'est ni relancée ni fondue (mesuré image par image : sa
-  position de lecture avance sans saut, poids 1, vitesse de lecture de 2,14 à 0,40 puis 2,14).
+- **Demi-tour et freinage (`Skid`) :** aucune piste propre. La marche ou la course en cours continue, ralentie avec
+  le personnage : pendant un demi-tour en course, la piste de course n'est ni relancée ni fondue (mesuré image par
+  image : sa position de lecture avance sans saut, poids 1, vitesse de lecture de 2,14 à 0,40 puis 2,14). Si une
+  autre piste joue (personnage sans temps d'atterrissage qui se pose avec de l'élan), le freinage prend la course
+  ralentie plutôt que de laisser la chute ou le repos glisser au sol. Avec les stats de `Novice`, ce cas n'arrive
+  pas : après les 4 ticks d'atterrissage, la vitesse est déjà retombée à celle de la marche.
 - **Préparation du saut :** la piste de saut commence par un accroupi (0,05 s) puis une extension ; la lancer dès
   `JumpSquat` (3 ticks, 50 ms) place l'accroupi sur la préparation et l'extension sur le décollage.
 - **Saut en l'air :** pas de piste distincte dans les pistes par défaut. La piste de saut repart du début, lue à 0,6 :
@@ -114,9 +120,10 @@ Playtest Studio du 2026-12-06 (clavier simulé par le MCP), personnage `Novice`.
 | Hauteur de la racine vue du serveur, en déplacement au sol | 3,0000 | 3,0000 sur 992 images |
 | Écart au plan de combat vu du serveur | 0,0000 stud | 0,0000 stud |
 
-La vitesse naturelle relevée varie d'une seconde à l'autre (course : 11,14 à 11,50 sur onze relevés à vitesse
-constante, moyenne 11,3 ; marche : 6,12 à 6,24) : avec `groundSpeed` à 11,2, le glissement de la course va de −0,6 à
-+0,1 stud/s. En dessous de 3 %, un écart tient à la mesure, pas au réglage.
+Ces glissements sont ceux des valeurs retenues (`groundSpeed` de 6,2 et 11,3). La vitesse naturelle relevée varie
+d'une seconde à l'autre (course : 11,14 à 11,50 sur dix relevés à vitesse constante, moyenne 11,3 ; marche : 6,12 à
+6,24) : un essai écarté à 11,2 donnait pour la course de −0,6 à +0,1 stud/s. En dessous de 3 %, un écart tient à la
+mesure, pas au réglage.
 
 Piste jouée par état, relevée image par image côté client et côté serveur (mêmes pistes, mêmes vitesses de lecture,
 10 à 70 ms d'écart) : `Idle`, `Walk` × 1,6, `Run` × 2,1, `Skid` (piste de course ralentie), `Jump`, `AirJump`,
@@ -147,6 +154,13 @@ le serveur, pas sur l'écran d'un autre client).
   piste de course démarre à la même position chez le serveur). C'est ce qui garde les cycles en phase.
 - **Chaque `AdjustSpeed` est répliqué :** `AnimationController` ne réajuste la vitesse de lecture que si elle change
   de plus de 0,02.
+- **Dernière pose d'une piste non bouclée :** la piste est figée (`AdjustSpeed(0)`) `HOLD_MARGIN` avant sa fin, large
+  devant le délai de réplication, sinon elle serait déjà finie chez les autres joueurs quand l'ordre leur arrive.
+  Aucune piste n'atteint sa fin aujourd'hui (le saut dure 1,08 s, la montée 0,5 s) : ce maintien n'est vérifié ni
+  en jeu ni en réplication.
+- **Deux sauts en l'air d'affilée ne relanceraient pas la piste :** l'état reste `AirJump`, rien ne signale le
+  second saut à l'animation. Sans effet tant que les personnages n'ont qu'un saut en l'air ; au-delà, le mouvement
+  devra exposer un compteur de sauts.
 - **Ordre dans l'image :** `AnimationController` lit la vitesse sur la racine ; il doit rester après
   `MovementController` (priorités `Input + 1` puis `Input + 2`), sinon il lit la vitesse de l'image précédente.
 - **Les attributs `MoveState` et `Facing` ne sont pas répliqués :** un script serveur ne peut pas en déduire

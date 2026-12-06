@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AnimationConfig = require(Shared.AnimationConfig)
 local AnimationPlayback = require(Shared.AnimationPlayback)
 local AnimationTypes = require(Shared.Animations.Types)
 local Animations = require(Shared.Animations)
@@ -17,23 +18,17 @@ local MovementConfig = require(Shared.MovementConfig)
 local AnimationController = {}
 
 local RENDER_STEP_NAME = "FighterAnimation"
--- Toutes les pistes au même niveau de priorité : un fondu entre deux pistes est alors un vrai mélange des poses
--- (les assets par défaut ne sont pas tous au même niveau)
-local PRIORITY = Enum.AnimationPriority.Movement
-AnimationController.PRIORITY = PRIORITY
--- Écart de vitesse de lecture en dessous duquel la piste n'est pas réajustée (chaque réglage est répliqué)
-local RATE_EPSILON = 0.02
--- Marge (secondes) avant la fin d'une piste non bouclée : elle y est figée sur sa dernière pose
-local HOLD_MARGIN = 0.05
+local PRIORITY = Enum.AnimationPriority[AnimationConfig.TRACK_PRIORITY]
 
 -- Personnage en cours d'animation : ses pistes chargées (par nom de piste du jeu d'animations), la piste en cours,
--- sa vitesse de lecture, et si elle est figée sur sa dernière pose.
+-- l'état du mouvement à l'image précédente, la vitesse de lecture, et si la piste est figée sur sa dernière pose.
 type Session = {
 	model: Model,
 	root: BasePart,
 	set: AnimationTypes.AnimationSet,
 	tracks: { [string]: AnimationTrack },
 	playing: string?,
+	state: string?,
 	rate: number,
 	held: boolean,
 }
@@ -60,7 +55,16 @@ local function beginSession(model: Model, set: AnimationTypes.AnimationSet): Ses
 		track.Priority = PRIORITY
 		tracks[name] = track
 	end
-	return { model = model, root = root, set = set, tracks = tracks, playing = nil, rate = 1, held = false }
+	return {
+		model = model,
+		root = root,
+		set = set,
+		tracks = tracks,
+		playing = nil,
+		state = nil,
+		rate = 1,
+		held = false,
+	}
 end
 
 -- Cette méthode permet de passer d'une piste à une autre lorsque l'état du mouvement l'exige : fondu croisé, et
@@ -82,34 +86,63 @@ local function switchTrack(session: Session, step: AnimationPlayback.Step)
 	session.held = false
 end
 
--- Cette méthode permet de mettre à jour l'animation du personnage lorsqu'une image est rendue : changement de
--- piste si l'état le demande, sinon ajustement de la vitesse de lecture sur la vitesse au sol.
+-- Cette méthode permet de relancer du début la piste en cours lorsqu'un état qui l'exige recommence alors qu'elle
+-- joue encore (nouveau saut enchaîné sur le précédent).
+local function restartTrack(session: Session, step: AnimationPlayback.Step)
+	local track = session.tracks[step.clip]
+	if track.IsPlaying then
+		track:AdjustSpeed(step.rate)
+	else
+		track:Play(0, 1, step.rate)
+	end
+	track.TimePosition = 0
+	session.rate = step.rate
+	session.held = false
+end
+
+-- Cette méthode permet de figer une piste non bouclée sur sa dernière pose lorsqu'elle arrive au bout alors que
+-- l'état dure : sans cela elle s'arrêterait et le personnage reprendrait la pose neutre du rig.
+local function holdLastPose(session: Session, track: AnimationTrack)
+	if session.held or track.Looped or track.Length <= 0 then
+		return
+	end
+	local holdAt = math.max(track.Length - AnimationConfig.HOLD_MARGIN, 0)
+	if not track.IsPlaying then
+		-- Une image longue a laissé la piste aller au bout et s'arrêter : elle est reposée sur sa dernière pose
+		track:Play(0, 1, 0)
+		track.TimePosition = holdAt
+		session.held = true
+	elseif track.TimePosition >= holdAt then
+		track:AdjustSpeed(0)
+		session.held = true
+	end
+end
+
+-- Cette méthode permet de mettre à jour l'animation du personnage lorsqu'une image est rendue : changement ou
+-- relance de piste si l'état le demande, sinon ajustement de la vitesse de lecture sur la vitesse au sol.
 local function update(session: Session)
 	local stateName = session.model:GetAttribute(MovementConfig.STATE_ATTRIBUTE)
 	if typeof(stateName) ~= "string" then
 		return
 	end
+	local entered = stateName ~= session.state
+	session.state = stateName
 	-- Vitesse de la simulation, posée sur la racine par MovementController juste avant dans la même image
 	local groundSpeed = math.abs(session.root.AssemblyLinearVelocity.X)
-	local step = AnimationPlayback.next(session.set, session.playing, stateName, groundSpeed)
+	local step = AnimationPlayback.next(session.set, session.playing, stateName, groundSpeed, entered)
 	if not step then
 		return
 	end
 	local track = session.tracks[step.clip]
 	if step.switch then
 		switchTrack(session, step)
-	elseif not session.held and math.abs(step.rate - session.rate) > RATE_EPSILON then
+	elseif step.restart then
+		restartTrack(session, step)
+	elseif not session.held and math.abs(step.rate - session.rate) > AnimationConfig.RATE_EPSILON then
 		track:AdjustSpeed(step.rate)
 		session.rate = step.rate
 	end
-	-- Une piste non bouclée qui arrive au bout s'arrêterait et rendrait la pose neutre du rig : elle est figée sur
-	-- sa dernière pose tant que l'état dure
-	if not session.held and not track.Looped and track.Length > 0 then
-		if track.TimePosition >= track.Length - HOLD_MARGIN then
-			track:AdjustSpeed(0)
-			session.held = true
-		end
-	end
+	holdLastPose(session, track)
 end
 
 -- Cette méthode permet d'animer le personnage du joueur lorsque le client démarre : à chaque image, juste après le

@@ -16,12 +16,17 @@ export type Clip = {
 
 -- Ce que joue un état du mouvement.
 export type StateAnimation = {
-	-- Nom de la piste (clé de `clips`). Absent : l'état garde la piste en cours (freinage, demi-tour).
-	clip: string?,
+	-- Nom de la piste (clé de `clips`)
+	clip: string,
 	-- Durée (secondes) du fondu vers cette piste ; par défaut celle du jeu
 	fade: number?,
 	-- Vitesse de lecture des pistes sans `groundSpeed` ; 1 par défaut
 	rate: number?,
+	-- Vrai : si la piste en cours est de la même famille de cycles que `clip`, elle continue au lieu de laisser la
+	-- place à `clip` (freinage, demi-tour : la marche ou la course se poursuit, ralentie)
+	keepCycle: boolean?,
+	-- Vrai : entrer dans l'état relance la piste du début, même si elle joue déjà (nouveau saut)
+	restart: boolean?,
 }
 
 export type AnimationSet = {

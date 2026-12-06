@@ -9,13 +9,14 @@ type AnimationSet = Types.AnimationSet
 
 -- Ce qu'il faut jouer pour un état. `switch` : la piste change (fondu de `fade` secondes) ; sinon la piste en cours
 -- continue et seule sa vitesse de lecture est ajustée. `syncPhase` : la nouvelle piste reprend le cycle de la
--- précédente au lieu de repartir du début.
+-- précédente au lieu de repartir du début. `restart` : la piste en cours repart du début.
 export type Step = {
 	clip: string,
 	rate: number,
 	fade: number,
 	switch: boolean,
 	syncPhase: boolean,
+	restart: boolean,
 }
 
 local AnimationPlayback = {}
@@ -36,19 +37,26 @@ function AnimationPlayback.rate(
 end
 
 -- Cette méthode permet de décider ce que joue un combattant lorsque son état du mouvement est connu : la piste de
--- l'état (ou la piste en cours si l'état n'en impose pas), sa vitesse de lecture, et s'il faut changer de piste.
--- Retourne nil quand il n'y a rien à changer (état sans animation, ou rien à garder).
-function AnimationPlayback.next(set: AnimationSet, playing: string?, stateName: string, groundSpeed: number): Step?
+-- l'état (ou la piste en cours si l'état la laisse continuer), sa vitesse de lecture, et s'il faut changer de piste
+-- ou la relancer. `entered` : l'état vient de commencer. Retourne nil pour un état sans animation.
+function AnimationPlayback.next(
+	set: AnimationSet,
+	playing: string?,
+	stateName: string,
+	groundSpeed: number,
+	entered: boolean?
+): Step?
 	local entry = set.states[stateName]
-	if not entry then
+	local target = if entry then set.clips[entry.clip] else nil
+	if not entry or not target then
 		return nil
 	end
-	local name = entry.clip or playing
-	local clip = if name then set.clips[name] else nil
-	if not name or not clip then
-		return nil
-	end
+	local name, clip = entry.clip, target
 	local previous = if playing then set.clips[playing] else nil
+	-- Freinage, demi-tour : la piste de déplacement en cours continue plutôt que de céder la place à celle de l'état
+	if entry.keepCycle and playing and previous and previous.cycle ~= nil and previous.cycle == target.cycle then
+		name, clip = playing, previous
+	end
 	local switch = name ~= playing
 	return {
 		clip = name,
@@ -56,6 +64,7 @@ function AnimationPlayback.next(set: AnimationSet, playing: string?, stateName: 
 		fade = entry.fade or set.fade,
 		switch = switch,
 		syncPhase = switch and previous ~= nil and clip.cycle ~= nil and previous.cycle == clip.cycle,
+		restart = not switch and entered == true and entry.restart == true,
 	}
 end
 
@@ -81,8 +90,10 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 		local entry = set.states[stateName]
 		if not entry then
 			table.insert(problems, "état " .. stateName .. " : aucune animation")
-		elseif entry.clip and not set.clips[entry.clip] then
-			table.insert(problems, "état " .. stateName .. " : piste inconnue " .. entry.clip)
+		elseif not set.clips[entry.clip] then
+			table.insert(problems, "état " .. stateName .. " : piste inconnue " .. tostring(entry.clip))
+		elseif entry.keepCycle and set.clips[entry.clip].cycle == nil then
+			table.insert(problems, "état " .. stateName .. " : keepCycle sur une piste sans famille de cycles")
 		end
 	end
 	for stateName in set.states do
