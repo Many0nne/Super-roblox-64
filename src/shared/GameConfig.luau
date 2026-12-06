@@ -14,6 +14,26 @@ local GameConfig = {
 	-- Tag CollectionService des modèles de combattants en jeu : la caméra cadre ceux qui le portent
 	FIGHTER_TAG = "Fighter",
 
+	-- Personnage joué par tous en attendant la sélection (clé du registre `Shared.Characters`)
+	DEFAULT_CHARACTER = "Novice",
+	-- Échelles du rig commun à tous les joueurs (HumanoidDescription) : proportions classiques du R15 en blocs
+	RIG_SCALES = {
+		height = 1,
+		width = 1,
+		depth = 1,
+		head = 1,
+		bodyType = 0,
+		proportion = 0,
+	},
+	-- Couleur RVB (0-255) du rig de chaque joueur, par point d'apparition : le rig est le même pour tous, seule la
+	-- couleur les distingue
+	PLAYER_COLORS = {
+		{ 74, 144, 226 },
+		{ 240, 180, 60 },
+		{ 96, 190, 110 },
+		{ 170, 110, 220 },
+	},
+
 	-- Délai (secondes) entre la sortie des limites (ou la mort) et la réapparition
 	RESPAWN_DELAY = 1,
 }

@@ -8,6 +8,10 @@ local DebugConfig = {
 	DUMMY_ENABLED_ATTRIBUTE = "Enabled",
 	-- RemoteEvent de ReplicatedStorage : le client demande "move" (x, y) ou "toggle"
 	DUMMY_REMOTE = "DebugDummy",
+
+	-- Attribut booléen de Workspace : vrai, le client écrit dans la console les mesures du mouvement affiché
+	-- (Client.Debug.MovementProbe)
+	MOVEMENT_PROBE_ATTRIBUTE = "MovementProbe",
 }
 
 return DebugConfig
