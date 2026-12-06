@@ -38,12 +38,19 @@ personnage en place, ce qui permet de le poser ensuite sur son point d'apparitio
 défaut de Roblox. Un combattant en jeu porte le tag `Fighter` (`GameConfig.FIGHTER_TAG`) et les attributs
 `SpawnPoint` et `RootHeight`, d'où le client démarre la simulation de son déplacement.
 
-Sortir de `blastZone` (ou mourir) retire le tag, puis fait réapparaître après `GameConfig.RESPAWN_DELAY`. Les vies
-arrivent avec le combat.
+Sortir de `blastZone` retire le tag et coûte une vie (`Server.MatchService`, cf. `docs/combat.md`) ; le combattant
+réapparaît après `GameConfig.RESPAWN_DELAY`, invulnérable un court instant, ou reste spectateur s'il n'a plus de vie.
 
-Piège : le chargement rend la main après plusieurs images, pendant lesquelles l'ancien personnage est encore
-hors limites. Le joueur reste marqué « en réapparition » jusqu'à la fin du chargement, sinon le contrôle des limites
-le fait réapparaître une deuxième fois (constaté en playtest : retour brutal au point d'apparition 0,8 s après).
+Pièges :
+
+- Le chargement rend la main après plusieurs images, pendant lesquelles l'ancien personnage est encore hors limites.
+  Le joueur reste marqué « en réapparition » jusqu'à la fin du chargement, sinon le contrôle des limites le fait
+  réapparaître une deuxième fois (constaté en playtest : retour brutal au point d'apparition 0,8 s après).
+- Roblox charge un personnage en (0 ; 103), **au-dessus des limites** du stage de test (plafond à 95), et le client,
+  propriétaire réseau, renvoie encore cette position quelques images après que le serveur l'a posé sur son point
+  d'apparition (relevé côté serveur : y = 102,2 alors que le tag `Fighter` était déjà posé). Les limites ne sont donc
+  contrôlées que sur un personnage tagué, passé `GameConfig.SPAWN_GRACE` (1 s) après son apparition. Sans cela, le
+  joueur perdait une vie en entrant dans la partie.
 
 ## Caméra
 
@@ -109,7 +116,14 @@ Sur cette fenêtre très large, la largeur du cadre du stage (140 studs) plafonn
 
 ## Mannequin de test (Studio seulement)
 
-`Server.Debug.TestDummy` crée `Workspace.TestDummy`, un deuxième combattant immobile que la caméra cadre.
+`Server.Debug.TestDummy` crée `Workspace.TestDummy`, un deuxième combattant sans entrées que la caméra cadre. Depuis
+le combat (issue #17) il est simulé par le serveur avec la même machine à états que les joueurs : il encaisse les
+coups, est éjecté, sort des limites et réapparaît (`docs/combat.md`). Il apparaît sur le deuxième point du stage,
+face au premier joueur.
 
-- En jeu : `T` le téléporte sous la souris, `Y` le retire ou le remet.
-- Par le MCP (DataModel **Server**) : attributs `PlanePosition` (Vector2, centre du corps) et `Enabled` (booléen).
+- En jeu : `T` le téléporte sous la souris, `Y` le retire ou le remet, `U` fait défiler son pourcentage de dégâts.
+- Par le MCP (DataModel **Server**) : attributs `PlanePosition` (Vector2, centre du corps : une commande de
+  téléportation, pas sa position courante), `Enabled`, `DebugPercent` et `Participant` (faux : hors partie, il
+  réapparaît sans fin). Réécrire la même valeur ne déclenche rien : écrire `nil` puis la valeur.
+- Téléporté en l'air, il tombe : il n'est plus figé là où on le pose. Pour le cadrage de la caméra, le poser sur une
+  plateforme, ou lire sa position sur `HumanoidRootPart`.
