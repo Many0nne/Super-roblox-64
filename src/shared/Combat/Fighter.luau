@@ -52,6 +52,9 @@ export type State = {
 	attackHeld: boolean,
 	-- Ticks écoulés depuis le dernier demi-tour fait en l'air (plafonnés à la fenêtre du coup arrière)
 	airTurnTicks: number,
+	-- Vrai depuis un coup lancé bas tenu, jusqu'à ce que bas soit relâché : ce bas-là a servi à choisir le coup, il
+	-- ne déclenche ni chute rapide ni descente de plateforme
+	downLock: boolean,
 }
 
 -- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte.
@@ -96,15 +99,32 @@ local function lockedInput(input: Input): Movement.Input
 end
 
 -- Cette méthode permet de donner au déplacement les entrées d'un combattant pendant un coup aérien : il garde son
--- élan, dérive et peut lancer la chute rapide, mais ne saute pas.
-local function driftInput(input: Input): Movement.Input
+-- élan, dérive et peut lancer la chute rapide, mais ne saute pas. `downLock` : bas a servi à choisir le coup, il
+-- est ignoré.
+local function driftInput(input: Input, downLock: boolean): Movement.Input
 	return {
 		moveX = input.moveX,
 		run = input.run,
 		jump = input.jump,
-		down = input.down,
+		down = input.down and not downLock,
 		jumpPressed = false,
-		downPressed = input.downPressed,
+		downPressed = if downLock then false else input.downPressed,
+	}
+end
+
+-- Cette méthode permet de donner au déplacement les entrées d'un combattant libre lorsque bas est encore tenu
+-- depuis un coup lancé avec lui : tout passe, sauf ce bas-là.
+local function freeInput(input: Input, downLock: boolean): Movement.Input
+	if not downLock then
+		return input
+	end
+	return {
+		moveX = input.moveX,
+		run = input.run,
+		jump = input.jump,
+		down = false,
+		jumpPressed = input.jumpPressed,
+		downPressed = false,
 	}
 end
 
@@ -140,7 +160,8 @@ end
 
 -- Cette méthode permet de lancer le coup demandé lorsqu'un appui sur attaque est à servir : elle choisit le coup
 -- selon la situation et les directions tenues, et oriente le combattant. Pendant la préparation d'un saut, haut
--- tenu annule le saut pour donner le coup haut au sol ; sinon l'appui attend le décollage.
+-- tenu annule le saut pour donner le coup haut au sol ; sinon l'appui attend le décollage. Lancé bas tenu, le coup
+-- annule la chute rapide que ce bas vient de déclencher : bas + attaque donne le coup bas, pas une chute rapide.
 local function tryStartMove(s: State, input: Input, character: Character)
 	local body = s.body
 	local up = input.up == true
@@ -156,6 +177,12 @@ local function tryStartMove(s: State, input: Input, character: Character)
 	body.facing = facing
 	body.jumpSquat = 0
 	body.jumpBuffer = 0
+	s.downLock = input.down == true
+	if s.downLock and not body.grounded then
+		body.fastFalling = false
+		body.fastFallArmed = false
+		body.vy = math.max(body.vy, -character.movement.maxFallSpeed)
+	end
 	s.body = body
 	s.moveId = slot
 	s.moveTick = 0
@@ -171,7 +198,7 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 	local before = s.body
 	s.moveTick += 1
 	if move.air then
-		local body = Movement.step(before, driftInput(input), controlStats(s, character), stage)
+		local body = Movement.step(before, driftInput(input, s.downLock), controlStats(s, character), stage)
 		body.facing = before.facing
 		s.body = body
 		if body.grounded then
@@ -212,7 +239,7 @@ end
 -- ticks il s'est retourné en l'air (fenêtre du coup arrière).
 local function stepFree(s: State, input: Input, character: Character, stage: Stage)
 	local before = s.body
-	local body = Movement.step(before, input, controlStats(s, character), stage)
+	local body = Movement.step(before, freeInput(input, s.downLock), controlStats(s, character), stage)
 	s.body = body
 	local window = CombatConfig.AIR_BACK_WINDOW_TICKS
 	if body.grounded then
@@ -250,6 +277,7 @@ function Fighter.newState(x: number, y: number, facing: number, character: Chara
 		attackBuffer = 0,
 		attackHeld = true,
 		airTurnTicks = CombatConfig.AIR_BACK_WINDOW_TICKS,
+		downLock = false,
 	}
 end
 
@@ -268,6 +296,9 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	s.attackHeld = input.attack == true
 	if pressed then
 		s.attackBuffer = CombatConfig.ATTACK_BUFFER_TICKS
+	end
+	if s.downLock and not input.down then
+		s.downLock = false
 	end
 
 	if s.hitlag > 0 then

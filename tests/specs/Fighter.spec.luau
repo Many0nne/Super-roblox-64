@@ -337,6 +337,45 @@ return function(T, Loader)
 			T.expect(not state.body.grounded, "encore en l'air")
 			T.expectEqual(state.landingLag, 0)
 		end)
+
+		T.it("donne le coup bas sans chute rapide, même lancé au sommet d'un saut court", function()
+			local move = MOVES.AirDown
+			local victim = target("dessous", 0.3, 0)
+			local apex = runUntil(airborne(0), NEUTRAL, function(s)
+				return s.body.vy <= 0
+			end)
+			local state = Fighter.step(apex, input({ attack = true, down = true }), NOVICE, STAGE)
+			T.expectEqual(state.moveId, Slots.AirDown)
+			local touched = false
+			state = run(state, input({ down = true }), move.startup + move.active - 1, function(_, after)
+				T.expect(not after.body.fastFalling, "pas de chute rapide pendant le coup")
+				T.expect(after.body.vy >= -STATS.maxFallSpeed - 1e-6, "chute ordinaire")
+				touched = touched or #Fighter.detectHits(after, NOVICE, { victim }) > 0
+			end)
+			T.expect(not state.body.grounded, "encore en l'air à la fin de la fenêtre active")
+			T.expect(touched, "le coup touche une cible debout sous lui")
+			-- Bas relâché : il redevient une touche de chute rapide
+			T.expect(state.downLock, "bas tenu depuis le coup")
+			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+			T.expect(not state.downLock, "bas relâché")
+		end)
+
+		T.it("annule la chute rapide que bas vient de lancer quand l'attaque suit", function()
+			local apex = runUntil(airborne(0), NEUTRAL, function(s)
+				return s.body.vy <= 0
+			end)
+			local falling = Fighter.step(apex, input({ down = true }), NOVICE, STAGE)
+			T.expect(falling.body.fastFalling, "bas en l'air : chute rapide")
+			local state = Fighter.step(falling, input({ attack = true, down = true }), NOVICE, STAGE)
+			T.expectEqual(state.moveId, Slots.AirDown)
+			T.expect(not state.body.fastFalling, "chute rapide annulée")
+			T.expect(state.body.vy >= -STATS.maxFallSpeed - 1e-6, "retour à la chute ordinaire")
+			-- Sans bas tenu au départ du coup, la chute rapide reste possible pendant un coup aérien
+			local neutral = Fighter.step(apex, input({ attack = true }), NOVICE, STAGE)
+			neutral = Fighter.step(neutral, input({ down = true }), NOVICE, STAGE)
+			T.expectEqual(neutral.moveId, Slots.AirNeutral)
+			T.expect(neutral.body.fastFalling, "chute rapide pendant un coup neutre")
+		end)
 	end)
 
 	T.describe("Fighter : coups portés", function()
@@ -389,6 +428,37 @@ return function(T, Loader)
 			T.expectEqual(#Fighter.detectHits(up, NOVICE, { target("devant", 4, 0) }), 0)
 			local sweep = midMove(0, 0, 1, Slots.GroundDown, MOVES.GroundDown.startup + 1)
 			T.expectEqual(#Fighter.detectHits(sweep, NOVICE, { target("en l'air", 2, 2) }), 0)
+		end)
+
+		T.it("les coups aériens horizontaux atteignent une cible debout pendant tout un saut court", function()
+			-- Hauteurs des pieds pendant un saut court : appui d'un tick, puis touche relâchée
+			local heights = {}
+			local state = Fighter.step(standing(0, 0), JUMP, NOVICE, STAGE)
+			for _ = 1, 120 do
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				if not state.body.grounded then
+					table.insert(heights, state.body.y)
+				elseif #heights > 0 then
+					break
+				end
+			end
+			T.expect(#heights > 20, "saut court simulé")
+			local cases = {
+				{ Slots.AirNeutral, target("devant", 2, 0) },
+				{ Slots.AirForward, target("devant", 3, 0) },
+				{ Slots.AirBack, target("derrière", -3, 0) },
+			}
+			for _, case in cases do
+				local slot, victim = case[1], case[2]
+				for _, height in heights do
+					local attacker = midMove(0, height, 1, slot, MOVES[slot].startup + 1)
+					T.expectEqual(
+						#Fighter.detectHits(attacker, NOVICE, { victim }),
+						1,
+						string.format("%s, pieds à %.2f studs", slot, height)
+					)
+				end
+			end
 		end)
 
 		T.it("ne touche qu'une fois chaque cible par coup, et fige l'attaquant à l'impact", function()

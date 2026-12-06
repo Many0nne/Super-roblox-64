@@ -71,8 +71,9 @@ local function checkOutcome()
 end
 
 -- Cette méthode permet de faire entrer un combattant dans la partie lorsqu'il rejoint le jeu. `isCounted` faux :
--- il a un pourcentage et une entrée au HUD, mais ni vies ni part à la victoire (mannequin de mesure).
-function MatchService.join(id: string, name: string, color: Color3, isCounted: boolean)
+-- il a un pourcentage et une entrée au HUD, mais ni vies ni part à la victoire (mannequin de mesure). `order` :
+-- rang au HUD, par défaut l'ordre d'arrivée.
+function MatchService.join(id: string, name: string, color: Color3, isCounted: boolean, order: number?)
 	local state = folder :: Folder
 	if entries[id] then
 		MatchService.leave(id)
@@ -86,7 +87,7 @@ function MatchService.join(id: string, name: string, color: Color3, isCounted: b
 	entry.Name = id
 	entry:SetAttribute(CombatConfig.NAME_ATTRIBUTE, name)
 	entry:SetAttribute(CombatConfig.COLOR_ATTRIBUTE, color)
-	entry:SetAttribute(CombatConfig.ORDER_ATTRIBUTE, joinCount)
+	entry:SetAttribute(CombatConfig.ORDER_ATTRIBUTE, order or joinCount)
 	entry:SetAttribute(CombatConfig.PERCENT_ATTRIBUTE, 0)
 	entries[id] = entry
 	publishLives(id)

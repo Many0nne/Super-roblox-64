@@ -1,8 +1,9 @@
 -- Mesure le kit d'un personnage en rejouant la simulation de combat (Shared.Combat) sur le stage de test : durées
--- de chaque coup, dégâts, et éjection d'une cible au repos au centre du sol à 0, 50, 100 et 150 %. Usage, depuis la
+-- de chaque coup, dégâts, et éjection d'une cible au repos sur le sol à 0, 50, 100 et 150 %. Usage, depuis la
 -- racine du dépôt :
---   lune run tools/measure-combat.luau [id] [groupe=lettre ...]
+--   lune run tools/measure-combat.luau [id] [groupe=lettre ...] [x=nombre]
 -- `groupe=lettre` : préréglage de Shared.CombatPresets à mesurer avant de le retenir (ex. knockback=B hitlag=C).
+-- `x=nombre` : position de la cible sur le sol (0 par défaut, le centre), pour rejouer une mesure faite en jeu.
 -- Les valeurs imprimées sont celles à reporter dans docs/combat.md et dans la PR après un réglage.
 local process = require("@lune/process")
 
@@ -21,9 +22,13 @@ local Stages = loader:require("src/shared/Stages")
 
 local id = "Novice"
 local selection = {}
+local targetX = 0
 for _, arg in process.args do
 	local group, letter = string.match(arg, "^(%w+)=(%w+)$")
-	if group then
+	local x = tonumber(string.match(arg, "^x=(-?[%d%.]+)$"))
+	if x then
+		targetX = x
+	elseif group then
 		local found = CombatPresets.group(group)
 		if not found or not CombatPresets.find(found, letter) then
 			print("Préréglage inconnu : " .. arg)
@@ -50,7 +55,7 @@ local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = f
 -- Cette méthode permet de mesurer l'éjection d'une cible au repos au centre du sol lorsqu'elle reçoit un coup à un
 -- pourcentage donné (avant le coup), l'attaquant regardant vers +X ; retourne le relevé de la sonde.
 local function measure(hit, percent: number)
-	local target = Fighter.step(Fighter.newState(0, 0, -1, character, STAGE), NEUTRAL, character, STAGE)
+	local target = Fighter.step(Fighter.newState(targetX, 0, -1, character, STAGE), NEUTRAL, character, STAGE)
 	local after = Knockback.percentAfter(percent, hit)
 	local launch = Knockback.launch(hit, after, character.movement.weight, 1, 1, TUNING)
 	local meter = EjectionMeter.new()
@@ -74,7 +79,7 @@ local function cell(record): string
 	return string.format("%.1f", record.distance)
 end
 
-print(string.format("Kit de %s : poids %d, cible au repos au centre du sol", id, character.movement.weight))
+print(string.format("Kit de %s : poids %d, cible au repos sur le sol en x = %g", id, character.movement.weight, targetX))
 print("")
 print("| Coup | Préparation | Active | Récupération | Total | Atterrissage | Dégâts | Angle |")
 print("|---|---|---|---|---|---|---|---|")
@@ -129,7 +134,7 @@ end
 print("")
 print("Pourcentage (avant le coup) à partir duquel la cible sort des limites :")
 print("")
-print("| Coup | Depuis le centre du sol |")
+print(string.format("| Coup | Cible en x = %g |", targetX))
 print("|---|---|")
 for _, slot in Moves.ORDER do
 	local move = character.moves[slot]

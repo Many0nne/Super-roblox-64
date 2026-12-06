@@ -29,6 +29,8 @@ local DISPLAY_NAME = "Mannequin"
 local ROOT_HEIGHT = 3
 local BODY_COLOR = Color3.fromRGB(226, 88, 88)
 local ANTI_GRAVITY_NAME = "AntiGravity"
+-- Rang du mannequin au HUD : après les joueurs
+local HUD_ORDER = 1000
 -- Le mannequin ne tient aucune touche
 local NO_INPUT = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
 
@@ -181,7 +183,7 @@ function TestDummy.start(stage: Types.Stage)
 	-- son mode change : avec des vies comme un joueur, ou hors partie (réapparition sans fin, pour les mesures).
 	local function join()
 		local participant = model:GetAttribute(DebugConfig.DUMMY_PARTICIPANT_ATTRIBUTE) == true
-		MatchService.join(COMBATANT_ID, DISPLAY_NAME, BODY_COLOR, participant)
+		MatchService.join(COMBATANT_ID, DISPLAY_NAME, BODY_COLOR, participant, HUD_ORDER)
 		CombatService.register({
 			id = COMBATANT_ID,
 			name = DISPLAY_NAME,

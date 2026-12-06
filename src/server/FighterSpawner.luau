@@ -27,6 +27,8 @@ local slots: { [Player]: number } = {}
 local respawning: { [Player]: boolean } = {}
 -- Joueurs dont le personnage est en cours de chargement : un second appel pendant ce temps est ignoré
 local loading: { [Player]: boolean } = {}
+-- Heure (os.clock) de la dernière apparition de chaque joueur : les limites ne sont contrôlées qu'un peu après
+local spawnedAt: { [Player]: number } = {}
 
 -- Nom de l'attache et de la force qui annulent la gravité du moteur sur un personnage
 local ANTI_GRAVITY_NAME = "AntiGravity"
@@ -193,6 +195,7 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	if shielded then
 		CombatService.shield(character)
 	end
+	spawnedAt[player] = os.clock()
 	CollectionService:AddTag(character, GameConfig.FIGHTER_TAG)
 
 	humanoid.Died:Once(function()
@@ -231,13 +234,19 @@ local function addPlayer(player: Player, stage: Types.Stage)
 	FighterSpawner.spawn(player, stage)
 end
 
--- Cette méthode permet de faire réapparaître les combattants sortis des limites d'éjection lorsqu'une image
--- serveur passe.
+-- Cette méthode permet de retirer du jeu les combattants sortis des limites d'éjection lorsqu'une image serveur
+-- passe. Seuls les personnages en jeu (tag Fighter) comptent, passé un court délai après l'apparition : Roblox
+-- charge un personnage au-dessus des limites, et le client, qui en est propriétaire, renvoie encore cette position
+-- quelques images après que le serveur l'a posé sur son point d'apparition. Cela ne doit pas coûter une vie.
 local function checkBlastZone(stage: Types.Stage)
+	local now = os.clock()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") and not respawning[player] then
+		local inPlay = character ~= nil
+			and CollectionService:HasTag(character, GameConfig.FIGHTER_TAG)
+			and now - (spawnedAt[player] or now) >= GameConfig.SPAWN_GRACE
+		if root and root:IsA("BasePart") and inPlay and not respawning[player] then
 			if StageGeometry.isOutsideBlastZone(stage, root.Position.X, root.Position.Y) then
 				knockOut(player, stage)
 			end
@@ -271,6 +280,7 @@ function FighterSpawner.start(stage: Types.Stage)
 		slots[player] = nil
 		respawning[player] = nil
 		loading[player] = nil
+		spawnedAt[player] = nil
 		CombatService.unregister(id, player)
 		MatchService.leave(id)
 	end)

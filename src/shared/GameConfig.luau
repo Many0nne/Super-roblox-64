@@ -36,6 +36,9 @@ local GameConfig = {
 
 	-- Délai (secondes) entre la sortie des limites (ou la mort) et la réapparition
 	RESPAWN_DELAY = 1,
+	-- Délai (secondes) après une apparition pendant lequel le serveur ne contrôle pas les limites : le client renvoie
+	-- encore quelques images la position où Roblox a chargé le personnage, au-dessus des limites
+	SPAWN_GRACE = 1,
 }
 
 return GameConfig

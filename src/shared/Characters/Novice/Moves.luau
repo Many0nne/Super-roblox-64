@@ -103,7 +103,9 @@ local Moves: Types.MoveSet = {
 		landingLag = 6,
 		hit = { damage = 5, angle = 48, baseKnockback = 22, knockbackGrowth = 20, hitlag = 3, away = true },
 		hitboxes = {
-			{ shape = "circle", x = 0, y = 2.6, radius = 2.5 },
+			-- Les zones des coups aériens horizontaux descendent sous les pieds : lancés pendant un saut court
+			-- (sommet à 5,5 studs), ils atteignent encore une cible debout au sol (5,2 studs)
+			{ shape = "circle", x = 0, y = 1.9, radius = 2.5 },
 		},
 		pose = {
 			RightShoulder = { 90, 0, 0 },
@@ -112,7 +114,7 @@ local Moves: Types.MoveSet = {
 			LeftHip = { 50, 0, 0 },
 		},
 	},
-	-- Fauchée : jambe tendue devant, bonne portée, éjection moyenne. Le coup aérien d'approche.
+	-- Fauchée : jambe tendue devant et vers le bas, bonne portée, éjection moyenne. Le coup aérien d'approche.
 	AirForward = {
 		id = "AirForward",
 		label = "Fauchée",
@@ -123,10 +125,10 @@ local Moves: Types.MoveSet = {
 		landingLag = 9,
 		hit = { damage = 9, angle = 40, baseKnockback = 28, knockbackGrowth = 36, hitlag = 5 },
 		hitboxes = {
-			{ shape = "circle", x = 2.5, y = 2.6, radius = 1.5 },
+			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
 		},
 		pose = {
-			RightHip = { 85, 0, 0 },
+			RightHip = { 62, 0, 0 },
 			LeftHip = { -25, 0, 0 },
 			LeftKnee = { -45, 0, 0 },
 			Waist = { 15, 0, 0 },
@@ -145,11 +147,11 @@ local Moves: Types.MoveSet = {
 		landingLag = 10,
 		hit = { damage = 11, angle = 142, baseKnockback = 30, knockbackGrowth = 44, hitlag = 6 },
 		hitboxes = {
-			{ shape = "circle", x = -2.4, y = 2.4, radius = 1.4 },
+			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
 		},
 		pose = {
-			RightHip = { -85, 0, 0 },
-			LeftHip = { -65, 0, 0 },
+			RightHip = { -68, 0, 0 },
+			LeftHip = { -52, 0, 0 },
 			Waist = { -30, 0, 0 },
 			RightShoulder = { 60, 0, 0 },
 			LeftShoulder = { 60, 0, 0 },
