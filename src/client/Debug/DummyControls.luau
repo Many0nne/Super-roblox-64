@@ -1,0 +1,50 @@
+-- Touches de debug du mannequin de test (Studio seulement) : T le téléporte sous la souris, Y le retire ou le
+-- remet en jeu. Le serveur fait le déplacement (Server.Debug.TestDummy).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DebugConfig = require(Shared.DebugConfig)
+local GameConfig = require(Shared.GameConfig)
+
+local DummyControls = {}
+
+local MOVE_KEY = Enum.KeyCode.T
+local TOGGLE_KEY = Enum.KeyCode.Y
+
+-- Cette méthode permet de trouver le point du plan de combat situé sous la souris lorsque le joueur demande
+-- de déplacer le mannequin ; retourne nil si le rayon de la souris ne croise pas le plan.
+local function mousePointOnPlane(): Vector3?
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return nil
+	end
+	local mouse = UserInputService:GetMouseLocation()
+	local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
+	if math.abs(ray.Direction.Z) < 1e-6 then
+		return nil
+	end
+	local t = (GameConfig.PLANE_Z - ray.Origin.Z) / ray.Direction.Z
+	return if t > 0 then ray.Origin + ray.Direction * t else nil
+end
+
+-- Cette méthode permet de brancher les touches de debug du mannequin lorsque le client démarre dans Studio.
+function DummyControls.start()
+	local remote = ReplicatedStorage:WaitForChild(DebugConfig.DUMMY_REMOTE) :: RemoteEvent
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed then
+			return
+		end
+		if input.KeyCode == MOVE_KEY then
+			local point = mousePointOnPlane()
+			if point then
+				remote:FireServer("move", point.X, point.Y)
+			end
+		elseif input.KeyCode == TOGGLE_KEY then
+			remote:FireServer("toggle")
+		end
+	end)
+end
+
+return DummyControls

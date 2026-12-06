@@ -16,6 +16,7 @@ revient et n'a pas de document.
 | Sujet | Document |
 |---|---|
 | Règles du jeu, physique, valeurs de mouvement et de combat | `docs/gameplay.md` |
+| Format de stage, apparition, caméra de combat, mannequin de test | `docs/stage-camera.md` |
 
 ## Rôles
 

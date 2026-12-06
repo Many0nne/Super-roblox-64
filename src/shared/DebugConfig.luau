@@ -1,0 +1,13 @@
+-- Noms partagés par les outils de debug (actifs dans Studio seulement) du serveur et du client.
+local DebugConfig = {
+	-- Mannequin de test : modèle de Workspace cadré par la caméra comme un combattant
+	DUMMY_NAME = "TestDummy",
+	-- Attribut Vector2 du mannequin : position du centre de son corps dans le plan de combat
+	DUMMY_POSITION_ATTRIBUTE = "PlanePosition",
+	-- Attribut booléen du mannequin : présent (cadré, visible) ou retiré du jeu
+	DUMMY_ENABLED_ATTRIBUTE = "Enabled",
+	-- RemoteEvent de ReplicatedStorage : le client demande "move" (x, y) ou "toggle"
+	DUMMY_REMOTE = "DebugDummy",
+}
+
+return DebugConfig

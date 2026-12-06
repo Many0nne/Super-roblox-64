@@ -1,0 +1,44 @@
+-- Format commun des stages : des données simples dans le plan X/Y, lues par le serveur (construction des pièces),
+-- la caméra (cadre maximal) et la simulation de mouvement (collisions, limites d'éjection).
+
+-- Rectangle aligné sur les axes du plan de combat, en studs.
+export type Rect = {
+	left: number,
+	right: number,
+	bottom: number,
+	top: number,
+}
+
+-- Bloc du stage. `passThrough` : on le traverse par le bas et on en descend avec la touche bas ; sinon il est plein.
+export type Platform = {
+	name: string,
+	rect: Rect,
+	passThrough: boolean,
+}
+
+-- Point d'apparition : position des pieds du combattant, et sens du regard (1 = vers +X, -1 = vers -X).
+export type SpawnPoint = {
+	x: number,
+	y: number,
+	facing: number,
+}
+
+-- Rendu des blocs (sans effet sur la simulation) : profondeur en Z et couleurs RVB (0-255).
+export type Visual = {
+	depth: number,
+	solidColor: { number },
+	passThroughColor: { number },
+}
+
+export type Stage = {
+	id: string,
+	platforms: { Platform },
+	-- Un combattant qui sort de ce rectangle perd une vie
+	blastZone: Rect,
+	-- Cadre maximal de la caméra : elle ne montre jamais au-delà
+	cameraBounds: Rect,
+	spawnPoints: { SpawnPoint },
+	visual: Visual,
+}
+
+return {}
