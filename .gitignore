@@ -1,0 +1,27 @@
+# Place construite par Rojo
+/*.rbxlx
+/*.rbxl
+
+# Roblox Studio lock files
+/*.rbxlx.lock
+/*.rbxl.lock
+
+sourcemap.json
+
+# Définitions de types Roblox pour luau-lsp (téléchargées par tools/check.sh)
+tools/globalTypes*.d.luau
+
+# Sauvegardes automatiques de Blender
+*.blend1
+
+# Worktrees de travail en parallèle (scripts/sr64-worktree.ps1)
+/worktrees/
+
+# Cache Python (scripts Blender de tools/)
+__pycache__/
+
+# Vidéos et images de référence (propres au poste)
+/references/
+
+# Réglages Claude Code propres au poste
+.claude/settings.local.json

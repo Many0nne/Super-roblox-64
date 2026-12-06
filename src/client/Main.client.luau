@@ -1,0 +1,1 @@
+-- Point d'entrée du client : démarre la caméra, les contrôles et l'interface.

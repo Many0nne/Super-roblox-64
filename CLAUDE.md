@@ -1,0 +1,103 @@
+# SuperRoblox64
+
+## Overview
+
+Jeu de combat de plateforme sur Roblox : caméra fixe de profil, combat dans le plan X/Y, dégâts en pourcentage qui
+augmentent l'éjection, sortie des limites du stage = vie perdue. Projet Rojo synchronisé depuis `src/`.
+
+Le jeu reprend un **genre**, pas un jeu existant : personnages, kits, stages, nom, sons et look sont originaux. Ne
+recopier ni personnage, ni coup signature, ni stage, ni élément visuel ou sonore d'un jeu du commerce.
+
+## Où trouver quoi
+
+Lire le document du domaine avant de travailler dessus, et seulement celui-là. Créer `docs/<domaine>.md` quand un sujet
+revient et n'a pas de document.
+
+| Sujet | Document |
+|---|---|
+| Règles du jeu, physique, valeurs de mouvement et de combat | `docs/gameplay.md` |
+
+## Rôles
+
+L'utilisateur est le bêta-testeur : il juge ce qui se voit en jeu (ressenti, rendu, UI, périmètre) et ne relit pas le
+code. Les choix techniques (structure, refactor, tests, outillage, doc) se tranchent sans lui être soumis ; les comptes
+rendus décrivent ce qui change en jeu et comment le tester. Une action destructive (suppression de données, force-push,
+modification hors du dépôt) se confirme toujours avec lui.
+
+## Workflow d'une tâche (feature, bug…)
+
+1. Créer le worktree et son serveur Rojo : `.\scripts\sr64-worktree.ps1 <feature|fix>/<n>-<slug>`. Travailler uniquement
+   dans ce worktree.
+2. Implémenter, puis `bash tools/check.sh` dans le worktree. Vérifier en jeu via le MCP Studio si le changement le demande.
+3. Besoin d'un avis de l'utilisateur (ressenti, rendu, UI) : lui donner le port Rojo du worktree, la procédure de
+   connexion Studio ci-dessous et le scénario (étapes, quoi observer). Attendre son retour.
+4. Fonctionnement vérifié (et validé par l'utilisateur si l'étape 3 s'appliquait) : commit, push,
+   `gh pr create --base main` avec `Closes #<n>`.
+5. Merger soi-même, sans attendre d'ordre (règle propre à ce dépôt) : CI verte, puis `gh pr merge <n> --merge`. Si
+   l'étape 3 s'appliquait, ne merger qu'après le retour positif de l'utilisateur. Puis fermer le thread.
+6. Après le merge : `.\scripts\sr64-worktree.ps1 <branche> -Remove`, puis supprimer la branche locale.
+
+Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à part devient une issue, créée sans demander
+(chercher d'abord une issue ouverte qui le couvre). Labels : 1 `type:` (`bug`, `feature`, `refactor`, `docs`), 1 ou 2
+`scope:` (`movement`, `combat`, `camera`, `stage`, `characters`, `animation`, `ui`, `gameplay`, `bots`, `netcode`,
+`tooling`), 1 `priority:` (`high`, `medium`, `low`).
+
+## Périmètre et vérification
+
+- **Mesurer avant de promettre :** tout effet de gameplay annoncé (vitesse, hauteur de saut, éjection, durée) se mesure
+  avant et après le changement (test Lune, sortie console en playtest), et les valeurs figurent dans la PR. Sans mesure,
+  écrire « non mesuré », jamais « corrigé ».
+- **Le ressenti ne se juge pas à ta place :** un changement de mouvement ou de combat passe par l'étape 3.
+- **Capitaliser :** un piège, une règle ou une piste rejetée qui resservira s'ajoute dans la même PR au document du
+  domaine. Si le code contredit une doc, corriger la doc.
+
+## Worktrees et Studio
+
+- Ports Rojo : checkout principal `34972` (`rojo serve --port 34972`), worktrees `34973+` (affiché par le script, état
+  dans `worktrees/.run/`).
+- Une seule fenêtre Studio sert tous les worktrees : **une seule tâche à la fois vérifie dans Studio.** Faire d'abord
+  tout ce qui se passe de Studio (code, `check.sh`, tests Lune, `rojo build`).
+- Connecter Studio à un worktree (plugin Rojo, mode **Edit** uniquement) : Disconnect, saisir le port, Connect.
+- Blender : la session avec interface (MCP `blender`) sert une tâche à la fois ; les traitements par script passent par
+  `"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup`.
+
+## Rojo Mapping
+
+- `src/shared` -> `ReplicatedStorage/Shared`
+- `src/server` -> `ServerScriptService/Server`
+- `src/client` -> `StarterPlayerScripts/Client`
+
+Garder `default.project.json` et `ROOTS` de `tests/lib/Loader.luau` synchronisés avec l'arborescence.
+
+## Code
+
+- Les valeurs de jeu vivent dans des modules de configuration de `src/shared` (un par domaine), jamais en dur dans la
+  logique. Un personnage = une table de données (stats de mouvement + coups) : ajouter un personnage ne demande pas de
+  toucher au moteur.
+- La simulation (mouvement, collisions avec le stage, éjection) est en fonctions pures dans `src/shared`, sans
+  `workspace` ni raycast, pour être testée sous Lune et rejouée à l'identique par le client et le serveur.
+- Toute nouvelle fonction porte 1 à 2 lignes de commentaire : « Cette méthode permet de [action] lorsque [contexte]. »
+
+## Commandes
+
+```bash
+rojo serve --port 34972     # checkout principal (worktrees : scripts/sr64-worktree.ps1)
+bash tools/check.sh         # selene + stylua --check + luau-lsp analyze sur src/, puis tests Lune
+bash tools/check.sh --fix   # idem, en appliquant le formatage StyLua
+lune run tests/run.luau     # tests unitaires seuls
+```
+
+- Outils gérés par Rokit (`rokit.toml`) ; configs `stylua.toml` (tabs, 120 colonnes), `selene.toml`, `.luaurc`.
+- Lire la sortie complète de `check.sh` : jamais de `grep`, `tail` ni `head` dessus. Ne pas introduire d'avertissement.
+- Tests (`tests/specs/*.spec.luau`) : chaque spec retourne `function(T, Loader)` ;
+  `Loader.new({ Players = mock }):require("src/...")` charge un module de `src/` en simulant `game:GetService`. Ajouter
+  un test pour toute correction de bug de physique.
+- Git LFS pour les binaires d'assets (`.gitattributes`) : déclarer un nouveau format avant son premier commit.
+
+## Roblox Studio MCP
+
+- **Ne jamais modifier de scripts via le MCP** : la synchro Rojo va des fichiers vers Studio. Le code se modifie dans `src/`.
+- Usages : inspecter la scène, playtester (`start_stop_play`, input simulé, `get_console_output`, `screen_capture`).
+- **Appels courts :** ne jamais attendre dans un `execute_luau` (boucle, `task.wait` long). Lancer l'action
+  (`task.spawn`), puis lire le résultat par un appel suivant.
+- Un `require` depuis le MCP charge une autre instance des modules : piloter le jeu par attributs ou remotes.
