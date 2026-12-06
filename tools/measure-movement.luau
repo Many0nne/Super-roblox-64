@@ -58,7 +58,8 @@ end
 -- Cette méthode permet de mesurer un saut du sol (touche tenue `holdTicks` ticks) : sommet, temps jusqu'au
 -- sommet, temps en l'air.
 local function measureJump(holdTicks: number, moving: boolean)
-	local state = if moving then run(standing(-35, 0), RIGHT, 30) else standing(0, 0)
+	-- En course : élan pris au milieu du sol, là où aucune plateforme n'est au-dessus de la trajectoire à l'atterrissage
+	local state = if moving then run(standing(-7, 0), RIGHT, 30) else standing(0, 0)
 	local startX = state.x
 	local apex, apexTick, airTicks, tick = 0, 0, 0, 0
 	local leftAt = startX

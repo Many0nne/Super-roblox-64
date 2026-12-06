@@ -8,25 +8,27 @@ local Types = require(ReplicatedStorage.Shared.Characters.Types)
 local Novice: Types.Character = {
 	id = "Novice",
 	movement = {
-		walkSpeed = 13,
-		runSpeed = 30,
-		groundAcceleration = 260,
-		groundDeceleration = 220,
-		turnDeceleration = 400,
+		walkSpeed = 10,
+		runSpeed = 24,
+		groundAcceleration = 208,
+		groundDeceleration = 176,
+		turnDeceleration = 320,
 
-		airMaxSpeed = 24,
-		airAcceleration = 110,
-		airDeceleration = 30,
+		airMaxSpeed = 19,
+		airAcceleration = 88,
+		airDeceleration = 24,
 
-		gravity = 180,
-		maxFallSpeed = 62,
-		fastFallSpeed = 100,
+		-- Gravité modérée : le saut haut dure près d'une seconde. Les vitesses de saut en découlent, pour des
+		-- hauteurs de 13,4 (haut), 5,5 (court) et 11,5 studs (en l'air)
+		gravity = 120,
+		maxFallSpeed = 45,
+		fastFallSpeed = 70,
 
 		jumpSquatTicks = 3,
-		jumpSpeed = 71,
-		shortHopSpeed = 46,
-		jumpReleaseSpeed = 20,
-		airJumpSpeed = 66,
+		jumpSpeed = 57.8,
+		shortHopSpeed = 37.4,
+		jumpReleaseSpeed = 16,
+		airJumpSpeed = 53.5,
 		airJumps = 1,
 
 		landingTicks = 4,

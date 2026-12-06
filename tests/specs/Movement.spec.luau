@@ -175,7 +175,9 @@ return function(T, Loader)
 			T.expectNear(profile.apex, expectedApex(STATS.jumpSpeed), 0.01)
 			T.expectEqual(profile.squatTicks, STATS.jumpSquatTicks)
 			T.expect(profile.apex > LOW.top + 0.5, "le saut haut dépasse la plateforme basse")
-			T.expect(profile.airTicks * DT < 1, string.format("saut haut de %.2f s", profile.airTicks * DT))
+			-- Ni sec ni flottant : entre 0,6 et 1,2 s en l'air
+			local airTime = profile.airTicks * DT
+			T.expect(airTime > 0.6 and airTime < 1.2, string.format("saut haut de %.2f s", airTime))
 			T.expectEqual(profile.state.y, 0)
 			T.expectEqual(profile.state.name, States.Land)
 		end)

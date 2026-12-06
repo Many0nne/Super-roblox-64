@@ -124,14 +124,38 @@ saut en l'air atteignent la plus haute (22 studs).
 
 | Stat | Valeur |
 |---|---|
-| Marche / course | 13 / 30 studs/s |
-| Accélération, freinage, freinage en demi-tour (sol) | 260 / 220 / 400 studs/s² |
-| Air : vitesse max, accélération, freinage | 24 studs/s, 110 / 30 studs/s² |
-| Gravité, chute max, chute rapide | 180 studs/s², 62 / 100 studs/s |
-| Vitesse de saut haut / court / en l'air | 71 / 46 / 66 studs/s |
-| Élan gardé quand le saut haut est relâché tard | 20 studs/s |
+| Marche / course | 10 / 24 studs/s |
+| Accélération, freinage, freinage en demi-tour (sol) | 208 / 176 / 320 studs/s² |
+| Air : vitesse max, accélération, freinage | 19 studs/s, 88 / 24 studs/s² |
+| Gravité, chute max, chute rapide | 120 studs/s², 45 / 70 studs/s |
+| Vitesse de saut haut / court / en l'air | 57,8 / 37,4 / 53,5 studs/s |
+| Élan gardé quand le saut haut est relâché tard | 16 studs/s |
 | Préparation du saut, atterrissage | 3 / 4 ticks |
 | Boîte du corps | 1 stud de large, 5,2 de haut (taille du rig mesurée en jeu) |
+
+### Réglage du 2026-12-06 (retour de l'utilisateur)
+
+Premier jet jugé trop sec : on redescendait très vite après un saut, la chute rapide était trop violente et la
+course un peu trop rapide. Le réglage garde les **hauteurs** et les **temps de mise en vitesse**, et change le reste.
+
+| Grandeur | Premier jet | Retenu |
+|---|---|---|
+| Course / marche | 30 / 13 studs/s | 24 / 10 |
+| Gravité | 180 studs/s² | 120 |
+| Saut haut | 13,42 studs, 0,77 s en l'air | 13,44 studs, 0,95 s |
+| Saut court | 5,50 studs, 0,48 s en l'air | 5,52 studs, 0,60 s |
+| Saut en l'air | +11,48 studs | +11,44 |
+| Chute max / chute rapide | 62 / 100 studs/s | 45 / 70 |
+| Vitesse max en l'air | 24 studs/s | 19 |
+| Portée du saut haut en course | 18,9 studs | 18,5 |
+
+Règles pour un prochain réglage :
+
+- **Changer la gravité sans changer une hauteur :** la vitesse de saut `v` donnant une hauteur `h` vérifie
+  `v² / (2 g) − v / 120 = h` (le second terme vient de l'intégration tick par tick). Recalculer les trois vitesses
+  de saut, et `jumpReleaseSpeed` (élan d'environ 1 stud : `√(2 g)`).
+- **Changer une vitesse max sans changer la nervosité :** multiplier les accélérations par le même facteur.
+- La vitesse max en l'air suit la course (rapport 0,8) : avec un saut plus long, la portée du saut reste la même.
 
 ### Mesures de la simulation
 
@@ -139,19 +163,19 @@ saut en l'air atteignent la plus haute (22 studs).
 
 | Mesure | Valeur |
 |---|---|
-| Marche | 13,0 studs/s, atteinte en 0,05 s |
-| Course | 30,0 studs/s, atteinte en 0,12 s |
-| Arrêt depuis la course | 0,15 s, 1,8 studs de glisse |
-| Demi-tour en course | 0,20 s pour repartir à pleine vitesse, 0,9 stud de glisse |
+| Marche | 10,0 studs/s, atteinte en 0,05 s |
+| Course | 24,0 studs/s, atteinte en 0,12 s |
+| Arrêt depuis la course | 0,15 s, 1,4 stud de glisse |
+| Demi-tour en course | 0,20 s pour repartir à pleine vitesse, 0,7 stud de glisse |
 | Délai de saut | 3 ticks (50 ms) |
-| Saut court | 5,50 studs, sommet en 0,25 s, 0,48 s en l'air |
-| Saut haut | 13,42 studs, sommet en 0,38 s, 0,77 s en l'air |
-| Hauteur selon la durée d'appui | 17 à 117 ms : 5,5 à 5,7 studs ; 133 ms : 6,1 ; 167 ms : 7,8 ; 200 ms : 9,3 ; 267 ms : 11,8 ; 333 ms et plus : 13,4 |
-| Saut haut en course | 18,9 studs de portée |
-| Saut en l'air | +11,48 studs ; saut haut + saut en l'air au sommet : 24,88 studs |
-| Chute depuis le sommet du saut haut | 0,38 s ; en chute rapide 0,15 s |
-| Contrôle aérien | 24 studs/s atteints en 0,23 s depuis l'arrêt |
-| Descente d'une plateforme | de 12 studs : 0,37 s ; de 22 studs : 0,53 s |
+| Saut court | 5,52 studs, sommet en 0,30 s, 0,60 s en l'air |
+| Saut haut | 13,44 studs, sommet en 0,47 s, 0,95 s en l'air |
+| Hauteur selon la durée d'appui | 17 à 133 ms : 5,5 à 5,7 studs ; 167 ms : 6,7 ; 200 ms : 8,1 ; 267 ms : 10,4 ; 333 ms : 12,2 ; 433 ms et plus : 13,4 |
+| Saut haut en course | 18,5 studs de portée |
+| Saut en l'air | +11,44 studs ; saut haut + saut en l'air au sommet : 24,87 studs |
+| Chute depuis le sommet du saut haut | 0,48 s ; en chute rapide 0,20 s |
+| Contrôle aérien | 19 studs/s atteints en 0,22 s depuis l'arrêt |
+| Descente d'une plateforme | de 12 studs : 0,45 s ; de 22 studs : 0,68 s |
 
 ### Mesures en jeu
 
@@ -160,19 +184,21 @@ position réellement affichée :
 
 | Mesure | En jeu | Simulation |
 |---|---|---|
-| Course / marche (`Maj gauche`) | 30,0 / 13,0 studs/s | 30,0 / 13,0 |
-| Saut haut (touche tenue) | 13,41 studs, 0,77 s en l'air | 13,42 studs, 0,77 s |
-| Saut court (appui bref d'environ 100 ms) | 5,68 studs, 0,43 s en l'air | 5,5 à 5,7 studs |
-| Saut haut + saut en l'air au sommet | 24,88 studs | 24,88 studs |
-| Saut haut vers la plateforme basse | posé à y = 12,000 en 0,50 s | posé à y = 12 |
+| Course / marche (`Maj gauche`) | 24,0 / 10,0 studs/s | 24,0 / 10,0 |
+| Saut haut (touche tenue) | 13,44 studs, 0,95 s en l'air | 13,44 studs, 0,95 s |
+| Saut court (appui bref d'environ 100 ms) | 5,63 studs, 0,55 s en l'air | 5,5 à 5,7 studs |
+| Saut haut + saut en l'air au sommet | 24,88 studs, 1,67 s en l'air | 24,87 studs |
+| Saut haut vers la plateforme basse | posé à y = 12,000 en 0,62 s | posé à y = 12 |
 | Sol vers la plateforme haute (double saut) | posé à y = 22,000 | posé à y = 22 |
-| Descente de la plateforme basse (bas) | 0,35 s jusqu'au sol | 0,37 s |
-| Chute en courant hors de la plateforme basse | 0,37 s | 0,37 s |
-| Chute rapide au sommet du saut haut | −100,0 studs/s, 0,53 s en l'air au total | −100, 0,53 s |
-| Vitesse de chute maximale | −62,0 studs/s | −62 |
+| Descente de la plateforme basse (bas) | 0,43 s jusqu'au sol | 0,45 s |
+| Chute rapide au sommet du saut haut | −70,0 studs/s, 0,70 s en l'air au total | −70 |
+| Vitesse de chute maximale | −45,0 studs/s | −45 |
 | Écart au plan de combat | 0,0000 stud (client et serveur) | sans objet |
-| Position vue du serveur au repos | y = 3,0000 constant sur 4 s | sans objet |
-| Réapparition | y = 3,000 et état `Idle` dès la première image du nouveau personnage | sans objet |
+| Position vue du serveur au repos | y constant, vitesse nulle, une seule force « AntiGravity » | sans objet |
+| Réapparition (mesurée avant le réglage) | y = 3,000 et état `Idle` dès la première image du nouveau personnage | sans objet |
+
+Mesures du premier jet (avant le réglage), au même protocole : course 30,0 et marche 13,0 studs/s, saut haut 13,41
+studs en 0,77 s, saut court 5,68 studs en 0,43 s, chute −62,0 et chute rapide −100,0 studs/s.
 
 Non vérifié en jeu : la manette. Le MCP envoie des touches de manette, mais sans manette branchée le moteur n'en
 déclare aucune (`GetGamepadConnected` faux) ; seul l'appui sur `ButtonA` a été reçu (saut court de 5,49 studs).
@@ -215,6 +241,13 @@ déclare aucune (`GetGamepadConnected` faux) ; seul l'appui sur `ButtonA` a ét�
   invisible pour le joueur local (sa position est reposée avant le rendu), mais le serveur et les autres joueurs le
   voyaient 0,12 à 0,27 stud sous le sol, avec une vitesse verticale de −6,5 studs/s au repos (mesuré en playtest).
   Avec la force, le serveur lit y = 3,0000 constant.
+- **Un seul chargement de personnage à la fois par joueur.** Au démarrage du serveur, un joueur peut être servi à la
+  fois par `PlayerAdded` et par la boucle sur les joueurs déjà présents (course intermittente : observée
+  dans certaines parties de playtest seulement). Les deux chargements simultanés préparaient deux fois le même personnage : deux forces
+  « AntiGravity », donc une poussée vers le haut égale à la gravité entre deux images (+3,27 studs/s par image
+  physique, 0,46 stud d'oscillation vue du serveur quand le client tourne à 15 images par seconde). Garde-fous :
+  `FighterSpawner.spawn` ignore un appel pendant un chargement en cours, et `cancelGravity` ne pose jamais une
+  seconde force. Toute préparation du rig ajoutée plus tard doit supporter d'être appelée deux fois.
 - **Saut court : ne pas l'attacher à la seule durée de la préparation.** Première version : saut court seulement si
   la touche était relâchée avant l'impulsion (50 ms). Un appui au clavier dure 60 à 120 ms : en jeu, l'appui bref
   donnait 8,7 studs au lieu de 5,5. D'où la reprise de la trajectoire du saut court au relâchement.

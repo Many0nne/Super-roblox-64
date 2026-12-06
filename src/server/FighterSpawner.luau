@@ -19,6 +19,11 @@ local FighterSpawner = {}
 local slots: { [Player]: number } = {}
 -- Joueurs en attente de réapparition : ils ne sont plus cadrés ni contrôlés pour les limites
 local respawning: { [Player]: boolean } = {}
+-- Joueurs dont le personnage est en cours de chargement : un second appel pendant ce temps est ignoré
+local loading: { [Player]: boolean } = {}
+
+-- Nom de l'attache et de la force qui annulent la gravité du moteur sur un personnage
+local ANTI_GRAVITY_NAME = "AntiGravity"
 
 -- Cette méthode permet d'attribuer à un joueur le premier point d'apparition libre lorsqu'il rejoint la partie ;
 -- au-delà du nombre de points, les joueurs se partagent les points à tour de rôle.
@@ -75,12 +80,16 @@ end
 -- Cette méthode permet d'annuler la gravité du moteur physique sur un personnage lorsqu'il vient d'être chargé :
 -- une force égale à son poids le porte, sinon les autres joueurs le voient s'enfoncer sous le niveau du sol.
 local function cancelGravity(root: BasePart)
+	-- Une seule force par personnage : deux forces le pousseraient vers le haut avec la valeur de la gravité
+	if root:FindFirstChild(ANTI_GRAVITY_NAME) then
+		return
+	end
 	local attachment = Instance.new("Attachment")
-	attachment.Name = "AntiGravity"
+	attachment.Name = ANTI_GRAVITY_NAME
 	attachment.Parent = root
 
 	local force = Instance.new("VectorForce")
-	force.Name = "AntiGravity"
+	force.Name = ANTI_GRAVITY_NAME
 	force.Attachment0 = attachment
 	force.RelativeTo = Enum.ActuatorRelativeTo.World
 	force.ApplyAtCenterOfMass = true
@@ -135,9 +144,17 @@ end
 -- Cette méthode permet de charger le rig d'un joueur et de le placer sur son point d'apparition lorsqu'il
 -- rejoint la partie ou réapparaît ; le tag Fighter, posé en dernier, donne la main à la simulation du client.
 function FighterSpawner.spawn(player: Player, stage: Types.Stage)
+	-- Un seul chargement à la fois par joueur : au démarrage du serveur, le même joueur peut arriver à la fois par
+	-- PlayerAdded et par la boucle sur les joueurs déjà présents, et deux chargements simultanés prépareraient deux
+	-- fois le même personnage
+	if loading[player] then
+		return
+	end
+	loading[player] = true
 	local slot = slots[player] or claimSlot(player, stage)
 	-- Le chargement échoue si le joueur part pendant qu'il dure
 	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, buildDescription(slot))
+	loading[player] = nil
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -190,6 +207,7 @@ function FighterSpawner.start(stage: Types.Stage)
 	Players.PlayerRemoving:Connect(function(player)
 		slots[player] = nil
 		respawning[player] = nil
+		loading[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		task.spawn(FighterSpawner.spawn, player, stage)

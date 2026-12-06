@@ -39,9 +39,11 @@ Choix techniques qui en découlent :
   personnage et de la géométrie du stage.
 - **Marche et course :** « appui franc » plutôt que double appui. Stick peu incliné : marche ; à fond : course. Au
   clavier et à la croix, la direction fait courir et `Maj gauche` tenue fait marcher.
-- **Valeurs du premier personnage** (`Characters.Novice`, mesures dans `docs/movement.md`) : marche 13 studs/s, course
-  30 ; saut court 5,5 studs (appui bref), saut haut 13,4 (touche tenue), saut en l'air +11,5 (24,9 au total, pour une plateforme haute à 22) ;
-  chute 62 studs/s, chute rapide 100 ; contrôle aérien 24 studs/s.
+- **Valeurs du premier personnage** (`Characters.Novice`, mesures dans `docs/movement.md`) : marche 10 studs/s, course
+  24 ; saut court 5,5 studs (appui bref), saut haut 13,4 en 0,95 s (touche tenue), saut en l'air +11,4 (24,9 au
+  total, pour une plateforme haute à 22) ; chute 45 studs/s, chute rapide 70 ; contrôle aérien 19 studs/s.
+  Réglage du 2026-12-06 après le premier test de l'utilisateur, qui trouvait la gravité trop forte, la chute rapide
+  trop violente et la course un peu rapide (premier jet : course 30, saut haut en 0,77 s, chute 62 et 100).
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
   d'apparition, cadre de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
 - **Premier stage (test) :** un sol principal et deux plateformes traversables à des hauteurs différentes, en blocs
