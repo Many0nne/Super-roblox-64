@@ -61,8 +61,9 @@ un tick.
 | `Fall` / `FastFall` | Descente / descente en chute rapide |
 | `Land` | `landingTicks` ticks après l'atterrissage, sans blocage : on peut bouger et sauter pendant |
 
-Ces attributs ne sont **pas répliqués** (ils sont écrits côté client). Pour les animations (issue #3), cela suffit :
-le client joue les pistes de son personnage et l'`Animator` les réplique aux autres.
+Ces attributs ne sont **pas répliqués** (ils sont écrits côté client). Pour les animations, cela suffit : le client
+joue les pistes de son personnage (`Client.AnimationController`, cf. `docs/animations.md`) et l'`Animator` les
+réplique aux autres.
 
 ## Entrées
 
@@ -97,11 +98,12 @@ couleur change, par point d'apparition (`GameConfig.PLAYER_COLORS`).
 
 Relevé en jeu : 16 pièces, torse de 2 × 1,6 × 1 studs, 5,2 studs de haut, `HipHeight` de 2 (le centre du
 `HumanoidRootPart` est à 3 studs au-dessus des pieds). Les articulations sont des `AnimationConstraint` (15), pas des
-`Motor6D` : à savoir pour les animations. Le script `Animate` de Roblox reste en place et joue sa pose de repos.
+`Motor6D` ; l'`Animator` les anime comme des `Motor6D`. Le script `Animate` de Roblox est remplacé par un script vide :
+les animations sont jouées par `Client.AnimationController` à partir des états ci-dessus (`docs/animations.md`).
 
 Cette voie a été préférée à un rig construit par code ou à `CreateHumanoidModelFromDescription` : le personnage reste
-dans le circuit normal de Roblox (propriété réseau donnée au joueur, script `Animate`, réapparition), et le R15
-standard accepte tel quel les animations par défaut de l'issue #3. Limite : le type de rig vient des réglages
+dans le circuit normal de Roblox (propriété réseau donnée au joueur, `Animator` répliqué, réapparition), et le R15
+standard accepte tel quel les animations par défaut de Roblox. Limite : le type de rig vient des réglages
 d'avatar de l'expérience ; `FighterSpawner` avertit dans la console si le rig chargé n'est pas un R15.
 
 Après le chargement, le serveur :

@@ -1,4 +1,4 @@
--- Point d'entrée du client : démarre la caméra, les contrôles et l'interface.
+-- Point d'entrée du client : démarre la caméra, les contrôles, les animations et l'interface.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -7,6 +7,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.GameConfig)
 local Stages = require(Shared.Stages)
 
+local AnimationController = require(script.Parent.AnimationController)
+local AnimationProbe = require(script.Parent.Debug.AnimationProbe)
 local CameraController = require(script.Parent.CameraController)
 local DummyControls = require(script.Parent.Debug.DummyControls)
 local MovementController = require(script.Parent.MovementController)
@@ -18,9 +20,11 @@ local stage = Stages[stageFolder:GetAttribute(GameConfig.STAGE_ID_ATTRIBUTE)]
 
 CameraController.start(stage)
 MovementController.start(stage)
+AnimationController.start()
 
 -- Outils de debug : jamais dans le jeu publié
 if RunService:IsStudio() then
 	MovementProbe.start()
+	AnimationProbe.start()
 	task.spawn(DummyControls.start)
 end

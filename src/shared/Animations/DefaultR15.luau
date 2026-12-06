@@ -1,0 +1,47 @@
+-- Jeu d'animations provisoire : les pistes R15 par défaut de Roblox (celles du script Animate standard), le temps de
+-- valider le ressenti du mouvement. Les animations originales le remplaceront. Mesures et méthode : docs/animations.md.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Types = require(ReplicatedStorage.Shared.Animations.Types)
+
+local DefaultR15: Types.AnimationSet = {
+	fade = 0.1,
+	-- Sous 0,4 la marche paraît figée (personnage contre un mur, stick à peine incliné) ; au-delà de 3 les jambes
+	-- ne se lisent plus
+	minRate = 0.4,
+	maxRate = 3,
+
+	clips = {
+		Idle = { id = "rbxassetid://507766388" },
+		-- Vitesses au sol mesurées en jeu sur le rig commun (sonde Client.Debug.AnimationProbe) : recul du pied d'appui
+		-- quand il passe sous le corps, ramené à une lecture à vitesse 1. Les deux cycles durent 0,625 s et posent le
+		-- même pied au même instant.
+		Walk = { id = "rbxassetid://913402848", groundSpeed = 6.2, cycle = "Stride" },
+		Run = { id = "rbxassetid://913376220", groundSpeed = 11.3, cycle = "Stride" },
+		Jump = { id = "rbxassetid://507765000" },
+		-- Même asset que le saut, mais piste à part : le saut en l'air repart du début de la piste, avec un fondu
+		AirJump = { id = "rbxassetid://507765000" },
+		Fall = { id = "rbxassetid://507767968" },
+	},
+
+	states = {
+		Idle = { clip = "Idle", fade = 0.15 },
+		Walk = { clip = "Walk" },
+		Run = { clip = "Run" },
+		-- Freinage et demi-tour : la piste en cours continue, ralentie avec le personnage ; la pose ne saute pas
+		Skid = {},
+		-- La préparation lance déjà la piste de saut : la pose est en place au décollage
+		JumpSquat = { clip = "Jump", fade = 0.05 },
+		Jump = { clip = "Jump", fade = 0.05 },
+		-- Lue au ralenti : le corps reste tendu, bras le long du corps, pendant la montée, et les bras ne se lèvent
+		-- qu'au sommet ; c'est ce qui distingue le saut en l'air du saut du sol (bras levés dès le décollage)
+		AirJump = { clip = "AirJump", fade = 0.08, rate = 0.6 },
+		Fall = { clip = "Fall", fade = 0.2 },
+		-- Même piste que la chute, plus vive : les pistes par défaut n'ont pas de pose de chute rapide
+		FastFall = { clip = "Fall", fade = 0.1, rate = 1.8 },
+		-- Pas de piste d'atterrissage dans les pistes par défaut : retour direct à la pose de repos
+		Land = { clip = "Idle", fade = 0.08 },
+	},
+}
+
+return DefaultR15

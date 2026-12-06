@@ -18,6 +18,7 @@ revient et n'a pas de document.
 | Règles du jeu, physique, valeurs de mouvement et de combat | `docs/gameplay.md` |
 | Format de stage, apparition, caméra de combat, mannequin de test | `docs/stage-camera.md` |
 | Simulation du déplacement, états, entrées, rig, stats et mesures d'un personnage | `docs/movement.md` |
+| Correspondance état → piste, vitesse de lecture, réplication, remplacement d'une animation | `docs/animations.md` |
 
 ## Rôles
 
@@ -68,6 +69,7 @@ Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à 
 - `src/shared` -> `ReplicatedStorage/Shared`
 - `src/server` -> `ServerScriptService/Server`
 - `src/client` -> `StarterPlayerScripts/Client`
+- `src/character` -> `StarterCharacterScripts`
 
 Garder `default.project.json` et `ROOTS` de `tests/lib/Loader.luau` synchronisés avec l'arborescence.
 
