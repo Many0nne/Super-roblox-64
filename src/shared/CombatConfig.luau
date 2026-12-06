@@ -1,0 +1,105 @@
+-- Réglages du combat communs à tous les personnages (les coups propres à chacun sont dans Shared.Characters).
+-- Durées en ticks de simulation (1/60 s) sauf mention contraire, vitesses en studs/s. Voir docs/combat.md.
+local CombatConfig = {
+	-- Partie : vies par combattant, invulnérabilité à la réapparition (secondes), délai avant la partie suivante
+	-- (secondes), plafond du pourcentage
+	LIVES = 3,
+	RESPAWN_INVULNERABILITY = 2,
+	MATCH_RESTART_DELAY = 5,
+	MAX_PERCENT = 999,
+
+	-- Un appui sur attaque reste valable ce nombre de ticks : fait en fin de récupération, d'étourdissement ou
+	-- pendant la préparation d'un saut, le coup part dès que possible
+	ATTACK_BUFFER_TICKS = 6,
+	-- En l'air, un demi-tour fait depuis moins de ticks que cela suivi d'attaque donne le coup arrière (voir
+	-- Moves.select) : le personnage se retourne en l'air, sans cela le coup arrière serait inaccessible
+	AIR_BACK_WINDOW_TICKS = 8,
+
+	-- Éjection. La vitesse vaut (base + croissance × pourcentage / 100) × facteur de poids × knockbackScale, avec
+	-- facteur de poids = (WEIGHT_REFERENCE / poids) ^ WEIGHT_EXPONENT : 1 au poids de référence
+	WEIGHT_REFERENCE = 100,
+	WEIGHT_EXPONENT = 0.6,
+	-- Étourdissement : une base, plus une part proportionnelle à la vitesse d'éjection
+	HITSTUN_BASE_TICKS = 8,
+	HITSTUN_TICKS_PER_SPEED = 0.42,
+	-- Vol pendant l'étourdissement : part de la gravité du personnage, frottement horizontal (studs/s²), influence de
+	-- la direction tenue (studs/s² ajoutés au frottement quand on tient contre l'élan) et vitesse de dérive (studs/s)
+	-- que la direction tenue peut donner à un combattant éjecté à la verticale
+	TUMBLE_GRAVITY_SCALE = 0.75,
+	-- Vitesse de chute maximale pendant l'étourdissement : au-dessus de celle du personnage, sinon un coup vers le
+	-- bas n'enverrait pas plus vite qu'une chute ordinaire
+	TUMBLE_MAX_FALL_SPEED = 110,
+	TUMBLE_DRAG = 40,
+	TUMBLE_CONTROL = 14,
+	TUMBLE_DRIFT_SPEED = 8,
+	-- Sol touché pendant l'étourdissement : au-dessus de cette vitesse de chute on rebondit (part de la vitesse
+	-- verticale rendue, part de la vitesse horizontale gardée), en dessous on se pose et on finit l'étourdissement au sol
+	BOUNCE_MIN_SPEED = 30,
+	BOUNCE_RESTITUTION = 0.55,
+	BOUNCE_FRICTION = 0.8,
+	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
+	GROUND_REFLECT = 0.7,
+
+	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) en proposent des variantes
+	TUNING = {
+		knockbackScale = 1,
+		hitlagScale = 1,
+	},
+
+	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup), "end" (coup interrompu) et "hit"
+	-- (cible, zone) ; le serveur envoie "launch" (éjection à appliquer) au client de la cible
+	REMOTE = "Combat",
+	ACTION_START = "start",
+	ACTION_END = "end",
+	ACTION_HIT = "hit",
+	ACTION_LAUNCH = "launch",
+	-- Validation du serveur : avance ou retard toléré (ticks) entre son horloge et la fenêtre active du coup, marge
+	-- (studs) ajoutée aux zones pour juger la portée, et avance tolérée (ticks) pour enchaîner un coup sur le précédent
+	WINDOW_TOLERANCE_TICKS = 12,
+	RANGE_TOLERANCE = 8,
+	START_TOLERANCE_TICKS = 6,
+
+	-- Attributs du modèle d'un combattant, écrits par le serveur (répliqués) : personnage joué (clé de
+	-- Shared.Characters), coup en cours ("numéro:emplacement", vide sinon) et étourdissement en cours
+	-- ("numéro:ticks"), pour que chaque client joue les poses des autres combattants
+	CHARACTER_ATTRIBUTE = "CharacterId",
+	MOVE_ATTRIBUTE = "CombatMove",
+	STUN_ATTRIBUTE = "CombatStun",
+	-- Nom du ForceField posé sur un combattant invulnérable (réapparition)
+	SPAWN_SHIELD_NAME = "SpawnShield",
+
+	-- État de la partie : dossier de ReplicatedStorage tenu par le serveur, une entrée par combattant
+	MATCH_FOLDER = "MatchState",
+	-- Attributs du dossier : phase ("Playing" ou "Ended"), nom du vainqueur (vide : aucun), heure serveur
+	-- (Workspace:GetServerTimeNow) de la prochaine partie
+	PHASE_ATTRIBUTE = "Phase",
+	WINNER_ATTRIBUTE = "Winner",
+	RESTART_AT_ATTRIBUTE = "RestartAt",
+	-- Attributs d'une entrée : nom affiché, pourcentage, vies restantes, point d'apparition (couleur), ordre d'arrivée
+	NAME_ATTRIBUTE = "DisplayName",
+	PERCENT_ATTRIBUTE = "Percent",
+	LIVES_ATTRIBUTE = "Lives",
+	SLOT_ATTRIBUTE = "Slot",
+	ORDER_ATTRIBUTE = "Order",
+
+	-- Articulations du rig R15 qu'une pose peut tourner
+	JOINTS = {
+		"Root",
+		"Waist",
+		"Neck",
+		"LeftShoulder",
+		"LeftElbow",
+		"LeftWrist",
+		"RightShoulder",
+		"RightElbow",
+		"RightWrist",
+		"LeftHip",
+		"LeftKnee",
+		"LeftAnkle",
+		"RightHip",
+		"RightKnee",
+		"RightAnkle",
+	},
+}
+
+return CombatConfig

@@ -6,6 +6,7 @@ return function(T, Loader)
 	local AnimationPlayback = loader:require("src/shared/AnimationPlayback")
 	local Animations = loader:require("src/shared/Animations")
 	local Characters = loader:require("src/shared/Characters")
+	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local Movement = loader:require("src/shared/Movement")
 	local Stages = loader:require("src/shared/Stages")
 
@@ -45,9 +46,9 @@ return function(T, Loader)
 	end
 
 	T.describe("Animations, registre", function()
-		T.it("donne une animation valide à chaque état du mouvement, dans chaque jeu", function()
+		T.it("donne une animation valide à chaque état du mouvement et du combat, dans chaque jeu", function()
 			for name, set in Animations do
-				local problems = AnimationPlayback.validate(set, States)
+				local problems = AnimationPlayback.validate(set, Fighter.States)
 				T.expectEqual(#problems, 0, name .. " : " .. table.concat(problems, " ; "))
 			end
 		end)

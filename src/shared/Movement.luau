@@ -447,6 +447,23 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 	return s
 end
 
+-- Cette méthode permet d'arracher un combattant à ce qu'il faisait et de lui donner une vitesse lorsqu'un coup
+-- l'éjecte : il quitte le sol, et saut en cours, chute rapide et descente de plateforme sont abandonnés. Retourne un
+-- nouvel état sans modifier celui qu'elle reçoit.
+function Movement.launch(state: State, vx: number, vy: number): State
+	local s = table.clone(state)
+	leaveGround(s)
+	s.vx = vx
+	s.vy = vy
+	s.jumpBuffer = 0
+	s.jumpCut = false
+	s.airJumping = false
+	s.fastFalling = false
+	s.fastFallArmed = false
+	s.dropPlatform = nil
+	return s
+end
+
 -- Cette méthode permet de donner la position affichée entre deux ticks lorsqu'une image est rendue : alpha vaut 0
 -- sur l'état précédent et 1 sur l'état courant.
 function Movement.interpolate(previous: State, current: State, alpha: number): (number, number)
