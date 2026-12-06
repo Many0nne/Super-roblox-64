@@ -1,0 +1,441 @@
+-- Simulation du déplacement d'un combattant en fonctions pures : état + entrées + stats du personnage + table du
+-- stage -> nouvel état, un tick (1/60 s) à la fois. Aucun accès à workspace ni raycast : les collisions sont
+-- calculées sur les rectangles du stage. Rejouable à l'identique par le client, le serveur et les tests Lune.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
+
+type Stats = CharacterTypes.MovementStats
+type Stage = StageTypes.Stage
+
+-- Entrées d'un tick. `moveX` : direction horizontale de -1 à 1 (son amplitude dose la marche et le contrôle aérien) ;
+-- `run` : course plutôt que marche ; `jump` et `down` : touches tenues. `jumpPressed` et `downPressed` signalent un
+-- nouvel appui depuis le tick précédent : sans eux, l'appui est déduit du passage de relâché à tenu.
+export type Input = {
+	moveX: number,
+	run: boolean,
+	jump: boolean,
+	down: boolean,
+	jumpPressed: boolean?,
+	downPressed: boolean?,
+}
+
+-- État d'un combattant. `x`, `y` : position des pieds dans le plan ; `facing` : 1 vers +X, -1 vers -X ;
+-- `platform` : index dans stage.platforms du bloc qui le porte ; `name` : état nommé (Movement.States).
+export type State = {
+	x: number,
+	y: number,
+	vx: number,
+	vy: number,
+	facing: number,
+	grounded: boolean,
+	platform: number?,
+	airJumpsLeft: number,
+	name: string,
+	ticksInState: number,
+	-- Ticks restants avant l'impulsion du saut (0 : pas de saut en préparation)
+	jumpSquat: number,
+	-- Ticks pendant lesquels un appui sur saut reste à servir
+	jumpBuffer: number,
+	-- Ticks restants de l'état « atterrissage »
+	landing: number,
+	-- Montée d'un saut du sol que relâcher la touche peut encore écourter
+	jumpCut: boolean,
+	-- Hauteur des pieds au décollage du dernier saut du sol
+	jumpStartY: number,
+	-- Montée d'un saut en l'air (pour nommer l'état)
+	airJumping: boolean,
+	fastFalling: boolean,
+	-- Bas appuyé en l'air et toujours tenu : la chute rapide part dès que le personnage descend
+	fastFallArmed: boolean,
+	-- Plateforme traversable que l'on est en train de descendre : elle ne retient plus tant que les pieds sont dedans
+	dropPlatform: number?,
+	-- Touches tenues au tick précédent
+	jumpHeld: boolean,
+	downHeld: boolean,
+}
+
+local Movement = {}
+
+-- États nommés, exposés aux animations : repos, marche, course, freinage ou demi-tour, préparation du saut, montée
+-- d'un saut du sol, montée d'un saut en l'air, chute, chute rapide, atterrissage.
+Movement.States = table.freeze({
+	Idle = "Idle",
+	Walk = "Walk",
+	Run = "Run",
+	Skid = "Skid",
+	JumpSquat = "JumpSquat",
+	Jump = "Jump",
+	AirJump = "AirJump",
+	Fall = "Fall",
+	FastFall = "FastFall",
+	Land = "Land",
+})
+local States = Movement.States
+
+-- Tolérance (studs) des comparaisons de contact : un corps posé contre un bord y est à un arrondi près
+local EPSILON = 1e-6
+
+-- Cette méthode permet de rapprocher une valeur de sa cible d'au plus maxDelta, sans la dépasser, lorsqu'une
+-- vitesse accélère ou freine.
+local function approach(value: number, target: number, maxDelta: number): number
+	if value < target then
+		return math.min(value + maxDelta, target)
+	end
+	return math.max(value - maxDelta, target)
+end
+
+-- Cette méthode permet de réduire une direction analogique à son sens (-1, 0 ou 1) lorsque seul le côté compte.
+local function directionOf(moveX: number): number
+	if moveX > 0 then
+		return 1
+	elseif moveX < 0 then
+		return -1
+	end
+	return 0
+end
+
+-- Cette méthode permet de trouver le bloc qui porte un corps (pieds sur le dessus, boîte au-dessus du bloc)
+-- lorsqu'un combattant apparaît ou quitte le bloc sur lequel il marchait ; retourne son index, ou nil dans le vide.
+local function findSupport(stage: Stage, x: number, y: number, halfWidth: number): number?
+	for index, platform in stage.platforms do
+		local rect = platform.rect
+		if math.abs(y - rect.top) <= EPSILON and x + halfWidth >= rect.left and x - halfWidth <= rect.right then
+			return index
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de faire quitter le sol à un combattant lorsqu'il saute, descend d'une plateforme ou
+-- marche dans le vide : ce qui était en cours au sol (préparation du saut, atterrissage) est abandonné.
+local function leaveGround(s: State)
+	s.grounded = false
+	s.platform = nil
+	s.jumpSquat = 0
+	s.landing = 0
+end
+
+-- Cette méthode permet de donner l'impulsion du saut lorsque sa préparation se termine : saut haut si la touche
+-- est encore tenue (relâcher pendant la montée l'écourtera), saut court sinon.
+local function launch(s: State, input: Input, stats: Stats)
+	s.vy = if input.jump then stats.jumpSpeed else stats.shortHopSpeed
+	s.jumpCut = input.jump
+	s.jumpStartY = s.y
+	-- Un second appui pendant la préparation ne déclenche pas le saut en l'air dès le décollage
+	s.jumpBuffer = 0
+	leaveGround(s)
+end
+
+-- Cette méthode permet de traiter les actions d'un combattant au sol lorsqu'un tick commence : descendre de la
+-- plateforme traversable (bas), préparer un saut puis décoller, écouler l'atterrissage.
+local function groundControls(s: State, input: Input, stats: Stats, stage: Stage, downPressed: boolean)
+	if s.landing > 0 then
+		s.landing -= 1
+	end
+	local platform = stage.platforms[s.platform :: number]
+	if downPressed and platform.passThrough and s.jumpSquat == 0 then
+		s.dropPlatform = s.platform
+		s.vy = 0
+		leaveGround(s)
+	elseif s.jumpSquat > 0 then
+		s.jumpSquat -= 1
+		if s.jumpSquat == 0 then
+			launch(s, input, stats)
+		end
+	elseif s.jumpBuffer > 0 then
+		s.jumpBuffer = 0
+		s.landing = 0
+		if stats.jumpSquatTicks > 0 then
+			s.jumpSquat = stats.jumpSquatTicks
+		else
+			launch(s, input, stats)
+		end
+	end
+end
+
+-- Cette méthode permet de traiter les actions d'un combattant en l'air lorsqu'un tick commence : saut en l'air
+-- (avec changement de direction), saut écourté quand la touche est relâchée, chute rapide.
+local function airControls(s: State, input: Input, stats: Stats, downPressed: boolean)
+	if s.jumpBuffer > 0 and s.airJumpsLeft > 0 then
+		s.jumpBuffer = 0
+		s.airJumpsLeft -= 1
+		s.vy = stats.airJumpSpeed
+		s.airJumping = true
+		s.jumpCut = false
+		s.fastFalling = false
+		s.fastFallArmed = false
+		-- Le saut en l'air permet de repartir dans la direction tenue, sans ralentir un élan plus fort
+		local direction = directionOf(input.moveX)
+		if direction ~= 0 and s.vx * direction < stats.airMaxSpeed then
+			s.vx = direction * stats.airMaxSpeed
+		end
+	end
+
+	if s.jumpCut and not input.jump then
+		s.jumpCut = false
+		-- Relâché tôt : on reprend la vitesse qu'aurait un saut court à cette hauteur, le sommet est donc celui du
+		-- saut court quelle que soit la durée de l'appui bref. Relâché plus haut : il reste un petit élan.
+		local risen = s.y - s.jumpStartY
+		local shortHop = math.sqrt(math.max(stats.shortHopSpeed ^ 2 - 2 * stats.gravity * risen, 0))
+		s.vy = math.min(s.vy, math.max(shortHop, stats.jumpReleaseSpeed))
+	end
+
+	-- La chute rapide demande un appui fait en l'air : le bas qui a fait descendre d'une plateforme, encore tenu,
+	-- ne la déclenche pas
+	if downPressed then
+		s.fastFallArmed = true
+	elseif not input.down then
+		s.fastFallArmed = false
+	end
+end
+
+-- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est au sol :
+-- accélération vers la marche ou la course, freinage sans direction, freinage fort en demi-tour.
+local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
+	local direction = directionOf(input.moveX)
+	if direction == 0 then
+		s.vx = approach(s.vx, 0, stats.groundDeceleration * dt)
+		return
+	end
+	local speed = if input.run then stats.runSpeed else stats.walkSpeed * math.min(1, math.abs(input.moveX))
+	local target = direction * speed
+	local rate
+	if s.vx * direction < 0 then
+		rate = stats.turnDeceleration
+	elseif math.abs(s.vx) > speed then
+		rate = stats.groundDeceleration
+	else
+		rate = stats.groundAcceleration
+	end
+	s.vx = approach(s.vx, target, rate * dt)
+end
+
+-- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est en l'air : contrôle
+-- limité vers airMaxSpeed, et freinage doux (jamais de coupure) de l'élan qui dépasse cette vitesse.
+local function airVelocity(s: State, input: Input, stats: Stats, dt: number)
+	local direction = directionOf(input.moveX)
+	if direction == 0 then
+		s.vx = approach(s.vx, 0, stats.airDeceleration * dt)
+		return
+	end
+	local target = direction * stats.airMaxSpeed * math.min(1, math.abs(input.moveX))
+	local rate = if s.vx * direction > math.abs(target) then stats.airDeceleration else stats.airAcceleration
+	s.vx = approach(s.vx, target, rate * dt)
+end
+
+-- Cette méthode permet de déplacer le corps en x lorsque la vitesse du tick est connue : les côtés des blocs pleins
+-- l'arrêtent (test balayé : il n'est jamais repoussé de plus que son déplacement), les plateformes traversables non.
+local function moveHorizontally(s: State, stats: Stats, stage: Stage, dt: number)
+	local halfWidth = stats.bodyHalfWidth
+	local newX = s.x + s.vx * dt
+	local feet, head = s.y, s.y + stats.bodyHeight
+	for _, platform in stage.platforms do
+		local rect = platform.rect
+		if not platform.passThrough and feet < rect.top - EPSILON and head > rect.bottom + EPSILON then
+			if s.vx > 0 and s.x + halfWidth <= rect.left + EPSILON and newX + halfWidth > rect.left then
+				newX = rect.left - halfWidth
+				s.vx = 0
+			elseif s.vx < 0 and s.x - halfWidth >= rect.right - EPSILON and newX - halfWidth < rect.right then
+				newX = rect.right + halfWidth
+				s.vx = 0
+			end
+		end
+	end
+	s.x = newX
+end
+
+-- Cette méthode permet de poser un combattant sur un bloc lorsque sa descente en croise le dessus : vitesse
+-- verticale annulée, sauts en l'air rechargés, état « atterrissage » lancé.
+local function land(s: State, stats: Stats, stage: Stage, index: number)
+	s.y = stage.platforms[index].rect.top
+	s.vy = 0
+	s.grounded = true
+	s.platform = index
+	s.airJumpsLeft = stats.airJumps
+	s.landing = stats.landingTicks
+	s.jumpCut = false
+	s.airJumping = false
+	s.fastFalling = false
+	s.fastFallArmed = false
+	s.dropPlatform = nil
+end
+
+-- Cette méthode permet de déplacer le corps en y lorsqu'il est en l'air : en descente, il se pose sur le plus haut
+-- dessus de bloc croisé (plein ou traversable, sauf celui dont il descend) ; en montée, seul le dessous d'un bloc
+-- plein l'arrête, les plateformes traversables se laissent traverser.
+local function moveVertically(s: State, stats: Stats, stage: Stage, dt: number)
+	local halfWidth = stats.bodyHalfWidth
+	local newY = s.y + s.vy * dt
+
+	if s.vy <= 0 then
+		local landing: number? = nil
+		for index, platform in stage.platforms do
+			local rect = platform.rect
+			local over = s.x + halfWidth >= rect.left and s.x - halfWidth <= rect.right
+			-- Les pieds étaient au-dessus (ou posés) avant le tick, et arrivent au niveau du dessus ou plus bas
+			if over and index ~= s.dropPlatform and s.y >= rect.top - EPSILON and newY <= rect.top then
+				if landing == nil or rect.top > stage.platforms[landing].rect.top then
+					landing = index
+				end
+			end
+		end
+		if landing then
+			land(s, stats, stage, landing)
+			return
+		end
+	else
+		local height = stats.bodyHeight
+		for _, platform in stage.platforms do
+			local rect = platform.rect
+			local under = s.x + halfWidth > rect.left + EPSILON and s.x - halfWidth < rect.right - EPSILON
+			if not platform.passThrough and under and s.y + height <= rect.bottom + EPSILON then
+				if newY + height > rect.bottom then
+					newY = rect.bottom - height
+					s.vy = 0
+				end
+			end
+		end
+	end
+
+	s.y = newY
+	local dropping = s.dropPlatform
+	if dropping and newY < stage.platforms[dropping].rect.top - EPSILON then
+		s.dropPlatform = nil
+	end
+end
+
+-- Cette méthode permet de nommer l'état d'un combattant lorsqu'un tick se termine, à partir de sa situation
+-- (au sol ou en l'air, vitesses) et de la direction tenue.
+local function nameState(s: State, input: Input, stats: Stats): string
+	if not s.grounded then
+		if s.fastFalling then
+			return States.FastFall
+		elseif s.vy > 0 then
+			return if s.airJumping then States.AirJump else States.Jump
+		end
+		return States.Fall
+	end
+	if s.jumpSquat > 0 then
+		return States.JumpSquat
+	elseif s.landing > 0 then
+		return States.Land
+	end
+	local direction = directionOf(input.moveX)
+	-- Freinage : on glisse plus vite que la marche sans direction tenue, ou à contresens de la direction tenue
+	if math.abs(s.vx) > stats.walkSpeed and (direction == 0 or s.vx * direction < 0) then
+		return States.Skid
+	elseif direction == 0 then
+		return States.Idle
+	end
+	return if input.run then States.Run else States.Walk
+end
+
+-- Cette méthode permet de créer l'état d'un combattant immobile lorsqu'il apparaît : posé sur le bloc qui se
+-- trouve sous ses pieds, ou en chute s'il n'y en a pas. Les touches déjà tenues ne déclenchent rien.
+function Movement.newState(x: number, y: number, facing: number, stats: Stats, stage: Stage): State
+	local platform = findSupport(stage, x, y, stats.bodyHalfWidth)
+	return {
+		x = x,
+		y = y,
+		vx = 0,
+		vy = 0,
+		facing = if facing < 0 then -1 else 1,
+		grounded = platform ~= nil,
+		platform = platform,
+		airJumpsLeft = stats.airJumps,
+		name = if platform then States.Idle else States.Fall,
+		ticksInState = 0,
+		jumpSquat = 0,
+		jumpBuffer = 0,
+		landing = 0,
+		jumpCut = false,
+		jumpStartY = y,
+		airJumping = false,
+		fastFalling = false,
+		fastFallArmed = false,
+		dropPlatform = nil,
+		jumpHeld = true,
+		downHeld = true,
+	}
+end
+
+-- Cette méthode permet d'avancer un combattant d'un tick (MovementConfig.TICK_DURATION) lorsque ses entrées sont
+-- connues : actions, vitesses, déplacement et collisions, puis état nommé. Elle retourne un nouvel état sans
+-- modifier celui qu'elle reçoit.
+function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): State
+	local dt = MovementConfig.TICK_DURATION
+	local s = table.clone(state)
+
+	local jumpPressed = input.jumpPressed == true or (input.jump and not state.jumpHeld)
+	local downPressed = input.downPressed == true or (input.down and not state.downHeld)
+	s.jumpHeld = input.jump
+	s.downHeld = input.down
+	if jumpPressed then
+		s.jumpBuffer = MovementConfig.JUMP_BUFFER_TICKS
+	end
+
+	if s.grounded then
+		groundControls(s, input, stats, stage, downPressed)
+	else
+		airControls(s, input, stats, downPressed)
+	end
+
+	local direction = directionOf(input.moveX)
+	if direction ~= 0 and (s.grounded or MovementConfig.AIR_TURN) then
+		s.facing = direction
+	end
+
+	if s.grounded then
+		groundVelocity(s, input, stats, dt)
+	else
+		airVelocity(s, input, stats, dt)
+		if not s.fastFalling then
+			s.vy = math.max(s.vy - stats.gravity * dt, -stats.maxFallSpeed)
+			-- Bas appuyé en l'air et tenu : la chute rapide part au tick où la descente commence
+			s.fastFalling = s.fastFallArmed and s.vy <= 0
+		end
+		if s.fastFalling then
+			s.vy = -stats.fastFallSpeed
+		end
+		if s.vy <= 0 then
+			s.jumpCut = false
+			s.airJumping = false
+		end
+	end
+
+	moveHorizontally(s, stats, stage, dt)
+	if s.grounded then
+		-- Le bloc ne porte plus le corps : on passe sur un bloc voisin de même hauteur, sinon on tombe (la chute
+		-- commence au tick suivant, à vitesse verticale nulle)
+		local rect = stage.platforms[s.platform :: number].rect
+		if s.x - stats.bodyHalfWidth > rect.right or s.x + stats.bodyHalfWidth < rect.left then
+			local support = findSupport(stage, s.x, s.y, stats.bodyHalfWidth)
+			if support then
+				s.platform = support
+			else
+				leaveGround(s)
+			end
+		end
+	else
+		moveVertically(s, stats, stage, dt)
+	end
+
+	if s.jumpBuffer > 0 then
+		s.jumpBuffer -= 1
+	end
+	local name = nameState(s, input, stats)
+	s.ticksInState = if name == state.name then state.ticksInState + 1 else 0
+	s.name = name
+	return s
+end
+
+-- Cette méthode permet de donner la position affichée entre deux ticks lorsqu'une image est rendue : alpha vaut 0
+-- sur l'état précédent et 1 sur l'état courant.
+function Movement.interpolate(previous: State, current: State, alpha: number): (number, number)
+	return previous.x + (current.x - previous.x) * alpha, previous.y + (current.y - previous.y) * alpha
+end
+
+return Movement

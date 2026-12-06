@@ -1,11 +1,15 @@
 -- Apparition des joueurs sur les points du stage, et réapparition après une sortie des limites ou une mort.
+-- Tous les joueurs reçoivent le même rig R15 en blocs (pas leur avatar), à la couleur de leur point d'apparition.
 -- Les vies arrivent avec le combat : pour l'instant, sortir des limites fait simplement réapparaître.
 local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
@@ -35,16 +39,77 @@ local function claimSlot(player: Player, stage: Types.Stage): number
 	return slot
 end
 
--- Cette méthode permet de poser un personnage sur un point d'apparition (pieds sur le point, tourné dans le
--- sens prévu, dans le plan de combat) lorsqu'il vient d'être chargé.
-local function placeOnSpawn(character: Model, spawn: Types.SpawnPoint)
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if not humanoid or not root or not root:IsA("BasePart") then
-		return
+-- Cette méthode permet de décrire le rig commun à tous les joueurs lorsqu'un personnage va être chargé : une
+-- description vide (R15 en blocs, sans vêtement ni accessoire), aux proportions classiques, d'une seule couleur.
+local function buildDescription(slot: number): HumanoidDescription
+	local colors = GameConfig.PLAYER_COLORS
+	local rgb = colors[(slot - 1) % #colors + 1]
+	local color = Color3.fromRGB(rgb[1], rgb[2], rgb[3])
+
+	local description = Instance.new("HumanoidDescription")
+	-- Proportions fixées ici plutôt que laissées aux valeurs par défaut du moteur : mêmes hitbox pour tous
+	description.HeightScale = 1
+	description.WidthScale = 1
+	description.DepthScale = 1
+	description.HeadScale = 1
+	description.BodyTypeScale = 0
+	description.ProportionScale = 0
+	description.HeadColor = color
+	description.TorsoColor = color
+	description.LeftArmColor = color
+	description.RightArmColor = color
+	description.LeftLegColor = color
+	description.RightLegColor = color
+	return description
+end
+
+-- Cette méthode permet de mettre une pièce du personnage dans le groupe de collision des combattants lorsqu'elle
+-- est créée : le moteur physique ne la fait buter ni sur le stage ni sur les autres combattants.
+local function setCollisionGroup(instance: Instance)
+	if instance:IsA("BasePart") then
+		instance.CollisionGroup = MovementConfig.COLLISION_GROUP
 	end
+end
+
+-- Cette méthode permet d'annuler la gravité du moteur physique sur un personnage lorsqu'il vient d'être chargé :
+-- une force égale à son poids le porte, sinon il s'enfonce entre deux images posées par la simulation et les
+-- autres joueurs le voient trembler sous le niveau du sol.
+local function cancelGravity(root: BasePart)
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "AntiGravity"
+	attachment.Parent = root
+
+	local force = Instance.new("VectorForce")
+	force.Name = "AntiGravity"
+	force.Attachment0 = attachment
+	force.RelativeTo = Enum.ActuatorRelativeTo.World
+	force.ApplyAtCenterOfMass = true
+	force.Force = Vector3.new(0, root.AssemblyMass * Workspace.Gravity, 0)
+	force.Parent = root
+end
+
+-- Cette méthode permet de retirer le personnage à la physique de Roblox lorsqu'il vient d'être chargé : machine à
+-- états du Humanoid coupée, pièces qui ne butent sur rien, gravité annulée. La simulation du client
+-- (Shared.Movement) le place.
+local function prepareRig(character: Model, humanoid: Humanoid, root: BasePart)
+	if humanoid.RigType ~= Enum.HumanoidRigType.R15 then
+		warn("Rig R15 attendu : régler le type d'avatar de l'expérience sur R15 (Paramètres du jeu > Avatar)")
+	end
+	humanoid.EvaluateStateMachine = false
+	for _, descendant in character:GetDescendants() do
+		setCollisionGroup(descendant)
+	end
+	character.DescendantAdded:Connect(setCollisionGroup)
+	cancelGravity(root)
+end
+
+-- Cette méthode permet de poser un personnage sur un point d'apparition (pieds sur le point, tourné dans le
+-- sens prévu, dans le plan de combat) lorsqu'il vient d'être chargé ; le point est aussi écrit en attribut, d'où
+-- le client démarre sa simulation.
+local function placeOnSpawn(character: Model, humanoid: Humanoid, root: BasePart, spawn: Types.SpawnPoint)
 	local position = Vector3.new(spawn.x, spawn.y + humanoid.HipHeight + root.Size.Y / 2, GameConfig.PLANE_Z)
 	character:PivotTo(CFrame.lookAt(position, position + Vector3.new(spawn.facing, 0, 0)))
+	character:SetAttribute(MovementConfig.SPAWN_ATTRIBUTE, Vector3.new(spawn.x, spawn.y, spawn.facing))
 end
 
 -- Cette méthode permet de retirer un combattant du jeu puis de le faire réapparaître après le délai prévu
@@ -67,25 +132,25 @@ local function knockOut(player: Player, stage: Types.Stage)
 	end)
 end
 
--- Cette méthode permet de charger le personnage d'un joueur et de le placer sur son point d'apparition
--- lorsqu'il rejoint la partie ou réapparaît.
+-- Cette méthode permet de charger le rig d'un joueur et de le placer sur son point d'apparition lorsqu'il
+-- rejoint la partie ou réapparaît ; le tag Fighter, posé en dernier, donne la main à la simulation du client.
 function FighterSpawner.spawn(player: Player, stage: Types.Stage)
-	-- LoadCharacterAsync échoue si le joueur part pendant le chargement
-	local ok = pcall(player.LoadCharacterAsync, player)
+	local slot = slots[player] or claimSlot(player, stage)
+	-- Le chargement échoue si le joueur part pendant qu'il dure
+	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, buildDescription(slot))
 	local character = player.Character
-	if not ok or not character then
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not ok or not character or not humanoid or not root or not root:IsA("BasePart") then
 		return
 	end
-	local slot = slots[player] or claimSlot(player, stage)
-	placeOnSpawn(character, stage.spawnPoints[slot])
+	prepareRig(character, humanoid, root)
+	placeOnSpawn(character, humanoid, root, stage.spawnPoints[slot])
 	CollectionService:AddTag(character, GameConfig.FIGHTER_TAG)
 
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid.Died:Once(function()
-			knockOut(player, stage)
-		end)
-	end
+	humanoid.Died:Once(function()
+		knockOut(player, stage)
+	end)
 end
 
 -- Cette méthode permet de faire réapparaître les combattants sortis des limites d'éjection lorsqu'une image
@@ -102,10 +167,22 @@ local function checkBlastZone(stage: Types.Stage)
 	end
 end
 
+-- Cette méthode permet de créer le groupe de collision des combattants lorsque le serveur démarre : il ne
+-- collisionne ni avec le décor (groupe par défaut) ni avec lui-même.
+local function registerCollisionGroup()
+	local group = MovementConfig.COLLISION_GROUP
+	if not PhysicsService:IsCollisionGroupRegistered(group) then
+		PhysicsService:RegisterCollisionGroup(group)
+	end
+	PhysicsService:CollisionGroupSetCollidable(group, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(group, group, false)
+end
+
 -- Cette méthode permet de prendre en charge l'apparition de tous les joueurs lorsque le serveur démarre :
 -- le chargement automatique de Roblox est coupé, chaque personnage est placé sur un point du stage.
 function FighterSpawner.start(stage: Types.Stage)
 	Players.CharacterAutoLoads = false
+	registerCollisionGroup()
 
 	Players.PlayerAdded:Connect(function(player)
 		FighterSpawner.spawn(player, stage)

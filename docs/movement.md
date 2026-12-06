@@ -1,0 +1,222 @@
+# Mouvement
+
+Contrôleur de déplacement sur mesure : architecture de la simulation, états, entrées, rig, valeurs mesurées et
+pièges. Les valeurs vivent dans `src/shared` ; ce document dit où, et pourquoi elles sont ainsi.
+
+## Architecture
+
+| Module | Rôle |
+|---|---|
+| `Shared.Characters` | Registre des personnages ; chacun est une table (`Characters.Types`) avec ses stats de mouvement |
+| `Shared.MovementConfig` | Réglages communs : pas de simulation, tampon de saut, noms d'attributs, groupe de collision |
+| `Shared.InputConfig` | Touches clavier et manette, seuils du stick |
+| `Shared.Movement` | Simulation pure : `step(état, entrées, stats, stage)` rend le nouvel état, un tick à la fois |
+| `Shared.FixedTimestep` | Horloge pure : temps des images vers nombre de ticks, et fraction de tick pour l'affichage |
+| `Client.InputReader` | Clavier et manette vers les entrées abstraites de la simulation |
+| `Client.MovementController` | Fait tourner la simulation du joueur local et pose son personnage |
+| `Server.FighterSpawner` | Charge le rig commun, le retire à la physique de Roblox, donne le point d'apparition |
+
+La simulation ne touche ni `workspace` ni raycast : elle lit la table du stage (`Shared.Stages`), la même que celle
+dont le serveur tire les pièces. Elle tourne à **60 ticks par seconde**, quelle que soit la cadence des images.
+
+Le client simule son propre personnage et pose le `CFrame` de son `HumanoidRootPart` ; il en est propriétaire
+réseau, les autres joueurs le voient donc par la réplication. Le serveur ne vérifie rien pour l'instant : l'autorité
+serveur fera l'objet d'une issue `scope:netcode`.
+
+### Un tick (`Movement.step`)
+
+1. **Appuis** : un nouvel appui sur saut ouvre un tampon de `JUMP_BUFFER_TICKS` ticks.
+2. **Actions** : au sol, descendre de la plateforme traversable (bas), préparer un saut puis décoller, écouler
+   l'atterrissage ; en l'air, saut en l'air, saut écourté, chute rapide.
+3. **Vitesses** : horizontale (sol ou air), puis gravité ou chute rapide.
+4. **Déplacement en x**, arrêté par les côtés des blocs pleins ; au sol, on vérifie ensuite que le bloc porte encore
+   le corps.
+5. **Déplacement en y** (en l'air seulement) : atterrissage en descente, dessous des blocs pleins en montée.
+6. **État nommé**.
+
+La position est celle des **pieds**. Le corps est une boîte (`bodyHalfWidth` de part et d'autre, `bodyHeight` vers le
+haut) utilisée pour l'appui comme pour les murs.
+
+### Affichage
+
+`MovementController` tourne dans un `BindToRenderStep` de priorité `Input + 1`, donc avant la caméra : il lit les
+entrées, simule les ticks dus, puis affiche la position **interpolée** entre les deux derniers ticks
+(`Movement.interpolate`, fraction donnée par `FixedTimestep.alpha`). L'affichage a donc un tick de retard sur la
+simulation (17 ms), ce qui le rend régulier à toute cadence d'images. Le demi-tour affiché dure
+`MovementConfig.TURN_TIME` (le personnage pivote en passant face à la caméra) ; la simulation, elle, change de sens en
+un tick.
+
+## États
+
+`Movement.States`, exposés par deux attributs du modèle du personnage, écrits par le client qui le simule :
+`MoveState` (chaîne) et `Facing` (1 vers +X, -1 vers -X). `state.ticksInState` compte les ticks passés dans l'état.
+
+| État | Quand |
+|---|---|
+| `Idle` | Au sol, sans direction, vitesse au plus égale à la marche |
+| `Walk` / `Run` | Au sol, direction tenue (marche ou course selon l'entrée) |
+| `Skid` | Au sol, plus vite que la marche et sans direction (freinage) ou à contresens de la direction (demi-tour) |
+| `JumpSquat` | Préparation du saut, encore au sol (`jumpSquatTicks`) |
+| `Jump` / `AirJump` | Montée d'un saut du sol / d'un saut en l'air |
+| `Fall` / `FastFall` | Descente / descente en chute rapide |
+| `Land` | `landingTicks` ticks après l'atterrissage, sans blocage : on peut bouger et sauter pendant |
+
+Ces attributs ne sont **pas répliqués** (ils sont écrits côté client). Pour les animations (issue #3), cela suffit :
+le client joue les pistes de son personnage et l'`Animator` les réplique aux autres.
+
+## Entrées
+
+`Client.InputReader` rend à chaque tick `moveX` (-1 à 1), `run`, `jump`, `down`, plus `jumpPressed` et `downPressed`
+(appuis survenus depuis le tick précédent). `attack`, `special` et `shield` sont lus mais sans effet.
+
+- **Marche ou course : « appui franc ».** Au stick, l'inclinaison dose : sous `STICK_DEADZONE` rien, jusqu'à
+  `STICK_RUN_THRESHOLD` une marche d'autant plus rapide que le stick est incliné, au-delà la course. Au clavier et à
+  la croix, la direction fait courir et `Maj gauche` tenue fait marcher. Le double appui a été écarté : il ajoute un
+  délai à chaque départ en course et se déclenche par erreur lors des petits ajustements.
+- **Saut court ou haut : durée d'appui.** Touche tenue : saut haut. Appui bref : saut court, que la touche soit
+  relâchée avant l'impulsion ou juste après (le saut reprend alors la vitesse qu'aurait un saut court à cette
+  hauteur, donc le même sommet). Relâchée plus tard, il reste un petit élan (`jumpReleaseSpeed`), d'où les hauteurs
+  intermédiaires.
+- **Chute rapide :** un appui sur bas fait en l'air ; elle part dès que le personnage descend (tout de suite s'il
+  descend déjà, au sommet si l'appui est fait pendant la montée et tenu). Elle dure jusqu'à l'atterrissage ou au saut
+  en l'air.
+- **Descendre d'une plateforme traversable :** un appui sur bas au sol. Bas tenu depuis une chute rapide ne fait pas
+  redescendre : il faut un nouvel appui.
+- **Saut en l'air :** un seul, rechargé à l'atterrissage ; avec une direction tenue, il relance dans cette direction
+  à `airMaxSpeed`. Marcher hors d'un bord ne le consomme pas.
+- **Tampon de saut :** un appui fait jusqu'à `JUMP_BUFFER_TICKS` ticks avant d'atterrir part à l'atterrissage (utile
+  quand le saut en l'air est déjà pris).
+- **Orientation :** le personnage se tourne vers la direction tenue, au sol comme en l'air (`AIR_TURN`).
+
+## Rig
+
+Tous les joueurs reçoivent le même rig, pas leur avatar : `FighterSpawner` appelle
+`Player:LoadCharacterWithHumanoidDescriptionAsync` avec une `HumanoidDescription` vide, ce qui donne le R15 en blocs
+de Roblox, sans vêtement ni accessoire, aux échelles fixées (`BodyTypeScale` et `ProportionScale` à 0). Seule la
+couleur change, par point d'apparition (`GameConfig.PLAYER_COLORS`).
+
+Relevé en jeu : 16 pièces, torse de 2 × 1,6 × 1 studs, 5,2 studs de haut, `HipHeight` de 2 (le centre du
+`HumanoidRootPart` est à 3 studs au-dessus des pieds). Les articulations sont des `AnimationConstraint` (15), pas des
+`Motor6D` : à savoir pour les animations. Le script `Animate` de Roblox reste en place et joue sa pose de repos.
+
+Cette voie a été préférée à un rig construit par code ou à `CreateHumanoidModelFromDescription` : le personnage reste
+dans le circuit normal de Roblox (propriété réseau donnée au joueur, script `Animate`, réapparition), et le R15
+standard accepte tel quel les animations par défaut de l'issue #3. Limite : le type de rig vient des réglages
+d'avatar de l'expérience ; `FighterSpawner` avertit dans la console si le rig chargé n'est pas un R15.
+
+Après le chargement, le serveur :
+
+- coupe la machine à états du `Humanoid` (`EvaluateStateMachine = false`) : il n'applique plus aucune force ;
+- met toutes les pièces dans le groupe de collision `Fighters`, qui ne touche ni le décor ni lui-même : le moteur
+  physique ne fait buter le personnage sur rien, les collisions sont celles de la simulation ;
+- annule la gravité du moteur par une force égale au poids du personnage (`VectorForce` « AntiGravity ») ;
+- pose le personnage, écrit l'attribut `SpawnPoint` (x et y des pieds, sens du regard), puis le tag `Fighter`.
+
+Le client ne simule que son personnage **tagué `Fighter`**, à partir de `SpawnPoint` (pas de la position lue sur le
+modèle, qui peut arriver après le tag). Sorti des limites, le personnage perd son tag : le client le lâche jusqu'à la
+réapparition.
+
+## Valeurs du premier personnage (`Characters.Novice`)
+
+Réglées pour ce jeu et le stage de test : le saut haut seul atteint la plateforme basse (12 studs), saut haut puis
+saut en l'air atteignent la plus haute (22 studs).
+
+| Stat | Valeur |
+|---|---|
+| Marche / course | 13 / 30 studs/s |
+| Accélération, freinage, freinage en demi-tour (sol) | 260 / 220 / 400 studs/s² |
+| Air : vitesse max, accélération, freinage | 24 studs/s, 110 / 30 studs/s² |
+| Gravité, chute max, chute rapide | 180 studs/s², 62 / 100 studs/s |
+| Vitesse de saut haut / court / en l'air | 71 / 46 / 66 studs/s |
+| Élan gardé quand le saut haut est relâché tard | 20 studs/s |
+| Préparation du saut, atterrissage | 3 / 4 ticks |
+| Boîte du corps | 1 stud de large, 5,5 de haut |
+
+### Mesures de la simulation
+
+`lune run tools/measure-movement.luau` rejoue la simulation et imprime ces valeurs ; à relancer après chaque réglage.
+
+| Mesure | Valeur |
+|---|---|
+| Marche | 13,0 studs/s, atteinte en 0,05 s |
+| Course | 30,0 studs/s, atteinte en 0,12 s |
+| Arrêt depuis la course | 0,15 s, 1,8 studs de glisse |
+| Demi-tour en course | 0,20 s pour repartir à pleine vitesse, 0,9 stud de glisse |
+| Délai de saut | 3 ticks (50 ms) |
+| Saut court | 5,50 studs, sommet en 0,25 s, 0,48 s en l'air |
+| Saut haut | 13,42 studs, sommet en 0,38 s, 0,77 s en l'air |
+| Hauteur selon la durée d'appui | 17 à 117 ms : 5,5 à 5,7 studs ; 133 ms : 6,1 ; 167 ms : 7,8 ; 200 ms : 9,3 ; 267 ms : 11,8 ; 333 ms et plus : 13,4 |
+| Saut haut en course | 18,9 studs de portée |
+| Saut en l'air | +11,48 studs ; saut haut + saut en l'air au sommet : 24,88 studs |
+| Chute depuis le sommet du saut haut | 0,38 s ; en chute rapide 0,15 s |
+| Contrôle aérien | 24 studs/s atteints en 0,23 s depuis l'arrêt |
+| Descente d'une plateforme | de 12 studs : 0,37 s ; de 22 studs : 0,53 s |
+
+### Mesures en jeu
+
+Playtest Studio du 2026-12-06 (clavier simulé par le MCP, sonde `MovementProbe`, fenêtre 1289 × 536), sur la
+position réellement affichée :
+
+| Mesure | En jeu | Simulation |
+|---|---|---|
+| Course / marche (`Maj gauche`) | 30,0 / 13,0 studs/s | 30,0 / 13,0 |
+| Saut haut (touche tenue) | 13,41 studs, 0,77 s en l'air | 13,42 studs, 0,77 s |
+| Saut court (appui bref d'environ 100 ms) | 5,68 studs, 0,43 s en l'air | 5,5 à 5,7 studs |
+| Saut haut + saut en l'air au sommet | 24,88 studs | 24,88 studs |
+| Saut haut vers la plateforme basse | posé à y = 12,000 en 0,50 s | posé à y = 12 |
+| Sol vers la plateforme haute (double saut) | posé à y = 22,000 | posé à y = 22 |
+| Descente de la plateforme basse (bas) | 0,35 s jusqu'au sol | 0,37 s |
+| Chute en courant hors de la plateforme basse | 0,37 s | 0,37 s |
+| Chute rapide au sommet du saut haut | −100,0 studs/s, 0,53 s en l'air au total | −100, 0,53 s |
+| Vitesse de chute maximale | −62,0 studs/s | −62 |
+| Écart au plan de combat | 0,0000 stud (client et serveur) | sans objet |
+| Position vue du serveur au repos | y = 3,0000 constant sur 4 s | sans objet |
+
+Non vérifié en jeu : la manette. Le MCP envoie des touches de manette, mais sans manette branchée le moteur n'en
+déclare aucune (`GetGamepadConnected` faux) ; seul l'appui sur `ButtonA` a été reçu (saut court de 5,49 studs).
+
+## Pièges
+
+- **Même boîte pour l'appui et pour les murs.** Si l'appui se jugeait sur un point (le centre) et les murs sur une
+  boîte, marcher hors du sol ferait tomber un corps encore à cheval sur le bloc : le mur le repousserait d'une
+  demi-largeur d'un coup. Avec la même demi-largeur, le corps quitte le sol exactement quand il ne le recouvre plus.
+  Le test « tombe du bord du sol sans être repoussé » le vérifie image par image.
+- **Les murs sont des tests balayés.** Un corps n'est arrêté que s'il était dehors avant le tick et dedans après ; il
+  n'est jamais « sorti » d'un bloc par une correction de position. Les comparaisons de contact tolèrent un arrondi
+  (`EPSILON`) : sans elle, un corps posé contre un mur à `gauche - demi-largeur` peut se retrouver un arrondi
+  au-delà et traverser au tick suivant.
+- **Au sol, `y` vaut exactement le dessus du bloc.** C'est ce qui évite qu'un corps qui marche soit pris pour un corps
+  en face du côté du bloc. Ne jamais écrire un `y` approché à l'atterrissage.
+- **Descente d'une plateforme :** la plateforme quittée est ignorée (`dropPlatform`) tant que les pieds ne sont pas
+  passés dessous, sinon le tick suivant reposerait le corps dessus.
+- **Bas à double usage :** descendre d'une plateforme et chute rapide partagent la touche. La chute rapide exige un
+  appui fait en l'air (`fastFallArmed`), sinon le bas tenu pour descendre enchaînerait sur une chute rapide.
+- **Touches tenues à l'apparition :** l'état initial tient saut et bas pour déjà enfoncés, sinon réapparaître en
+  tenant saut ferait sauter aussitôt.
+- **Deux touches de saut :** tenir l'une et appuyer sur l'autre ne change pas l'état « tenu ». `InputReader` retient
+  donc les appuis (`jumpPressed`) au lieu de les déduire du seul état des touches ; il les garde aussi quand une image
+  ne simule aucun tick (écran à plus de 60 images par seconde).
+- **Ne pas ancrer le personnage côté client :** une pièce ancrée n'envoie plus sa position, les autres joueurs le
+  verraient figé. Le personnage reste libre ; le moteur physique le déplace un peu entre deux images (vitesse donnée
+  pour la réplication), et `MovementController` repose la position à chaque image avant le rendu.
+- **La gravité du moteur doit être annulée.** Sans la force « AntiGravity », le personnage tombe entre deux images :
+  invisible pour le joueur local (sa position est reposée avant le rendu), mais le serveur et les autres joueurs le
+  voyaient 0,12 à 0,27 stud sous le sol, avec une vitesse verticale de −6,5 studs/s au repos (mesuré en playtest).
+  Avec la force, le serveur lit y = 3,0000 constant.
+- **Saut court : ne pas l'attacher à la seule durée de la préparation.** Première version : saut court seulement si
+  la touche était relâchée avant l'impulsion (50 ms). Un appui au clavier dure 60 à 120 ms : en jeu, l'appui bref
+  donnait 8,7 studs au lieu de 5,5. D'où la reprise de la trajectoire du saut court au relâchement.
+- **La sonde lit l'état avec un tick d'avance sur la position affichée** (l'attribut suit la simulation, la position
+  est interpolée) : ne pas en déduire une position d'atterrissage, seulement sommets, durées et vitesses.
+- **Régularité de l'affichage :** afficher l'état du dernier tick sans interpolation fait saccader dès que la cadence
+  des images n'est pas exactement 60 (certaines images simulent 0 ou 2 ticks). Le test « continuité de l'affichage »
+  de `FixedTimestep.spec` mesure la vitesse affichée image par image.
+- **Image très longue :** au-delà de `MAX_TICKS_PER_FRAME` ticks dus, le retard est abandonné (le jeu ralentit) plutôt
+  que rattrapé en un bond.
+
+## Vérifier en jeu
+
+Sonde (Studio seulement) : mettre l'attribut `MovementProbe` de `Workspace` à vrai (DataModel **Server**, il est
+répliqué). `Client.Debug.MovementProbe` écrit alors dans la console, à partir de la position réellement affichée :
+à chaque atterrissage, la durée en l'air et la hauteur du sommet ; chaque seconde, les vitesses extrêmes et l'écart
+au plan de combat.

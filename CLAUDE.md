@@ -17,6 +17,7 @@ revient et n'a pas de document.
 |---|---|
 | Règles du jeu, physique, valeurs de mouvement et de combat | `docs/gameplay.md` |
 | Format de stage, apparition, caméra de combat, mannequin de test | `docs/stage-camera.md` |
+| Simulation du déplacement, états, entrées, rig, stats et mesures d'un personnage | `docs/movement.md` |
 
 ## Rôles
 

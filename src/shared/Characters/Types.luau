@@ -1,0 +1,53 @@
+-- Format commun des personnages : des données simples, lues par la simulation de mouvement (Shared.Movement).
+-- Ajouter un personnage = une table de ce format, enregistrée dans Shared.Characters. Les coups viendront avec le combat.
+
+-- Stats de mouvement. Distances en studs, vitesses en studs/s, accélérations en studs/s², durées en ticks de
+-- simulation (1 tick = 1/60 s, cf. MovementConfig.TICK_RATE).
+export type MovementStats = {
+	-- Sol
+	walkSpeed: number,
+	runSpeed: number,
+	-- Accélération vers la vitesse visée, freinage sans direction, freinage en demi-tour (direction opposée)
+	groundAcceleration: number,
+	groundDeceleration: number,
+	turnDeceleration: number,
+
+	-- Air : vitesse horizontale que le joueur peut atteindre en l'air, accélération pour y arriver, et freinage
+	-- appliqué sans direction ou quand on va plus vite que airMaxSpeed (élan d'un saut en course)
+	airMaxSpeed: number,
+	airAcceleration: number,
+	airDeceleration: number,
+
+	-- Chute
+	gravity: number,
+	maxFallSpeed: number,
+	fastFallSpeed: number,
+
+	-- Sauts : délai d'impulsion au sol, vitesse du saut haut (touche tenue), vitesse du saut court (touche
+	-- relâchée, c'est aussi la vitesse gardée quand on relâche pendant la montée), saut en l'air
+	jumpSquatTicks: number,
+	jumpSpeed: number,
+	shortHopSpeed: number,
+	-- Vitesse de montée gardée au moins quand la touche est relâchée tard pendant un saut haut
+	jumpReleaseSpeed: number,
+	airJumpSpeed: number,
+	-- Nombre de sauts en l'air, rechargés à l'atterrissage
+	airJumps: number,
+
+	-- Durée de l'état « atterrissage » (sans blocage : il sert aux animations)
+	landingTicks: number,
+
+	-- Boîte du corps pour les collisions avec le stage : demi-largeur de part et d'autre de x, hauteur depuis les pieds
+	bodyHalfWidth: number,
+	bodyHeight: number,
+
+	-- Poids : lu par l'éjection, qui arrive avec le combat
+	weight: number,
+}
+
+export type Character = {
+	id: string,
+	movement: MovementStats,
+}
+
+return {}

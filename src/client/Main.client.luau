@@ -9,18 +9,18 @@ local Stages = require(Shared.Stages)
 
 local CameraController = require(script.Parent.CameraController)
 local DummyControls = require(script.Parent.Debug.DummyControls)
-local ProvisionalMovement = require(script.Parent.ProvisionalMovement)
+local MovementController = require(script.Parent.MovementController)
+local MovementProbe = require(script.Parent.Debug.MovementProbe)
 
 -- Le serveur construit le stage et l'identifie par un attribut du dossier
 local stageFolder = Workspace:WaitForChild(GameConfig.STAGE_FOLDER)
 local stage = Stages[stageFolder:GetAttribute(GameConfig.STAGE_ID_ATTRIBUTE)]
 
 CameraController.start(stage)
-
--- PROVISOIRE (issue #1) : déplacement de test, remplacé par le contrôleur sur mesure (issue #2)
-ProvisionalMovement.start(stageFolder)
+MovementController.start(stage)
 
 -- Outils de debug : jamais dans le jeu publié
 if RunService:IsStudio() then
+	MovementProbe.start()
 	task.spawn(DummyControls.start)
 end

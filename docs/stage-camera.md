@@ -32,14 +32,16 @@ limites d'éjection 200 × 150. Quatre points d'apparition sur le sol : les deux
 
 ## Apparition
 
-`Server.FighterSpawner` coupe `Players.CharacterAutoLoads` et charge lui-même les personnages : `LoadCharacterAsync`
-ne rend la main qu'une fois le personnage en place, ce qui permet de le poser ensuite sur son point d'apparition sans
-course avec le placement par défaut de Roblox. Un combattant en jeu porte le tag `Fighter` (`GameConfig.FIGHTER_TAG`).
+`Server.FighterSpawner` coupe `Players.CharacterAutoLoads` et charge lui-même les personnages (le rig commun à tous
+les joueurs, cf. `docs/movement.md`) : `LoadCharacterWithHumanoidDescriptionAsync` ne rend la main qu'une fois le
+personnage en place, ce qui permet de le poser ensuite sur son point d'apparition sans course avec le placement par
+défaut de Roblox. Un combattant en jeu porte le tag `Fighter` (`GameConfig.FIGHTER_TAG`) et l'attribut `SpawnPoint`,
+d'où le client démarre la simulation de son déplacement.
 
 Sortir de `blastZone` (ou mourir) retire le tag, puis fait réapparaître après `GameConfig.RESPAWN_DELAY`. Les vies
 arrivent avec le combat.
 
-Piège : `LoadCharacterAsync` rend la main après plusieurs images, pendant lesquelles l'ancien personnage est encore
+Piège : le chargement rend la main après plusieurs images, pendant lesquelles l'ancien personnage est encore
 hors limites. Le joueur reste marqué « en réapparition » jusqu'à la fin du chargement, sinon le contrôle des limites
 le fait réapparaître une deuxième fois (constaté en playtest : retour brutal au point d'apparition 0,8 s après).
 
@@ -84,17 +86,15 @@ Pièges :
 - Sur un écran très large, `cameraBounds` l'emporte sur `MIN_FRAME_HEIGHT` : le zoom ne peut pas montrer plus large
   que le stage.
 
-## Déplacement provisoire
+## Déplacement
 
-`Client.ProvisionalMovement` pilote le `Humanoid` de Roblox dans le plan (gauche, droite, saut, descente des
-plateformes traversables) pour tester le stage et la caméra. Il disparaît avec le contrôleur sur mesure : supprimer le
-fichier et son appel dans `Main.client.luau`. Les plateformes traversables y sont simulées en coupant localement leur
-`CanCollide` tant que les pieds du personnage sont dessous. Faute de double saut, le saut provisoire monte à 24 studs
-pour atteindre chaque plateforme depuis le sol : ce n'est pas la hauteur de saut du jeu.
+Le déplacement provisoire de l'issue #1 (`Humanoid` de Roblox) a été remplacé par le contrôleur sur mesure : voir
+`docs/movement.md`. Les pièces du stage ne servent plus qu'au rendu : les collisions sont calculées sur la table du
+stage, et les combattants sont dans un groupe de collision qui ne touche pas le décor.
 
-Piège : une plateforme redevenue solide doit le rester tant qu'on est dessus. La suspension du `Humanoid` fait
-osciller la vitesse verticale au repos (±5 studs/s mesurés) ; conditionner la collision à cette vitesse à chaque image
-fait vibrer le personnage.
+Piste rejetée, à ne pas reprendre : faire porter les plateformes traversables par le moteur physique en basculant leur
+`CanCollide`. La suspension du `Humanoid` fait osciller la vitesse verticale au repos (±5 studs/s mesurés) ;
+conditionner la collision à cette vitesse fait vibrer le personnage.
 
 ## Mesures (playtest Studio, fenêtre 1289 × 536, ratio 2,40)
 
