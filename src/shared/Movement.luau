@@ -167,10 +167,12 @@ local function airControls(s: State, input: Input, stats: Stats, downPressed: bo
 		s.jumpCut = false
 		s.fastFalling = false
 		s.fastFallArmed = false
-		-- Le saut en l'air permet de repartir dans la direction tenue, sans ralentir un élan plus fort
+		-- Le saut en l'air permet de repartir dans la direction tenue, à la vitesse que dose l'inclinaison, sans
+		-- ralentir un élan plus fort
 		local direction = directionOf(input.moveX)
-		if direction ~= 0 and s.vx * direction < stats.airMaxSpeed then
-			s.vx = direction * stats.airMaxSpeed
+		local relaunch = stats.airMaxSpeed * math.min(1, math.abs(input.moveX))
+		if direction ~= 0 and s.vx * direction < relaunch then
+			s.vx = direction * relaunch
 		end
 	end
 
@@ -263,13 +265,13 @@ local function land(s: State, stats: Stats, stage: Stage, index: number)
 	s.dropPlatform = nil
 end
 
--- Cette méthode permet de déplacer le corps en y lorsqu'il est en l'air : en descente, il se pose sur le plus haut
--- dessus de bloc croisé (plein ou traversable, sauf celui dont il descend) ; en montée, seul le dessous d'un bloc
--- plein l'arrête, les plateformes traversables se laissent traverser.
+-- Cette méthode permet de déplacer le corps en y lorsqu'il est en l'air : en descente il se pose sur le plus haut
+-- dessus de bloc croisé, en montée seul le dessous d'un bloc plein l'arrête.
 local function moveVertically(s: State, stats: Stats, stage: Stage, dt: number)
 	local halfWidth = stats.bodyHalfWidth
 	local newY = s.y + s.vy * dt
 
+	-- Descente : blocs pleins et plateformes traversables retiennent, sauf celle dont on est en train de descendre
 	if s.vy <= 0 then
 		local landing: number? = nil
 		for index, platform in stage.platforms do
@@ -363,14 +365,21 @@ function Movement.newState(x: number, y: number, facing: number, stats: Stats, s
 end
 
 -- Cette méthode permet d'avancer un combattant d'un tick (MovementConfig.TICK_DURATION) lorsque ses entrées sont
--- connues : actions, vitesses, déplacement et collisions, puis état nommé. Elle retourne un nouvel état sans
--- modifier celui qu'elle reçoit.
+-- connues ; elle retourne un nouvel état sans modifier celui qu'elle reçoit.
 function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): State
 	local dt = MovementConfig.TICK_DURATION
 	local s = table.clone(state)
 
-	local jumpPressed = input.jumpPressed == true or (input.jump and not state.jumpHeld)
-	local downPressed = input.downPressed == true or (input.down and not state.downHeld)
+	-- Appuis : ceux que signalent les entrées quand elles les donnent (un appui pris par l'interface n'en est pas
+	-- un, même si la touche est tenue), sinon le passage de relâché à tenu
+	local jumpPressed = input.jump and not state.jumpHeld
+	if input.jumpPressed ~= nil then
+		jumpPressed = input.jumpPressed
+	end
+	local downPressed = input.down and not state.downHeld
+	if input.downPressed ~= nil then
+		downPressed = input.downPressed
+	end
 	s.jumpHeld = input.jump
 	s.downHeld = input.down
 	if jumpPressed then
@@ -415,6 +424,9 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 			local support = findSupport(stage, s.x, s.y, stats.bodyHalfWidth)
 			if support then
 				s.platform = support
+			elseif s.jumpSquat > 0 then
+				-- Un saut en préparation part du bord au lieu d'être perdu
+				launch(s, input, stats)
 			else
 				leaveGround(s)
 			end

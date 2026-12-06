@@ -31,9 +31,9 @@ local Novice: Types.Character = {
 
 		landingTicks = 4,
 
-		-- Rig R15 en blocs vu de profil : 1 stud d'épaisseur, 5,5 studs de haut
+		-- Rig R15 en blocs vu de profil : 1 stud d'épaisseur, 5,2 studs de haut (mesuré en jeu)
 		bodyHalfWidth = 0.5,
-		bodyHeight = 5.5,
+		bodyHeight = 5.2,
 
 		weight = 100,
 	},

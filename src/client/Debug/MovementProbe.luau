@@ -25,9 +25,8 @@ local AIR_STATES = {
 	[Movement.States.FastFall] = true,
 }
 
--- Cette méthode permet de brancher la sonde lorsque le client démarre dans Studio : à chaque image, après le
--- placement du personnage, elle relève hauteur et durée de chaque passage en l'air, et par fenêtre d'une seconde
--- les vitesses extrêmes et l'écart au plan de combat.
+-- Cette méthode permet de brancher la sonde lorsque le client démarre dans Studio : elle relève hauteur et durée
+-- de chaque passage en l'air et, par fenêtre d'une seconde, les vitesses extrêmes et l'écart au plan de combat.
 function MovementProbe.start()
 	local player = Players.LocalPlayer
 	local lastPosition: Vector3? = nil

@@ -35,8 +35,8 @@ limites d'éjection 200 × 150. Quatre points d'apparition sur le sol : les deux
 `Server.FighterSpawner` coupe `Players.CharacterAutoLoads` et charge lui-même les personnages (le rig commun à tous
 les joueurs, cf. `docs/movement.md`) : `LoadCharacterWithHumanoidDescriptionAsync` ne rend la main qu'une fois le
 personnage en place, ce qui permet de le poser ensuite sur son point d'apparition sans course avec le placement par
-défaut de Roblox. Un combattant en jeu porte le tag `Fighter` (`GameConfig.FIGHTER_TAG`) et l'attribut `SpawnPoint`,
-d'où le client démarre la simulation de son déplacement.
+défaut de Roblox. Un combattant en jeu porte le tag `Fighter` (`GameConfig.FIGHTER_TAG`) et les attributs
+`SpawnPoint` et `RootHeight`, d'où le client démarre la simulation de son déplacement.
 
 Sortir de `blastZone` (ou mourir) retire le tag, puis fait réapparaître après `GameConfig.RESPAWN_DELAY`. Les vies
 arrivent avec le combat.

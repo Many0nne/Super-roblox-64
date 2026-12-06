@@ -35,10 +35,12 @@ type Session = {
 -- Cette méthode permet de démarrer la simulation d'un personnage lorsque le serveur vient de le faire apparaître
 -- (tag Fighter et point d'apparition posés) ; retourne nil tant qu'il n'est pas prêt.
 local function beginSession(model: Model, stage: StageTypes.Stage): Session?
+	-- Tout vient des attributs écrits par le serveur, pas du Humanoid : il arrive quelques images après le tag, et
+	-- l'attendre laisserait le personnage sans contrôle pendant ce temps
 	local spawn = model:GetAttribute(MovementConfig.SPAWN_ATTRIBUTE)
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 	local root = model:FindFirstChild("HumanoidRootPart")
-	if typeof(spawn) ~= "Vector3" or not humanoid or not root or not root:IsA("BasePart") then
+	if typeof(spawn) ~= "Vector3" or typeof(rootHeight) ~= "number" or not root or not root:IsA("BasePart") then
 		return nil
 	end
 	local stats = Characters[GameConfig.DEFAULT_CHARACTER].movement
@@ -46,8 +48,7 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 	return {
 		model = model,
 		root = root,
-		-- Hauteur du centre du HumanoidRootPart au-dessus des pieds
-		rootHeight = humanoid.HipHeight + root.Size.Y / 2,
+		rootHeight = rootHeight,
 		previous = state,
 		current = state,
 		accumulator = 0,
@@ -89,8 +90,7 @@ local function render(session: Session, alpha: number, dt: number)
 end
 
 -- Cette méthode permet de prendre le contrôle du personnage du joueur lorsque le client a reçu le stage : à
--- chaque image, avant la caméra, elle simule les ticks dus et place le personnage. Elle ne pilote que le
--- personnage en jeu (tag Fighter) : sorti des limites, il est laissé au serveur jusqu'à sa réapparition.
+-- chaque image, avant la caméra, elle simule les ticks dus et place le personnage.
 function MovementController.start(stage: StageTypes.Stage)
 	local player = Players.LocalPlayer
 	local stats = Characters[GameConfig.DEFAULT_CHARACTER].movement
@@ -99,13 +99,17 @@ function MovementController.start(stage: StageTypes.Stage)
 	InputReader.start()
 
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Input.Value + 1, function(dt: number)
+		-- Seul le personnage en jeu (tag Fighter) est piloté : sorti des limites, il est laissé au serveur jusqu'à
+		-- sa réapparition, et les appuis faits entre-temps sont oubliés
 		local model = player.Character
 		if not model or not CollectionService:HasTag(model, GameConfig.FIGHTER_TAG) then
 			session = nil
+			InputReader.clear()
 			return
 		end
 		local active = session
 		if not active or active.model ~= model then
+			InputReader.clear()
 			active = beginSession(model, stage)
 			session = active
 			if not active then

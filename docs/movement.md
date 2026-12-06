@@ -110,11 +110,12 @@ Après le chargement, le serveur :
 - met toutes les pièces dans le groupe de collision `Fighters`, qui ne touche ni le décor ni lui-même : le moteur
   physique ne fait buter le personnage sur rien, les collisions sont celles de la simulation ;
 - annule la gravité du moteur par une force égale au poids du personnage (`VectorForce` « AntiGravity ») ;
-- pose le personnage, écrit l'attribut `SpawnPoint` (x et y des pieds, sens du regard), puis le tag `Fighter`.
+- pose le personnage, écrit les attributs `RootHeight` (hauteur du centre du `HumanoidRootPart` au-dessus des pieds)
+  et `SpawnPoint` (x et y des pieds, sens du regard), puis le tag `Fighter`.
 
-Le client ne simule que son personnage **tagué `Fighter`**, à partir de `SpawnPoint` (pas de la position lue sur le
-modèle, qui peut arriver après le tag). Sorti des limites, le personnage perd son tag : le client le lâche jusqu'à la
-réapparition.
+Le client ne simule que son personnage **tagué `Fighter`**, à partir de ces deux attributs : ni de la position lue
+sur le modèle, qui peut arriver après le tag, ni du `Humanoid` (voir les pièges). Sorti des limites, le personnage
+perd son tag : le client le lâche jusqu'à la réapparition.
 
 ## Valeurs du premier personnage (`Characters.Novice`)
 
@@ -130,7 +131,7 @@ saut en l'air atteignent la plus haute (22 studs).
 | Vitesse de saut haut / court / en l'air | 71 / 46 / 66 studs/s |
 | Élan gardé quand le saut haut est relâché tard | 20 studs/s |
 | Préparation du saut, atterrissage | 3 / 4 ticks |
-| Boîte du corps | 1 stud de large, 5,5 de haut |
+| Boîte du corps | 1 stud de large, 5,2 de haut (taille du rig mesurée en jeu) |
 
 ### Mesures de la simulation
 
@@ -171,6 +172,7 @@ position réellement affichée :
 | Vitesse de chute maximale | −62,0 studs/s | −62 |
 | Écart au plan de combat | 0,0000 stud (client et serveur) | sans objet |
 | Position vue du serveur au repos | y = 3,0000 constant sur 4 s | sans objet |
+| Réapparition | y = 3,000 et état `Idle` dès la première image du nouveau personnage | sans objet |
 
 Non vérifié en jeu : la manette. Le MCP envoie des touches de manette, mais sans manette branchée le moteur n'en
 déclare aucune (`GetGamepadConnected` faux) ; seul l'appui sur `ButtonA` a été reçu (saut court de 5,49 studs).
@@ -196,6 +198,16 @@ déclare aucune (`GetGamepadConnected` faux) ; seul l'appui sur `ButtonA` a ét�
 - **Deux touches de saut :** tenir l'une et appuyer sur l'autre ne change pas l'état « tenu ». `InputReader` retient
   donc les appuis (`jumpPressed`) au lieu de les déduire du seul état des touches ; il les garde aussi quand une image
   ne simule aucun tick (écran à plus de 60 images par seconde).
+- **Quand les entrées donnent `jumpPressed` ou `downPressed`, la simulation les croit sur parole**, même à faux : un
+  appui pris par l'interface (menu ouvert) laisse la touche « tenue » sans être un appui. La déduction depuis l'état
+  des touches ne sert que si ces champs sont absents (tests).
+- **Appuis retenus sans personnage en jeu :** ils sont oubliés (`InputReader.clear`) tant qu'aucun personnage n'est
+  simulé, sinon un appui fait pendant la réapparition fait sauter le personnage dès qu'il apparaît.
+- **Saut préparé au bord :** un corps qui quitte son bloc pendant la préparation du saut décolle aussitôt. Avant ce
+  correctif, l'appui était perdu sur le dernier stud et demi avant le bord en pleine course : ni saut, ni saut en
+  l'air (test « saute du bord »).
+- **Relance du saut en l'air :** elle suit l'inclinaison du stick comme le contrôle aérien, sinon un stick à peine
+  incliné projetait le personnage à pleine vitesse.
 - **Ne pas ancrer le personnage côté client :** une pièce ancrée n'envoie plus sa position, les autres joueurs le
   verraient figé. Le personnage reste libre ; le moteur physique le déplace un peu entre deux images (vitesse donnée
   pour la réplication), et `MovementController` repose la position à chaque image avant le rendu.
@@ -206,6 +218,13 @@ déclare aucune (`GetGamepadConnected` faux) ; seul l'appui sur `ButtonA` a ét�
 - **Saut court : ne pas l'attacher à la seule durée de la préparation.** Première version : saut court seulement si
   la touche était relâchée avant l'impulsion (50 ms). Un appui au clavier dure 60 à 120 ms : en jeu, l'appui bref
   donnait 8,7 studs au lieu de 5,5. D'où la reprise de la trajectoire du saut court au relâchement.
+- **Ne rien lire sur le `Humanoid` pour démarrer la simulation.** Il peut arriver chez le client 2 à 3 images après le
+  tag `Fighter` : en attendant, le personnage n'était pas piloté et s'enfonçait de 0,27 stud avant d'être replacé
+  (trace image par image à la réapparition). La hauteur du rig passe donc par l'attribut `RootHeight` ; mesuré
+  après correctif : y = 3,000 dès la première image.
+- **Pointes de vitesse de la sonde quand un personnage sort des limites :** au moment où le contrôleur le lâche, le
+  moteur physique reprend l'ancien personnage avec un tick d'écart (−113 ou +146 studs/s lus sur une image). C'est
+  hors écran et sans effet sur le jeu.
 - **La sonde lit l'état avec un tick d'avance sur la position affichée** (l'attribut suit la simulation, la position
   est interpolée) : ne pas en déduire une position d'atterrissage, seulement sommets, durées et vitesses.
 - **Régularité de l'affichage :** afficher l'état du dernier tick sans interpolation fait saccader dès que la cadence

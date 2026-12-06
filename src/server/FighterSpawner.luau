@@ -47,13 +47,14 @@ local function buildDescription(slot: number): HumanoidDescription
 	local color = Color3.fromRGB(rgb[1], rgb[2], rgb[3])
 
 	local description = Instance.new("HumanoidDescription")
-	-- Proportions fixées ici plutôt que laissées aux valeurs par défaut du moteur : mêmes hitbox pour tous
-	description.HeightScale = 1
-	description.WidthScale = 1
-	description.DepthScale = 1
-	description.HeadScale = 1
-	description.BodyTypeScale = 0
-	description.ProportionScale = 0
+	-- Proportions fixées plutôt que laissées aux valeurs par défaut du moteur : mêmes hitbox pour tous
+	local scales = GameConfig.RIG_SCALES
+	description.HeightScale = scales.height
+	description.WidthScale = scales.width
+	description.DepthScale = scales.depth
+	description.HeadScale = scales.head
+	description.BodyTypeScale = scales.bodyType
+	description.ProportionScale = scales.proportion
 	description.HeadColor = color
 	description.TorsoColor = color
 	description.LeftArmColor = color
@@ -72,8 +73,7 @@ local function setCollisionGroup(instance: Instance)
 end
 
 -- Cette méthode permet d'annuler la gravité du moteur physique sur un personnage lorsqu'il vient d'être chargé :
--- une force égale à son poids le porte, sinon il s'enfonce entre deux images posées par la simulation et les
--- autres joueurs le voient trembler sous le niveau du sol.
+-- une force égale à son poids le porte, sinon les autres joueurs le voient s'enfoncer sous le niveau du sol.
 local function cancelGravity(root: BasePart)
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "AntiGravity"
@@ -89,8 +89,7 @@ local function cancelGravity(root: BasePart)
 end
 
 -- Cette méthode permet de retirer le personnage à la physique de Roblox lorsqu'il vient d'être chargé : machine à
--- états du Humanoid coupée, pièces qui ne butent sur rien, gravité annulée. La simulation du client
--- (Shared.Movement) le place.
+-- états du Humanoid coupée, pièces qui ne butent sur rien, gravité annulée. C'est la simulation du client qui le place.
 local function prepareRig(character: Model, humanoid: Humanoid, root: BasePart)
 	if humanoid.RigType ~= Enum.HumanoidRigType.R15 then
 		warn("Rig R15 attendu : régler le type d'avatar de l'expérience sur R15 (Paramètres du jeu > Avatar)")
@@ -103,12 +102,13 @@ local function prepareRig(character: Model, humanoid: Humanoid, root: BasePart)
 	cancelGravity(root)
 end
 
--- Cette méthode permet de poser un personnage sur un point d'apparition (pieds sur le point, tourné dans le
--- sens prévu, dans le plan de combat) lorsqu'il vient d'être chargé ; le point est aussi écrit en attribut, d'où
--- le client démarre sa simulation.
+-- Cette méthode permet de poser un personnage sur un point d'apparition (pieds sur le point, tourné dans le sens
+-- prévu) lorsqu'il vient d'être chargé ; le point est aussi écrit en attribut, d'où le client démarre sa simulation.
 local function placeOnSpawn(character: Model, humanoid: Humanoid, root: BasePart, spawn: Types.SpawnPoint)
-	local position = Vector3.new(spawn.x, spawn.y + humanoid.HipHeight + root.Size.Y / 2, GameConfig.PLANE_Z)
+	local rootHeight = humanoid.HipHeight + root.Size.Y / 2
+	local position = Vector3.new(spawn.x, spawn.y + rootHeight, GameConfig.PLANE_Z)
 	character:PivotTo(CFrame.lookAt(position, position + Vector3.new(spawn.facing, 0, 0)))
+	character:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, rootHeight)
 	character:SetAttribute(MovementConfig.SPAWN_ATTRIBUTE, Vector3.new(spawn.x, spawn.y, spawn.facing))
 end
 

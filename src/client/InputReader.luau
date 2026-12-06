@@ -75,14 +75,22 @@ local function stickMove(x: number): (number, boolean)
 	end
 	local walk = (tilt - InputConfig.STICK_DEADZONE) / (InputConfig.STICK_RUN_THRESHOLD - InputConfig.STICK_DEADZONE)
 	-- Plancher : une inclinaison juste au-dessus de la zone morte fait déjà avancer
-	return math.sign(x) * math.max(walk, 0.2), false
+	return math.sign(x) * math.max(walk, InputConfig.STICK_WALK_MIN), false
+end
+
+-- Cette méthode permet d'oublier les appuis retenus lorsqu'aucun personnage n'est en jeu : un appui fait pendant
+-- la réapparition ne doit pas faire sauter le personnage dès qu'il apparaît.
+function InputReader.clear()
+	pressed.jump, pressed.down = false, false
 end
 
 -- Cette méthode permet de retenir les appuis sur saut et sur bas lorsque le client démarre, pour les servir au
 -- prochain tick de simulation même s'ils sont très courts ; les appuis pris par l'interface (chat) sont ignorés.
 function InputReader.start()
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed then
+		-- Seuls le clavier et la manette lue par ce module comptent : pas une seconde manette
+		local source = input.UserInputType
+		if gameProcessed or (source ~= Enum.UserInputType.Keyboard and source ~= GAMEPAD) then
 			return
 		end
 		local keyCode = input.KeyCode

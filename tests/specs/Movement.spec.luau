@@ -254,6 +254,50 @@ return function(T, Loader)
 			T.expectEqual(state.facing, -1)
 		end)
 
+		T.it("dose la relance du saut en l'air selon l'inclinaison du stick", function()
+			local tilt = { moveX = 0.2, run = false, jump = false, down = false }
+			local tiltJump = { moveX = 0.2, run = false, jump = true, down = false }
+			local state = runUntil(standing(0, 0), tiltJump, function(s)
+				return not s.grounded and s.vy <= 0
+			end)
+			state = Movement.step(state, tilt, STATS, STAGE)
+			state = Movement.step(state, tiltJump, STATS, STAGE)
+			T.expectEqual(state.name, States.AirJump)
+			T.expect(
+				state.vx <= STATS.airMaxSpeed * 0.2 + 1e-6,
+				string.format("stick à peine incliné : %.1f studs/s après le saut en l'air", state.vx)
+			)
+		end)
+
+		T.it("saute du bord quand le saut est appuyé juste avant de quitter le bloc", function()
+			local hold = { moveX = 1, run = true, jump = true, down = false }
+			-- Appuis faits de plus en plus près du bord droit du sol, en pleine course
+			for _, startX in { FLOOR.right - 3, FLOOR.right - 1.5, FLOOR.right - 1, FLOOR.right - 0.5, FLOOR.right } do
+				local state = run(standing(FLOOR.right - 12, 0), RIGHT, 12)
+				state = runUntil(state, RIGHT, function(s)
+					return s.x >= startX
+				end)
+				T.expectEqual(state.grounded, true, "encore au sol à l'appui")
+				local apex = 0
+				run(state, hold, 40, function(_, after)
+					apex = math.max(apex, after.y)
+				end)
+				T.expect(apex > 12, string.format("appui à x = %.1f : sommet de %.2f studs", state.x, apex))
+			end
+		end)
+
+		T.it("ignore un appui que les entrées déclarent pris par l'interface, même touche tenue", function()
+			local taken = { moveX = 0, run = false, jump = true, down = true, jumpPressed = false, downPressed = false }
+			local state = run(standing(-20, LOW.top), taken, 10)
+			T.expectEqual(state.grounded, true)
+			T.expectEqual(state.y, LOW.top, "ne descend pas de la plateforme")
+			T.expectEqual(state.name, States.Idle)
+
+			local pressed = { moveX = 0, run = false, jump = true, down = false, jumpPressed = true }
+			state = Movement.step(state, pressed, STATS, STAGE)
+			T.expectEqual(state.name, States.JumpSquat)
+		end)
+
 		T.it("sert au sol un saut appuyé juste avant d'atterrir, quand le saut en l'air est déjà pris", function()
 			local state = runUntil(standing(0, 0), JUMP, function(s)
 				return not s.grounded
@@ -656,13 +700,21 @@ return function(T, Loader)
 			for id, character in Characters do
 				local stats = character.movement
 				T.expectEqual(character.id, id)
+				-- Durées et compteurs peuvent valoir 0 (pas de préparation, pas de saut en l'air) ; le reste est positif
+				local mayBeZero = { jumpSquatTicks = true, landingTicks = true, airJumps = true }
 				for key, value in stats do
-					T.expect(value > 0, id .. "." .. key .. " doit être positif")
+					if mayBeZero[key] then
+						T.expect(
+							value >= 0 and value == math.floor(value),
+							id .. "." .. key .. " : entier positif ou nul"
+						)
+					else
+						T.expect(value > 0, id .. "." .. key .. " doit être positif")
+					end
 				end
 				T.expect(stats.walkSpeed < stats.runSpeed, id .. " : marche < course")
 				T.expect(stats.shortHopSpeed < stats.jumpSpeed, id .. " : saut court < saut haut")
 				T.expect(stats.maxFallSpeed < stats.fastFallSpeed, id .. " : chute < chute rapide")
-				T.expect(stats.jumpSquatTicks == math.floor(stats.jumpSquatTicks), id .. " : ticks entiers")
 				-- Un pas ne doit pas traverser une plateforme : le plus rapide reste sous 2 studs par tick
 				T.expect(stats.fastFallSpeed * DT < 2, id .. " : chute rapide trop forte pour le pas de simulation")
 			end

@@ -29,6 +29,8 @@ local InputConfig = {
 	-- (entre les deux on marche, d'autant plus vite qu'il est incliné), et vers le bas à partir de laquelle « bas »
 	-- est appuyé
 	STICK_DEADZONE = 0.25,
+	-- Part de la vitesse de marche (0 à 1) donnée dès la sortie de la zone morte
+	STICK_WALK_MIN = 0.2,
 	STICK_RUN_THRESHOLD = 0.8,
 	STICK_DOWN_THRESHOLD = 0.6,
 }

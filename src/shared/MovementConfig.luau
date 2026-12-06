@@ -22,6 +22,8 @@ local MovementConfig = {
 	FACING_ATTRIBUTE = "Facing",
 	-- Écrit par le serveur à l'apparition : Vector3 (x des pieds, y des pieds, sens du regard)
 	SPAWN_ATTRIBUTE = "SpawnPoint",
+	-- Écrit par le serveur à l'apparition : hauteur (studs) du centre du HumanoidRootPart au-dessus des pieds
+	ROOT_HEIGHT_ATTRIBUTE = "RootHeight",
 
 	-- Groupe de collision des combattants : ils ne touchent ni le stage ni les autres combattants pour le moteur
 	-- physique de Roblox, les collisions sont calculées par la simulation

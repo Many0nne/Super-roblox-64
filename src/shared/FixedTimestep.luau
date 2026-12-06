@@ -3,8 +3,7 @@
 local FixedTimestep = {}
 
 -- Cette méthode permet de savoir combien de ticks simuler lorsqu'une image de durée dt arrive : elle retourne ce
--- nombre et le temps restant à reporter. Au-delà de maxTicks (image très longue), le retard est abandonné plutôt
--- que rattrapé d'un coup.
+-- nombre et le temps restant à reporter ; au-delà de maxTicks le retard est abandonné plutôt que rattrapé.
 function FixedTimestep.advance(
 	accumulator: number,
 	dt: number,
