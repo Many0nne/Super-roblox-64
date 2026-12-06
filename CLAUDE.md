@@ -31,17 +31,19 @@ modification hors du dépôt) se confirme toujours avec lui.
 
 1. Créer le worktree et son serveur Rojo : `.\scripts\sr64-worktree.ps1 <feature|fix>/<n>-<slug>`. Travailler uniquement
    dans ce worktree. **Tâche déléguée par T3** (`delegate_task` avec `isolation: worktree`) : le worktree et la branche
-   existent déjà, ne pas lancer le script ; servir Rojo soi-même par `rojo serve --port 34973`, en processus détaché
-   (une tâche de fond de la session meurt à la fin du tour), et l'arrêter après le merge.
-2. Implémenter, puis `bash tools/check.sh` dans le worktree. Vérifier en jeu via le MCP Studio si le changement le demande.
-3. Besoin d'un avis de l'utilisateur (ressenti, rendu, UI) : lui donner le port Rojo du worktree, la procédure de
-   connexion Studio ci-dessous et le scénario (étapes, quoi observer). Attendre son retour.
+   existent déjà, ne pas lancer le script pour les créer ; servir Rojo soi-même par `rojo serve --port 34973`, en
+   processus détaché (une tâche de fond de la session meurt à la fin du tour), et l'arrêter après le merge. Studio se
+   réserve quand même par le script : `-AcquireStudio -Port 34973`, puis `-ReleaseStudio -Port 34973` (voir « Worktrees et Studio »).
+2. Implémenter, puis `bash tools/check.sh` dans le worktree. Vérifier en jeu via le MCP Studio si le changement le demande,
+   en réservant Studio d'abord (`-AcquireStudio`, voir « Worktrees et Studio ») et en le libérant dès la vérification finie.
+3. Besoin d'un avis de l'utilisateur (ressenti, rendu, UI) : réserver Studio (il se connecte seul au worktree), lui
+   donner le port Rojo du worktree et le scénario (étapes, quoi observer), garder la réservation et attendre son retour.
 4. Fonctionnement vérifié (et validé par l'utilisateur si l'étape 3 s'appliquait) : commit, push,
    `gh pr create --base main` avec `Closes #<n>`.
 5. Merger soi-même, sans attendre d'ordre (règle propre à ce dépôt) : CI verte, puis `gh pr merge <n> --merge`. Si
    l'étape 3 s'appliquait, ne merger qu'après le retour positif de l'utilisateur. Puis fermer le thread.
 6. Après le merge : `.\scripts\sr64-worktree.ps1 <branche> -Remove`, puis supprimer la branche locale. Un worktree créé
-   par T3 se retire depuis T3.
+   par T3 se retire depuis T3, après `-ReleaseStudio <branche> -Port 34973` si Studio était encore réservé.
 
 Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à part devient une issue, créée sans demander
 (chercher d'abord une issue ouverte qui le couvre). Labels : 1 `type:` (`bug`, `feature`, `refactor`, `docs`), 1 ou 2
@@ -61,11 +63,36 @@ Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à 
 
 - Ports Rojo : checkout principal `34972` (`rojo serve --port 34972`), tâche déléguée par T3 `34973`, worktrees du
   script `34974+` (affiché par le script, état dans `worktrees/.run/`).
-- Le plugin Rojo ne se connecte que par un clic de l'utilisateur : le lui demander par une question et attendre sa
-  réponse, sans terminer la tâche. Après un redémarrage du serveur Rojo, il doit refaire Connect.
-- Une seule fenêtre Studio sert tous les worktrees : **une seule tâche à la fois vérifie dans Studio.** Faire d'abord
-  tout ce qui se passe de Studio (code, `check.sh`, tests Lune, `rojo build`).
-- Connecter Studio à un worktree (plugin Rojo, mode **Edit** uniquement) : Disconnect, saisir le port, Connect.
+- Une seule fenêtre Studio sert tous les worktrees (elle ne suit qu'un serveur Rojo à la fois) : **une seule tâche à la
+  fois vérifie dans Studio**, et les tâches se la relaient par un verrou (`worktrees/.run/studio.lock`, dans le checkout
+  principal quel que soit le worktree). Faire d'abord tout ce qui se passe de Studio (code, `check.sh`, tests Lune,
+  `rojo build`), puis ne garder Studio que le temps de la vérification :
+
+  ```powershell
+  .\scripts\sr64-worktree.ps1 <branche> -AcquireStudio                # réserve et connecte Studio, ou code 2 avec le détenteur
+  .\scripts\sr64-worktree.ps1 <branche> -AcquireStudio -WaitStudio 20 # attend jusqu'à 20 min qu'il se libère
+  .\scripts\sr64-worktree.ps1 <branche> -ReleaseStudio                # libère (aussi fait par -Stop et -Remove)
+  .\scripts\sr64-worktree.ps1 -StudioStatus                           # détenteur, port connecté, état du plugin
+  ```
+
+  - Réserver avant toute action Studio (MCP, connexion du plugin, demande de test à l'utilisateur), libérer juste après.
+    Code 2 : continuer le travail sans Studio et réessayer plus tard, ou attendre avec `-WaitStudio`. Ne jamais
+    déconnecter Studio d'un autre worktree sans le verrou.
+  - Un Rojo qui ne vient pas du script se réserve avec son port : checkout principal = branche `main` (34972),
+    tâche déléguée par T3 = son nom de branche et `-Port 34973`. Rojo doit déjà répondre sur ce port.
+  - Un verrou est repris d'office si le Rojo de son détenteur n'écoute plus, si un autre Rojo a pris son port, ou après
+    4 h : un agent qui s'arrête sans libérer ne bloque pas les autres. Une tâche qui attend l'avis de l'utilisateur
+    garde le verrou jusqu'à son retour (relancer `-AcquireStudio` renouvelle les 4 h) : regrouper ces demandes.
+  - **Auto-connexion, sans clic de l'utilisateur** : la réservation connecte la fenêtre Studio de SR64 au worktree par le
+    plugin Rojo « CSGO autoconnect » (patch du plugin officiel, commun aux projets du poste ; sources et installation :
+    `CSGO_surf_combat\tools\rojo-plugin\install.ps1` à lancer une fois par poste, puis redémarrer Studio). La libération
+    renvoie Studio sur 34972 si le Rojo du checkout principal répond, sinon le déconnecte. Chaque fenêtre ne suit que sa
+    place (SR64 : `100258808260106`, place publiée ouverte depuis Roblox, pas un `.rbxlx` local) ; le script inscrit le
+    projet dans `%LOCALAPPDATA%\RojoAutoconnect\projects\sr64.json`. Elle ne marche qu'en mode **Edit**.
+  - Si la réservation écrit « Studio ne s'est pas connecté seul » (plugin officiel, Studio fermé ou en Play) : connexion à
+    la main, plugin Rojo en mode Edit : Disconnect, saisir le port, Connect. Seulement alors demander le clic à
+    l'utilisateur par une question et attendre sa réponse.
+  - La connexion applique le patch de Rojo sans confirmation : une instance ajoutée à la main dans Studio y est supprimée.
 - Blender : la session avec interface (MCP `blender`) sert une tâche à la fois ; les traitements par script passent par
   `"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup`.
 
