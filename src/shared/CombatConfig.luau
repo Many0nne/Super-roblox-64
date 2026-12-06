@@ -40,9 +40,11 @@ local CombatConfig = {
 	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
 	GROUND_REFLECT = 0.7,
 
-	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) en proposent des variantes
+	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) en proposent des variantes.
+	-- Force d'éjection × 0,8 : choix de l'utilisateur du 2026-12-06, pour que les vies durent tant que le retour
+	-- vers le stage est court (pas encore d'accroche au rebord)
 	TUNING = {
-		knockbackScale = 1,
+		knockbackScale = 0.8,
 		hitlagScale = 1,
 	},
 

@@ -32,16 +32,16 @@ local CombatPresets = {
 			attribute = "KnockbackPreset",
 			default = "A",
 			presets = {
-				{ id = "A", label = "réglage de départ", overrides = {} },
+				{ id = "A", label = "réglage retenu (× 0,8)", overrides = {} },
 				{
 					id = "B",
-					label = "éjection plus faible (× 0,8) : il faut plus de dégâts pour sortir quelqu'un",
-					overrides = { knockbackScale = 0.8 },
+					label = "éjection plus forte (× 1) : le premier réglage, les vies partent plus vite",
+					overrides = { knockbackScale = 1 },
 				},
 				{
 					id = "C",
-					label = "éjection plus forte (× 1,25) : les vies partent plus vite",
-					overrides = { knockbackScale = 1.25 },
+					label = "éjection plus faible (× 0,65) : il faut plus de dégâts pour sortir quelqu'un",
+					overrides = { knockbackScale = 0.65 },
 				},
 			},
 		},
@@ -51,7 +51,7 @@ local CombatPresets = {
 			attribute = "HitlagPreset",
 			default = "A",
 			presets = {
-				{ id = "A", label = "réglage de départ (3 à 8 images selon le coup)", overrides = {} },
+				{ id = "A", label = "réglage retenu (3 à 8 images selon le coup)", overrides = {} },
 				{ id = "B", label = "aucun arrêt sur image", overrides = { hitlagScale = 0 } },
 				{ id = "C", label = "arrêt marqué (× 2 : 6 à 16 images)", overrides = { hitlagScale = 2 } },
 			},

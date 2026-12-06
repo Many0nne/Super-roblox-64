@@ -416,8 +416,8 @@ Outil de debug, Studio seulement, pour choisir un réglage à l'essai plutôt qu
 4. Une fois le choix fait, reporter les valeurs dans les stats du personnage et ne laisser que `A`.
 
 Avec moins de deux préréglages, le groupe de mouvement reste éteint (pas de ligne au bandeau, pas de touche) : c'est
-son état normal. Le même bandeau porte les groupes de combat (force d'éjection, arrêt sur image, touches `O` et
-`I`), qui eux passent par le serveur : voir `docs/combat.md`. Le
+son état normal. Le même bandeau porte les groupes de combat (force d'éjection, arrêt sur image, touches `V` et
+`B`), qui eux passent par le serveur : voir `docs/combat.md`. Le
 préréglage en cours est l'attribut `MovementPreset` de `Workspace`, **côté client** : l'écrire dans le DataModel
 Client (console, MCP) change de préréglage, et les lignes `[inertie]` portent sa lettre. Ne pas l'écrire côté
 serveur : la touche l'écrit chez le client sans que le serveur le sache, et réécrire au serveur la valeur qu'il a déjà

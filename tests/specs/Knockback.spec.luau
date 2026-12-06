@@ -7,7 +7,8 @@ return function(T, Loader)
 	local CombatPresets = loader:require("src/shared/CombatPresets")
 	local Characters = loader:require("src/shared/Characters")
 
-	local TUNING = CombatConfig.TUNING
+	-- Réglages neutres : les tests de la formule ne dépendent pas du réglage global retenu (CombatConfig.TUNING)
+	local TUNING = { knockbackScale = 1, hitlagScale = 1 }
 	local REFERENCE = CombatConfig.WEIGHT_REFERENCE
 	local HIT = { damage = 10, angle = 30, baseKnockback = 40, knockbackGrowth = 50, hitlag = 6 }
 
@@ -87,15 +88,33 @@ return function(T, Loader)
 			)
 		end)
 
-		T.it("applique les préréglages de force d'éjection et d'arrêt sur image", function()
-			local strong = CombatPresets.tuning({ knockback = "C" })
-			local weak = CombatPresets.tuning({ knockback = "B" })
+		T.it("applique la force d'éjection globale, celle retenue comme celle de chaque préréglage", function()
+			local neutral = Knockback.speed(HIT, 100, REFERENCE, TUNING)
 			T.expectNear(
-				Knockback.speed(HIT, 100, REFERENCE, strong),
-				Knockback.speed(HIT, 100, REFERENCE, TUNING) * strong.knockbackScale
+				Knockback.speed(HIT, 100, REFERENCE, CombatConfig.TUNING),
+				neutral * CombatConfig.TUNING.knockbackScale
 			)
-			T.expect(Knockback.speed(HIT, 100, REFERENCE, weak) < Knockback.speed(HIT, 100, REFERENCE, TUNING))
+			local group = CombatPresets.group("knockback")
+			local scales = {}
+			for _, preset in group.presets do
+				local tuning = CombatPresets.tuning({ knockback = preset.id })
+				T.expectNear(Knockback.speed(HIT, 100, REFERENCE, tuning), neutral * tuning.knockbackScale)
+				T.expect(not scales[tuning.knockbackScale], "deux préréglages de même force : " .. preset.id)
+				scales[tuning.knockbackScale] = true
+				-- Plus de force : plus d'étourdissement, le vol dure plus longtemps
+				T.expect(
+					Knockback.launch(HIT, 100, REFERENCE, 1, 1, tuning).hitstun
+						== Knockback.hitstun(HIT, neutral * tuning.knockbackScale)
+				)
+			end
+		end)
+
+		T.it("applique les préréglages d'arrêt sur image", function()
 			T.expectEqual(Knockback.hitlag(HIT, TUNING), 6)
+			T.expectEqual(
+				Knockback.hitlag(HIT, CombatPresets.tuning({ hitlag = "A" })),
+				6 * CombatConfig.TUNING.hitlagScale
+			)
 			T.expectEqual(Knockback.hitlag(HIT, CombatPresets.tuning({ hitlag = "B" })), 0)
 			T.expectEqual(Knockback.hitlag(HIT, CombatPresets.tuning({ hitlag = "C" })), 12)
 		end)
@@ -141,11 +160,16 @@ return function(T, Loader)
 		end)
 
 		T.it("garde le réglage en place sans lettre ou avec une lettre inconnue", function()
-			for key, value in CombatConfig.TUNING do
+			local before = table.clone(CombatConfig.TUNING)
+			for key, value in before do
 				T.expectEqual(CombatPresets.tuning({})[key], value)
 				T.expectEqual(CombatPresets.tuning({ knockback = "Z", hitlag = 3 })[key], value)
 			end
-			T.expectEqual(CombatConfig.TUNING.knockbackScale, 1, "CombatConfig.TUNING n'est pas modifié")
+			-- Appliquer un préréglage ne modifie pas le réglage en place
+			CombatPresets.tuning({ knockback = "B", hitlag = "C" })
+			for key, value in before do
+				T.expectEqual(CombatConfig.TUNING[key], value, "CombatConfig.TUNING modifié : " .. key)
+			end
 		end)
 
 		T.it("passe au préréglage suivant et revient au premier après le dernier", function()

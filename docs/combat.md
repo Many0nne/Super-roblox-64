@@ -137,8 +137,10 @@ vitesse = (base + croissance × pourcentage / 100) × (100 / poids) ^ 0,6 × for
 
 - `pourcentage` : celui de la cible **après** le coup. La vitesse croît donc avec lui, et décroît avec le poids
   (`Knockback.weightFactor` : 1 au poids de référence 100 ; 0,85 à 130 ; 1,24 à 70).
+- `force globale` : `CombatConfig.TUNING.knockbackScale`, **0,8** (choix de l'utilisateur du 2026-12-06, voir
+  « Comparer des réglages en jeu »). Les valeurs `base + croissance` du kit s'entendent avant ce facteur.
 - Direction : l'angle du coup, miroir selon le regard de l'attaquant (ou le côté de la cible pour `away`).
-- **Étourdissement** : `8 + 0,42 × vitesse` ticks, plus `stun` du coup. Coup d'élan : 25 ticks à 0 %, 54 à 150 %.
+- **Étourdissement** : `8 + 0,42 × vitesse` ticks, plus `stun` du coup. Coup d'élan : 22 ticks à 0 %, 45 à 150 %.
 - **Arrêt sur image** : `hitlag` du coup × réglage global, pour l'attaquant comme pour la cible.
 
 Vol pendant l'étourdissement (`Knockback.tumbleStats`) : c'est la simulation du déplacement, rejouée avec des stats
@@ -245,15 +247,15 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît |
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable) et les zones actives du coup local (rouges) |
-| `O`, `I` | Préréglage suivant : force d'éjection, arrêt sur image |
+| `V`, `B` | Préréglage suivant : force d'éjection, arrêt sur image |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés et relevé d'éjection dans la console |
 
 - `Participant` vrai (par défaut) : le mannequin compte dans la partie, avec 3 vies. Faux : il réapparaît sans fin et
   la partie se joue sans lui, pour enchaîner des mesures.
 - Réécrire la même valeur dans un attribut ne déclenche rien : écrire `nil` puis la valeur.
-- Sonde : `[éjection] Coup d'élan de … sur Mannequin à 50 % : 63.4 studs/s à 38°, étourdi 35 ticks, éloignement max
-  28.8 studs (dx 28.8, dy 8.1), repos à +28.8 studs en 1.13 s`. Le relevé va de l'impact au repos au sol, ou à la
+- Sonde : `[éjection] Coup d'élan de … sur Mannequin à 50 % : 50.8 studs/s à 38°, étourdi 29 ticks, éloignement max
+  19.0 studs (dx 19.0, dy 5.2), repos à +19.0 studs en 0.95 s`. Le relevé va de l'impact au repos au sol, ou à la
   sortie des limites. Le client écrit le même relevé pour le joueur local.
 
 ### Comparer des réglages en jeu
@@ -264,42 +266,63 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 réglage en place ; une fois le choix fait, reporter la valeur dans `CombatConfig.TUNING` (ou dans les coups) et ne
 laisser que `A`.
 
-| Groupe | Touche | A | B | C |
+| Groupe | Touche | A (en place) | B | C |
 |---|---|---|---|---|
-| Force d'éjection | `O` | × 1 | × 0,8 | × 1,25 |
-| Arrêt sur image | `I` | × 1 (3 à 8 ticks selon le coup) | aucun | × 2 |
+| Force d'éjection | `V` | × 0,8 | × 1 | × 0,65 |
+| Arrêt sur image | `B` | × 1 (3 à 8 ticks selon le coup) | aucun | × 2 |
 
 `lune run tools/measure-combat.luau Novice knockback=B` mesure un préréglage avant de le retenir.
+
+Choix du 2026-12-06 : force d'éjection × 0,8 et arrêt sur image × 1, sur les variantes proposées alors (× 1,
+× 0,8, × 1,25 ; arrêt × 1, aucun, × 2). L'utilisateur a joué une partie de 13 minutes au réglage × 1, mais **n'a
+pas pu comparer en jeu** : la touche `O` de l'outil ne répondait pas chez lui (voir les pièges). Il a retenu × 0,8
+sur recommandation, parce que le retour vers le stage est court tant qu'il n'y a pas d'accroche au rebord
+(issue #22). Les variantes restent donc en place, sur d'autres touches, pour une vraie comparaison : `B` est le
+réglage de sa partie.
 
 ## Mesures
 
 `lune run tools/measure-combat.luau` rejoue la simulation : cible `Novice` au repos sur le sol, sans direction tenue,
 attaquant tourné vers +X. À relancer après chaque réglage.
 
-Éloignement maximal du point d'impact (studs) :
+Éloignement maximal du point d'impact (studs), réglage en place (force d'éjection × 0,8) :
 
 | Coup | 0 % | 50 % | 100 % | 150 % |
 |---|---|---|---|---|
-| Direct | 1,5 | 2,1 | 2,8 | 3,5 |
-| Coup d'élan | 12,1 | 28,8 | sorti | sorti |
-| Montant | 10,7 | 30,0 | 58,9 | sorti |
-| Balayage | 6,2 | 9,9 | 14,4 | 19,7 |
-| Toupie | 2,9 | 6,4 | 11,2 | 17,5 |
-| Fauchée | 6,9 | 17,8 | 31,5 | sorti |
-| Ruade | 8,9 | 23,4 | sorti | sorti |
-| Percée | 6,6 | 19,5 | 39,0 | 65,0 |
-| Talon plongeant (cible au sol : rebond) | 2,3 | 7,0 | 14,3 | 24,1 |
+| Direct | 1,0 | 1,3 | 1,7 | 2,2 |
+| Coup d'élan | 7,6 | 19,0 | 33,8 | sorti |
+| Montant | 6,8 | 19,2 | 37,7 | 62,3 |
+| Balayage | 3,9 | 6,3 | 9,2 | 12,6 |
+| Toupie | 1,8 | 4,0 | 7,0 | 10,9 |
+| Fauchée | 4,3 | 11,2 | 20,7 | 32,4 |
+| Ruade | 5,5 | 15,5 | 28,5 | sorti |
+| Percée | 4,2 | 12,4 | 24,9 | 41,6 |
+| Talon plongeant (cible au sol : rebond) | 1,4 | 4,4 | 9,1 | 15,4 |
+
+Vitesse d'éjection (studs/s) et étourdissement (ticks), réglage en place :
+
+| Coup | 0 % | 50 % | 100 % | 150 % |
+|---|---|---|---|---|
+| Direct | 15, 14 | 17, 15 | 19, 16 | 22, 17 |
+| Coup d'élan | 32, 22 | 51, 29 | 69, 37 | 88, 45 |
+| Montant | 36, 23 | 60, 33 | 84, 43 | 108, 53 |
+| Balayage | 28, 20 | 35, 23 | 42, 26 | 50, 29 |
+| Toupie | 18, 16 | 26, 19 | 34, 22 | 42, 26 |
+| Fauchée | 25, 18 | 39, 25 | 54, 31 | 68, 37 |
+| Ruade | 28, 20 | 45, 27 | 63, 34 | 81, 42 |
+| Percée | 28, 20 | 48, 28 | 68, 37 | 88, 45 |
+| Talon plongeant | 24, 18 | 42, 26 | 60, 33 | 77, 40 |
 
 Pourcentage, avant le coup, à partir duquel une cible **inerte** placée au centre du sol sort des limites :
 
-| Coup | Réglage en place | Éjection × 0,8 | Éjection × 1,25 |
+| Coup | A : en place (× 0,8) | B : × 1 | C : × 0,65 |
 |---|---|---|---|
-| Coup d'élan | 77 % | 117 % | 44 % |
-| Ruade | 93 % | 136 % | 58 % |
-| Fauchée | 127 % | 180 % | 84 % |
-| Montant | 148 % | 203 % | 103 % |
-| Percée | 197 % | 263 % | 143 % |
-| Toupie | 295 % | au-delà de 300 % | 213 % |
+| Coup d'élan | 117 % | 77 % | 165 % |
+| Ruade | 136 % | 93 % | 185 % |
+| Fauchée | 180 % | 127 % | 241 % |
+| Montant | 203 % | 148 % | 267 % |
+| Percée | 263 % | 197 % | au-delà de 300 % |
+| Toupie | au-delà de 300 % | 295 % | au-delà de 300 % |
 
 Une cible inerte « sort » le plus souvent en glissant hors du sol puis en tombant : elle ne freine pas et ne saute
 pas. Un joueur qui tient la direction du stage et garde son saut en l'air survit plus longtemps.
@@ -307,16 +330,22 @@ pas. Un joueur qui tient la direction du stage et garde son saut en l'air survit
 ### Mesures en jeu
 
 Playtest Studio du 2026-12-06 (clavier simulé par le MCP, sonde `CombatProbe`), mannequin hors partie posé à côté du
-joueur, 4 pourcentages par coup. Les 36 relevés sont **identiques à la simulation** (le mannequin tourne la même
-fonction sur le serveur) : même tableau que ci-dessus. Seules les durées de sortie dépendent de la position de la
-cible : Coup d'élan à 150 %, sorti en 2,87 s en jeu avec la cible en x = -6,5 ; la simulation donne 2,87 s avec
-`x=-6.5` et 2,65 s au centre.
+joueur, 4 pourcentages par coup. Tous les relevés sont **identiques à la simulation** (le mannequin tourne la même
+fonction sur le serveur) :
+
+- les neuf coups, 36 relevés, avec le premier réglage (force d'éjection × 1, aujourd'hui le préréglage `B`) ;
+- après le choix de l'utilisateur, Coup d'élan et Montant, 8 relevés, avec le réglage en place (× 0,8) : 7,6 / 19,0 /
+  33,8 / sorti en 2,52 s, et 6,8 / 19,2 / 37,7 / 62,3 studs.
+
+Seules les durées de sortie dépendent de la position de la cible (à × 1, Coup d'élan à 150 % : sorti en 2,87 s en jeu
+avec la cible en x = -6,5 ; la simulation donne 2,87 s avec `x=-6.5` et 2,65 s au centre).
 
 | Vérification en jeu | Résultat |
 |---|---|
 | Chaque coup touche le mannequin (9 coups × 4 pourcentages) | 36 sur 36 après les deux corrections ci-dessous |
 | Arrêt sur image, Direct qui touche | état `Attack` pendant 0,300 s (15 + 3 ticks) ; 0,349 s avec le préréglage × 2 (15 + 6) |
-| Force d'éjection, préréglage × 1,25, Direct à 0 % | 22,7 studs/s et 2,4 studs, contre 18,2 et 1,5 |
+| Force d'éjection, Coup d'élan à 50 % | 19,0 studs à × 0,8 (en place), 28,8 à × 1 ; Direct à 0 % : 1,5 stud à × 1, 2,4 à × 1,25 |
+| Touches de debug, pressées au clavier simulé | `V` et `B` changent le préréglage, `U` le pourcentage du mannequin, `H` l'affichage des zones |
 | Poses pendant un vrai coup | épaule droite à 95° pendant le Direct, 175° pendant le Montant (valeurs des données) |
 | Vie perdue par le mannequin, hors limites | 3 → 2 → 1 → 0 ; réapparition 1,02 s après, invulnérable |
 | Vie perdue par le joueur (sorti en courant hors du stage) | 3 → 2 → 1 → 0 ; réapparition 1,02 s après, invulnérable 2,0 s |
@@ -358,6 +387,13 @@ latence), et la manette.
 - **Sans plafond propre, un coup vers le bas n'envoie pas plus vite qu'une chute** : la simulation borne la vitesse
   de chute à `maxFallSpeed`. D'où `TUMBLE_MAX_FALL_SPEED`. À la fin de l'étourdissement, la chute revient d'un coup
   à 45 studs/s.
+- **Touches de l'outil de préréglages : `O` et `I` n'ont pas répondu chez l'utilisateur**, qui n'a donc pas pu
+  comparer les variantes. Cause **non établie** : au clavier simulé du MCP, `O` et `I` changent bien le préréglage
+  (appui reçu avec `gameProcessed` faux, aucune action liée à ces touches, pas de `PlayerModule` chargé). Deux
+  pistes : une confusion de lecture (`O` et zéro, `I` et `l` ou `1`), ou un comportement propre à un vrai clavier.
+  Les touches sont passées à `V` et `B`, vérifiées au clavier simulé seulement : à confirmer sur un vrai clavier.
+  Deux règles à garder : **vérifier une touche de debug en la pressant** (un attribut écrit par le MCP ne prouve
+  rien sur la touche), et choisir des lettres qui ne se lisent pas comme un chiffre.
 - **Ne pas lire `Transform` dans `PreSimulation` pour vérifier une pose** : les fonctions branchées sur un même
   signal ne s'exécutent pas dans l'ordre de branchement, la lecture peut passer avant l'écriture. Lire dans
   `PostSimulation` (c'est ainsi que les poses ont été vérifiées).

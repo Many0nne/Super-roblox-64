@@ -24,9 +24,11 @@ local PresetSwitcher = {}
 -- Touches du groupe de mouvement, et touche de chaque groupe de combat (identifiant du groupe -> touche)
 local MOVEMENT_KEYS = { Enum.KeyCode.P, Enum.KeyCode.ButtonSelect }
 local MOVEMENT_KEY_HINT = "P ou Select"
+-- Des lettres qui ne se lisent pas comme un chiffre : les premières touches, O et I, n'ont pas répondu chez
+-- l'utilisateur (cause non établie, voir les pièges de docs/combat.md)
 local COMBAT_KEYS: { [string]: Enum.KeyCode } = {
-	knockback = Enum.KeyCode.O,
-	hitlag = Enum.KeyCode.I,
+	knockback = Enum.KeyCode.V,
+	hitlag = Enum.KeyCode.B,
 }
 
 local GUI_NAME = "DebugPresets"

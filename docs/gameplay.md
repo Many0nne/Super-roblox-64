@@ -70,9 +70,11 @@ Choix techniques qui en découlent :
     étourdissement proportionnel à la force ; pendant le vol, gravité allégée, frottement, influence légère de la
     direction tenue. Arrivée vite au sol, la cible rebondit ; lentement, elle s'y pose et finit son étourdissement.
   - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
-  - Valeurs de départ, à régler au ressenti : le Coup d'élan sort une cible inerte depuis le centre du stage à
-    partir de 77 %, le Montant à partir de 148 %. Force d'éjection globale et arrêt sur image se comparent en jeu par
-    préréglages.
+  - Force d'éjection globale × 0,8 et arrêt sur image de 3 à 8 images selon le coup : choix de l'utilisateur du
+    2026-12-06, après une partie de 13 minutes au réglage × 1 et sur recommandation (il n'a pas pu comparer les
+    variantes en jeu, la touche de l'outil ne répondant pas chez lui ; elles restent proposées, touches `V` et `B`).
+    À ce réglage, le Coup d'élan sort une cible inerte depuis le centre du stage à partir de 117 %, le Montant à
+    partir de 203 %.
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
   d'apparition, cadre de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
 - **Premier stage (test) :** un sol principal et deux plateformes traversables à des hauteurs différentes, en blocs
