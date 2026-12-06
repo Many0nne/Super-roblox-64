@@ -1,0 +1,208 @@
+-- Kit de coups du premier personnage : « coups de base », sans coup spécial ni coup chargé. Valeurs conçues pour
+-- ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles et mesures dans docs/combat.md,
+-- `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
+-- Zones : x vers l'avant et y vers le haut depuis les pieds. Poses : rotations en degrés (x positif lève un membre
+-- vers l'avant, négatif vers l'arrière), provisoires en attendant les animations originales.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Types = require(ReplicatedStorage.Shared.Combat.Types)
+
+local Moves: Types.MoveSet = {
+	-- Direct : le plus rapide du kit, faible, soulève à peine. Sert à interrompre et à ouvrir un enchaînement.
+	GroundNeutral = {
+		id = "GroundNeutral",
+		label = "Direct",
+		air = false,
+		startup = 3,
+		active = 3,
+		recovery = 9,
+		hit = { damage = 3, angle = 68, baseKnockback = 18, knockbackGrowth = 6, hitlag = 3 },
+		hitboxes = {
+			{ shape = "circle", x = 1.9, y = 3.6, radius = 1.2 },
+		},
+		pose = {
+			RightShoulder = { 95, 0, 0 },
+			LeftShoulder = { -30, 0, 0 },
+			Waist = { -5, -20, 0 },
+		},
+	},
+	-- Coup d'élan : lent et fort, grande portée devant. Le coup qui sort du stage à haut pourcentage.
+	GroundForward = {
+		id = "GroundForward",
+		label = "Coup d'élan",
+		air = false,
+		startup = 14,
+		active = 4,
+		recovery = 22,
+		hit = { damage = 14, angle = 38, baseKnockback = 34, knockbackGrowth = 46, hitlag = 8 },
+		hitboxes = {
+			{ shape = "circle", x = 2.9, y = 3.1, radius = 1.6 },
+			{ shape = "circle", x = 1.2, y = 3.1, radius = 1.2 },
+		},
+		pose = {
+			RightShoulder = { 100, 0, 0 },
+			LeftShoulder = { 100, 0, 0 },
+			Waist = { -22, 0, 0 },
+			LeftHip = { 35, 0, 0 },
+			LeftKnee = { -35, 0, 0 },
+			RightHip = { -30, 0, 0 },
+		},
+	},
+	-- Montant : anti-aérien, couvre le dessus de la tête, envoie à la verticale.
+	GroundUp = {
+		id = "GroundUp",
+		label = "Montant",
+		air = false,
+		startup = 6,
+		active = 5,
+		recovery = 15,
+		hit = { damage = 8, angle = 86, baseKnockback = 40, knockbackGrowth = 60, hitlag = 5 },
+		hitboxes = {
+			{ shape = "circle", x = 0.5, y = 6.3, radius = 1.6 },
+			-- Le bras part de devant : il touche aussi un adversaire au contact pendant les deux premiers ticks
+			{ shape = "circle", x = 1.4, y = 4.4, radius = 1.1, from = 7, to = 8 },
+		},
+		pose = {
+			RightShoulder = { 175, 0, 0 },
+			LeftShoulder = { -25, 0, 0 },
+			Waist = { 10, 0, 0 },
+			Neck = { 18, 0, 0 },
+		},
+	},
+	-- Balayage : touche au ras du sol, loin devant, et soulève la cible juste au-dessus de soi pour la suite.
+	GroundDown = {
+		id = "GroundDown",
+		label = "Balayage",
+		air = false,
+		startup = 5,
+		active = 4,
+		recovery = 14,
+		hit = { damage = 6, angle = 76, baseKnockback = 34, knockbackGrowth = 18, hitlag = 4 },
+		hitboxes = {
+			{ shape = "box", x = 2.1, y = 0.8, halfWidth = 2.1, halfHeight = 0.8 },
+		},
+		pose = {
+			Root = { 0, 0, 0, 0, -1, 0 },
+			Waist = { -25, 0, 0 },
+			LeftHip = { 75, 0, 0 },
+			LeftKnee = { -110, 0, 0 },
+			RightHip = { 85, 0, 0 },
+			LeftShoulder = { -40, 0, 0 },
+			RightShoulder = { -40, 0, 0 },
+		},
+	},
+	-- Toupie : touche tout autour du corps pendant longtemps, faible. Le coup aérien sûr, qui repousse du côté
+	-- où se trouve la cible.
+	AirNeutral = {
+		id = "AirNeutral",
+		label = "Toupie",
+		air = true,
+		startup = 3,
+		active = 12,
+		recovery = 12,
+		landingLag = 6,
+		hit = { damage = 5, angle = 48, baseKnockback = 22, knockbackGrowth = 20, hitlag = 3, away = true },
+		hitboxes = {
+			-- Les zones des coups aériens horizontaux descendent sous les pieds : lancés pendant un saut court
+			-- (sommet à 5,5 studs), ils atteignent encore une cible debout au sol (5,2 studs)
+			{ shape = "circle", x = 0, y = 1.9, radius = 2.5 },
+		},
+		pose = {
+			RightShoulder = { 90, 0, 0 },
+			LeftShoulder = { -90, 0, 0 },
+			RightHip = { -50, 0, 0 },
+			LeftHip = { 50, 0, 0 },
+		},
+	},
+	-- Fauchée : jambe tendue devant et vers le bas, bonne portée, éjection moyenne. Le coup aérien d'approche.
+	AirForward = {
+		id = "AirForward",
+		label = "Fauchée",
+		air = true,
+		startup = 7,
+		active = 4,
+		recovery = 16,
+		landingLag = 9,
+		hit = { damage = 9, angle = 40, baseKnockback = 28, knockbackGrowth = 36, hitlag = 5 },
+		hitboxes = {
+			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
+		},
+		pose = {
+			RightHip = { 62, 0, 0 },
+			LeftHip = { -25, 0, 0 },
+			LeftKnee = { -45, 0, 0 },
+			Waist = { 15, 0, 0 },
+			RightShoulder = { -45, 0, 0 },
+			LeftShoulder = { -45, 0, 0 },
+		},
+	},
+	-- Ruade : les deux jambes dans le dos, fenêtre courte, le coup aérien le plus fort à l'horizontale.
+	AirBack = {
+		id = "AirBack",
+		label = "Ruade",
+		air = true,
+		startup = 6,
+		active = 3,
+		recovery = 17,
+		landingLag = 10,
+		hit = { damage = 11, angle = 142, baseKnockback = 30, knockbackGrowth = 44, hitlag = 6 },
+		hitboxes = {
+			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
+		},
+		pose = {
+			RightHip = { -68, 0, 0 },
+			LeftHip = { -52, 0, 0 },
+			Waist = { -30, 0, 0 },
+			RightShoulder = { 60, 0, 0 },
+			LeftShoulder = { 60, 0, 0 },
+		},
+	},
+	-- Percée : bras au-dessus de la tête, envoie à la verticale. Pour poursuivre une cible soulevée ou l'achever
+	-- près du plafond.
+	AirUp = {
+		id = "AirUp",
+		label = "Percée",
+		air = true,
+		startup = 5,
+		active = 5,
+		recovery = 14,
+		landingLag = 7,
+		hit = { damage = 7, angle = 84, baseKnockback = 32, knockbackGrowth = 50, hitlag = 4 },
+		hitboxes = {
+			{ shape = "circle", x = 0.3, y = 6.1, radius = 1.6 },
+		},
+		pose = {
+			RightShoulder = { 170, 0, 0 },
+			LeftShoulder = { 170, 0, 0 },
+			Neck = { 18, 0, 0 },
+			RightHip = { -15, 0, 0 },
+			LeftHip = { -15, 0, 0 },
+		},
+	},
+	-- Talon plongeant : lent, touche sous les pieds et envoie vers le bas. Risqué ; fatal sur une cible hors du
+	-- stage, et fait rebondir une cible au sol.
+	AirDown = {
+		id = "AirDown",
+		label = "Talon plongeant",
+		air = true,
+		startup = 12,
+		active = 4,
+		recovery = 20,
+		landingLag = 14,
+		hit = { damage = 10, angle = 282, baseKnockback = 26, knockbackGrowth = 44, hitlag = 7 },
+		hitboxes = {
+			{ shape = "circle", x = 0.3, y = -0.4, radius = 1.5 },
+		},
+		pose = {
+			RightHip = { 20, 0, 0 },
+			LeftHip = { 20, 0, 0 },
+			RightKnee = { -10, 0, 0 },
+			LeftKnee = { -10, 0, 0 },
+			RightShoulder = { 150, 0, 0 },
+			LeftShoulder = { 150, 0, 0 },
+			Waist = { 8, 0, 0 },
+		},
+	},
+}
+
+return Moves

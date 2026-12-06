@@ -1,5 +1,8 @@
--- Format commun des personnages : des données simples, lues par la simulation de mouvement (Shared.Movement).
--- Ajouter un personnage = une table de ce format, enregistrée dans Shared.Characters. Les coups viendront avec le combat.
+-- Format commun des personnages : des données simples, lues par la simulation de mouvement (Shared.Movement) et de
+-- combat (Shared.Combat). Ajouter un personnage = une table de ce format, enregistrée dans Shared.Characters.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
 
 -- Stats de mouvement. Distances en studs, vitesses en studs/s, accélérations en studs/s², durées en ticks de
 -- simulation (1 tick = 1/60 s, cf. MovementConfig.TICK_RATE).
@@ -47,7 +50,7 @@ export type MovementStats = {
 	bodyHalfWidth: number,
 	bodyHeight: number,
 
-	-- Poids : lu par l'éjection, qui arrive avec le combat
+	-- Poids : plus il est élevé, moins un coup éjecte loin (Shared.Combat.Knockback)
 	weight: number,
 }
 
@@ -56,6 +59,12 @@ export type Character = {
 	movement: MovementStats,
 	-- Jeu d'animations du personnage (clé du registre `Shared.Animations`)
 	animationSet: string,
+	-- Boîte dans laquelle le personnage peut être touché
+	hurtbox: CombatTypes.Hurtbox,
+	-- Kit de coups : un coup par emplacement (Shared.Combat.Moves.Slots)
+	moves: CombatTypes.MoveSet,
+	-- Poses provisoires des états de combat sans coup (clé : état de Shared.Combat.Fighter.States)
+	poses: { [string]: CombatTypes.Pose },
 }
 
 return {}

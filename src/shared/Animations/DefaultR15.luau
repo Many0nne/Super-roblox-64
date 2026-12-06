@@ -42,6 +42,14 @@ local DefaultR15: Types.AnimationSet = {
 		FastFall = { clip = "Fall", fade = 0.1, rate = 1.8 },
 		-- Pas de piste d'atterrissage dans les pistes par défaut : retour direct à la pose de repos
 		Land = { clip = "Idle", fade = 0.08 },
+
+		-- États de combat : la piste sert de fond, les poses provisoires des coups tournent les articulations
+		-- par-dessus (Client.PoseController, docs/combat.md)
+		Attack = { clip = "Idle", fade = 0.05 },
+		AirAttack = { clip = "Fall", fade = 0.05 },
+		AttackLand = { clip = "Idle", fade = 0.08 },
+		Tumble = { clip = "Fall", fade = 0.05, rate = 1.6 },
+		Stunned = { clip = "Idle", fade = 0.05 },
 	},
 }
 

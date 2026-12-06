@@ -1,4 +1,4 @@
--- Point d'entrée du client : démarre la caméra, les contrôles, les animations et l'interface.
+-- Point d'entrée du client : démarre la caméra, les contrôles, le combat, les animations et l'interface.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -10,9 +10,13 @@ local Stages = require(Shared.Stages)
 local AnimationController = require(script.Parent.AnimationController)
 local AnimationProbe = require(script.Parent.Debug.AnimationProbe)
 local CameraController = require(script.Parent.CameraController)
+local CombatController = require(script.Parent.CombatController)
 local DummyControls = require(script.Parent.Debug.DummyControls)
+local HitboxDisplay = require(script.Parent.Debug.HitboxDisplay)
+local HudController = require(script.Parent.HudController)
 local MovementController = require(script.Parent.MovementController)
 local MovementProbe = require(script.Parent.Debug.MovementProbe)
+local PoseController = require(script.Parent.PoseController)
 local PresetSwitcher = require(script.Parent.Debug.PresetSwitcher)
 
 -- Le serveur construit le stage et l'identifie par un attribut du dossier
@@ -22,11 +26,16 @@ local stage = Stages[stageFolder:GetAttribute(GameConfig.STAGE_ID_ATTRIBUTE)]
 CameraController.start(stage)
 MovementController.start(stage)
 AnimationController.start()
+PoseController.start()
+-- Ils attendent ce que le serveur publie (RemoteEvent du combat, état de la partie) : sans bloquer le reste
+task.spawn(CombatController.start, stage)
+task.spawn(HudController.start)
 
 -- Outils de debug : jamais dans le jeu publié
 if RunService:IsStudio() then
 	MovementProbe.start()
 	AnimationProbe.start()
+	HitboxDisplay.start()
 	task.spawn(PresetSwitcher.start)
 	task.spawn(DummyControls.start)
 end

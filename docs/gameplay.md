@@ -7,7 +7,8 @@ Règles et valeurs du jeu. Ce document décrit ce qui est décidé ; les valeurs
 - **Plan de combat :** tout se joue dans le plan X/Y (`GameConfig.PLANE_Z`), vu de profil par une caméra qui ne tourne pas.
 - **Dégâts en pourcentage :** un coup ajoute des dégâts au pourcentage de la cible ; plus il est haut, plus le coup
   suivant l'éjecte loin. Il n'y a pas de barre de vie.
-- **Vie perdue :** un combattant qui sort des limites du stage (haut, bas, côtés) perd une vie et réapparaît.
+- **Vie perdue :** un combattant qui sort des limites du stage (haut, bas, côtés) perd une vie et réapparaît ; sans
+  vie il est éliminé, et le dernier en jeu gagne.
 - **Stage :** un sol principal plein et des plateformes traversables (on monte à travers, on descend en appuyant vers
   le bas).
 - **Personnages :** chacun a ses stats de mouvement (vitesse, poids, sauts, vitesse de chute) et son kit de coups.
@@ -20,8 +21,8 @@ Décisions de l'utilisateur (2026-12-06) :
   à l'écran, sans sortir des limites du stage.
 - **Contrôles :** clavier et manette pour la première version jouable, tactile plus tard. Clavier : Q/D (et A/D en
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
-  J attaque, K spécial, L bouclier réservés au combat. Manette : stick gauche ou croix déplacer, A ou Y sauter, stick
-  ou croix vers le bas descendre ; X attaque, B spécial, L1/R1 bouclier réservés au combat.
+  J attaque ; K spécial et L bouclier réservés à la suite du combat. Manette : stick gauche ou croix déplacer, A ou Y
+  sauter, stick ou croix vers le bas descendre ; X attaque ; B spécial et L1/R1 bouclier réservés.
 - **Mouvement du premier personnage :** marche, course, saut court ou haut selon la durée d'appui, double saut, chute
   rapide, traversée des plateformes par le bas et descente avec la touche bas. Accroche au rebord, bouclier et esquive
   viennent avec le combat.
@@ -29,6 +30,9 @@ Décisions de l'utilisateur (2026-12-06) :
   ressenti ; les animations originales (Blender) font l'objet d'un chantier à part, validé sur vidéo.
 - **Rig basique identique pour tous :** le personnage du joueur est remplacé par un rig commun, pas son avatar (ni
   ses vêtements, ni ses proportions). Plus simple pour les animations et les hitbox.
+- **Première passe de combat** (issue #17) : kit « coups de base », sans coup spécial ni coup chargé : au sol neutre,
+  avant, haut, bas ; en l'air neutre, avant, arrière, haut, bas. 3 vies par joueur, le dernier en jeu gagne, puis la
+  partie recommence. Bouclier, esquive, saisie et accroche au rebord viennent ensuite.
 
 Choix techniques qui en découlent :
 
@@ -55,6 +59,22 @@ Choix techniques qui en découlent :
     0,22 s et 0,43 s) ; sans direction, l'air freine peu (10 studs/s par seconde).
   - Saut en l'air : il annule l'élan contraire à la direction tenue mais ne renvoie plus d'un coup dans l'autre sens.
   - Inchangés : course 24, marche 10, hauteurs et durées des sauts, chute 45 et chute rapide 70.
+- **Combat** (issue #17 ; format, formules, mesures et pièges dans `docs/combat.md`) :
+  - Un coup est une table de données (durées en images, zones, dégâts, angle, éjection, arrêt sur image) ; le kit de
+    `Novice` compte neuf coups, chacun avec un rôle : Direct (rapide et faible), Coup d'élan (lent et fort), Montant
+    (anti-aérien), Balayage (soulève), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
+    (verticale), Talon plongeant (vers le bas).
+  - Un coup au sol immobilise (le combattant glisse sur son élan) ; un coup aérien garde l'élan et s'interrompt à
+    l'atterrissage, avec une courte récupération.
+  - Éjection : la vitesse croît avec le pourcentage de la cible après le coup et décroît avec son poids ;
+    étourdissement proportionnel à la force ; pendant le vol, gravité allégée, frottement, influence légère de la
+    direction tenue. Arrivée vite au sol, la cible rebondit ; lentement, elle s'y pose et finit son étourdissement.
+  - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
+  - Force d'éjection globale × 0,8 et arrêt sur image de 3 à 8 images selon le coup : choix de l'utilisateur du
+    2026-12-06, après une partie de 13 minutes au réglage × 1 et sur recommandation (il n'a pas pu comparer les
+    variantes en jeu, la touche de l'outil ne répondant pas chez lui ; elles restent proposées, touches `V` et `B`).
+    À ce réglage, le Coup d'élan sort une cible inerte depuis le centre du stage à partir de 117 %, le Montant à
+    partir de 203 %.
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
   d'apparition, cadre de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
 - **Premier stage (test) :** un sol principal et deux plateformes traversables à des hauteurs différentes, en blocs
@@ -65,7 +85,8 @@ Choix techniques qui en découlent :
 1. Stage de test et caméra dynamique.
 2. Mouvement du premier personnage.
 3. Animations provisoires branchées sur les états.
-4. Combat : coups, pourcentages, éjection, vies, bouclier, esquive, accroche au rebord.
+4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; puis bouclier (issue #18), esquive,
+   saisie, accroche au rebord.
 5. Personnages : format de kit en données, deuxième personnage.
 6. Partie : sélection du personnage, règles, HUD, fin de partie.
 7. Bots, puis partie avec des joueurs au hasard (matchmaking).

@@ -4,12 +4,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Fighter = require(Shared.Combat.Fighter)
 local InputConfig = require(Shared.InputConfig)
-local Movement = require(Shared.Movement)
 
--- Entrées d'un tick : celles du mouvement, plus les touches de combat (lues, sans effet pour l'instant).
-export type Input = Movement.Input & {
-	attack: boolean,
+-- Entrées d'un tick : celles du combattant (déplacement, haut, attaque), plus les touches réservées à la suite du
+-- combat (lues, sans effet pour l'instant).
+export type Input = Fighter.Input & {
 	special: boolean,
 	shield: boolean,
 }
@@ -22,7 +22,7 @@ local GAMEPAD_BUTTONS = InputConfig.GAMEPAD
 
 -- Appuis survenus depuis la dernière lecture : un appui plus court qu'un tick, ou fait sur une seconde touche de
 -- saut alors que la première est tenue, n'est ainsi jamais perdu
-local pressed = { jump = false, down = false }
+local pressed = { jump = false, down = false, attack = false }
 local stickWasDown = false
 
 -- Cette méthode permet de savoir si une touche fait partie d'une liste lorsqu'un appui est reçu.
@@ -81,10 +81,10 @@ end
 -- Cette méthode permet d'oublier les appuis retenus lorsqu'aucun personnage n'est en jeu : un appui fait pendant
 -- la réapparition ne doit pas faire sauter le personnage dès qu'il apparaît.
 function InputReader.clear()
-	pressed.jump, pressed.down = false, false
+	pressed.jump, pressed.down, pressed.attack = false, false, false
 end
 
--- Cette méthode permet de retenir les appuis sur saut et sur bas lorsque le client démarre, pour les servir au
+-- Cette méthode permet de retenir les appuis sur saut, bas et attaque lorsque le client démarre, pour les servir au
 -- prochain tick de simulation même s'ils sont très courts ; les appuis pris par l'interface (chat) sont ignorés.
 function InputReader.start()
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -98,6 +98,8 @@ function InputReader.start()
 			pressed.jump = true
 		elseif contains(KEYBOARD_KEYS.down, keyCode) or contains(GAMEPAD_BUTTONS.down, keyCode) then
 			pressed.down = true
+		elseif contains(KEYBOARD_KEYS.attack, keyCode) or contains(GAMEPAD_BUTTONS.attack, keyCode) then
+			pressed.attack = true
 		end
 	end)
 end
@@ -105,8 +107,8 @@ end
 -- Cette méthode permet de lire les entrées du joueur lorsqu'un tick de simulation va être calculé ; les appuis
 -- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat).
 function InputReader.read(): Input
-	local jumpPressed, downPressed = pressed.jump, pressed.down
-	pressed.jump, pressed.down = false, false
+	local jumpPressed, downPressed, attackPressed = pressed.jump, pressed.down, pressed.attack
+	pressed.jump, pressed.down, pressed.attack = false, false, false
 	if UserInputService:GetFocusedTextBox() then
 		stickWasDown = false
 		return {
@@ -114,7 +116,9 @@ function InputReader.read(): Input
 			run = false,
 			jump = false,
 			down = false,
+			up = false,
 			attack = false,
+			attackPressed = false,
 			special = false,
 			shield = false,
 		}
@@ -142,7 +146,11 @@ function InputReader.read(): Input
 		down = anyKeyDown(KEYBOARD_KEYS.down) or anyButtonDown(GAMEPAD_BUTTONS.down) or stickDown,
 		jumpPressed = jumpPressed,
 		downPressed = downPressed,
+		up = anyKeyDown(KEYBOARD_KEYS.up)
+			or anyButtonDown(GAMEPAD_BUTTONS.up)
+			or stickY > InputConfig.STICK_UP_THRESHOLD,
 		attack = anyKeyDown(KEYBOARD_KEYS.attack) or anyButtonDown(GAMEPAD_BUTTONS.attack),
+		attackPressed = attackPressed,
 		special = anyKeyDown(KEYBOARD_KEYS.special) or anyButtonDown(GAMEPAD_BUTTONS.special),
 		shield = anyKeyDown(KEYBOARD_KEYS.shield) or anyButtonDown(GAMEPAD_BUTTONS.shield),
 	}

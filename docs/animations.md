@@ -37,6 +37,13 @@ serveur et aux autres joueurs.
 | `Fall` | `Fall` (507767968) | 0,2 s | 1 |
 | `FastFall` | `Fall` | 0,1 s | 1,8 |
 | `Land` | `Idle` | 0,08 s | 1 |
+| `Attack`, `AttackLand`, `Stunned` | `Idle` | 0,05 à 0,08 s | 1 |
+| `AirAttack` | `Fall` | 0,05 s | 1 |
+| `Tumble` | `Fall` | 0,05 s | 1,6 |
+
+Les cinq dernières lignes sont les états de combat (`Fighter.States`, issue #17) : la piste n'y sert que de fond. La
+pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articulations par-dessus
+(`Client.PoseController`, cf. `docs/combat.md`) ; les articulations que la pose ne nomme pas gardent la piste.
 
 - **Une piste (`clips`)** : `id` de l'asset ; `groundSpeed` si c'est une piste de déplacement ; `cycle` pour les
   pistes en phase entre elles.
@@ -45,7 +52,7 @@ serveur et aux autres joueurs.
 - Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`),
   sauf si l'état d'arrivée porte `restart` (`JumpSquat` : un nouveau saut repart toujours du début).
 - `AnimationPlayback.validate` liste les incohérences d'un jeu ; un test vérifie que chaque état de
-  `Movement.States` a une animation dans chaque jeu du registre.
+  `Fighter.States` (mouvement et combat) a une animation dans chaque jeu du registre.
 
 Choix faits avec les pistes par défaut :
 

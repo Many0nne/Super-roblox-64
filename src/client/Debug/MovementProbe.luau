@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DebugConfig = require(Shared.DebugConfig)
+local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local InertiaMeter = require(Shared.InertiaMeter)
 local Movement = require(Shared.Movement)
@@ -28,6 +29,9 @@ local AIR_STATES = {
 	[Movement.States.AirJump] = true,
 	[Movement.States.Fall] = true,
 	[Movement.States.FastFall] = true,
+	-- États de combat en l'air : un coup aérien ou une éjection ne coupent pas le relevé d'un passage en l'air
+	[Fighter.States.AirAttack] = true,
+	[Fighter.States.Tumble] = true,
 }
 
 -- Cette méthode permet de brancher le relevé d'inertie lorsque la sonde démarre : chaque changement de vitesse et

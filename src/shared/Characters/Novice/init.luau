@@ -49,6 +49,28 @@ local Novice: Types.Character = {
 	},
 	-- Animations provisoires : pistes R15 par défaut de Roblox (docs/animations.md)
 	animationSet = "DefaultR15",
+
+	-- Boîte touchée par les coups : un peu plus large que le corps des collisions (bras et jambes en mouvement)
+	hurtbox = { halfWidth = 0.9, height = 5.2 },
+	moves = require(ReplicatedStorage.Shared.Characters.Novice.Moves),
+	-- Poses provisoires des états de combat (docs/combat.md) : éjecté en l'air, étourdi au sol
+	poses = {
+		Tumble = {
+			Waist = { 20, 0, 0 },
+			Neck = { -20, 0, 0 },
+			LeftShoulder = { 140, 0, 0 },
+			RightShoulder = { -110, 0, 0 },
+			LeftHip = { 55, 0, 0 },
+			RightHip = { -40, 0, 0 },
+			RightKnee = { -50, 0, 0 },
+		},
+		Stunned = {
+			Waist = { 18, 0, 0 },
+			Neck = { -15, 0, 0 },
+			LeftShoulder = { -35, 0, 0 },
+			RightShoulder = { -35, 0, 0 },
+		},
+	},
 }
 
 return Novice

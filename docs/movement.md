@@ -13,13 +13,19 @@ pièges. Les valeurs vivent dans `src/shared` ; ce document dit où, et pourquoi
 | `Shared.Movement` | Simulation pure : `step(état, entrées, stats, stage)` rend le nouvel état, un tick à la fois |
 | `Shared.FixedTimestep` | Horloge pure : temps des images vers nombre de ticks, et fraction de tick pour l'affichage |
 | `Client.InputReader` | Clavier et manette vers les entrées abstraites de la simulation |
-| `Client.MovementController` | Fait tourner la simulation du joueur local et pose son personnage |
+| `Client.MovementController` | Fait tourner la simulation du joueur local (`Shared.Combat.Fighter`, qui enveloppe `Shared.Movement`) et pose son personnage |
 | `Server.FighterSpawner` | Charge le rig commun, le retire à la physique de Roblox, donne le point d'apparition |
 | `Shared.InertiaMeter` | Relevé pur de l'inertie : changements de vitesse et passages en l'air, tick par tick (sonde) |
 | `Shared.MovementPresets` | Préréglages de stats à comparer en jeu (debug), appliqués par `Client.Debug.PresetSwitcher` |
 
 La simulation ne touche ni `workspace` ni raycast : elle lit la table du stage (`Shared.Stages`), la même que celle
 dont le serveur tire les pièces. Elle tourne à **60 ticks par seconde**, quelle que soit la cadence des images.
+
+Depuis le combat (issue #17), le contrôleur ne lance plus `Movement.step` directement mais `Fighter.step`, qui
+l'appelle : coups, arrêt sur image, étourdissement et vol d'éjection sont une couche au-dessus (`docs/combat.md`).
+Sans attaque ni coup reçu, le déplacement est identique, tick pour tick (test « se déplace exactement comme la
+simulation du mouvement »). `Movement.launch` est le seul ajout à la simulation : il donne une vitesse à un
+combattant éjecté.
 
 Le client simule son propre personnage et pose le `CFrame` de son `HumanoidRootPart` ; il en est propriétaire
 réseau, les autres joueurs le voient donc par la réplication. Le serveur ne vérifie rien pour l'instant : l'autorité
@@ -52,6 +58,8 @@ change en un tick, alors que la vitesse, elle, ne s'inverse jamais d'un coup (vo
 
 `Movement.States`, exposés par deux attributs du modèle du personnage, écrits par le client qui le simule :
 `MoveState` (chaîne) et `Facing` (1 vers +X, -1 vers -X). `state.ticksInState` compte les ticks passés dans l'état.
+`MoveState` porte aussi les états de combat (`Attack`, `AirAttack`, `AttackLand`, `Tumble`, `Stunned`,
+cf. `docs/combat.md`).
 
 | État | Quand |
 |---|---|
@@ -70,7 +78,8 @@ réplique aux autres.
 ## Entrées
 
 `Client.InputReader` rend à chaque tick `moveX` (-1 à 1), `run`, `jump`, `down`, plus `jumpPressed` et `downPressed`
-(appuis survenus depuis le tick précédent). `attack`, `special` et `shield` sont lus mais sans effet.
+(appuis survenus depuis le tick précédent). Pour le combat il rend aussi `up` (haut tenu), `attack` et
+`attackPressed` (`docs/combat.md`) ; `special` et `shield` sont lus mais sans effet.
 
 - **Marche ou course : « appui franc ».** Au stick, l'inclinaison dose : sous `STICK_DEADZONE` rien, jusqu'à
   `STICK_RUN_THRESHOLD` une marche d'autant plus rapide que le stick est incliné, au-delà la course. Au clavier et à
@@ -406,7 +415,9 @@ Outil de debug, Studio seulement, pour choisir un réglage à l'essai plutôt qu
    manette) passe au suivant, appliqué à chaud au personnage local, sans relancer ni se reconnecter.
 4. Une fois le choix fait, reporter les valeurs dans les stats du personnage et ne laisser que `A`.
 
-Avec moins de deux préréglages, l'outil reste éteint (pas de bandeau, pas de touche) : c'est son état normal. Le
+Avec moins de deux préréglages, le groupe de mouvement reste éteint (pas de ligne au bandeau, pas de touche) : c'est
+son état normal. Le même bandeau porte les groupes de combat (force d'éjection, arrêt sur image, touches `V` et
+`B`), qui eux passent par le serveur : voir `docs/combat.md`. Le
 préréglage en cours est l'attribut `MovementPreset` de `Workspace`, **côté client** : l'écrire dans le DataModel
 Client (console, MCP) change de préréglage, et les lignes `[inertie]` portent sa lettre. Ne pas l'écrire côté
 serveur : la touche l'écrit chez le client sans que le serveur le sache, et réécrire au serveur la valeur qu'il a déjà
