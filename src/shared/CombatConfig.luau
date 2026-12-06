@@ -33,10 +33,22 @@ local CombatConfig = {
 	SMASH_CHARGE_MAX_TICKS = 60,
 	SMASH_CHARGE_MAX_DAMAGE_SCALE = 1.4,
 
-	-- Éjection. La vitesse vaut (base + croissance × pourcentage / 100) × facteur de poids × knockbackScale, avec
-	-- facteur de poids = (WEIGHT_REFERENCE / poids) ^ WEIGHT_EXPONENT : 1 au poids de référence
+	-- Éjection. La vitesse vaut
+	--   (base + KNOCKBACK_DAMAGE_SPEED × dégâts
+	--     + croissance × pourcentage × (1 + KNOCKBACK_DAMAGE_GROWTH × dégâts) / 100)
+	--   × facteur de poids × knockbackScale
+	-- avec `pourcentage` celui de la cible après le coup et facteur de poids = (WEIGHT_REFERENCE / poids) ^
+	-- WEIGHT_EXPONENT (1 au poids de référence).
 	WEIGHT_REFERENCE = 100,
 	WEIGHT_EXPONENT = 0.6,
+	-- Terme en dégâts du coup (issue #36), comme dans le genre : un coup plus fort éjecte plus vite à pourcentage
+	-- égal (studs/s par point de dégâts), et d'autant plus que la cible est abîmée (croissance majorée de 0,8 % par
+	-- point de dégâts). C'est ce qui fait sentir la charge d'un smash, qui ne multiplie que les dégâts. Les deux
+	-- valeurs sont réglées pour qu'une charge pleine fasse sortir ~20 points plus tôt chacun des trois smashes
+	-- (objectif de l'utilisateur du 2026-12-07) ; base et croissance des coups ont été recalculées pour que, sans
+	-- charge, l'éjection reste celle d'avant. Changer ces valeurs demande de re-régler tous les kits.
+	KNOCKBACK_DAMAGE_SPEED = 0.75,
+	KNOCKBACK_DAMAGE_GROWTH = 0.008,
 	-- Étourdissement : une base, plus une part proportionnelle à la vitesse d'éjection
 	HITSTUN_BASE_TICKS = 8,
 	HITSTUN_TICKS_PER_SPEED = 0.42,

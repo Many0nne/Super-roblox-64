@@ -4,8 +4,9 @@ Coups de base, pourcentages de dégâts, éjection, vies et partie : format des 
 de test, mesures et pièges. Les valeurs vivent dans `src/shared` ; ce document dit où, et pourquoi elles sont ainsi.
 
 Périmètre de cette première passe (issue #17) : un kit « coups de base » sans coup spécial ni coup chargé, 3 vies, le
-dernier en jeu gagne. Puis le bouclier (issue #18, section « Bouclier »), et la dash attack et les smashes chargés
-(issue #28, section « Smashes et charge »). Pas encore : spéciaux, esquive, saisie, accroche au rebord, bots, menus,
+dernier en jeu gagne. Puis le bouclier (issue #18, section « Bouclier »), la dash attack et les smashes chargés
+(issue #28, section « Smashes et charge »), et le terme en dégâts de la formule d'éjection, avec les dégâts du kit
+alignés sur les ordres de grandeur du genre (issue #36, section « Dégâts et éjection »). Pas encore : spéciaux, esquive, saisie, accroche au rebord, bots, menus,
 autorité serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
 
 La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code, 13
@@ -98,7 +99,9 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `pose` | Pose provisoire : rotation de chaque articulation en degrés |
 
 - `angle` : 0 droit devant l'attaquant, 90 vers le haut, 180 derrière lui, 270 vers le bas.
-- `baseKnockback` : vitesse d'éjection (studs/s) à 0 % ; `knockbackGrowth` : vitesse ajoutée par tranche de 100 %.
+- `baseKnockback` : part fixe de la vitesse d'éjection (studs/s), à laquelle s'ajoute le terme en dégâts ;
+  `knockbackGrowth` : vitesse ajoutée par tranche de 100 %, majorée selon les dégâts du coup (formule dans
+  « Dégâts et éjection »).
 - `hitlag` : arrêt sur image à l'impact ; `stun` : ticks d'étourdissement ajoutés à ceux que donne la force.
 - `away` : la cible part du côté où elle se trouve, pas selon le regard de l'attaquant (coup qui frappe tout autour).
 - Une zone peut porter `from` et `to` (ticks du coup pendant lesquels elle touche, par défaut toute la fenêtre active ;
@@ -116,21 +119,37 @@ Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le ki
 
 | Coup | Entrée | Rôle | Prép. / active / récup. | Dégâts | Angle | Éjection (base + croissance) | Arrêt sur image |
 |---|---|---|---|---|---|---|---|
-| Direct | au sol, sans direction | Le plus rapide : interrompt, ouvre un enchaînement, soulève à peine | 3 / 3 / 9 | 3 | 68° | 18 + 6 | 3 |
-| Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Lent et fort, grande portée : le tilt qui sort du stage | 14 / 4 / 22 | 14 | 38° | 34 + 46 | 8 |
-| Montant | au sol + haut | Anti-aérien, couvre le dessus de la tête, envoie à la verticale | 6 / 5 / 15 | 8 | 86° | 40 + 60 | 5 |
-| Balayage | au sol + bas | Touche au ras du sol, loin devant, soulève la cible pour la suite | 5 / 4 / 14 | 6 | 76° | 34 + 18 | 4 |
-| Ruée | en pleine course | Épaule en avant, glisse sur l'élan ; plus faible en fin de fenêtre (ticks 10 à 12 : 7 dégâts, 60°, 28 + 28) | 6 / 6 / 22 | 10 | 55° | 34 + 38 | 6 |
-| Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 16 | 38° | 38 + 58 | 10 |
-| Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 15 | 88° | 48 + 84 | 8 |
-| Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 13 | 28°, du côté de la cible | 36 + 50 | 8 |
-| Toupie | en l'air, sans direction | Touche tout autour, longtemps, faible : le coup aérien sûr | 3 / 12 / 12 | 5 | 48°, du côté de la cible | 22 + 20 | 3 |
-| Fauchée | en l'air + avant | Jambe devant, bonne portée : le coup aérien d'approche | 7 / 4 / 16 | 9 | 40° | 28 + 36 | 5 |
-| Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 11 | 142° (derrière) | 30 + 44 | 6 |
-| Percée | en l'air + haut | Poursuit une cible soulevée, l'achève près du plafond | 5 / 5 / 14 | 7 | 84° | 32 + 50 | 4 |
-| Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 10 | 282° (vers le bas) | 26 + 44 | 7 |
+| Direct | au sol, sans direction | Le plus rapide : interrompt, ouvre un enchaînement, soulève à peine | 3 / 3 / 9 | 3 | 68° | 15,8 + 5,9 | 3 |
+| Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Lent et fort, grande portée : le tilt qui sort du stage | 14 / 4 / 22 | 13 | 38° | 24,7 + 41,7 | 8 |
+| Montant | au sol + haut | Anti-aérien, couvre le dessus de la tête, envoie à la verticale | 6 / 5 / 15 | 10 | 86° | 31,3 + 55,6 | 5 |
+| Balayage | au sol + bas | Touche au ras du sol, loin devant, soulève la cible pour la suite | 5 / 4 / 14 | 10 | 76° | 25,8 + 16,7 | 4 |
+| Ruée | en pleine course | Épaule en avant, glisse sur l'élan ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, 60°, 20,7 + 26,1) | 6 / 6 / 22 | 12 | 55° | 24,2 + 34,7 | 6 |
+| Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 17 | 38° | 24,7 + 51,1 | 10 |
+| Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 18 | 88° | 32 + 73,4 | 8 |
+| Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | 28°, du côté de la cible | 22,5 + 44,3 | 8 |
+| Toupie | en l'air, sans direction | Touche tout autour, longtemps, faible : le coup aérien sûr | 3 / 12 / 12 | 9 | 48°, du côté de la cible | 14,4 + 18,7 | 3 |
+| Fauchée | en l'air + avant | Jambe devant, bonne portée : le coup aérien d'approche | 7 / 4 / 16 | 12 | 40° | 17,9 + 32,8 | 5 |
+| Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 14 | 142° (derrière) | 18,1 + 39,6 | 6 |
+| Percée | en l'air + haut | Poursuit une cible soulevée, l'achève près du plafond | 5 / 5 / 14 | 11 | 84° | 21,8 + 46 | 4 |
+| Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | 282° (vers le bas) | 12,5 + 39,3 | 7 |
 
 Récupération à l'atterrissage des coups aériens : Toupie 6, Percée 7, Fauchée 9, Ruade 10, Talon plongeant 14 ticks.
+
+**Dégâts (issue #36, décision de l'utilisateur du 2026-12-07)** : alignés sur les ordres de grandeur du genre, sans
+copier de kit : tilts 10 à 14, dash attack 12 (9 en fin de fenêtre), smashes 16 à 18, coups aériens 9 à 15. Avant :
+Montant 8, Balayage 6, Toupie 5, Percée 7… Éjection de base et croissance ont été recalculées pour que la vitesse
+d'éjection, à pourcentage **avant** le coup égal, reste celle validée sur #17 (test « garde, sans charge,
+l'éjection validée… ») : les coups non chargés sortent la cible au même pourcentage qu'avant, mais le pourcentage
+monte plus vite (un Montant ajoute 10 % au lieu de 8 %).
+
+**Conséquence voulue, validée par l'utilisateur le 2026-12-07 : les échanges sont plus courts.** On meurt au même
+pourcentage, mais en moins de coups. Pour amener une cible aux 81 % où la Frappe lourde la sort, avant → après :
+Fauchées 9 → 7 (9 puis 12 dégâts), Toupies 17 → 9 (5 puis 9), Montants 11 → 9 (8 puis 10), Balayages 14 → 9 (6 puis
+10).
+**Le bouclier s'use aussi plus vite** sous la plupart des coups (réserve retirée = dégâts × 1,2) : Montant 9,6 → 12,
+Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 16,8, Talon plongeant 12 → 18, Coup de bélier
+18 → 21,6, Grand balayage 15,6 → 19,2 ; le Coup d'élan un peu moins (16,8 → 15,6), le Direct pareil (3,6). Toujours
+3 Coups d'élan et 9 Directs pour casser un bouclier plein.
 
 ## Entrées
 
@@ -235,7 +254,8 @@ Issue #28. Valeurs du genre, validées par l'utilisateur le 2026-12-06, dans `Co
   quelques ticks : elle charge d'autant (3 à 7 ticks, dégâts × 1,02 à × 1,05).
 - **Puissance** : dégâts × `Moves.chargeScale(charge)`, de 1 à **`SMASH_CHARGE_MAX_DAMAGE_SCALE` (1,4)** à charge
   pleine, linéaire entre les deux (`Moves.chargedHit`). **Seuls les dégâts sont multipliés** : l'éjection en découle
-  par la formule, avec un pourcentage plus haut (pas de second facteur sur l'éjection ; mesuré, section « Mesures »).
+  par la formule, par le terme en dégâts et par le pourcentage plus haut (pas de second facteur sur l'éjection ;
+  mesuré, section « Mesures »). Une charge pleine fait sortir la cible **~20 points plus tôt** (issue #36).
   Le bouclier perd lui aussi les dégâts chargés.
 - **Ticks d'un coup chargé** : `moveTick` compte la charge ; `Moves.phase`, `duration`, `window`, `activeHitboxes`,
   `minimumInterval` prennent la charge en dernier argument et décalent tout ce qui suit. `Fighter.State` porte
@@ -268,11 +288,33 @@ du coup est minutée depuis la seconde.
 Chaque combattant a un pourcentage, à 0 au départ et à chaque vie. Un coup y ajoute ses dégâts, puis éjecte.
 
 ```
-vitesse = (base + croissance × pourcentage / 100) × (100 / poids) ^ 0,6 × force globale
+vitesse = (base + 0,75 × dégâts + croissance × pourcentage × (1 + 0,008 × dégâts) / 100)
+          × (100 / poids) ^ 0,6 × force globale
 ```
 
 - `pourcentage` : celui de la cible **après** le coup. La vitesse croît donc avec lui, et décroît avec le poids
   (`Knockback.weightFactor` : 1 au poids de référence 100 ; 0,85 à 130 ; 1,24 à 70).
+- **Terme en dégâts** (issue #36) : comme dans le genre, un coup qui fait plus de dégâts éjecte plus fort à
+  pourcentage égal, seul (`KNOCKBACK_DAMAGE_SPEED`, 0,75 studs/s par point de dégâts) et croisé avec le pourcentage
+  (`KNOCKBACK_DAMAGE_GROWTH`, croissance majorée de 0,8 % par point de dégâts). Avant #36, les dégâts n'agissaient
+  que par le pourcentage ajouté : une charge pleine (dégâts × 1,4) ne gagnait que 5 à 6 points de sortie.
+- **Pourquoi deux termes** : le terme seul pèse plus sur un coup à faible croissance, le terme croisé sur un coup
+  qui tue tard. Avec un seul terme, l'écart de sortie de la charge pleine varierait de 17 à 21 points (terme seul)
+  ou de 20 à 27 (terme croisé) selon le smash (calcul sur les seuils de sortie, pas simulé) ; les deux ensemble
+  donnent 19 à 20 pour les trois (simulé, « Mesures »). Les deux valeurs sont
+  globales (`CombatConfig`), aucun champ par coup n'a été nécessaire : `baseKnockback` et `knockbackGrowth` portent
+  l'identité de chaque coup.
+- **Rythme des échanges à revoir : bouger un réglage global, pas les dégâts coup par coup.** Les dégâts du kit
+  suivent les ordres de grandeur du genre et l'écart entre coups porte leur rôle ; les retoucher un à un défait
+  cette échelle et oblige à recalculer base et croissance de chaque coup touché. Les leviers globaux : les deux
+  réglages du terme en dégâts (`KNOCKBACK_DAMAGE_SPEED`, `KNOCKBACK_DAMAGE_GROWTH`), qui, kit inchangé, font
+  sortir plus tôt (plus forts) ou plus tard (plus faibles) tous les coups, et d'autant plus que le coup fait de
+  dégâts ; ils changent aussi ce que gagne une charge (~20 points aujourd'hui). La force globale (`knockbackScale`)
+  déplace toutes les sorties sans toucher au poids des dégâts. Dans les deux cas, les repères de sortie validés
+  (Coup d'élan 117 %, Montant 203 %, Frappe lourde 81 %) bougent : remesurer et les faire valider en jeu.
+- **Changer ces deux valeurs en gardant les sorties demande de re-régler tous les kits.** Re-régler un coup en
+  gardant sa courbe : à pourcentage avant le coup égal, la pente `croissance × (1 + k × dégâts)` et l'ordonnée
+  `base + c × dégâts + croissance × (1 + k × dégâts) × dégâts / 100` doivent rester les mêmes.
 - `force globale` : `CombatConfig.TUNING.knockbackScale`, **0,8** (choix de l'utilisateur du 2026-12-06, voir
   « Comparer des réglages en jeu »). Les valeurs `base + croissance` du kit s'entendent avant ce facteur.
 - Direction : l'angle du coup, miroir selon le regard de l'attaquant (ou le côté de la cible pour `away`).
@@ -481,6 +523,11 @@ Choix retenus, à garder en tête :
 | Force d'éjection | × 0,8 | × 1, × 0,65 (au départ × 1, × 0,8, × 1,25) | 2026-12-06 |
 | Arrêt sur image | × 1 (3 à 8 ticks selon le coup) | aucun, × 2 | 2026-12-06 |
 | Bouclier | « équilibré » (`Shared.ShieldConfig`) | « généreux », « fragile » (tableau ci-dessous) | 2026-12-06 |
+| Terme en dégâts | charge pleine = ~20 points de sortie plus tôt, sorties sans charge inchangées | aucune : objectif chiffré donné par l'utilisateur | 2026-12-07 |
+
+Terme en dégâts (issue #36) : pas de préréglages A/B/C. Les sorties sans charge étant figées, le poids du terme ne
+change que ce que gagne une charge, et l'utilisateur a fixé ce gain (~20 points) ; un préréglage de ce poids
+demanderait en plus un kit re-réglé par lettre.
 
 Force d'éjection et arrêt sur image : l'utilisateur a joué une partie de 13 minutes au réglage × 1, mais **n'a pas pu
 comparer en jeu** : la touche `O` de l'outil ne répondait pas chez lui (voir les pièges). Il a retenu × 0,8 sur
@@ -506,22 +553,23 @@ playtest, bulle et poses jugées lisibles.
 `lune run tools/measure-combat.luau` rejoue la simulation : cible `Novice` au repos sur le sol, sans direction tenue,
 attaquant tourné vers +X. À relancer après chaque réglage.
 
-Éloignement maximal du point d'impact (studs), réglage en place (force d'éjection × 0,8) :
+Éloignement maximal du point d'impact (studs), réglage en place (force d'éjection × 0,8), pourcentage avant le coup.
+Kit re-réglé par l'issue #36 : écarts de 0,1 stud au plus avec les valeurs d'avant (arrondi du kit).
 
 | Coup | 0 % | 50 % | 100 % | 150 % |
 |---|---|---|---|---|
-| Direct | 1,0 | 1,3 | 1,7 | 2,2 |
+| Direct | 1,0 | 1,3 | 1,8 | 2,2 |
 | Coup d'élan | 7,6 | 19,0 | 33,8 | sorti |
-| Montant | 6,8 | 19,2 | 37,7 | 62,3 |
+| Montant | 6,8 | 19,2 | 37,7 | 62,4 |
 | Balayage | 3,9 | 6,3 | 9,2 | 12,6 |
 | Ruée | 4,6 | 10,5 | 18,9 | 29,8 |
 | Frappe lourde (sans charge) | 10,5 | 26,7 | sorti | sorti |
 | Coup de bélier (sans charge) | 12,6 | 36,2 | 72,0 | sorti |
 | Grand balayage (sans charge) | 8,9 | 22,5 | sorti | sorti |
 | Toupie | 1,8 | 4,0 | 7,0 | 10,9 |
-| Fauchée | 4,3 | 11,2 | 20,7 | 32,4 |
-| Ruade | 5,5 | 15,5 | 28,5 | sorti |
-| Percée | 4,2 | 12,4 | 24,9 | 41,6 |
+| Fauchée | 4,3 | 11,2 | 20,7 | 32,3 |
+| Ruade | 5,5 | 15,4 | 28,5 | sorti |
+| Percée | 4,2 | 12,5 | 25,0 | 41,7 |
 | Talon plongeant (cible au sol : rebond) | 1,4 | 4,4 | 9,1 | 15,4 |
 
 Vitesse d'éjection (studs/s) et étourdissement (ticks), réglage en place :
@@ -531,18 +579,19 @@ Vitesse d'éjection (studs/s) et étourdissement (ticks), réglage en place :
 | Direct | 15, 14 | 17, 15 | 19, 16 | 22, 17 |
 | Coup d'élan | 32, 22 | 51, 29 | 69, 37 | 88, 45 |
 | Montant | 36, 23 | 60, 33 | 84, 43 | 108, 53 |
-| Balayage | 28, 20 | 35, 23 | 42, 26 | 50, 29 |
+| Balayage | 28, 20 | 35, 23 | 43, 26 | 50, 29 |
 | Ruée | 30, 21 | 45, 27 | 61, 33 | 76, 40 |
-| Frappe lourde (sans charge) | 38, 24 | 61, 34 | 84, 43 | 107, 53 |
+| Frappe lourde (sans charge) | 38, 24 | 61, 34 | 84, 43 | 108, 53 |
 | Coup de bélier (sans charge) | 48, 28 | 82, 42 | 116, 57 | 149, 71 |
 | Grand balayage (sans charge) | 34, 22 | 54, 31 | 74, 39 | 94, 47 |
 | Toupie | 18, 16 | 26, 19 | 34, 22 | 42, 26 |
 | Fauchée | 25, 18 | 39, 25 | 54, 31 | 68, 37 |
 | Ruade | 28, 20 | 45, 27 | 63, 34 | 81, 42 |
-| Percée | 28, 20 | 48, 28 | 68, 37 | 88, 45 |
-| Talon plongeant | 24, 18 | 42, 26 | 60, 33 | 77, 40 |
+| Percée | 28, 20 | 48, 28 | 68, 37 | 89, 45 |
+| Talon plongeant | 24, 18 | 42, 26 | 59, 33 | 77, 40 |
 
-Pourcentage, avant le coup, à partir duquel une cible **inerte** placée au centre du sol sort des limites :
+Pourcentage, avant le coup, à partir duquel une cible **inerte** placée au centre du sol sort des limites (colonne A
+remesurée après l'issue #36 : identique ; B et C sont les variantes écartées le 2026-12-06, mesurées avant #36) :
 
 | Coup | A : en place (× 0,8) | B : × 1 | C : × 0,65 |
 |---|---|---|---|
@@ -556,26 +605,28 @@ Pourcentage, avant le coup, à partir duquel une cible **inerte** placée au cen
 Une cible inerte « sort » le plus souvent en glissant hors du sol puis en tombant : elle ne freine pas et ne saute
 pas. Un joueur qui tient la direction du stage et garde son saut en l'air survit plus longtemps.
 
-Dash attack et smashes (issue #28), réglage en place (× 0,8), cible inerte au centre du sol :
+Dash attack et smashes, réglage en place (× 0,8), cible inerte au centre du sol, avec le terme en dégâts (issue #36) :
 
-| Coup | Sans charge | Charge 30 ticks | Charge pleine (60) | Dégâts (0 / 30 / 60) | Durée (0 / 60) |
-|---|---|---|---|---|---|
-| Frappe lourde | 81 % | 78 % | 75 % | 16 / 19,2 / 22,4 | 0,80 s / 1,80 s |
-| Grand balayage | 96 % | 94 % | 91 % | 13 / 15,6 / 18,2 | 0,73 s / 1,73 s |
-| Coup de bélier | 126 % | 123 % | 120 % | 15 / 18 / 21 | 0,72 s / 1,72 s |
-| Ruée (pas de charge) | 195 % | | | 10 | 0,57 s |
+| Coup | Sans charge | Charge 30 ticks | Charge pleine (60) | Gagné à charge pleine | Dégâts (0 / 30 / 60) | Durée (0 / 60) |
+|---|---|---|---|---|---|---|
+| Frappe lourde | 81 % | 71 % | 62 % | 19 points | 17 / 20,4 / 23,8 | 0,80 s / 1,80 s |
+| Grand balayage | 96 % | 86 % | 76 % | 20 points | 16 / 19,2 / 22,4 | 0,73 s / 1,73 s |
+| Coup de bélier | 126 % | 116 % | 106 % | 20 points | 18 / 21,6 / 25,2 | 0,72 s / 1,72 s |
+| Ruée (pas de charge) | 195 % | | | | 12 | 0,57 s |
+
+Avant l'issue #36 (formule sans terme en dégâts, kit d'alors) : Frappe lourde 81 / 78 / 75 %, Grand balayage 96 / 94
+/ 91 %, Coup de bélier 126 / 123 / 120 % : **la charge pleine ne gagnait que 5 à 6 points**, parce que les dégâts
+n'agissaient que par le pourcentage ajouté (0,4 × dégâts, soit 5 à 6,4 points).
 
 Repères : Coup d'élan 117 %, Montant 203 %. Un smash sans charge tue 36 points plus tôt que le Coup d'élan (avant) et
-77 points plus tôt que le Montant (haut). **La charge pleine ne gagne que 5 à 6 points** : dans la formule de ce jeu,
-les dégâts n'agissent sur l'éjection que par le pourcentage (`croissance × pourcentage / 100`), et la charge n'ajoute
-que 0,4 × dégâts au pourcentage, soit 5 à 6,4 points. Le facteur × 1,4 ne s'applique qu'une fois, vérifié par l'outil
-(cible à 50 %, charge pleine) :
+77 points plus tôt que le Montant (haut) ; à charge pleine, 55 et 97 points plus tôt. Le facteur × 1,4 ne s'applique
+qu'une fois, vérifié par l'outil (cible à 50 %, charge pleine) :
 
 | Coup | Sans charge | Chargé, simulé | Formule, dégâts × 1,4 seuls | Si l'éjection était aussi × 1,4 |
 |---|---|---|---|---|
-| Frappe lourde | 61,02 studs/s | 63,99 | 63,99 | 89,59 |
-| Coup de bélier | 82,08 | 86,11 | 86,11 | 120,56 |
-| Grand balayage | 54,00 | 56,08 | 56,08 | 78,51 |
+| Frappe lourde | 61,07 studs/s | 69,95 | 69,95 | 97,94 |
+| Coup de bélier | 82,08 | 93,78 | 93,78 | 131,29 |
+| Grand balayage | 53,98 | 61,70 | 61,70 | 86,38 |
 
 ### Mesures en jeu
 
@@ -607,23 +658,28 @@ invalide »). Non vérifié en jeu : la manette (stick gauche donné d'un coup, 
 
 ### Bouclier
 
-`lune run tools/measure-combat.luau`, réglage en place (préréglage « équilibré »). Cible à 0 %, réserve pleine :
+`lune run tools/measure-combat.luau`, réglage en place (préréglage « équilibré »), dégâts de l'issue #36. Cible à
+0 %, réserve pleine :
 
 | Coup | Sans bouclier : % après, éloignement (studs) | Bloqué : % après, poussée (studs) | Figement (ticks) | Réserve retirée |
 |---|---|---|---|---|
 | Direct | 3 %, 1,0 | 0 %, 0,22 | 4 | 3,6 |
-| Coup d'élan | 14 %, 7,6 | 0 %, 1,57 | 9 | 16,8 |
-| Montant | 8 %, 6,8 | 0 %, 0,68 | 6 | 9,6 |
-| Balayage | 6 %, 3,9 | 0 %, 0,47 | 5 | 7,2 |
-| Ruée | 10 %, 4,6 | 0 %, 0,93 | 7 | 12,0 |
-| Frappe lourde (sans charge) | 16 %, 10,5 | 0 %, 1,94 | 10 | 19,2 |
-| Coup de bélier (sans charge) | 15 %, 12,6 | 0 %, 1,75 | 10 | 18,0 |
-| Grand balayage (sans charge) | 13 %, 8,9 | 0 %, 1,40 | 9 | 15,6 |
-| Toupie | 5 %, 1,8 | 0 %, 0,38 | 5 | 6,0 |
-| Fauchée | 9 %, 4,3 | 0 %, 0,81 | 7 | 10,8 |
-| Ruade | 11 %, 5,5 | 0 %, 1,08 | 8 | 13,2 |
-| Percée | 7 %, 4,2 | 0 %, 0,57 | 6 | 8,4 |
-| Talon plongeant | 10 %, 1,4 | 0 %, 0,93 | 7 | 12,0 |
+| Coup d'élan | 13 %, 7,6 | 0 %, 1,40 | 9 | 15,6 |
+| Montant | 10 %, 6,8 | 0 %, 0,93 | 7 | 12,0 |
+| Balayage | 10 %, 3,9 | 0 %, 0,93 | 7 | 12,0 |
+| Ruée | 12 %, 4,6 | 0 %, 1,23 | 8 | 14,4 |
+| Frappe lourde (sans charge) | 17 %, 10,5 | 0 %, 2,15 | 11 | 20,4 |
+| Coup de bélier (sans charge) | 18 %, 12,6 | 0 %, 2,36 | 11 | 21,6 |
+| Grand balayage (sans charge) | 16 %, 8,9 | 0 %, 1,94 | 10 | 19,2 |
+| Toupie | 9 %, 1,8 | 0 %, 0,81 | 7 | 10,8 |
+| Fauchée | 12 %, 4,3 | 0 %, 1,23 | 8 | 14,4 |
+| Ruade | 14 %, 5,5 | 0 %, 1,57 | 9 | 16,8 |
+| Percée | 11 %, 4,2 | 0 %, 1,08 | 8 | 13,2 |
+| Talon plongeant | 15 %, 1,4 | 0 %, 1,75 | 10 | 18,0 |
+
+Le bouclier perd ses dégâts × 1,2 : avec les dégâts relevés par l'issue #36, la plupart des coups l'usent plus
+qu'avant (Montant 9,6 → 12, Toupie 6 → 10,8), le Coup d'élan un peu moins (16,8 → 15,6). Le tableau suivant n'a pas
+bougé (toujours 3 Coups d'élan et 9 Directs avant casse).
 
 Coups répétés au plus vite (durée du coup + arrêt sur image) sur un bouclier plein tenu entre deux coups, pour les
 trois préréglages comparés par l'utilisateur (A retenu ; l'outil ne mesure plus que le réglage en place) :
@@ -664,7 +720,9 @@ latence), et la manette.
 ## Ajouter un coup, un personnage
 
 - **Régler un coup** : changer ses valeurs dans `Characters/<id>/Moves.luau`, relancer `tools/measure-combat.luau` et
-  reporter les tableaux ici et dans la PR.
+  reporter les tableaux ici et dans la PR. Les dégâts comptent dans l'éjection (terme en dégâts) : changer les
+  dégâts d'un coup change aussi sa puissance ; pour garder sa sortie, recalculer base et croissance (« Dégâts et
+  éjection »). Ordres de grandeur des dégâts : ceux du kit `Novice` (tilts 10 à 14, smashes 16 à 18, aériens 9 à 15).
 - **Ajouter une zone** à un coup : une ligne dans `hitboxes`, placée dans la liste selon sa priorité.
 - **Remplir un emplacement réservé** (spécial, esquive, prise) : l'ajouter à `Moves.REQUIRED`, dire dans
   `Moves.select` quelles entrées le donnent, puis l'écrire dans le kit de chaque personnage — un emplacement exigé
@@ -738,9 +796,6 @@ latence), et la manette.
 - **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas d'esquive aérienne (le bouton ne fait rien en
   l'air, issue #30), pas de saisie pour punir un bouclier (issue #30), pas de poussée pour l'attaquant qui frappe un
   bouclier.
-- **Charge d'un smash** : elle multiplie les dégâts, et l'éjection ne suit que par le pourcentage ajouté ; une charge
-  pleine fait sortir 5 à 6 points plus tôt (« Mesures »). Rendre l'éjection plus sensible aux dégâts du coup
-  toucherait la formule de tous les coups.
 - **Ruée** : elle glisse sur l'élan de la course au freinage du sol (2 studs environ), sans poussée propre : le format
   d'un coup ne sait pas déplacer son auteur.
 - **8 emplacements du moveset sur 21 sont vides** (spéciaux, esquive, prises ; `Shield` reste vide, le bouclier venant du moteur) : voir

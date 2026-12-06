@@ -181,23 +181,44 @@ print(
 print("")
 print("| Coup | Charge (ticks) | Dégâts | Sortie des limites (cible inerte au centre) | Durée totale |")
 print("|---|---|---|---|---|")
+local chargeGains = {}
 for _, slot in Moves.filledSlots(character.moves) do
 	local move = character.moves[slot]
 	if move.chargeable then
+		local thresholds = {}
 		for _, charge in CHARGES do
 			local hit = Moves.chargedHit(move.hit, charge)
+			local threshold = killPercent(hit)
+			table.insert(thresholds, threshold)
 			print(
 				string.format(
 					"| %s | %d | %.1f | %s | %d ticks (%.2f s) |",
 					move.label,
 					charge,
 					hit.damage,
-					killCell(killPercent(hit)),
+					killCell(threshold),
 					Moves.duration(move, charge),
 					Moves.duration(move, charge) * DT
 				)
 			)
 		end
+		table.insert(chargeGains, { label = move.label, thresholds = thresholds })
+	end
+end
+
+-- Ce que la charge fait gagner : points de pourcentage de moins pour sortir la cible (objectif de l'issue #36 :
+-- ~20 points à charge pleine).
+print("")
+print("Points de pourcentage gagnés par la charge (sortie sans charge moins sortie chargée) :")
+print("")
+print(string.format("| Coup | Charge %d | Charge pleine (%d) |", MAX_CHARGE / 2, MAX_CHARGE))
+print("|---|---|---|")
+for _, gain in chargeGains do
+	local plain, half, full = gain.thresholds[1], gain.thresholds[2], gain.thresholds[3]
+	if plain and half and full then
+		print(string.format("| %s | %d | %d |", gain.label, plain - half, plain - full))
+	else
+		print(string.format("| %s | non mesurable (au-delà de 300 %%) | |", gain.label))
 	end
 end
 
@@ -218,8 +239,15 @@ for _, slot in Moves.filledSlots(character.moves) do
 		local scale = CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE
 		local plain = measure(move.hit, 50).speed
 		local charged = measure(Moves.chargedHit(move.hit, MAX_CHARGE), 50).speed
-		local percent = 50 + move.hit.damage * scale
-		local formula = (move.hit.baseKnockback + move.hit.knockbackGrowth * percent / 100)
+		-- Formule recalculée à la main : seuls les dégâts sont multipliés, l'éjection en découle
+		local damage = move.hit.damage * scale
+		local percent = 50 + damage
+		local growth = move.hit.knockbackGrowth * (1 + CombatConfig.KNOCKBACK_DAMAGE_GROWTH * damage)
+		local formula = (
+			move.hit.baseKnockback
+			+ CombatConfig.KNOCKBACK_DAMAGE_SPEED * damage
+			+ growth * percent / 100
+		)
 			* Knockback.weightFactor(character.movement.weight)
 			* TUNING.knockbackScale
 		print(string.format("| %s | %.2f | %.2f | %.2f | %.2f |", move.label, plain, charged, formula, formula * scale))
