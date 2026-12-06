@@ -8,7 +8,8 @@ local InputConfig = {
 		down = { Enum.KeyCode.S, Enum.KeyCode.Down },
 		-- Haut, pour les coups vers le haut : les touches de saut qui sont aussi des directions (pas Espace)
 		up = { Enum.KeyCode.Z, Enum.KeyCode.W, Enum.KeyCode.Up },
-		-- Tenue : la direction fait marcher au lieu de courir
+		-- Tenue : la direction fait marcher au lieu de courir, et une touche de direction pressée ne compte pas
+		-- comme une impulsion (direction + attaque donne le tilt, jamais le smash)
 		walk = { Enum.KeyCode.LeftShift },
 		attack = { Enum.KeyCode.J },
 		-- Bouclier, tenu
@@ -17,7 +18,8 @@ local InputConfig = {
 		special = { Enum.KeyCode.K },
 	},
 
-	-- Manette : le stick gauche dose marche et course, la croix fait courir
+	-- Manette : le stick gauche dose marche et course, la croix fait courir ; le stick droit attaque dans sa
+	-- direction (smash au sol, tenu il charge ; coup aérien dirigé en l'air), sans déplacer le personnage
 	GAMEPAD = {
 		left = { Enum.KeyCode.DPadLeft },
 		right = { Enum.KeyCode.DPadRight },
@@ -38,6 +40,12 @@ local InputConfig = {
 	STICK_RUN_THRESHOLD = 0.8,
 	STICK_DOWN_THRESHOLD = 0.6,
 	STICK_UP_THRESHOLD = 0.6,
+	-- Impulsion du stick gauche (smash, issue #28) : passé de la zone morte à au moins STICK_FLICK_THRESHOLD en au
+	-- plus STICK_FLICK_TICKS lectures. Plus lent, c'est une inclinaison ordinaire (tilt, marche, course)
+	STICK_FLICK_THRESHOLD = 0.8,
+	STICK_FLICK_TICKS = 3,
+	-- Stick droit : sorti de la zone morte au-delà de ce seuil, il attaque ; tenu au-delà de la zone morte, il charge
+	AIM_STICK_THRESHOLD = 0.6,
 }
 
 return InputConfig

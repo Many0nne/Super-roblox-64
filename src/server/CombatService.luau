@@ -42,13 +42,14 @@ export type Combatant = {
 }
 
 -- Coup en cours ou dernier coup d'un joueur : emplacement, regard annoncé, heure de départ, arrêts sur image
--- accordés (ticks), cibles déjà touchées.
+-- accordés (ticks), cibles déjà touchées, et charge retenue d'un smash (nil tant qu'elle n'est pas annoncée).
 type Attack = {
 	moveId: string,
 	facing: number,
 	startedAt: number,
 	hitlag: number,
 	struck: { [string]: boolean },
+	charge: number?,
 }
 
 local combatants: { [string]: Combatant } = {}
@@ -153,7 +154,8 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 			now,
 			defender.character.moves,
 			if attack then attack.moveId else nil,
-			elapsed
+			elapsed,
+			if attack then attack.charge else nil
 		)
 		if not ok then
 			probe(string.format("bouclier refusé à %s : %s", defender.name, reason or "?"))
@@ -177,7 +179,8 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 end
 
 -- Cette méthode permet de traiter l'annonce d'un coup lorsqu'un client le lance : le coup doit exister dans son kit
--- et pouvoir s'enchaîner sur le précédent ; il est alors retenu avec son heure de départ et annoncé aux autres clients.
+-- et pouvoir s'enchaîner sur le précédent ; il est alors retenu avec son heure de départ et annoncé aux autres
+-- clients (un smash, comme « en charge » jusqu'à l'annonce de sa charge).
 local function onStart(player: Player, attacker: Combatant, moveId: unknown, facing: unknown)
 	local model = modelInPlay(attacker)
 	if not model then
@@ -186,8 +189,14 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	local now = os.clock()
 	local previous = attacks[player]
 	local elapsed = if previous then (now - previous.startedAt) * MovementConfig.TICK_RATE else 0
-	local ok, reason =
-		HitValidation.checkStart(attacker.character.moves, moveId, if previous then previous.moveId else nil, elapsed)
+	local ok, reason = HitValidation.checkStart(
+		attacker.character.moves,
+		moveId,
+		if previous then previous.moveId else nil,
+		elapsed,
+		if previous then previous.charge else nil,
+		if previous then next(previous.struck) ~= nil else nil
+	)
 	if not ok or (facing ~= 1 and facing ~= -1) then
 		probe(string.format("coup refusé à %s : %s", attacker.name, reason or "regard invalide"))
 		return
@@ -204,8 +213,45 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		startedAt = now,
 		hitlag = 0,
 		struck = {},
+		charge = nil,
 	}
-	announce(model, CombatConfig.MOVE_ATTRIBUTE, moveId :: string)
+	local move = attacker.character.moves[moveId :: string]
+	announce(
+		model,
+		CombatConfig.MOVE_ATTRIBUTE,
+		if move.chargeable then moveId :: string .. ":" .. CombatConfig.MOVE_CHARGE_SUFFIX else moveId :: string
+	)
+end
+
+-- Cette méthode permet de traiter la fin de la charge d'un smash lorsqu'un client l'annonce : le serveur retient la
+-- charge que la durée qu'il a mesurée rend possible (HitValidation.checkCharge), qui fixera les dégâts et la
+-- fenêtre des coups portés, puis annonce aux autres clients que le coup part.
+local function onCharge(player: Player, attacker: Combatant, announced: unknown)
+	local attack = attacks[player]
+	local model = modelInPlay(attacker)
+	if not attack or not model then
+		return
+	end
+	local move = attacker.character.moves[attack.moveId]
+	local measured = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE
+	local ok, charge, reason = HitValidation.checkCharge(move, announced, measured, attack.charge ~= nil)
+	if not ok then
+		probe(string.format("charge refusée à %s : %s", attacker.name, reason or "?"))
+		return
+	end
+	attack.charge = charge
+	probe(
+		string.format(
+			"charge de %s pour %s : %d ticks (annoncé %s, mesuré %.1f)%s",
+			attacker.name,
+			move.label,
+			charge,
+			tostring(announced),
+			measured,
+			if reason then ", " .. reason else ""
+		)
+	)
+	announce(model, CombatConfig.MOVE_ATTRIBUTE, attack.moveId)
 end
 
 -- Cette méthode permet de traiter un coup porté lorsqu'un client le signale : fenêtre active, portée et état de
@@ -235,14 +281,15 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		attackerY,
 		targetX,
 		targetY,
-		target.character.hurtbox
+		target.character.hurtbox,
+		attack.charge
 	)
 	if not ok then
 		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason or "?"))
 		return
 	end
 
-	local hit = Moves.hitOf(move, move.hitboxes[hitboxIndex :: number])
+	local hit = Moves.chargedHit(Moves.hitOf(move, move.hitboxes[hitboxIndex :: number]), attack.charge)
 	local tuning = CombatTuning.current()
 	local side = if targetX > attackerX then 1 elseif targetX < attackerX then -1 else attack.facing
 	attack.struck[target.id] = true
@@ -300,6 +347,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	MatchService.setPercent(target.id, percent)
 	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local label = string.format("%s de %s sur %s à %d %%", move.label, attacker.name, target.name, before)
+	if attack.charge then
+		label ..= string.format(" (charge %d ticks, dégâts %.1f)", attack.charge, hit.damage)
+	end
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
 	target.launch(launch, label)
 end
@@ -367,6 +417,8 @@ function CombatService.start()
 			onStart(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_HIT then
 			onHit(player, attacker, first, second)
+		elseif action == CombatConfig.ACTION_CHARGE then
+			onCharge(player, attacker, first)
 		elseif action == CombatConfig.ACTION_SHIELD then
 			onShield(player, attacker, first)
 		elseif action == CombatConfig.ACTION_END then

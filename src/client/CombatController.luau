@@ -77,6 +77,7 @@ function CombatController.start(stage: StageTypes.Stage)
 	local blocks: { Types.Block } = {}
 	-- Dernier coup annoncé, et modèle pour lequel il l'a été (un nouveau personnage repart de zéro)
 	local announcedSeq = 0
+	local announcedChargeSeq = 0
 	local announcedModel: Model? = nil
 	local meter = EjectionMeter.new()
 
@@ -108,6 +109,7 @@ function CombatController.start(stage: StageTypes.Stage)
 		if model ~= announcedModel then
 			announcedModel = model
 			announcedSeq = 0
+			announcedChargeSeq = 0
 			table.clear(launches)
 			table.clear(blocks)
 			meter.record = nil
@@ -145,9 +147,16 @@ function CombatController.start(stage: StageTypes.Stage)
 			remote:FireServer(CombatConfig.ACTION_START, state.moveId, state.body.facing)
 		elseif previous.moveId and not state.moveId then
 			local move = character.moves[previous.moveId]
-			if move and previous.moveTick + 1 < Moves.duration(move) then
+			if move and previous.moveTick + 1 < Moves.duration(move, previous.charge) then
 				remote:FireServer(CombatConfig.ACTION_END)
 			end
+		end
+		-- Smash : sa charge, une fois, au tick où elle cesse (0 s'il est sorti aussitôt). Le serveur la compare à
+		-- la durée qu'il a mesurée depuis le départ du coup
+		local ongoing = if state.moveId then character.moves[state.moveId] else nil
+		if ongoing and ongoing.chargeable and not state.charging and state.moveSeq ~= announcedChargeSeq then
+			announcedChargeSeq = state.moveSeq
+			remote:FireServer(CombatConfig.ACTION_CHARGE, state.charge)
 		end
 
 		-- Coups portés : l'attaquant se fige tout de suite, le serveur décide des dégâts et de l'éjection

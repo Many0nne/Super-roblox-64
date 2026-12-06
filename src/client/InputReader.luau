@@ -1,5 +1,7 @@
 -- Lecture des entrées du joueur, clavier et première manette, vers les entrées abstraites de la simulation
--- (Shared.Movement.Input). Les touches sont dans Shared.InputConfig.
+-- (Shared.Movement.Input, Shared.Combat.Fighter.Input). Les touches sont dans Shared.InputConfig. Les impulsions de
+-- direction (smash) sont repérées ici : touche de direction fraîchement pressée sans la touche de marche, croix,
+-- stick gauche donné d'un coup, stick droit. Voir docs/combat.md, « Entrées ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -7,8 +9,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fighter = require(Shared.Combat.Fighter)
 local InputConfig = require(Shared.InputConfig)
 
--- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, bouclier), plus la touche réservée à la
--- suite du combat (spécial : lue, sans effet pour l'instant).
+-- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, bouclier, impulsions), plus la touche
+-- réservée à la suite du combat (spécial : lue, sans effet pour l'instant).
 export type Input = Fighter.Input & {
 	special: boolean,
 }
@@ -20,9 +22,17 @@ local KEYBOARD_KEYS = InputConfig.KEYBOARD
 local GAMEPAD_BUTTONS = InputConfig.GAMEPAD
 
 -- Appuis survenus depuis la dernière lecture : un appui plus court qu'un tick, ou fait sur une seconde touche de
--- saut alors que la première est tenue, n'est ainsi jamais perdu
-local pressed = { jump = false, down = false, attack = false }
+-- saut alors que la première est tenue, n'est ainsi jamais perdu. `tapX`, `tapUp`, `tapDown` : impulsions de
+-- direction faites au clavier ou à la croix
+local pressed = { jump = false, down = false, attack = false, tapX = 0, tapUp = false, tapDown = false }
 local stickWasDown = false
+
+-- Stick gauche : numéro de la lecture en cours, dernière lecture où chaque axe était dans la zone morte, et axe déjà
+-- sorti au-delà du seuil d'impulsion (une impulsion par sortie). Stick droit : sorti au-delà de son seuil.
+local readCount = 0
+local stickNeutralX, stickNeutralY = 0, 0
+local stickFlickedX, stickFlickedY = false, false
+local aimWasOut = false
 
 -- Cette méthode permet de savoir si une touche fait partie d'une liste lorsqu'un appui est reçu.
 local function contains(keys: { Enum.KeyCode }, keyCode: Enum.KeyCode): boolean
@@ -49,14 +59,14 @@ local function anyButtonDown(buttons: { Enum.KeyCode }): boolean
 	return false
 end
 
--- Cette méthode permet de lire la position du stick gauche (x et y de -1 à 1) lorsqu'une manette est branchée ;
--- sans manette elle retourne 0, 0.
-local function readStick(): (number, number)
+-- Cette méthode permet de lire la position d'un stick (x et y de -1 à 1) lorsqu'une manette est branchée ; sans
+-- manette elle retourne 0, 0.
+local function readStick(keyCode: Enum.KeyCode): (number, number)
 	if not UserInputService:GetGamepadConnected(GAMEPAD) then
 		return 0, 0
 	end
 	for _, input in UserInputService:GetGamepadState(GAMEPAD) do
-		if input.KeyCode == Enum.KeyCode.Thumbstick1 then
+		if input.KeyCode == keyCode then
 			return input.Position.X, input.Position.Y
 		end
 	end
@@ -77,14 +87,48 @@ local function stickMove(x: number): (number, boolean)
 	return math.sign(x) * math.max(walk, InputConfig.STICK_WALK_MIN), false
 end
 
+-- Cette méthode permet de savoir si un axe du stick gauche vient d'être donné d'un coup lorsque les entrées sont
+-- lues : passé de la zone morte au seuil d'impulsion en au plus STICK_FLICK_TICKS lectures. Retourne vrai à la
+-- lecture où le seuil est franchi, puis la dernière lecture neutre et l'état « déjà sorti » mis à jour.
+local function flicked(value: number, lastNeutral: number, wasOut: boolean): (boolean, number, boolean)
+	local magnitude = math.abs(value)
+	if magnitude < InputConfig.STICK_DEADZONE then
+		return false, readCount, false
+	elseif magnitude < InputConfig.STICK_FLICK_THRESHOLD then
+		return false, lastNeutral, false
+	end
+	local fresh = not wasOut and readCount - lastNeutral <= InputConfig.STICK_FLICK_TICKS
+	return fresh, lastNeutral, true
+end
+
 -- Cette méthode permet d'oublier les appuis retenus lorsqu'aucun personnage n'est en jeu : un appui fait pendant
 -- la réapparition ne doit pas faire sauter le personnage dès qu'il apparaît.
 function InputReader.clear()
 	pressed.jump, pressed.down, pressed.attack = false, false, false
+	pressed.tapX, pressed.tapUp, pressed.tapDown = 0, false, false
 end
 
--- Cette méthode permet de retenir les appuis sur saut, bas et attaque lorsque le client démarre, pour les servir au
--- prochain tick de simulation même s'ils sont très courts ; les appuis pris par l'interface (chat) sont ignorés.
+-- Cette méthode permet de retenir une impulsion de direction lorsqu'une touche de direction du clavier ou de la
+-- croix vient d'être pressée : au clavier, pas si la touche de marche est tenue (direction douce, donc tilt).
+local function noteTap(keyCode: Enum.KeyCode, keyboard: boolean)
+	local keys = if keyboard then KEYBOARD_KEYS else GAMEPAD_BUTTONS
+	if keyboard and anyKeyDown(KEYBOARD_KEYS.walk) then
+		return
+	end
+	if contains(keys.up, keyCode) then
+		pressed.tapUp = true
+	elseif contains(keys.down, keyCode) then
+		pressed.tapDown = true
+	elseif contains(keys.right, keyCode) then
+		pressed.tapX = 1
+	elseif contains(keys.left, keyCode) then
+		pressed.tapX = -1
+	end
+end
+
+-- Cette méthode permet de retenir les appuis sur saut, bas, attaque et les impulsions de direction lorsque le client
+-- démarre, pour les servir au prochain tick de simulation même s'ils sont très courts ; les appuis pris par
+-- l'interface (chat) sont ignorés.
 function InputReader.start()
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		-- Seuls le clavier et la manette lue par ce module comptent : pas une seconde manette
@@ -93,6 +137,7 @@ function InputReader.start()
 			return
 		end
 		local keyCode = input.KeyCode
+		noteTap(keyCode, source == Enum.UserInputType.Keyboard)
 		if contains(KEYBOARD_KEYS.jump, keyCode) or contains(GAMEPAD_BUTTONS.jump, keyCode) then
 			pressed.jump = true
 		elseif contains(KEYBOARD_KEYS.down, keyCode) or contains(GAMEPAD_BUTTONS.down, keyCode) then
@@ -107,7 +152,9 @@ end
 -- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat).
 function InputReader.read(): Input
 	local jumpPressed, downPressed, attackPressed = pressed.jump, pressed.down, pressed.attack
-	pressed.jump, pressed.down, pressed.attack = false, false, false
+	local tapX, tapUp, tapDown = pressed.tapX, pressed.tapUp, pressed.tapDown
+	InputReader.clear()
+	readCount += 1
 	if UserInputService:GetFocusedTextBox() then
 		stickWasDown = false
 		return {
@@ -123,12 +170,39 @@ function InputReader.read(): Input
 		}
 	end
 
-	local stickX, stickY = readStick()
+	local stickX, stickY = readStick(Enum.KeyCode.Thumbstick1)
 	local stickDown = stickY < -InputConfig.STICK_DOWN_THRESHOLD
 	if stickDown and not stickWasDown then
 		downPressed = true
 	end
 	stickWasDown = stickDown
+
+	-- Stick gauche donné d'un coup : impulsion, comme une touche fraîchement pressée
+	local flickX, flickY
+	flickX, stickNeutralX, stickFlickedX = flicked(stickX, stickNeutralX, stickFlickedX)
+	flickY, stickNeutralY, stickFlickedY = flicked(stickY, stickNeutralY, stickFlickedY)
+	if flickY and stickY > 0 then
+		tapUp = true
+	elseif flickY then
+		tapDown = true
+	elseif flickX then
+		tapX = math.sign(stickX)
+	end
+
+	-- Stick droit : sorti de la zone morte, il attaque dans sa direction (impulsion dirigée) ; tenu, il charge
+	local aimX, aimY = readStick(Enum.KeyCode.Thumbstick2)
+	local aimOut = math.max(math.abs(aimX), math.abs(aimY)) >= InputConfig.AIM_STICK_THRESHOLD
+	local aimHeld = math.max(math.abs(aimX), math.abs(aimY)) >= InputConfig.STICK_DEADZONE
+	local aim = false
+	if aimOut and not aimWasOut then
+		aim, attackPressed = true, true
+		if math.abs(aimY) > math.abs(aimX) then
+			tapUp, tapDown, tapX = aimY > 0, aimY < 0, 0
+		else
+			tapUp, tapDown, tapX = false, false, math.sign(aimX)
+		end
+	end
+	aimWasOut = aimOut or (aimWasOut and aimHeld)
 
 	-- Clavier et croix : la direction fait courir, la touche de marche tenue fait marcher ; sinon le stick décide
 	local keyDirection = (if anyKeyDown(KEYBOARD_KEYS.right) or anyButtonDown(GAMEPAD_BUTTONS.right) then 1 else 0)
@@ -148,10 +222,14 @@ function InputReader.read(): Input
 		up = anyKeyDown(KEYBOARD_KEYS.up)
 			or anyButtonDown(GAMEPAD_BUTTONS.up)
 			or stickY > InputConfig.STICK_UP_THRESHOLD,
-		attack = anyKeyDown(KEYBOARD_KEYS.attack) or anyButtonDown(GAMEPAD_BUTTONS.attack),
+		attack = anyKeyDown(KEYBOARD_KEYS.attack) or anyButtonDown(GAMEPAD_BUTTONS.attack) or aimHeld,
 		attackPressed = attackPressed,
 		special = anyKeyDown(KEYBOARD_KEYS.special) or anyButtonDown(GAMEPAD_BUTTONS.special),
 		shield = anyKeyDown(KEYBOARD_KEYS.shield) or anyButtonDown(GAMEPAD_BUTTONS.shield),
+		tapX = tapX,
+		tapUp = tapUp,
+		tapDown = tapDown,
+		aim = aim,
 	}
 end
 

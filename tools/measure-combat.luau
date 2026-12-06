@@ -1,6 +1,6 @@
 -- Mesure le kit d'un personnage en rejouant la simulation de combat (Shared.Combat) sur le stage de test : durées
--- de chaque coup, dégâts, éjection d'une cible au repos sur le sol à 0, 50, 100 et 150 %, et bouclier (coup bloqué
--- ou non, coups avant casse, tenue et recharge). Usage, depuis la
+-- de chaque coup, dégâts, éjection d'une cible au repos sur le sol à 0, 50, 100 et 150 %, smashes à charge nulle,
+-- moyenne et pleine, et bouclier (coup bloqué ou non, coups avant casse, tenue et recharge). Usage, depuis la
 -- racine du dépôt :
 --   lune run tools/measure-combat.luau [id] [groupe=lettre ...] [x=nombre]
 -- `groupe=lettre` : préréglage de Shared.CombatPresets à mesurer avant de le retenir (ex. knockback=B),
@@ -13,6 +13,7 @@ local Loader = require("../tests/lib/Loader")
 
 local loader = Loader.new()
 local Characters = loader:require("src/shared/Characters")
+local CombatConfig = loader:require("src/shared/CombatConfig")
 local CombatPresets = loader:require("src/shared/CombatPresets")
 local EjectionMeter = loader:require("src/shared/Combat/EjectionMeter")
 local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -82,7 +83,9 @@ local function cell(record): string
 	return string.format("%.1f", record.distance)
 end
 
-print(string.format("Kit de %s : poids %d, cible au repos sur le sol en x = %g", id, character.movement.weight, targetX))
+print(
+	string.format("Kit de %s : poids %d, cible au repos sur le sol en x = %g", id, character.movement.weight, targetX)
+)
 print("")
 print("| Coup | Préparation | Active | Récupération | Total | Atterrissage | Dégâts | Angle |")
 print("|---|---|---|---|---|---|---|---|")
@@ -134,21 +137,93 @@ for _, slot in Moves.filledSlots(character.moves) do
 	print(string.format("| %s | %s |", move.label, table.concat(cells, " | ")))
 end
 
+-- Cette méthode permet de trouver le pourcentage (avant le coup) à partir duquel une cible inerte au centre du sol
+-- sort des limites lorsqu'elle reçoit ce coup ; nil au-delà de 300 %.
+local function killPercent(hit): number?
+	for percent = 0, 300 do
+		if measure(hit, percent).ko then
+			return percent
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet d'écrire un pourcentage de sortie des limites lorsqu'on remplit un tableau.
+local function killCell(threshold: number?): string
+	return if threshold then threshold .. " %" else "au-delà de 300 %"
+end
+
 print("")
-print("Pourcentage (avant le coup) à partir duquel la cible sort des limites :")
+print("Pourcentage (avant le coup) à partir duquel la cible sort des limites (smashes : sans charge) :")
 print("")
 print(string.format("| Coup | Cible en x = %g |", targetX))
 print("|---|---|")
 for _, slot in Moves.filledSlots(character.moves) do
 	local move = character.moves[slot]
-	local threshold = nil
-	for percent = 0, 300 do
-		if measure(move.hit, percent).ko then
-			threshold = percent
-			break
+	print(string.format("| %s | %s |", move.label, killCell(killPercent(move.hit))))
+end
+
+-- Smashes chargés -----------------------------------------------------------------------------------------------
+
+local MAX_CHARGE = CombatConfig.SMASH_CHARGE_MAX_TICKS
+local CHARGES = { 0, MAX_CHARGE / 2, MAX_CHARGE }
+
+print("")
+print(
+	string.format(
+		"Smashes selon la charge (0, %d et %d ticks ; pleine en %.2f s, dégâts × %.2f au bout) : dégâts, sortie des limites",
+		MAX_CHARGE / 2,
+		MAX_CHARGE,
+		MAX_CHARGE * DT,
+		CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE
+	)
+)
+print("")
+print("| Coup | Charge (ticks) | Dégâts | Sortie des limites (cible inerte au centre) | Durée totale |")
+print("|---|---|---|---|---|")
+for _, slot in Moves.filledSlots(character.moves) do
+	local move = character.moves[slot]
+	if move.chargeable then
+		for _, charge in CHARGES do
+			local hit = Moves.chargedHit(move.hit, charge)
+			print(
+				string.format(
+					"| %s | %d | %.1f | %s | %d ticks (%.2f s) |",
+					move.label,
+					charge,
+					hit.damage,
+					killCell(killPercent(hit)),
+					Moves.duration(move, charge),
+					Moves.duration(move, charge) * DT
+				)
+			)
 		end
 	end
-	print(string.format("| %s | %s |", move.label, if threshold then threshold .. " %" else "au-delà de 300 %"))
+end
+
+-- Le facteur de charge ne s'applique qu'une fois : aux dégâts. La vitesse simulée doit égaler la formule avec les
+-- dégâts multipliés, et rester sous celle qu'on obtiendrait en multipliant aussi l'éjection.
+print("")
+print(
+	"Charge pleine, cible à 50 % avant le coup : vitesse simulée, formule (dégâts × facteur seulement), éjection × facteur en plus"
+)
+print("")
+print(
+	"| Coup | Sans charge | Chargé (simulé) | Formule, dégâts × facteur | Si l'éjection était aussi × facteur |"
+)
+print("|---|---|---|---|---|")
+for _, slot in Moves.filledSlots(character.moves) do
+	local move = character.moves[slot]
+	if move.chargeable then
+		local scale = CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE
+		local plain = measure(move.hit, 50).speed
+		local charged = measure(Moves.chargedHit(move.hit, MAX_CHARGE), 50).speed
+		local percent = 50 + move.hit.damage * scale
+		local formula = (move.hit.baseKnockback + move.hit.knockbackGrowth * percent / 100)
+			* Knockback.weightFactor(character.movement.weight)
+			* TUNING.knockbackScale
+		print(string.format("| %s | %.2f | %.2f | %.2f | %.2f |", move.label, plain, charged, formula, formula * scale))
+	end
 end
 
 -- Bouclier ------------------------------------------------------------------------------------------------------
@@ -225,7 +300,9 @@ end
 print("")
 print("Coup reçu par une cible à 0 %, sans bouclier puis bouclier levé (réserve pleine) :")
 print("")
-print("| Coup | Sans bouclier : % après, éloignement (studs) | Bloqué : % après, poussée (studs) | Figement (ticks) | Réserve retirée |")
+print(
+	"| Coup | Sans bouclier : % après, éloignement (studs) | Bloqué : % après, poussée (studs) | Figement (ticks) | Réserve retirée |"
+)
 print("|---|---|---|---|---|")
 for _, slot in Moves.filledSlots(character.moves) do
 	local move = character.moves[slot]
@@ -247,7 +324,9 @@ end
 print("")
 print("Bouclier en place (coups répétés au plus vite sur un bouclier plein tenu entre deux coups) :")
 print("")
-print("| Tenu jusqu'à la casse | Recharge de vide à plein | Coups d'élan avant casse | Directs avant casse | Étourdi après casse | Baisse |")
+print(
+	"| Tenu jusqu'à la casse | Recharge de vide à plein | Coups d'élan avant casse | Directs avant casse | Étourdi après casse | Baisse |"
+)
 print("|---|---|---|---|---|---|")
 do
 	local stats = TUNING.shield

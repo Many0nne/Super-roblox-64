@@ -164,9 +164,9 @@ return function(T, Loader)
 			T.expectNear(state.body.vx, STATS.runSpeed, 1e-6)
 			local startX = state.body.x
 			state = Fighter.step(state, input({ moveX = 1, run = true, attack = true }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.TiltForward)
+			T.expectEqual(state.moveId, Slots.DashAttack, "en pleine course, c'est la dash attack")
 			local previous = state.body.vx
-			state = run(state, RIGHT, Moves.duration(MOVES.TiltForward) - 2, function(_, after)
+			state = run(state, RIGHT, Moves.duration(MOVES.DashAttack) - 2, function(_, after)
 				T.expect(after.body.vx <= previous, "la vitesse ne remonte pas")
 				previous = after.body.vx
 			end)
@@ -241,7 +241,7 @@ return function(T, Loader)
 				return s.body.x >= 39.4
 			end)
 			state = Fighter.step(state, input({ moveX = 1, run = true, attack = true }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.TiltForward)
+			T.expectEqual(state.moveId, Slots.DashAttack)
 			state = runUntil(state, NEUTRAL, function(s)
 				return not s.body.grounded
 			end, 40)
