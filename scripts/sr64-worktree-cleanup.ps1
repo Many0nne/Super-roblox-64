@@ -10,7 +10,8 @@
 #   mergée            arrête Rojo, libère Studio s'il le tenait, supprime le worktree puis la branche locale
 #   fermée sans merge arrête Rojo, libère Studio, supprime le worktree ; la branche locale est gardée
 #   ouverte ou absente rien (un worktree sans PR peut être une tâche qui code encore : jamais touché)
-# Garde-fous, jamais de force : PR mergée ou fermée exigée et rien d'autre ; refus si modifications non commitées ou si la
+# Garde-fous, jamais de force : PR mergée ou fermée exigée et rien d'autre, depuis au moins 30 min (l'agent peut encore
+# travailler après son merge) ; refus si modifications non commitées ou si la
 # pointe de la branche n'est plus celle de la PR (commits postérieurs : tâche reprise) ; HEAD détaché ignoré ; le
 # worktree courant et le checkout principal ne sont jamais supprimés. Pour un worktree du script, l'arrêt, la libération
 # et la suppression passent par sr64-worktree.ps1 (-Remove) ; pour un worktree T3, par git directement.
@@ -28,7 +29,8 @@ $Root = (Resolve-Path (Split-Path -Parent $CommonDir)).Path
 $RunDir = Join-Path $Root "worktrees\.run"
 $WorktreeScript = Join-Path $PSScriptRoot "sr64-worktree.ps1"
 $WorktreesDir = Join-Path $Root "worktrees"
-$T3WorktreesDir = Join-Path $HOME ".t3\worktrees\$(Split-Path -Leaf $Root)"
+$GraceMinutes = 30 # délai entre la fin de la PR et la suppression du worktree
+$T3WorktreesDir =Join-Path $HOME ".t3\worktrees\$(Split-Path -Leaf $Root)"
 
 # Cette méthode permet de normaliser un chemin (séparateurs, « \ » final) lorsqu'on compare deux dossiers.
 function ConvertTo-CleanPath([string]$Path) { ($Path -replace "/", "\").TrimEnd("\") }
@@ -57,16 +59,16 @@ function Get-ManagedWorktree {
 # $null si gh échoue (la décision est alors reportée, une erreur n'est pas une absence de PR).
 function Get-BranchPr([string]$Name) {
 	Push-Location $Root
-	try { $json = gh pr list --head $Name --state all --json "number,state,mergedAt,headRefOid" --limit 20 } finally { Pop-Location }
+	try { $json = gh pr list --head $Name --state all --json "number,state,mergedAt,closedAt,headRefOid" --limit 20 } finally { Pop-Location }
 	if ($LASTEXITCODE -ne 0) { return $null }
 	$prs = @($json | ConvertFrom-Json)
-	if ($prs.Count -eq 0) { return [pscustomobject]@{ status = "none"; number = $null; headOid = $null } }
+	if ($prs.Count -eq 0) { return [pscustomobject]@{ status = "none"; number = $null; headOid = $null; endedAt = $null } }
 	$open = $prs | Where-Object { $_.state -eq "OPEN" } | Select-Object -First 1
-	if ($open) { return [pscustomobject]@{ status = "open"; number = $open.number; headOid = $open.headRefOid } }
+	if ($open) { return [pscustomobject]@{ status = "open"; number = $open.number; headOid = $open.headRefOid; endedAt = $null } }
 	$merged = $prs | Where-Object { $_.state -eq "MERGED" } | Sort-Object mergedAt -Descending | Select-Object -First 1
-	if ($merged) { return [pscustomobject]@{ status = "merged"; number = $merged.number; headOid = $merged.headRefOid } }
-	$closed = $prs | Select-Object -First 1
-	return [pscustomobject]@{ status = "closed"; number = $closed.number; headOid = $closed.headRefOid }
+	if ($merged) { return [pscustomobject]@{ status = "merged"; number = $merged.number; headOid = $merged.headRefOid; endedAt = [datetime]$merged.mergedAt } }
+	$closed = $prs | Sort-Object closedAt -Descending | Select-Object -First 1
+	return [pscustomobject]@{ status = "closed"; number = $closed.number; headOid = $closed.headRefOid; endedAt = [datetime]$closed.closedAt }
 }
 
 # Cette méthode permet de retirer un worktree T3 lorsque sa PR est terminée : arrête le Rojo qui tourne dans ce dossier ou
@@ -85,9 +87,11 @@ function Remove-T3Worktree($Wt) {
 		Stop-Process -Id $r.ProcessId -Force -ErrorAction SilentlyContinue
 		Write-Host "Rojo arrêté (pid $($r.ProcessId))"
 	}
-	& $WorktreeScript $Wt.branch -ReleaseStudio
+	# Port de la tâche T3 : sans lui, la branche n'a pas de .port et le verrou ne serait pas retrouvé.
+	& $WorktreeScript $Wt.branch -ReleaseStudio -Port 34973
+	if ($LASTEXITCODE -ne 0) { throw "libération de Studio échouée : worktree gardé." }
 	git -C $Root worktree remove $Wt.path
-	if ($LASTEXITCODE -ne 0) { throw "worktree non supprimé (modifications non commitées ?)" }
+	if ($LASTEXITCODE -ne 0) { throw "worktree non supprimé (Rojo ou session encore dans le dossier ? modifications non commitées ?) : réessayé au prochain passage." }
 	Write-Host "Worktree supprimé : $($Wt.path)"
 }
 
@@ -109,11 +113,14 @@ foreach ($wt in $worktrees) {
 	}
 	# Le script ne supprime pas le dossier dans lequel il tourne (ni celui du shell appelant).
 	if ($PSScriptRoot -like "$($wt.path)*" -or $here -like "$($wt.path)*") { Write-Host "$label : PR #$($pr.number) $($pr.status), mais c'est le worktree courant : ignoré."; continue }
+	# Délai de grâce : l'agent merge puis continue parfois dans son worktree (doc, compte rendu) avant de fermer son thread.
+	$age = (Get-Date) - $pr.endedAt.ToLocalTime()
+	if ($age.TotalMinutes -lt $GraceMinutes) { Write-Host "$label : PR #$($pr.number) $($pr.status) il y a $([int]$age.TotalMinutes) min (< $GraceMinutes min) : repoussé."; continue }
 	$dirty = @(git -C $wt.path status --porcelain)
 	if ($dirty.Count -gt 0) { Write-Warning "$label : PR #$($pr.number) $($pr.status), mais $($dirty.Count) modification(s) non commitée(s) : refusé."; $failed++; continue }
 	# Commits après la PR (mergée ou fermée) : la tâche a été reprise, le worktree sert encore.
 	if ($wt.head -ne $pr.headOid) {
-		Write-Warning "$label : PR #$($pr.number) $($pr.status), mais la branche a des commits postérieurs à la PR : refusé."; $failed++; continue
+		Write-Host "$label : PR #$($pr.number) $($pr.status), mais la branche a des commits postérieurs à la PR : refusé (tâche reprise ?)."; continue
 	}
 	$deleteBranch = $pr.status -eq "merged"
 	$plan = "arrêt de Rojo, libération de Studio, suppression du worktree" + $(if ($deleteBranch) { ", suppression de la branche locale" } else { " (branche gardée)" })
