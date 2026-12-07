@@ -1,6 +1,6 @@
--- Vérifie le choix des animations (Shared.AnimationPlayback) avec le jeu du premier personnage : chaque état du
--- mouvement a sa piste, la marche et la course sont lues à la vitesse du personnage, et le demi-tour ne change
--- pas de piste.
+-- Vérifie le choix des animations (Shared.AnimationPlayback) avec le jeu du premier personnage (chaque état du
+-- mouvement a sa propre piste, la marche et la course sont lues à la vitesse du personnage) et avec le jeu provisoire
+-- DefaultR15, qui partage ses pistes entre états (freinage sur la course ralentie, préparation sur la piste de saut).
 return function(T, Loader)
 	local loader = Loader.new()
 	local AnimationPlayback = loader:require("src/shared/AnimationPlayback")
@@ -13,6 +13,7 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 	local STATS = NOVICE.movement
 	local SET = Animations[NOVICE.animationSet]
+	local DEFAULT = Animations.DefaultR15
 	local STAGE = Stages.Test
 	local States = Movement.States
 
@@ -25,11 +26,12 @@ return function(T, Loader)
 
 	-- Cette méthode permet de rejouer un scénario de mouvement en suivant l'animation choisie à chaque tick lorsqu'un
 	-- test vérifie un enchaînement ; `onTick` reçoit l'état du mouvement et ce que la logique demande de jouer.
-	local function play(state, playing: string?, input, ticks: number, onTick: ((any, any) -> ())?)
+	-- `set` : le jeu d'animations, celui du premier personnage par défaut.
+	local function play(state, playing: string?, input, ticks: number, onTick: ((any, any) -> ())?, set: any?)
 		for _ = 1, ticks do
 			local previousName = state.name
 			state = Movement.step(state, input, STATS, STAGE)
-			local step = AnimationPlayback.next(SET, playing, state.name, state.vx, state.name ~= previousName)
+			local step = AnimationPlayback.next(set or SET, playing, state.name, state.vx, state.name ~= previousName)
 			if step then
 				playing = step.clip
 			end
@@ -74,6 +76,33 @@ return function(T, Loader)
 			T.expect(string.find(problems, "état inconnu du mouvement : Glide", 1, true), problems)
 		end)
 
+		T.it(
+			"donne à chaque état de déplacement du premier personnage sa propre piste, d'un asset distinct",
+			function()
+				local ids = {}
+				for _, name in
+					{
+						States.Idle,
+						States.Walk,
+						States.Run,
+						States.Skid,
+						States.JumpSquat,
+						States.Jump,
+						States.AirJump,
+						States.Fall,
+						States.FastFall,
+						States.Land,
+					}
+				do
+					local clipName = SET.states[name].clip
+					T.expectEqual(clipName, name)
+					local id = SET.clips[clipName].id
+					T.expectEqual(ids[id], nil, name .. " partage son asset avec " .. tostring(ids[id]))
+					ids[id] = name
+				end
+			end
+		)
+
 		T.it("rattache chaque personnage à un jeu d'animations enregistré", function()
 			for id, character in Characters do
 				T.expect(Animations[character.animationSet] ~= nil, id .. " : jeu " .. character.animationSet)
@@ -107,9 +136,10 @@ return function(T, Loader)
 
 		T.it("garde une vitesse de lecture fixe pour les pistes sans déplacement", function()
 			T.expectEqual(AnimationPlayback.rate(SET, SET.clips.Idle, SET.states.Idle, 24), 1)
+			T.expectEqual(AnimationPlayback.rate(SET, SET.clips.FastFall, SET.states.FastFall, 24), 1)
 			T.expectEqual(
-				AnimationPlayback.rate(SET, SET.clips.Fall, SET.states.FastFall, 24),
-				SET.states.FastFall.rate
+				AnimationPlayback.rate(DEFAULT, DEFAULT.clips.Fall, DEFAULT.states.FastFall, 24),
+				DEFAULT.states.FastFall.rate
 			)
 		end)
 	end)
@@ -141,47 +171,63 @@ return function(T, Loader)
 			T.expectEqual(AnimationPlayback.next(SET, "Idle", States.Run, STATS.runSpeed).syncPhase, false)
 		end)
 
-		T.it("garde la marche ou la course en cours pendant un freinage, ralentie avec le personnage", function()
-			for _, clipName in { "Run", "Walk" } do
-				local step = AnimationPlayback.next(SET, clipName, States.Skid, 12, true)
-				T.expectEqual(step.clip, clipName)
-				T.expectEqual(step.switch, false)
-				T.expectEqual(step.restart, false)
-				T.expectNear(step.rate, 12 / SET.clips[clipName].groundSpeed)
+		T.it(
+			"garde la marche ou la course en cours pendant un freinage, ralentie avec le personnage (keepCycle)",
+			function()
+				for _, clipName in { "Run", "Walk" } do
+					local step = AnimationPlayback.next(DEFAULT, clipName, States.Skid, 12, true)
+					T.expectEqual(step.clip, clipName)
+					T.expectEqual(step.switch, false)
+					T.expectEqual(step.restart, false)
+					T.expectNear(step.rate, 12 / DEFAULT.clips[clipName].groundSpeed)
+				end
+			end
+		)
+
+		T.it("pose la piste de freinage du premier personnage, quelle que soit la piste en cours", function()
+			for _, playing in { "Run", "Walk", "Idle", "Fall" } do
+				local step = AnimationPlayback.next(SET, playing, States.Skid, 12, true)
+				T.expectEqual(step.clip, "Skid")
+				T.expectEqual(step.switch, true)
+				T.expectEqual(step.rate, 1)
 			end
 		end)
 
 		T.it("freine sur la course ralentie quand la piste en cours n'est pas un déplacement", function()
 			-- Atterrissage avec de l'élan sans direction tenue : ni la pose de repos ni la chute ne glissent au sol
 			for _, playing in { "Idle", "Fall" } do
-				local step = AnimationPlayback.next(SET, playing, States.Skid, 15, true)
+				local step = AnimationPlayback.next(DEFAULT, playing, States.Skid, 15, true)
 				T.expectEqual(step.clip, "Run")
 				T.expectEqual(step.switch, true)
 				T.expectEqual(step.syncPhase, false)
-				T.expectNear(step.rate, 15 / SET.clips.Run.groundSpeed)
+				T.expectNear(step.rate, 15 / DEFAULT.clips.Run.groundSpeed)
 			end
-			T.expectEqual(AnimationPlayback.next(SET, nil, States.Skid, 15, true).clip, "Run")
+			T.expectEqual(AnimationPlayback.next(DEFAULT, nil, States.Skid, 15, true).clip, "Run")
 		end)
 
 		T.it("enchaîne préparation et saut sur la même piste, et distingue le saut en l'air", function()
-			T.expectEqual(AnimationPlayback.next(SET, "Idle", States.JumpSquat, 0, true).clip, "Jump")
-			local jump = AnimationPlayback.next(SET, "Jump", States.Jump, 0, true)
+			T.expectEqual(AnimationPlayback.next(DEFAULT, "Idle", States.JumpSquat, 0, true).clip, "Jump")
+			local jump = AnimationPlayback.next(DEFAULT, "Jump", States.Jump, 0, true)
 			T.expectEqual(jump.switch, false)
 			T.expectEqual(jump.restart, false)
-			local airJump = AnimationPlayback.next(SET, "Jump", States.AirJump, 0, true)
+			local airJump = AnimationPlayback.next(DEFAULT, "Jump", States.AirJump, 0, true)
 			T.expectEqual(airJump.switch, true)
 			T.expect(airJump.clip ~= "Jump", "le saut en l'air a sa propre piste")
 		end)
 
 		T.it("relance la piste de saut quand un nouveau saut commence alors qu'elle joue encore", function()
-			local entering = AnimationPlayback.next(SET, "Jump", States.JumpSquat, 0, true)
+			local entering = AnimationPlayback.next(DEFAULT, "Jump", States.JumpSquat, 0, true)
 			T.expectEqual(entering.switch, false)
 			T.expectEqual(entering.restart, true)
 			-- Seulement à l'entrée dans l'état, pas aux images suivantes
-			T.expectEqual(AnimationPlayback.next(SET, "Jump", States.JumpSquat, 0, false).restart, false)
-			T.expectEqual(AnimationPlayback.next(SET, "Jump", States.JumpSquat, 0).restart, false)
+			T.expectEqual(AnimationPlayback.next(DEFAULT, "Jump", States.JumpSquat, 0, false).restart, false)
+			T.expectEqual(AnimationPlayback.next(DEFAULT, "Jump", States.JumpSquat, 0).restart, false)
 			-- Un changement de piste part déjà du début : pas de relance en plus
-			T.expectEqual(AnimationPlayback.next(SET, "Idle", States.JumpSquat, 0, true).restart, false)
+			T.expectEqual(AnimationPlayback.next(DEFAULT, "Idle", States.JumpSquat, 0, true).restart, false)
+			-- Saut depuis le rebord puis saut : la piste n'est relancée qu'une fois
+			local ledge = AnimationPlayback.next(SET, "Jump", Fighter.States.LedgeJump, 0, true)
+			T.expectEqual(ledge.restart, true)
+			T.expectEqual(AnimationPlayback.next(SET, "Jump", States.Jump, 0, true).restart, false)
 		end)
 
 		T.it("ne change rien pour un état inconnu", function()
@@ -190,8 +236,8 @@ return function(T, Loader)
 	end)
 
 	T.describe("Animations, enchaînements du mouvement", function()
-		T.it("ne change pas de piste pendant un demi-tour en course", function()
-			local state, playing = play(standing(-20), nil, RIGHT, 40)
+		T.it("ne change pas de piste pendant un demi-tour en course (DefaultR15)", function()
+			local state, playing = play(standing(-20), nil, RIGHT, 40, nil, DEFAULT)
 			T.expectEqual(playing, "Run")
 			local skidTicks, switches = 0, 0
 			state = play(state, playing, LEFT, 40, function(current, step)
@@ -202,7 +248,7 @@ return function(T, Loader)
 					switches += 1
 				end
 				T.expectEqual(step.clip, "Run")
-			end)
+			end, DEFAULT)
 			T.expect(skidTicks > 0, "le demi-tour passe par l'état de freinage")
 			T.expectEqual(switches, 0)
 			T.expectEqual(state.name, States.Run)
@@ -210,7 +256,7 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"freine sur la course ralentie quand un personnage sans temps d'atterrissage se pose avec de l'élan",
+			"freine sur la course ralentie quand un personnage sans temps d'atterrissage se pose avec de l'élan (DefaultR15)",
 			function()
 				-- Sans état d'atterrissage entre la chute et le freinage, la piste de chute ne doit pas continuer au sol
 				local stats = table.clone(STATS)
@@ -223,7 +269,8 @@ return function(T, Loader)
 					local input = if tick <= 20 then RIGHT elseif tick <= 30 then runJump else NEUTRAL
 					local previousName = state.name
 					state = Movement.step(state, input, stats, STAGE)
-					local step = AnimationPlayback.next(SET, playing, state.name, state.vx, state.name ~= previousName)
+					local step =
+						AnimationPlayback.next(DEFAULT, playing, state.name, state.vx, state.name ~= previousName)
 					playing = step.clip
 					if state.name == States.Skid then
 						skidClips[step.clip] = true
@@ -233,6 +280,20 @@ return function(T, Loader)
 				T.expectEqual(skidClips.Fall, nil)
 			end
 		)
+
+		T.it("pose la piste de freinage pendant un demi-tour en course, puis reprend la course", function()
+			local state, playing = play(standing(-20), nil, RIGHT, 40)
+			local skidClips = {}
+			state, playing = play(state, playing, LEFT, 40, function(current, step)
+				if current.name == States.Skid then
+					skidClips[step.clip] = true
+				end
+			end)
+			T.expect(skidClips.Skid, "le demi-tour joue la piste de freinage")
+			T.expectEqual(skidClips.Run, nil)
+			T.expectEqual(playing, "Run")
+			T.expectEqual(state.name, States.Run)
+		end)
 
 		T.it("cale la vitesse de lecture sur la vitesse réelle à chaque tick de marche et de course", function()
 			for clipName, input in { Walk = WALK, Run = RIGHT } do
@@ -259,13 +320,19 @@ return function(T, Loader)
 				state, playing = play(state, playing, JUMP, 40, note)
 				state, playing = play(state, playing, DOWN, 60, note)
 				play(state, playing, NEUTRAL, 10, note)
-				T.expectEqual(seen[States.JumpSquat], "Jump")
-				T.expectEqual(seen[States.Jump], "Jump")
-				T.expectEqual(seen[States.AirJump], "AirJump")
-				T.expectEqual(seen[States.Fall], "Fall")
-				T.expectEqual(seen[States.FastFall], "Fall")
-				T.expectEqual(seen[States.Land], "Idle")
-				T.expectEqual(seen[States.Idle], "Idle")
+				for _, name in
+					{
+						States.JumpSquat,
+						States.Jump,
+						States.AirJump,
+						States.Fall,
+						States.FastFall,
+						States.Land,
+						States.Idle,
+					}
+				do
+					T.expectEqual(seen[name], name)
+				end
 			end
 		)
 	end)

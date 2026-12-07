@@ -1,15 +1,19 @@
 # Animations
 
 Animations des combattants : correspondance entre les états du mouvement et les pistes, vitesse de lecture, réplication,
-mesures et pièges. Les pistes actuelles sont **provisoires** (pistes R15 par défaut de Roblox) ; les animations
-originales les remplaceront en changeant des données, pas la logique.
+fabrication des pistes originales, mesures et pièges. Le premier personnage (`Novice`) joue ses **pistes originales**
+pour tous les états de déplacement (issue #12, lot 1) ; les coups, les spéciaux, la défense et l'éjection gardent leurs
+poses provisoires par-dessus. Le jeu provisoire `DefaultR15` (pistes R15 par défaut de Roblox) reste au registre.
 
 ## Architecture
 
 | Module | Rôle |
 |---|---|
 | `Shared.Animations` | Registre des jeux d'animations ; un personnage désigne le sien par `animationSet` |
-| `Shared.Animations.DefaultR15` | Le jeu provisoire : pistes par défaut de Roblox et correspondance état → piste |
+| `Shared.Animations.Novice` | Le jeu original du premier personnage : une piste par état de déplacement |
+| `Shared.Animations.DefaultR15` | Le jeu provisoire : pistes par défaut de Roblox, partagées entre états |
+| `tools/build-animations.luau` | Fabrique les pistes originales en `.rbxm` (KeyframeSequence), sous Lune |
+| `tools/animations/` | Sources des pistes : mesures du rig (`Rig`), fabrication (`Builder`), poses d'un jeu (`Novice`) |
 | `Shared.AnimationPlayback` | Logique pure : état + vitesse au sol + jeu → piste, vitesse de lecture, fondu |
 | `Shared.AnimationConfig` | Réglages communs de la lecture : priorité des pistes, seuils techniques |
 | `Client.AnimationController` | Applique ce choix à l'`Animator` du personnage du joueur local, à chaque image |
@@ -23,6 +27,25 @@ Il ne touche ni à la position ni à l'orientation : le demi-tour affiché reste
 
 Seul le client du joueur joue ses pistes ; l'`Animator` (créé par le serveur avec le personnage) les réplique au
 serveur et aux autres joueurs.
+
+## Correspondance état → piste (`Novice`)
+
+| État | Piste (asset) | Fondu | Vitesse de lecture | Pose |
+|---|---|---|---|---|
+| `Idle` | `Idle` (72335461167234), boucle 0,9 s | 0,15 s | 1 | Garde : pied gauche devant, pied arrière sur la pointe, poings hauts, léger rebond |
+| `Walk` | `Walk` (88299192466995), boucle 0,4 s | 0,1 s | vitesse au sol / 8,5 | Marche fléchie, bras qui balancent |
+| `Run` | `Run` (82754080796072), boucle 0,417 s | 0,1 s | vitesse au sol / 24 | Buste penché, talon chassé, genou haut, phase de vol |
+| `Skid` | `Skid` (135643123349346) | 0,05 s | 1 | Pied avant planté talon en avant, bassin reculé, buste en arrière |
+| `JumpSquat` | `JumpSquat` (80424377738082), relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière |
+| `Jump` | `Jump` (120490406441042) | 0,05 s | 1 | Détente bras au ciel, puis genou gauche qui monte |
+| `AirJump` | `AirJump` (74962203496521), relancée | 0,05 s | 1 | Salto avant groupé (un tour en 0,33 s), ouverture en ciseaux |
+| `Fall` | `Fall` (140175793445898), boucle 0,6 s | 0,2 s | 1 | Bras levés et écartés, jambe gauche repliée |
+| `FastFall` | `FastFall` (111754744244613), boucle 0,3 s | 0,08 s | 1 | Corps gainé, bras plaqués en arrière, pointes tendues |
+| `Land` | `Land` (118550664143695) | 0,03 s | 1 | Impact accroupi, bras devant, remontée vers la garde |
+
+Les états de combat gardent la même correspondance que dans `DefaultR15` (tableau ci-dessous) : la piste de fond est
+la garde, la chute ou le saut du jeu `Novice`. Les tests vérifient que chaque état de déplacement du premier
+personnage a sa propre piste, d'un asset distinct.
 
 ## Correspondance état → piste (`DefaultR15`)
 
@@ -54,7 +77,7 @@ pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articula
 - `AnimationPlayback.validate` liste les incohérences d'un jeu ; un test vérifie que chaque état de
   `Fighter.States` (mouvement et combat) a une animation dans chaque jeu du registre.
 
-Choix faits avec les pistes par défaut :
+Choix faits avec les pistes par défaut (jeu `DefaultR15`, qui n'est plus celui d'aucun personnage) :
 
 - **Demi-tour et freinage (`Skid`) :** aucune piste propre. La marche ou la course en cours continue, ralentie avec
   le personnage : pendant un demi-tour en course, la piste de course n'est ni relancée ni fondue (mesuré image par
@@ -72,6 +95,30 @@ Choix faits avec les pistes par défaut :
 - **Atterrissage :** aucune piste par défaut ne convient ; `Land` (4 ticks) fond vers la pose de repos.
 - **Chute rapide :** même piste que la chute, lue plus vite ; la différence se voit peu.
 
+## Fabriquer et publier les pistes originales
+
+Les pistes du jeu `Novice` sont fabriquées par code, pas dans l'éditeur d'animation : `lune run
+tools/build-animations.luau Novice` écrit une KeyframeSequence par piste dans `assets/animations/Novice/<piste>.rbxm`
+(Git LFS). Chaque piste est une fonction du temps qui rend une pose (`tools/animations/Novice.luau`), échantillonnée
+de 30 à 60 fois par seconde en images clés linéaires. Les conventions des poses (clés, signes des angles) sont en tête
+de `tools/animations/Builder.luau`.
+
+- **Pieds au sol en cinématique inverse :** les pistes au sol (`legs = "ik"`) donnent la position de chaque cheville
+  (avance, hauteur du point le plus bas du pied, inclinaison du pied) ; hanche, genou et cheville en découlent, avec
+  les longueurs du rig relevées dans Studio (`tools/animations/Rig.luau`). Un pied posé reste immobile quand le bassin
+  rebondit (repos, réception), et recule à vitesse constante pendant tout l'appui en marche et en course : la
+  `groundSpeed` vaut exactement avance pendant l'appui / durée de l'appui, et l'outil l'imprime.
+- **Allonge :** l'outil échoue si une cheville est hors d'atteinte (jambe tendue à plus de 99,9 %).
+- **Publier :** `open_cloud_invoke` du MCP Studio, `POST /assets/v1/assets` (`assetType` `Animation`, fichier `.rbxm`
+  en `model/x-rbxm`, créateur = propriétaire de l'expérience), puis lire l'opération pour l'id. Il faut les scopes
+  `asset:read` et `asset:write`, et le dossier du fichier dans les dossiers d'envoi approuvés (Assistant Settings →
+  MCP Permissions). Republier une piste modifiée : `PATCH` de l'asset existant (nouvelle révision) plutôt qu'un
+  nouvel asset, pour garder l'id.
+- **Vérifier sans publier :** synchroniser le `.rbxm` dans Studio (par exemple une entrée temporaire de
+  `default.project.json` vers `ServerStorage`, à ne pas commiter), puis
+  `KeyframeSequenceProvider:RegisterKeyframeSequence` et `Animator:StepAnimations` sur un rig de la même description
+  en mode Edit.
+
 ## Vitesse de lecture et glissement des pieds
 
 Une piste de déplacement porte `groundSpeed` : la vitesse au sol (studs/s) à laquelle le pied d'appui ne glisse pas
@@ -85,11 +132,16 @@ n'annule le glissement sur tout l'appui.
 
 | Piste | Durée du cycle | Recul du pied au milieu de l'appui, lecture à 1 | Lecture à la vitesse du personnage |
 |---|---|---|---|
-| `Walk` | 0,625 s | 6,2 studs/s (3,9 studs par cycle) | 10 studs/s : × 1,61, 5,2 pas par seconde |
-| `Run` | 0,625 s | 11,3 studs/s (7,1 studs par cycle) | 24 studs/s : × 2,12, 6,8 pas par seconde |
+| `DefaultR15` `Walk` | 0,625 s | 6,2 studs/s (3,9 studs par cycle) | 10 studs/s : × 1,61, 5,2 pas par seconde |
+| `DefaultR15` `Run` | 0,625 s | 11,3 studs/s (7,1 studs par cycle) | 24 studs/s : × 2,12, 6,8 pas par seconde |
+| `Novice` `Walk` | 0,4 s | 8,5 studs/s (3,4 studs par cycle, appui la moitié du cycle) | 10 studs/s : × 1,18, 5,9 pas par seconde |
+| `Novice` `Run` | 0,417 s | 24 studs/s (10 studs par cycle, appui 18 % du cycle) | 24 studs/s : × 1, 4,8 pas par seconde |
 
-Les deux cycles posent le même pied au même instant (pied gauche à 0,125 s, pied droit vers 0,44 s) : ils partagent
-`cycle = "Stride"`, et passer de l'un à l'autre reprend le cycle où il en était (`syncPhase`).
+Dans chaque jeu, les deux cycles posent le même pied au même instant (`DefaultR15` : pied gauche à 0,125 s ;
+`Novice` : pied gauche au début du cycle, pied droit à la moitié) : ils partagent `cycle = "Stride"`, et passer de
+l'un à l'autre reprend le cycle où il en était (`syncPhase`). La marche de `Novice` a une cadence un peu plus haute que
+celle de `DefaultR15` : les jambes du R15 en blocs (1,75 stud) limitent l'avance d'un pied posé à 1,7 stud sans
+tendre la jambe.
 
 ## Remplacer une piste, ajouter un jeu
 
@@ -129,6 +181,21 @@ Playtest Studio du 2026-12-06 (clavier simulé par le MCP), personnage `Novice`.
 | Hauteur de la racine vue du serveur, en déplacement au sol | 3,0000 | 3,0000 sur 992 images |
 | Écart au plan de combat vu du serveur | 0,0000 stud | 0,0000 stud |
 
+Mesures du jeu `Novice`, playtest Studio du 2026-12-07 (sonde, clavier simulé), relevés à vitesse constante :
+
+| Mesure | `DefaultR15` | `Novice` |
+|---|---|---|
+| Course à 24 studs/s, glissement au milieu de l'appui | +0,2 à +0,3 studs/s (1 %) | −0,0 à +0,0 studs/s (0 %), vitesse naturelle 23,95 à 24,00 |
+| Course, glissement moyen sur tout l'appui | +3,0 à +3,3 studs/s (13 %) | +3,2 à +3,8 studs/s (13 à 16 %) |
+| Marche à 10 studs/s, glissement au milieu de l'appui | 0,0 à +0,1 studs/s (0 à 1 %) | −0,0 studs/s (0 %), vitesse naturelle 8,50 |
+| Marche, glissement moyen sur tout l'appui | +1,2 à +1,5 studs/s (12 à 15 %) | +0,5 à +0,7 studs/s (5 à 7 %) |
+| Hauteur de la racine (`RootHeight`), `HipHeight` | 3, 2 | 3, 2 (inchangées : le skin n'ajoute que des pièces sans masse) |
+
+Le glissement « sur tout l'appui » de la course vient des images où la sonde compte le pied comme posé alors qu'il
+quitte le sol ou s'y pose (pied à moins de 0,08 stud du sol qui recule) : pendant l'appui proprement dit, le recul est
+constant. Piste jouée par état, relevée côté serveur : `Idle`, `Run`, `Skid` (aussi au demi-tour, puis retour à
+`Run`), `Jump`, `AirJump`, `Fall`, `FastFall`, `Land` ; `Fall` × 1,6 à l'éjection, × 0,5 accroché au rebord.
+
 Ces glissements sont ceux des valeurs retenues (`groundSpeed` de 6,2 et 11,3). La vitesse naturelle relevée varie
 d'une seconde à l'autre (course : 11,14 à 11,50 sur dix relevés à vitesse constante, moyenne 11,3 ; marche : 6,12 à
 6,24) : un essai écarté à 11,2 donnait pour la course de −0,6 à +0,1 stud/s. En dessous de 3 %, un écart tient à la
@@ -153,10 +220,20 @@ le serveur, pas sur l'écran d'un autre client).
 - **Même priorité pour toutes les pistes.** Les assets par défaut ne sont pas au même niveau (`Fall` est en `Action`,
   les autres en `Core`). `AnimationController` les met toutes en `Movement` (répliqué) : un fondu entre deux pistes
   est alors un vrai mélange des poses.
-- **Deux pistes du même asset ne sont qu'une pour la réplication.** `Jump` et `AirJump` partagent leur asset : le
-  client du joueur fond l'une dans l'autre, mais le serveur n'en voit qu'une, qui repart du début sans fondu
-  (mesuré). Les autres joueurs voient donc le saut en l'air repartir, avec une coupe franche. Une piste originale
-  pour le saut en l'air supprime la différence.
+- **Deux pistes du même asset ne sont qu'une pour la réplication.** Dans `DefaultR15`, `Jump` et `AirJump` partagent
+  leur asset : le client du joueur fond l'une dans l'autre, mais le serveur n'en voit qu'une, qui repart du début sans
+  fondu (mesuré). Le jeu `Novice` donne un asset distinct à chaque piste (vérifié par un test).
+- **Rojo modifie une KeyframeSequence sur place.** Après une nouvelle fabrication, l'instance synchronisée reste la
+  même : un id temporaire déjà obtenu par `RegisterKeyframeSequence` joue l'ancienne version. Réenregistrer après
+  chaque fabrication. Le premier `LoadAnimation` d'un id tout juste enregistré (ou d'un asset pas encore en cache)
+  rend une piste de longueur 0 : relancer la pose à l'appel suivant.
+- **Coude plié sur le R15 en blocs :** bras et avant-bras font 1 stud d'épaisseur et le coude est dans les blocs ; au
+  delà de 70 à 90°, l'avant-bras disparaît dans le haut du bras, et le bras se lit comme un seul bloc. Les poses
+  originales plient peu les coudes, et la manche colore aussi l'avant-bras (`docs/movement.md`, « Rig »).
+- **Bras levé et coude plié :** un coude positif replie l'avant-bras « vers l'avant » du bras ; bras levé au-dessus de
+  la tête, la main passe derrière la tête. Bras levés : coude proche de 0.
+- **`Land` est plus long que l'état :** la piste dure 0,1 s, l'état 4 ticks ; elle est figée (`HOLD_MARGIN`) puis le
+  repos fond par-dessus.
 - **`Looped` ne se réplique pas** quand un script le règle : le bouclage se fixe dans l'asset. Le jeu d'animations
   ne porte donc pas ce réglage.
 - **Régler la position de lecture juste après `Play` se réplique** (constaté sur le passage marche → course : la
@@ -183,6 +260,6 @@ le serveur, pas sur l'écran d'un autre client).
 
 ## Limites des pistes par défaut
 
-À reprendre avec les animations originales (issue à part) : pas de pose d'atterrissage ni de freinage, saut en l'air
-et chute rapide peu distincts, pieds qui ralentissent au posé et au lever en marche comme en course, et une foulée
-courte qui impose près de 7 pas par seconde à 24 studs/s.
+Réglées par le jeu `Novice` : pose d'atterrissage et de freinage, saut en l'air et chute rapide distincts, pied posé
+à vitesse constante, foulée de course plus longue (4,8 pas par seconde à 24 studs/s au lieu de 6,8). Reste pour les
+lots suivants de l'issue #12 : les coups, les spéciaux, la défense et l'éjection (poses provisoires).

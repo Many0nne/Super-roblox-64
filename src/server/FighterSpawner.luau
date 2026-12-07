@@ -1,5 +1,6 @@
 -- Apparition des joueurs sur les points du stage, et réapparition après une sortie des limites ou une mort.
--- Tous les joueurs reçoivent le même rig R15 en blocs (pas leur avatar), à la couleur de leur point d'apparition.
+-- Tous les joueurs reçoivent le même rig R15 en blocs (pas leur avatar), habillé selon l'apparence du personnage ;
+-- seul le haut du corps prend la couleur de leur point d'apparition.
 -- Sortir des limites coûte une vie (Server.MatchService) : le joueur réapparaît invulnérable un court instant, ou
 -- reste spectateur jusqu'à la partie suivante s'il n'a plus de vie.
 local CollectionService = game:GetService("CollectionService")
@@ -9,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local Characters = require(ReplicatedStorage.Shared.Characters)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -32,6 +34,10 @@ local spawnedAt: { [Player]: number } = {}
 
 -- Nom de l'attache et de la force qui annulent la gravité du moteur sur un personnage
 local ANTI_GRAVITY_NAME = "AntiGravity"
+-- Tête classique : pièce de 2 × 1 × 1 et maillage « Head » de Roblox, à la taille de la tête du rig (1,2 stud)
+local CLASSIC_HEAD_NAME = "ClassicHead"
+local CLASSIC_HEAD_SIZE = Vector3.new(2, 1, 1)
+local CLASSIC_HEAD_MESH_SCALE = Vector3.new(1.2, 1.2, 1.2)
 
 -- Cette méthode permet de donner l'identifiant de combattant d'un joueur lorsque la partie ou le combat le désigne.
 local function combatantId(player: Player): string
@@ -65,11 +71,14 @@ local function slotColor(slot: number): Color3
 	return Color3.fromRGB(rgb[1], rgb[2], rgb[3])
 end
 
--- Cette méthode permet de décrire le rig commun à tous les joueurs lorsqu'un personnage va être chargé : une
--- description vide (R15 en blocs, sans vêtement ni accessoire), aux proportions classiques, d'une seule couleur.
-local function buildDescription(slot: number): HumanoidDescription
-	local color = slotColor(slot)
+-- Cette méthode permet de convertir une couleur des données (RVB 0-255) lorsqu'elle est appliquée au rig.
+local function rgb(values: { number }): Color3
+	return Color3.fromRGB(values[1], values[2], values[3])
+end
 
+-- Cette méthode permet de décrire le rig d'un personnage lorsqu'il va être chargé : R15 en blocs aux proportions
+-- fixes, avec les accessoires, le pantalon et les couleurs de son apparence (les mêmes pour tous les joueurs).
+local function buildDescription(appearance: CharacterTypes.Appearance): HumanoidDescription
 	local description = Instance.new("HumanoidDescription")
 	-- Proportions fixées plutôt que laissées aux valeurs par défaut du moteur : mêmes hitbox pour tous
 	local scales = GameConfig.RIG_SCALES
@@ -79,13 +88,66 @@ local function buildDescription(slot: number): HumanoidDescription
 	description.HeadScale = scales.head
 	description.BodyTypeScale = scales.bodyType
 	description.ProportionScale = scales.proportion
-	description.HeadColor = color
-	description.TorsoColor = color
-	description.LeftArmColor = color
-	description.RightArmColor = color
-	description.LeftLegColor = color
-	description.RightLegColor = color
+	description.HairAccessory = appearance.hairAccessory or ""
+	description.Pants = appearance.pants or 0
+	local skin, legs = rgb(appearance.skinColor), rgb(appearance.legColor)
+	description.HeadColor = skin
+	description.LeftArmColor = skin
+	description.RightArmColor = skin
+	-- Le bas du torse est sous le pantalon ; le haut prend la couleur du joueur (dressRig)
+	description.TorsoColor = legs
+	description.LeftLegColor = legs
+	description.RightLegColor = legs
 	return description
+end
+
+-- Cette méthode permet de poser une tête classique (forme arrondie, visage en décalque) sur la tête du rig lorsque
+-- l'apparence donne un visage classique : la tête dynamique du rig ignore ces visages, elle devient invisible et
+-- garde ses attaches (cheveux) et son articulation.
+local function addClassicHead(head: BasePart, face: string)
+	local classic = Instance.new("Part")
+	classic.Name = CLASSIC_HEAD_NAME
+	classic.Size = CLASSIC_HEAD_SIZE
+	classic.Color = head.Color
+	classic.CanCollide = false
+	classic.CanQuery = false
+	classic.CanTouch = false
+	classic.Massless = true
+	classic.CFrame = head.CFrame
+
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Head
+	mesh.Scale = CLASSIC_HEAD_MESH_SCALE
+	mesh.Parent = classic
+
+	local decal = Instance.new("Decal")
+	decal.Name = "face"
+	decal.Texture = face
+	decal.Face = Enum.NormalId.Front
+	decal.Parent = classic
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = head
+	weld.Part1 = classic
+	weld.Parent = classic
+
+	head.Transparency = 1
+	classic.Parent = head.Parent
+end
+
+-- Cette méthode permet d'habiller un personnage lorsqu'il vient d'être chargé : haut du corps à la couleur du
+-- joueur, tête classique si l'apparence a un visage classique.
+local function dressRig(character: Model, appearance: CharacterTypes.Appearance, color: Color3)
+	for _, name in appearance.playerColorParts do
+		local part = character:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			part.Color = color
+		end
+	end
+	local head = character:FindFirstChild("Head")
+	if appearance.classicFace and head and head:IsA("BasePart") then
+		addClassicHead(head, appearance.classicFace)
+	end
 end
 
 -- Cette méthode permet de mettre une pièce du personnage dans le groupe de collision des combattants lorsqu'elle
@@ -181,8 +243,9 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	end
 	loading[player] = true
 	local slot = slots[player] or claimSlot(player, stage)
+	local appearance = Characters[GameConfig.DEFAULT_CHARACTER].appearance
 	-- Le chargement échoue si le joueur part pendant qu'il dure
-	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, buildDescription(slot))
+	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, buildDescription(appearance))
 	loading[player] = nil
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -190,6 +253,8 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	if not ok or not character or not humanoid or not root or not root:IsA("BasePart") then
 		return
 	end
+	-- Habillé avant la préparation : les pièces ajoutées passent aussi dans le groupe de collision des combattants
+	dressRig(character, appearance, slotColor(slot))
 	prepareRig(character, humanoid, root)
 	placeOnSpawn(character, humanoid, root, stage.spawnPoints[slot])
 	if shielded then

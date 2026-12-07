@@ -62,8 +62,23 @@ local Novice: Types.Character = {
 
 		weight = 100,
 	},
-	-- Animations provisoires : pistes R15 par défaut de Roblox (docs/animations.md)
-	animationSet = "DefaultR15",
+	-- « Bacon hair » classique : l'avatar par défaut d'un nouveau compte, corps en blocs. Seul le haut (t-shirt) prend
+	-- la couleur du joueur ; peau, cheveux et pantalon sont communs à tous.
+	appearance = {
+		-- Pal Hair (« Cheveux de pote »), la coiffure dite bacon hair
+		hairAccessory = "63690008",
+		-- Jean noir, pantalon classique de Roblox
+		pants = 382537569,
+		skinColor = { 234, 184, 146 },
+		legColor = { 60, 62, 70 },
+		-- T-shirt à manches longues : torse et bras, mains nues (des blocs d'un stud d'épaisseur cachent l'avant-bras
+		-- dans le haut du bras dès que le coude plie : une manche courte se lirait mal)
+		playerColorParts = { "UpperTorso", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm" },
+		-- Smile (visage 144075659), le visage classique : son image
+		classicFace = "rbxassetid://144080495",
+	},
+	-- Animations originales des déplacements (docs/animations.md)
+	animationSet = "Novice",
 
 	-- Boîte touchée par les coups : un peu plus large que le corps des collisions (bras et jambes en mouvement)
 	hurtbox = { halfWidth = 0.9, height = 5.2 },

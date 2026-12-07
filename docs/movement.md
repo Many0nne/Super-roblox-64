@@ -109,19 +109,38 @@ réplique aux autres.
 ## Rig
 
 Tous les joueurs reçoivent le même rig, pas leur avatar : `FighterSpawner` appelle
-`Player:LoadCharacterWithHumanoidDescriptionAsync` avec une `HumanoidDescription` vide, ce qui donne le R15 en blocs
-de Roblox, sans vêtement ni accessoire, aux échelles fixées (`BodyTypeScale` et `ProportionScale` à 0). Seule la
-couleur change, par point d'apparition (`GameConfig.PLAYER_COLORS`).
+`Player:LoadCharacterWithHumanoidDescriptionAsync` avec une `HumanoidDescription` construite à partir de l'apparence du
+personnage (`appearance` de `Characters.<id>`, type `Appearance`) : le R15 en blocs de Roblox aux échelles fixées
+(`BodyTypeScale` et `ProportionScale` à 0), avec l'accessoire de cheveux, le pantalon et les couleurs de l'apparence.
+Après le chargement, `dressRig` peint à la couleur du point d'apparition (`GameConfig.PLAYER_COLORS`) les pièces de
+`playerColorParts`, et pose la tête classique si l'apparence a un visage classique. Ajouter un personnage ne demande
+pas de toucher à `FighterSpawner`.
 
-Relevé en jeu : 16 pièces, torse de 2 × 1,6 × 1 studs, 5,2 studs de haut, `HipHeight` de 2 (le centre du
+Apparence de `Novice` (« bacon hair » classique) : Pal Hair (« Cheveux de pote », 63690008), jean noir (382537569),
+peau RVB 234, 184, 146, jambes et bas du torse 60, 62, 70, visage Smile (visage 144075659, image 144080495). Seul le
+t-shirt change d'un joueur à l'autre : torse et bras (manches longues), mains nues.
+
+- **Visage classique :** la tête par défaut du R15 est une tête dynamique (`MeshPart` avec `FaceControls`) ; elle
+  ignore `HumanoidDescription.Face`, et un décalque posé dessus se déforme. La tête du rig devient donc invisible et
+  une pièce `ClassicHead` (maillage `Head` de Roblox, 2 × 1 × 1 à l'échelle 1,2, décalque du visage) y est soudée,
+  sans masse ni collision. La tête du rig garde l'articulation `Neck` et l'attache des cheveux.
+- **Manches longues :** sur le R15 en blocs, un avant-bras couleur peau disparaît dans le haut du bras dès que le
+  coude plie (blocs d'un stud d'épaisseur) ; une manche courte se lirait comme un bras d'une seule couleur, une fois
+  plié, et de deux une fois tendu.
+- Les pièces ajoutées (cheveux, tête classique) passent dans le groupe de collision `Fighters` et n'ajoutent pas de
+  masse : la force qui annule la gravité reste juste.
+
+Relevé en jeu (inchangé avec le skin, 2026-12-07) : torse de 2 × 1,6 × 1 studs, 5,2 studs de haut sans les cheveux,
+`HipHeight` de 2 (le centre du
 `HumanoidRootPart` est à 3 studs au-dessus des pieds). Les articulations sont des `AnimationConstraint` (15), pas des
 `Motor6D` ; l'`Animator` les anime comme des `Motor6D`. Le script `Animate` de Roblox est remplacé par un script vide :
 les animations sont jouées par `Client.AnimationController` à partir des états ci-dessus (`docs/animations.md`).
 
 Cette voie a été préférée à un rig construit par code ou à `CreateHumanoidModelFromDescription` : le personnage reste
 dans le circuit normal de Roblox (propriété réseau donnée au joueur, `Animator` répliqué, réapparition), et le R15
-standard accepte tel quel les animations par défaut de Roblox. Limite : le type de rig vient des réglages
-d'avatar de l'expérience ; `FighterSpawner` avertit dans la console si le rig chargé n'est pas un R15.
+standard accepte tel quel les animations par défaut de Roblox et les pistes fabriquées par
+`tools/build-animations.luau`. Limite : le type de rig vient des réglages d'avatar de l'expérience ; `FighterSpawner`
+avertit dans la console si le rig chargé n'est pas un R15.
 
 Après le chargement, le serveur :
 
