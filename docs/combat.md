@@ -926,7 +926,8 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien, ou `attack` (un Coup d'élan vers le joueur le plus proche toutes les 1,5 s, ses coups jugés par le serveur) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
-| Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés, coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
+| Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
+| Attribut `TargetProbe` de `Workspace` (issue #45) | Vrai : à chaque tick où un coup du joueur local a une zone active, le client écrit sa position, les zones placées et chaque autre combattant, là où il le voit, gardé comme cible ou écarté avec la raison (invulnérable à la réapparition, esquive ou rebord intangible, partie pas en cours), et le nombre de coups portés. Écrit côté Server, l'attribut se réplique aux clients |
 
 - `Participant` vrai (par défaut) : le mannequin compte dans la partie, avec 3 vies. Faux : il réapparaît sans fin et
   la partie se joue sans lui, pour enchaîner des mesures.
@@ -1283,7 +1284,8 @@ dernières lignes après le passage au rebord tenu qui ne s'attrape pas) :
 | Rien tenu | lâcher forcé 5,00 s après l'accroche |
 | Joueur accroché, mannequin lâché juste au-dessus du même rebord | le mannequin passe à côté et continue de tomber (y de 3,1 à −28,8 sans accroche) |
 | Mannequin accroché, joueur qui tombe du bord à portée (x de 41,4 à 42,0, y de −0,7 à −15) | le joueur passe à côté et continue de tomber |
-| Grand balayage sur le mannequin accroché, 1,5 à 2,6 s après son accroche | touche (0 → 16 %) : « Mannequin lâche le rebord 1:1 : touché » ; deux essais sur trois, le troisième n'a rien envoyé (cause non établie, position du joueur au clavier simulé non relevée au moment du coup) |
+| Grand balayage sur le mannequin accroché, 1,5 à 2,6 s après son accroche | touche (0 → 16 %) : « Mannequin lâche le rebord 1:1 : touché » ; deux essais sur trois, le troisième n'a rien envoyé : mannequin encore invulnérable de sa réapparition (issue #45, voir les pièges) |
+| Même coup, mannequin raccroché sans son invulnérabilité de réapparition (sonde `TargetProbe`, issue #45) | 12 touchés sur 12, de 0,9 à 2,1 s après l'accroche, joueur en x = 38,20 ; tous acceptés par le serveur |
 | Joueur qui tombe du bord juste après ce coup | « manyonne accroché au rebord 1:1 » : place reprise |
 | Bandeau de préréglages, attribut `LedgePreset` | absents |
 
@@ -1379,6 +1381,18 @@ pour un autre, intangibilité vue d'un autre client).
   donc pendant un coup du joueur, et minutait la fenêtre depuis cette lecture : un mannequin accroché depuis 2 s
   paraissait encore intangible, le coup passait au travers sans rien envoyer (trouvé en jeu, issue #22 ; le défaut
   existait déjà pour les esquives). Le client relève maintenant les annonces à chaque tick (`watchAnnouncements`).
+- **Un mannequin réarmé dès sa réapparition est encore invulnérable 2 s** (`SpawnShield`, `RESPAWN_INVULNERABILITY`),
+  téléportation comprise. Issue #45 : au protocole « le mannequin, touché, sort des limites, réapparaît et est aussitôt
+  téléporté au-dessus du rebord », un Grand balayage lancé moins de 2 s après sa réapparition ne part pas : le client
+  l'écarte des cibles, n'envoie pas `hit`, et le serveur n'a donc rien à refuser (seuls `start` et `charge` arrivent).
+  Reproduit sous la sonde `TargetProbe` : sur 6 coups à ce protocole, 1 touché, 2 « invulnérable (réapparition) »,
+  1 « rebord intangible » (38 ticks sur 60), 2 sans mannequin au rebord ; puis 12 sur 12 en ne réarmant qu'une fois
+  la bulle disparue. Ce n'est pas un défaut : l'invulnérabilité de réapparition est voulue, et sa bulle est visible.
+  Règle : **armer une mesure seulement quand le mannequin n'a plus de `SpawnShield`**, et, si un coup ne part pas,
+  activer `TargetProbe` avant de chercher plus loin. Ne pas non plus le téléporter pendant une chute pour le
+  raccrocher : le serveur juge alors son intangibilité sur un compte d'accroches remis à zéro, différent de celui
+  qu'il annonce, et refuse « cible intangible » un coup que le client croyait permis (issue #55). Le faire
+  réapparaître au sol remet les deux comptes à zéro.
 - **Sauter depuis le rebord sans dériver fait retomber sur le coin du bloc** : le corps, collé au côté, recouvre le
   bord d'une demi-largeur et s'y pose. Il faut une pichenette vers l'extérieur pour se raccrocher (test
   « intangibilité de plus en plus courte »).

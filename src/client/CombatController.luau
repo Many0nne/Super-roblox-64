@@ -162,38 +162,110 @@ end
 -- Cette méthode permet de lister les combattants que le joueur local peut toucher lorsqu'un de ses coups est
 -- actif : les autres modèles en jeu, là où ce client les voit, sauf ceux que protège l'invulnérabilité ou une
 -- esquive (ou une accroche au rebord). Ceux qui sont déjà dans une prise, ou accrochés à un rebord, ne peuvent pas
--- être saisis.
-local function collectTargets(own: Model): { Fighter.Target }
+-- être saisis. `report` (sonde des cibles) reçoit une ligne par combattant : gardé, ou la raison qui l'écarte.
+local function collectTargets(own: Model, report: { string }?): { Fighter.Target }
 	local targets = {}
 	if not matchIsPlaying() then
+		if report then
+			table.insert(report, "aucune cible : partie pas en cours")
+		end
 		return targets
 	end
 	local now = os.clock()
 	for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
+		if model == own then
+			continue
+		end
 		local root = model:FindFirstChild("HumanoidRootPart")
 		local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
-		if
-			model ~= own
-			and root
-			and root:IsA("BasePart")
-			and typeof(rootHeight) == "number"
-			and not model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME)
-			and not seemsIntangible(model, now)
-		then
-			local ledgeKind, ledgeIntangible = ledgeStatus(model, now)
-			if not ledgeIntangible then
-				local grab = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
-				table.insert(targets, {
-					id = model,
-					x = root.Position.X,
-					y = root.Position.Y - rootHeight,
-					hurtbox = characterOf(model).hurtbox,
-					grabbable = not (typeof(grab) == "string" and grab ~= "") and ledgeKind ~= LedgeConfig.Kinds.Hang,
-				})
+		-- Pieds là où ce client voit le combattant (NaN s'il n'a pas de racine ou de hauteur de racine)
+		local x, y = 0 / 0, 0 / 0
+		local excluded = nil
+		if not root or not root:IsA("BasePart") then
+			excluded = "sans racine"
+		elseif typeof(rootHeight) ~= "number" then
+			excluded = "sans hauteur de racine"
+		else
+			x, y = root.Position.X, root.Position.Y - rootHeight
+			if model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
+				excluded = "invulnérable (réapparition)"
+			elseif seemsIntangible(model, now) then
+				excluded = "esquive intangible"
 			end
+		end
+		local ledgeKind, ledgeIntangible = ledgeStatus(model, now)
+		if not excluded and ledgeIntangible then
+			excluded = "rebord intangible"
+		end
+		if report then
+			local seen = ledgeSeen[model]
+			table.insert(
+				report,
+				string.format(
+					"%s (%.2f ; %.2f) %s, rebord %s depuis %.0f ticks (%d intangibles)",
+					model.Name,
+					x,
+					y,
+					excluded or "gardé",
+					ledgeKind or "-",
+					if seen then (now - seen.at) * MovementConfig.TICK_RATE else -1,
+					if seen then seen.ticks else 0
+				)
+			)
+		end
+		if not excluded then
+			local grab = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
+			table.insert(targets, {
+				id = model,
+				x = x,
+				y = y,
+				hurtbox = characterOf(model).hurtbox,
+				grabbable = not (typeof(grab) == "string" and grab ~= "") and ledgeKind ~= LedgeConfig.Kinds.Hang,
+			})
 		end
 	end
 	return targets
+end
+
+-- Cette méthode permet d'écrire dans la console la ligne de la sonde des cibles (issue #45) lorsqu'un coup du joueur
+-- local a une zone active : tick, position du joueur, zones placées, chaque autre combattant gardé ou écarté.
+local function printTargetProbe(
+	state: Fighter.State,
+	shapes: { { index: number, shape: Hitboxes.Shape } },
+	report: { string },
+	strikes: number
+)
+	local zones = {}
+	for _, entry in shapes do
+		local s = entry.shape
+		local halfWidth = if s.shape == "circle" then s.radius else s.halfWidth
+		local halfHeight = if s.shape == "circle" then s.radius else s.halfHeight
+		table.insert(
+			zones,
+			string.format(
+				"zone %d x %.2f..%.2f y %.2f..%.2f",
+				entry.index,
+				s.x - halfWidth,
+				s.x + halfWidth,
+				s.y - halfHeight,
+				s.y + halfHeight
+			)
+		)
+	end
+	print(
+		string.format(
+			"[cibles] %s tick %d charge %d, joueur (%.2f ; %.2f) regard %d, %s ; %s ; %d coup(s) porté(s)",
+			tostring(state.moveId),
+			state.moveTick,
+			state.charge,
+			state.body.x,
+			state.body.y,
+			state.body.facing,
+			table.concat(zones, ", "),
+			if #report > 0 then table.concat(report, " | ") else "aucun autre combattant",
+			strikes
+		)
+	)
 end
 
 -- Cette méthode permet de brancher le combat du joueur local lorsque le client démarre : elle suit sa simulation
@@ -259,6 +331,8 @@ function CombatController.start(stage: StageTypes.Stage)
 		local state = current
 		local character = characterOf(model)
 		local probing = RunService:IsStudio() and Workspace:GetAttribute(DebugConfig.COMBAT_PROBE_ATTRIBUTE) == true
+		local targetProbing = RunService:IsStudio()
+			and Workspace:GetAttribute(DebugConfig.TARGET_PROBE_ATTRIBUTE) == true
 		if model ~= announcedModel then
 			announcedModel = model
 			announcedSeq = 0
@@ -363,7 +437,13 @@ function CombatController.start(stage: StageTypes.Stage)
 				remote:FireServer(CombatConfig.ACTION_GRAB, targetId, hitbox)
 			end
 		elseif state.moveId then
-			for _, strike in Fighter.detectHits(state, character, collectTargets(model)) do
+			local shapes = if targetProbing then Fighter.activeShapes(state, character) else {}
+			local report = if #shapes > 0 then {} else nil
+			local strikes = Fighter.detectHits(state, character, collectTargets(model, report))
+			if report then
+				printTargetProbe(state, shapes, report, #strikes)
+			end
+			for _, strike in strikes do
 				state = Fighter.registerHit(state, strike.id, Knockback.hitlag(strike.hit, tuning), strike.group)
 				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox)
 			end
