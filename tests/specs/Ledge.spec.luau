@@ -419,12 +419,7 @@ return function(T, Loader)
 			T.expectEqual(LEDGE.climbTicks, 30)
 			T.expectEqual(LEDGE.rollTicks, 46)
 			T.expectEqual(LEDGE.attackClimbTicks, 20)
-			-- Groupe du rebord retiré une fois le choix fait (d'autres sujets peuvent en avoir)
-			for _, group in CombatPresets.groups do
-				for _, preset in group.presets do
-					T.expectEqual(preset.overrides.ledge, nil, group.id .. " : préréglage du rebord encore en place")
-				end
-			end
+			T.expectEqual(#CombatPresets.groups, 0, "groupe du rebord retiré une fois le choix fait")
 		end)
 	end)
 

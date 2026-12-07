@@ -639,17 +639,7 @@ return function(T, Loader)
 			T.expectEqual(DODGE.airIntangible, 24)
 			T.expectEqual(DODGE.airDistance, 7)
 			T.expect(DODGE.airStartup + DODGE.airIntangible <= DODGE.airDuration, "intangibilité comprise")
-			-- Groupes des prises et des esquives retirés une fois le choix fait (d'autres sujets peuvent en avoir)
-			for _, group in CombatPresets.groups do
-				for _, preset in group.presets do
-					T.expectEqual(preset.overrides.grab, nil, group.id .. " : préréglage des prises encore en place")
-					T.expectEqual(
-						preset.overrides.dodge,
-						nil,
-						group.id .. " : préréglage des esquives encore en place"
-					)
-				end
-			end
+			T.expectEqual(#CombatPresets.groups, 0, "groupes retirés une fois le choix fait")
 		end)
 	end)
 end

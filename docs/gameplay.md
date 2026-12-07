@@ -63,8 +63,9 @@ Décisions de l'utilisateur (2026-12-06) :
   redescente flottante en **chute impuissante** ; il est rendu au sol, à l'accroche d'un rebord ou par un coup reçu.
   Spécial bas : **bombe à retardement**, posée ou lâchée, qui clignote de plus en plus vite et explose au bout de 2 s,
   poseur compris ; une seule à la fois. Fusée et bombe partagent la même explosion de zone, réutilisable par les
-  autres personnages. Pas de spécial latéral. Poses provisoires qui rappellent le thème. Hauteur et flottement du
-  coil, vitesse de la fusée en comparaison (préréglages A/B/C). Détail et mesures dans `docs/combat.md`.
+  autres personnages. Pas de spécial latéral. Poses provisoires qui rappellent le thème. Hauteur du coil, flottement
+  du coil et vitesse de la fusée : préréglage A de chaque groupe retenu par l'utilisateur le 2026-12-07 (les groupes de
+  comparaison et leurs touches ont été retirés). Détail et mesures dans `docs/combat.md`.
 
 Choix techniques qui en découlent :
 

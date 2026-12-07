@@ -4,8 +4,9 @@
 -- ordres de grandeur, jamais les valeurs. Durées en ticks de simulation (1/60 s), distances en studs. Voir
 -- docs/combat.md, « Attaques spéciales ».
 local SpecialConfig = {
-	-- Facteurs de ressenti (Types.SpecialStats), appliqués aux valeurs du kit ; les préréglages de debug les font
-	-- varier (Shared.CombatPresets)
+	-- Facteurs de ressenti (Types.SpecialStats), appliqués aux valeurs du kit. Tous à 1 : préréglage A des trois
+	-- groupes retenu par l'utilisateur le 2026-12-07 (hauteur du coil, flottement du coil, vitesse de la fusée) ; un
+	-- préréglage de debug peut les faire varier (Shared.CombatPresets)
 	SPECIAL = {
 		upRiseScale = 1,
 		floatFallScale = 1,

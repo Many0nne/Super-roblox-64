@@ -27,71 +27,25 @@ export type Group = {
 }
 
 local CombatPresets = {
-	-- Choix déjà faits, reportés dans CombatConfig.TUNING (force d'éjection × 0,8 et arrêt sur image × 1, choix de
-	-- l'utilisateur du 2026-12-06), Shared.ShieldConfig (bouclier « équilibré », même date), Shared.DefenseConfig
-	-- (prises et esquives, 2026-12-07) et Shared.LedgeConfig (rebord, 2026-12-07). En comparaison : les spéciaux du
-	-- Novice (issue #29, révision du kit du 2026-12-07), trois groupes. Chaque groupe a une touche dans
-	-- Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de Types.Tuning, ou des champs d'une
-	-- table (`special = { upRiseScale = 1.1 }`). Mesures de chaque lettre : `lune run tools/measure-specials.luau`.
-	groups = {
-		{
-			id = "coilHeight",
-			title = "Hauteur du gravity coil",
-			attribute = "CoilHeightPreset",
-			default = "A",
-			presets = {
-				{ id = "A", label = "très haut (+20,5 studs, saut en l'air : +11,4)", overrides = {} },
-				{
-					id = "B",
-					label = "moins haut (+16,9 studs)",
-					overrides = { special = { upRiseScale = 0.88 } },
-				},
-				{
-					id = "C",
-					label = "encore plus haut (+24,4 studs)",
-					overrides = { special = { upRiseScale = 1.12 } },
-				},
-			},
-		},
-		{
-			id = "coilFloat",
-			title = "Flottement du gravity coil",
-			attribute = "CoilFloatPreset",
-			default = "A",
-			presets = {
-				{ id = "A", label = "flotte (chute plafonnée à 13 studs/s)", overrides = {} },
-				{
-					id = "B",
-					label = "flotte peu (chute plafonnée à 18,2 studs/s)",
-					overrides = { special = { floatFallScale = 1.4 } },
-				},
-				{
-					id = "C",
-					label = "plane (chute plafonnée à 9,8 studs/s)",
-					overrides = { special = { floatFallScale = 0.75 } },
-				},
-			},
-		},
-		{
-			id = "rocketSpeed",
-			title = "Vitesse de la fusée",
-			attribute = "RocketSpeedPreset",
-			default = "A",
-			presets = {
-				{ id = "A", label = "lente (22 studs/s, course : 24)", overrides = {} },
-				{
-					id = "B",
-					label = "très lente (15,4 studs/s)",
-					overrides = { special = { neutralSpeedScale = 0.7 } },
-				},
-				{
-					id = "C",
-					label = "rapide (30,8 studs/s)",
-					overrides = { special = { neutralSpeedScale = 1.4 } },
-				},
-			},
-		},
-	} :: { Group },
+	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig.TUNING (force d'éjection
+	-- × 0,8 et arrêt sur image × 1, choix de l'utilisateur du 2026-12-06), dans Shared.ShieldConfig (bouclier
+	-- « équilibré », même date), Shared.DefenseConfig (prises et esquives, 2026-12-07), Shared.LedgeConfig (rebord,
+	-- 2026-12-07) et Shared.SpecialConfig (spéciaux du Novice, issue #29 : préréglage A des trois groupes, hauteur et
+	-- flottement du coil, vitesse de la fusée, choix de l'utilisateur du 2026-12-07). Pour la prochaine question de
+	-- ressenti, déclarer ici un groupe, par exemple :
+	-- {
+	-- 	id = "knockback",
+	-- 	title = "Force d'éjection",
+	-- 	attribute = "KnockbackPreset",
+	-- 	default = "A",
+	-- 	presets = {
+	-- 		{ id = "A", label = "réglage retenu", overrides = {} },
+	-- 		{ id = "B", label = "éjection plus forte", overrides = { knockbackScale = 1 } },
+	-- 	},
+	-- },
+	-- puis lui donner une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de
+	-- Types.Tuning, ou des champs d'une table (`special = { upRiseScale = 1.1 }` : les champs non donnés restent).
+	groups = {} :: { Group },
 }
 
 -- Cette méthode permet de retrouver un groupe par son identifiant lorsqu'un outil le demande ; nil s'il n'existe pas.

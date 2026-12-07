@@ -169,15 +169,6 @@ return function(T, Loader)
 			T.expect(moved > 0.5 and moved < 3, string.format("contrôle léger : %.2f studs", moved))
 		end)
 
-		T.it("saute plus ou moins haut selon le préréglage de hauteur", function()
-			local heights = {}
-			for _, letter in { "B", "A", "C" } do
-				table.insert(heights, coilHeight(CombatPresets.tuning({ coilHeight = letter })))
-			end
-			T.expect(heights[1] < heights[2] and heights[2] < heights[3], "B < A < C")
-			T.expect(heights[1] > AIR_JUMP_HEIGHT * 1.3, "même B monte nettement plus haut qu'un saut en l'air")
-		end)
-
 		T.it("frappe une fois, légèrement, au départ", function()
 			local attacker = standing(0, 1)
 			local target = standing(1.2, -1)
@@ -203,7 +194,7 @@ return function(T, Loader)
 			T.expect(launch.vy > math.abs(launch.vx), "la cible part vers le haut")
 		end)
 
-		T.it("redescend en flottant, plus ou moins selon le préréglage de flottement", function()
+		T.it("redescend en flottant", function()
 			-- Chute impuissante : la vitesse de chute plafonne bien en dessous de celle d'une chute normale
 			local state = untilHelpless(floating(0, 80))
 			local slowest = 0
@@ -214,18 +205,6 @@ return function(T, Loader)
 			T.expectEqual(state.name, States.Helpless)
 			T.expectNear(slowest, -COIL.float.maxFallSpeed, 1e-6, "chute plafonnée par la redescente")
 			T.expect(COIL.float.maxFallSpeed < STATS.maxFallSpeed / 2, "bien plus lente qu'une chute normale")
-
-			-- Préréglages : C plane plus longtemps que A, A plus que B
-			local fallTicks = {}
-			for _, letter in { "B", "A", "C" } do
-				local tuning = CombatPresets.tuning({ coilFloat = letter })
-				local helpless = untilHelpless(floating(0, 40), tuning)
-				local _, ticks = runUntil(helpless, NEUTRAL, function(s)
-					return s.body.grounded
-				end, 1200, tuning)
-				table.insert(fallTicks, ticks)
-			end
-			T.expect(fallTicks[1] < fallTicks[2] and fallTicks[2] < fallTicks[3], "B < A < C")
 		end)
 
 		T.it("finit en chute impuissante : ni saut, ni coup, ni spécial, ni esquive jusqu'au sol", function()
@@ -349,23 +328,6 @@ return function(T, Loader)
 			-- Hors des limites : pas d'explosion
 			local gone = Projectile.finish(p, Projectile.Ends.BlastZone)
 			T.expect(not Projectile.explodes(gone), "rien hors des limites")
-		end)
-
-		T.it("va plus ou moins vite selon le préréglage, à portée égale", function()
-			local ranges, speeds = {}, {}
-			for _, letter in { "B", "A", "C" } do
-				local tuning = CombatPresets.tuning({ rocketSpeed = letter })
-				local def = Special.projectileDef(Slots.SpecialNeutral, ROCKET, tuning.special)
-				table.insert(speeds, def.vx)
-				table.insert(ranges, fly(Projectile.spawn(def, 0, 0, 1)).x)
-			end
-			T.expect(speeds[1] < speeds[2] and speeds[2] < speeds[3], "B < A < C")
-			T.expect(math.abs(ranges[1] - ranges[2]) < 1 and math.abs(ranges[3] - ranges[2]) < 1, "même portée")
-			T.expectEqual(
-				Special.projectileDef(Slots.SpecialDown, BOMB, CombatPresets.tuning({ rocketSpeed = "C" }).special),
-				BOMB,
-				"la bombe n'est pas touchée"
-			)
 		end)
 	end)
 
@@ -493,24 +455,16 @@ return function(T, Loader)
 	end)
 
 	T.describe("Spéciaux : données", function()
-		T.it("garde des préréglages qui partent du réglage en place et ne touchent que les spéciaux", function()
-			for _, id in { "coilHeight", "coilFloat", "rocketSpeed" } do
-				local group = CombatPresets.group(id)
-				T.expect(group ~= nil, id .. " déclaré")
-				T.expectEqual(group.default, "A")
-				for _, preset in group.presets do
-					for key in preset.overrides do
-						T.expectEqual(key, "special", id .. "." .. preset.id)
-					end
-				end
+		T.it(
+			"garde les réglages retenus (préréglage A de chaque groupe, 2026-12-07), sans groupe en comparaison",
+			function()
+				T.expectEqual(#CombatPresets.groups, 0, "groupes retirés une fois le choix fait")
+				T.expectEqual(CombatConfig.TUNING.special.upRiseScale, 1, "hauteur du coil")
+				T.expectEqual(CombatConfig.TUNING.special.floatFallScale, 1, "flottement du coil")
+				T.expectEqual(CombatConfig.TUNING.special.neutralSpeedScale, 1, "vitesse de la fusée")
+				T.expectEqual(CombatPresets.tuning({}).special.upRiseScale, 1)
 			end
-			-- Trois groupes sur la même table : chacun garde son champ
-			local all = CombatPresets.tuning({ coilHeight = "C", coilFloat = "B", rocketSpeed = "C" })
-			T.expect(all.special.upRiseScale > 1, "hauteur")
-			T.expect(all.special.floatFallScale > 1, "flottement")
-			T.expect(all.special.neutralSpeedScale > 1, "vitesse")
-			T.expectEqual(CombatConfig.TUNING.special.upRiseScale, 1, "réglage en place intact")
-		end)
+		)
 
 		T.it("valide le kit : chaque objet a son explosion, le coil sa redescente", function()
 			T.expectEqual(#Moves.validate(MOVES), 0)

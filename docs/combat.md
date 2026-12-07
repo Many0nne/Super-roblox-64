@@ -741,18 +741,20 @@ centre, dans le sens de l'objet.
 
 ### Comparer des réglages en jeu (issue #29)
 
-Trois groupes de `Shared.CombatPresets`, sur `Types.Tuning.special` (facteurs appliqués au kit,
-`Shared.SpecialConfig.SPECIAL`), touches `V`, `N` et `B` (la touche `B` du clavier, pas le bouton `B` de la manette) ;
-`lune run tools/measure-specials.luau` mesure chaque lettre.
+Trois groupes de `Shared.CombatPresets` ont été comparés en jeu, puis retirés le 2026-12-07 : l'utilisateur a retenu
+**le préréglage A de chacun**, qui est le réglage en place (`Shared.SpecialConfig.SPECIAL`, facteurs à 1, aucune valeur
+du kit n'a changé). Plus de touche `V`, `N` ni `B` pour ces groupes, plus d'attribut de Workspace
+(`CoilHeightPreset`, `CoilFloatPreset`, `RocketSpeedPreset`).
 
-| Groupe (touche) | A (en place) | B | C |
+| Groupe | A (retenu) | B (écarté) | C (écarté) |
 |---|---|---|---|
-| Hauteur du gravity coil (`V`) | × 1 : +20,5 studs | × 0,88 : +16,9 studs | × 1,12 : +24,4 studs |
-| Flottement du gravity coil (`N`) | × 1 : chute à 13 studs/s | × 1,4 : 18,2 studs/s | × 0,75 : 9,8 studs/s |
-| Vitesse de la fusée (`B`) | × 1 : 22 studs/s | × 0,7 : 15,4 studs/s | × 1,4 : 30,8 studs/s |
+| Hauteur du gravity coil | × 1 : +20,5 studs | × 0,88 : +16,9 studs | × 1,12 : +24,4 studs |
+| Flottement du gravity coil | × 1 : chute à 13 studs/s | × 1,4 : 18,2 studs/s | × 0,75 : 9,8 studs/s |
+| Vitesse de la fusée | × 1 : 22 studs/s | × 0,7 : 15,4 studs/s | × 1,4 : 30,8 studs/s |
 
-Une fois le choix fait, reporter le facteur dans le kit (vitesse du saut imposé, redescente, vitesse et durée de vie
-de la fusée), laisser `SpecialConfig.SPECIAL` à 1 et retirer les groupes et leurs touches.
+`lune run tools/measure-specials.luau` ne mesure plus que le réglage en place (lignes « Réglage en place », identiques
+aux anciennes lignes A) ; pour comparer à nouveau, redéclarer un groupe sur `special` (voir « Comparer des réglages en
+jeu » plus haut).
 
 ### Mesures
 
@@ -942,14 +944,15 @@ réglages du bouclier). Le bandeau du haut de l'écran les affiche avec leur tou
 `Client.Debug.PresetSwitcher`). `A` est le réglage en place ; une fois le choix fait, reporter la valeur dans
 `CombatConfig.TUNING` ou `Shared.ShieldConfig` (ou dans les coups) et **retirer le groupe et sa touche**.
 
-**En comparaison : les spéciaux** (issue #29), touches `V` (hauteur du gravity coil), `N` (son flottement) et `B`
-(vitesse de la fusée ; la touche `B` du clavier, un autre `KeyCode` que le bouton `B` de la manette, qui lance le
-spécial), section « Attaques spéciales ». Un préréglage peut ne remplacer que des champs d'une table (`special = {
-upRiseScale = 1.12 }`) : plusieurs groupes règlent ainsi chacun un champ de la même table. Sans groupe, le bandeau ne
-montre rien (sauf un groupe de mouvement actif, `docs/movement.md`) ; `Shared.CombatTuning` résout une liste vide en
-`CombatConfig.TUNING`, un test le vérifie avec un groupe d'essai. `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage avant de le retenir. Les
-facteurs de `Shared.DefenseConfig` (`rangeScale`, `throwScale`, `rollIntangibleScale`, à 1) permettent à un futur
-préréglage de moduler les valeurs du kit sans le recopier.
+Spéciaux (issue #29) : trois groupes comparés en jeu (hauteur et flottement du gravity coil, vitesse de la fusée),
+retirés le 2026-12-07 après le choix de l'utilisateur (A pour chacun ; section « Comparer des réglages en jeu (issue
+#29) »). Il ne reste **aucun groupe** : le bandeau ne montre rien (sauf un groupe de mouvement actif,
+`docs/movement.md`) et `Shared.CombatTuning` résout la liste vide en `CombatConfig.TUNING`. Un préréglage peut ne
+remplacer que des champs d'une table (`special = { upRiseScale = 1.12 }`) : plusieurs groupes règlent ainsi chacun un
+champ de la même table. Les facteurs de `Shared.SpecialConfig.SPECIAL` et de `Shared.DefenseConfig` (`rangeScale`,
+`throwScale`, `rollIntangibleScale`, à 1) permettent à un futur préréglage de moduler les valeurs du kit sans le
+recopier. `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage d'un groupe déclaré avant de le
+retenir.
 
 Prises et esquives (issue #30) : deux groupes comparés en jeu, touches `V` (prises) et `N` (esquives), retirés le
 2026-12-07 après le choix de l'utilisateur (prises A avec le maintien de B, esquives A) :
