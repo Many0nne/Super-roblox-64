@@ -1,11 +1,12 @@
 -- Réglages de l'accroche au rebord, communs à tous les personnages (issue #22). Ce qui est propre à un personnage
 -- (le coup de l'attaque de remontée) est dans son kit (Characters.<id>.Moves, emplacement `LedgeAttack`). Référence
 -- de genre : Super Smash Bros Ultimate ; on en reprend les comportements et les ordres de grandeur, jamais les
--- valeurs. Durées en ticks de simulation (1/60 s), distances en studs, vitesses en studs/s. Voir docs/combat.md,
+-- valeurs. Exception : un rebord tenu ne s'attrape pas (règle de Melee/Brawl, décision de l'utilisateur du
+-- 2026-12-07), il faut frapper celui qui y pend. Durées en ticks de simulation (1/60 s), distances en studs, vitesses en studs/s. Voir docs/combat.md,
 -- « Accroche au rebord ».
 local LedgeConfig = {
-	-- Valeurs de ressenti (Types.LedgeStats) en place : préréglage A, « équilibré ». Les préréglages B et C
-	-- (Shared.CombatPresets, groupe « ledge ») les font varier le temps que l'utilisateur choisisse.
+	-- Valeurs de ressenti (Types.LedgeStats) : préréglage A, « équilibré », choisi par l'utilisateur le 2026-12-07
+	-- parmi trois comparés en jeu (B généreux, C strict : docs/combat.md, « Accroche au rebord »).
 	LEDGE = {
 		-- Détection : pieds à au plus 2,5 studs de la position d'accroche vers l'extérieur, 2,5 au-dessus, 3,5 en
 		-- dessous
@@ -46,13 +47,6 @@ local LedgeConfig = {
 	-- personnage, saut en l'air gardé), ticks intangibles depuis le début
 	JUMP_TICKS = 6,
 	JUMP_INTANGIBLE = 12,
-	-- Éjecté du rebord par un arrivant (un seul combattant par rebord) : vitesse vers l'extérieur et vers le haut,
-	-- ticks sans contrôle, puis ticks de plus avant de pouvoir se raccrocher. Ni intangible ni protégé
-	TRUMP_SPEED_OUT = 14,
-	TRUMP_SPEED_UP = 12,
-	TRUMP_LAG = 30,
-	TRUMP_REGRAB_TICKS = 30,
-
 	-- Validation du serveur : écart toléré (studs) entre les pieds vus par le serveur et la position d'accroche
 	-- annoncée (réplication), délai toléré (ticks) entre l'annonce d'une attaque de remontée et le départ de son
 	-- coup, hauteur (studs) sous laquelle des pieds sont tenus pour posés sur un bloc (remise à zéro du compte

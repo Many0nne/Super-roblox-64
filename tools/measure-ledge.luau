@@ -1,6 +1,7 @@
 -- Mesure l'accroche au rebord (issue #22) en rejouant la simulation de combat (Shared.Combat) sur le stage de test :
 -- distance maximale au bord depuis laquelle un combattant revient sur le stage, sans accroche (comme avant l'issue)
--- et avec chaque préréglage, puis les durées de chaque façon de quitter le rebord. Usage, depuis la racine du dépôt :
+-- et avec le réglage en place (ou chaque préréglage d'un groupe « ledge » de Shared.CombatPresets, s'il en est
+-- déclaré un pour une nouvelle comparaison), puis les durées de chaque façon de quitter le rebord. Usage, depuis la racine du dépôt :
 --   lune run tools/measure-ledge.luau [id]
 -- Le combattant part au repos en l'air, à `d` studs à droite du bord droit du sol (pieds), à une hauteur donnée par
 -- rapport au dessus du sol ; il tient la direction du stage tout du long et cherche le meilleur moment pour son saut
@@ -114,7 +115,8 @@ local function distanceCell(distance: number?): string
 	return if distance then string.format("%.2f", distance) else "ne revient pas"
 end
 
--- Réglages comparés : sans accroche (portée impossible, comme avant l'issue), puis chaque préréglage du groupe
+-- Réglages comparés : sans accroche (portée impossible, comme avant l'issue), puis le réglage en place, ou chaque
+-- préréglage du groupe « ledge » s'il y en a un
 local group = CombatPresets.group("ledge")
 local configs = {}
 local without = CombatPresets.tuning({})
@@ -148,7 +150,7 @@ for _, config in configs do
 	print("| " .. table.concat(cells, " | ") .. " |")
 end
 
--- Durées et intangibilité de chaque préréglage ----------------------------------------------------------------
+-- Durées et intangibilité de chaque réglage mesuré ----------------------------------------------------------------
 print("")
 print("Accroche et façons de quitter le rebord (secondes ; intangible entre parenthèses) :")
 print("")

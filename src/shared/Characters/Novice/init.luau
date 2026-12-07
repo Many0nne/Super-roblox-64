@@ -137,8 +137,7 @@ local Novice: Types.Character = {
 			RightKnee = { -50, 0, 0 },
 		},
 		-- Rebord (issue #22) : accroché (bras tendus au-dessus de la tête, jambes pendantes), remontée (genou sur le
-		-- rebord, buste penché), roulade de remontée (groupé), saut depuis le rebord (ramassé avant l'impulsion),
-		-- éjecté du rebord par un arrivant (comme éjecté)
+		-- rebord, buste penché), roulade de remontée (groupé), saut depuis le rebord (ramassé avant l'impulsion)
 		LedgeHang = {
 			LeftShoulder = { 170, 0, 8 },
 			RightShoulder = { 170, 0, -8 },
@@ -174,15 +173,6 @@ local Novice: Types.Character = {
 			RightHip = { 60, 0, 0 },
 			LeftKnee = { -80, 0, 0 },
 			RightKnee = { -80, 0, 0 },
-		},
-		LedgeTrumped = {
-			Waist = { 20, 0, 0 },
-			Neck = { -20, 0, 0 },
-			LeftShoulder = { 140, 0, 0 },
-			RightShoulder = { -110, 0, 0 },
-			LeftHip = { 55, 0, 0 },
-			RightHip = { -40, 0, 0 },
-			RightKnee = { -50, 0, 0 },
 		},
 	},
 }

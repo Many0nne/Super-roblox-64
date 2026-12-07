@@ -1,11 +1,12 @@
 -- Vérifie l'accroche au rebord (Shared.Combat.Ledge, Shared.Combat.Fighter) avec le premier personnage, sur le
 -- stage de test : rebords d'un stage, détection de l'accroche (et ce qui l'empêche), chacune des façons de quitter
--- le rebord (remontée, saut, lâcher, attaque, roulade, lâcher forcé), intangibilité dégressive, éjection par un
--- arrivant, et ce que le serveur contrôle.
+-- le rebord (remontée, saut, lâcher, attaque, roulade, lâcher forcé), intangibilité dégressive, rebord tenu qui ne
+-- s'attrape pas (règle de Melee/Brawl), et ce que le serveur contrôle.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
+	local CombatPresets = loader:require("src/shared/CombatPresets")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local Ledge = loader:require("src/shared/Combat/Ledge")
 	local LedgeConfig = loader:require("src/shared/LedgeConfig")
@@ -342,23 +343,83 @@ return function(T, Loader)
 			T.expect(not Fighter.isIntangible(state, NOVICE), "plus intangible")
 		end)
 
-		T.it("éjecte du rebord celui qui y pend quand un autre s'y accroche", function()
-			local state = run(hangingRight(), NEUTRAL, 10)
-			T.expectEqual(Fighter.applyLedgeTrump(state, 1, -1), state, "autre rebord : rien")
-			local trumped = Fighter.applyLedgeTrump(state, 1, 1)
-			T.expectEqual(trumped.name, States.LedgeTrumped)
-			T.expectEqual(trumped.ledgePlatform, nil)
-			T.expect(trumped.body.vx > 0, "poussé vers l'extérieur")
-			T.expect(trumped.body.vy > 0, "et un peu vers le haut")
-			T.expect(not Fighter.isIntangible(trumped, NOVICE), "ni intangible")
-			local after = run(trumped, TOWARD_STAGE, LedgeConfig.TRUMP_LAG - 1, function(s)
-				T.expectEqual(s.name, States.LedgeTrumped, "sans contrôle")
-			end)
-			neverHangs(after, NEUTRAL, 40, "raccroché pendant le délai")
+		T.it("ne s'accroche pas à un rebord tenu par un autre : il passe à côté et continue de tomber", function()
+			local occupant = run(hangingRight(), NEUTRAL, 10)
+			T.expectEqual(Fighter.heldLedge(occupant), "1:1")
+			local blocked = { [Fighter.heldLedge(occupant) :: string] = true }
+			local falling = Fighter.newState(HANG_X + 1, 3, -1, NOVICE, STAGE)
+			local after = neverHangs(falling, input({ blockedLedges = blocked }), 40, "accroché à un rebord tenu")
+			T.expect(after.body.y < HANG_Y - LEDGE.reachBelow, "il a continué de tomber")
+			-- L'autre rebord reste libre
+			local left = Ledge.get(STAGE, 1, -1)
+			local leftX = Ledge.hangPosition(left, STATS)
+			local other = runUntil(
+				Fighter.newState(leftX - 1, 2, 1, NOVICE, STAGE),
+				input({ blockedLedges = blocked }),
+				hanging,
+				120
+			)
+			T.expectEqual(other.ledgeSide, -1)
+		end)
 
-			-- Déjà en train de remonter : rien
+		T.it("reprend le rebord dès qu'un coup en a fait lâcher l'occupant, s'il est encore à portée", function()
+			local occupant = run(hangingRight(), NEUTRAL, LEDGE.hangIntangible + 5)
+			T.expect(not Fighter.isIntangible(occupant, NOVICE), "occupant plus intangible")
+			-- Cette méthode permet de donner les rebords que l'occupant bloque lorsque l'arrivant avance d'un tick.
+			local function blockedBy(state)
+				local key = Fighter.heldLedge(state)
+				return if key then { [key] = true } else {}
+			end
+			-- L'arrivant tombe juste au-dessus de la zone d'accroche, puis y entre sans pouvoir s'accrocher
+			local arriving = Fighter.newState(HANG_X + 1, HANG_Y + LEDGE.reachAbove + 0.5, -1, NOVICE, STAGE)
+			arriving = runUntil(arriving, input({ blockedLedges = blockedBy(occupant) }), function(state)
+				return state.body.y < HANG_Y + LEDGE.reachAbove - 0.5
+			end, 60)
+			T.expectEqual(arriving.ledgePlatform, nil, "bloqué tant que l'occupant pend")
+
+			-- Un coup fait lâcher l'occupant : le rebord se libère, l'arrivant, encore à portée, s'y accroche
+			occupant = Fighter.applyHit(occupant, { vx = -20, vy = 20, hitstun = 20, hitlag = 0 })
+			T.expectEqual(Fighter.heldLedge(occupant), nil, "l'occupant a lâché")
+			arriving = Fighter.step(arriving, input({ blockedLedges = blockedBy(occupant) }), NOVICE, STAGE)
+			T.expectEqual(arriving.name, States.LedgeHang, "rebord repris")
+			T.expectEqual(arriving.ledgeGrabs, 1)
+		end)
+
+		T.it("libère le rebord dès que l'occupant commence à le quitter", function()
 			local climbing = run(ready(hangingRight()), TOWARD_STAGE, 1)
-			T.expectEqual(Fighter.applyLedgeTrump(climbing, 1, 1), climbing)
+			T.expectEqual(climbing.name, States.LedgeClimb)
+			T.expectEqual(Fighter.heldLedge(climbing), nil)
+		end)
+
+		T.it(
+			"lâche un rebord que le serveur refuse (déjà tenu), sans intangibilité ni raccroche aussitôt",
+			function()
+				local state = run(hangingRight(), NEUTRAL, 3)
+				T.expectEqual(Fighter.applyLedgeRefused(state, 1, -1), state, "autre rebord : rien")
+				local refused = Fighter.applyLedgeRefused(state, 1, 1)
+				T.expectEqual(refused.name, States.Fall)
+				T.expectEqual(refused.ledgePlatform, nil)
+				T.expect(not Fighter.isIntangible(refused, NOVICE), "plus intangible")
+				neverHangs(refused, NEUTRAL, 60, "raccroché aussitôt")
+				local climbing = run(ready(hangingRight()), TOWARD_STAGE, 1)
+				T.expectEqual(Fighter.applyLedgeRefused(climbing, 1, 1), climbing, "remontée commencée : rien")
+			end
+		)
+	end)
+
+	T.describe("Ledge : réglages retenus", function()
+		T.it("garde le préréglage A, choisi par l'utilisateur le 2026-12-07, sans préréglage en place", function()
+			T.expectEqual(LEDGE, LedgeConfig.LEDGE)
+			T.expectEqual(LEDGE.reachOut, 2.5)
+			T.expectEqual(LEDGE.reachAbove, 2.5)
+			T.expectEqual(LEDGE.reachBelow, 3.5)
+			T.expectEqual(LEDGE.hangIntangible, 60)
+			T.expectEqual(LEDGE.hangIntangibleStep, 20)
+			T.expectEqual(LEDGE.hangMax, 300)
+			T.expectEqual(LEDGE.climbTicks, 30)
+			T.expectEqual(LEDGE.rollTicks, 46)
+			T.expectEqual(LEDGE.attackClimbTicks, 20)
+			T.expectEqual(#CombatPresets.groups, 0, "groupe du rebord retiré une fois le choix fait")
 		end)
 	end)
 
@@ -402,9 +463,10 @@ return function(T, Loader)
 				events(start, { { NEUTRAL, 40 }, { ATTACK, 5 } }),
 				Kinds.Hang .. ":1:1 " .. Kinds.Attack .. ":1:1"
 			)
-			-- Éjecté par un arrivant : c'est le serveur qui l'a décidé, rien à annoncer
+			-- Touché au rebord : c'est le serveur qui l'a décidé, rien à annoncer
 			local hung = run(start, NEUTRAL, 40)
-			T.expectEqual((Fighter.ledgeEvent(hung, Fighter.applyLedgeTrump(hung, 1, 1))), nil)
+			local hit = Fighter.applyHit(hung, { vx = 10, vy = 10, hitstun = 10, hitlag = 0 })
+			T.expectEqual((Fighter.ledgeEvent(hung, hit)), nil)
 		end)
 
 		T.it("reconnaît des pieds posés sur un bloc", function()

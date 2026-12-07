@@ -48,9 +48,12 @@ Décisions de l'utilisateur (2026-12-06) :
 - **Accroche au rebord** (issue #22, décisions de l'utilisateur du 2026-12-07 ; référence : Ultimate) : accroche
   automatique au bord d'un bloc plein en tombant, sans bouton ; depuis le rebord, remonter, sauter, lâcher, attaque
   de remontée, roulade de remontée ; contre l'abus, intangibilité de plus en plus courte à chaque accroche sans
-  repasser par le sol (remise à zéro au sol ou touché), lâcher forcé au bout de quelques secondes, un seul combattant
-  par rebord (l'arrivant éjecte l'occupant). Valeurs de ressenti en cours de choix par préréglages A/B/C (touche `V`).
-  Détail et mesures dans `docs/combat.md`.
+  repasser par le sol (remise à zéro au sol ou touché), lâcher forcé au bout de 5 s. **Un seul combattant par rebord,
+  règle de Melee/Brawl et non d'Ultimate** : tant qu'un combattant pend, un autre ne peut pas s'accrocher au même
+  rebord ; il faut frapper l'occupant (après son intangibilité) pour qu'il lâche. Rester accroché devient une arme
+  pour empêcher l'adversaire de revenir. Valeurs du préréglage A « équilibré » (choisi le 2026-12-07 parmi trois
+  comparés en jeu) : portée 2,5 studs, intangible 1 s puis −0,33 s par accroche, remontée 0,5 s. Détail et mesures
+  dans `docs/combat.md`.
 
 Choix techniques qui en découlent :
 
@@ -107,7 +110,7 @@ Choix techniques qui en découlent :
 2. Mouvement du premier personnage.
 3. Animations provisoires branchées sur les états.
 4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; bouclier (fait, issue #18) ; esquives
-   et prises (fait, issue #30) ; accroche au rebord (issue #22, valeurs de ressenti en cours de choix) ; puis
+   et prises (fait, issue #30) ; accroche au rebord (fait, issue #22) ; puis
    spéciaux (issue #29), dont le spécial haut qui sert de récupération.
 5. Personnages : format de kit en données, deuxième personnage.
 6. Partie : sélection du personnage, règles, HUD, fin de partie.

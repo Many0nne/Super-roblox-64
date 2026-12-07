@@ -59,7 +59,7 @@ change en un tick, alors que la vitesse, elle, ne s'inverse jamais d'un coup (vo
 `Movement.States`, exposés par deux attributs du modèle du personnage, écrits par le client qui le simule :
 `MoveState` (chaîne) et `Facing` (1 vers +X, -1 vers -X). `state.ticksInState` compte les ticks passés dans l'état.
 `MoveState` porte aussi les états de combat (`Attack`, `AirAttack`, `AttackLand`, `Tumble`, `Stunned`,
-cf. `docs/combat.md`) et ceux du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`, `LedgeTrumped`).
+cf. `docs/combat.md`) et ceux du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`).
 
 | État | Quand |
 |---|---|

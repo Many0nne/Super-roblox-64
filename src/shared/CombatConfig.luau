@@ -94,7 +94,7 @@ local CombatConfig = {
 	-- maintien) ou "grabRefused" (saisie refusée) au teneur, "held" (tenu : position, regard, durée) à la cible, et
 	-- "release" (prise finie sans projection : poussée, ticks sans contrôle) aux deux. Rebord (issue #22) : le client
 	-- annonce "ledge" (accroche, puis la façon dont il le quitte, avec le bloc et le côté), le serveur envoie
-	-- "ledgeTrump" à celui qu'un arrivant éjecte du rebord
+	-- "ledgeRefused" à celui qui s'est accroché à un rebord déjà tenu (les deux annonces s'étant croisées)
 	REMOTE = "Combat",
 	ACTION_START = "start",
 	ACTION_CHARGE = "charge",
@@ -112,7 +112,7 @@ local CombatConfig = {
 	ACTION_HELD = "held",
 	ACTION_RELEASE = "release",
 	ACTION_LEDGE = "ledge",
-	ACTION_LEDGE_TRUMP = "ledgeTrump",
+	ACTION_LEDGE_REFUSED = "ledgeRefused",
 	-- Ce qu'annonce "shield"
 	SHIELD_UP = "up",
 	SHIELD_DOWN = "down",

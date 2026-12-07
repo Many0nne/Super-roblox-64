@@ -1,8 +1,8 @@
 -- Combat du joueur local : annonce au serveur les coups lancés, le bouclier (levé, baissé, cassé), les esquives
 -- aériennes, la saisie qui attrape, les petits coups du maintien, le matraquage et le rebord (accroche, façon de le
 -- quitter) ; cherche les cibles touchées à chaque tick de la simulation et les lui signale ; applique au combattant
--- local les éjections, les coups bloqués, les prises (confirmée, refusée, tenu, libéré) et l'éjection du rebord que
--- le serveur lui envoie. Le serveur reste la référence des
+-- local les éjections, les coups bloqués, les prises (confirmée, refusée, tenu, libéré) et le rebord refusé que le
+-- serveur lui envoie ; donne à la simulation les rebords tenus par les autres (on ne s'y accroche pas). Le serveur reste la référence des
 -- pourcentages, des vies, de la réserve du bouclier, des prises et de l'éjection appliquée. Voir docs/combat.md,
 -- « Réseau ».
 local CollectionService = game:GetService("CollectionService")
@@ -74,8 +74,8 @@ local function seemsIntangible(model: Model, now: number): boolean
 end
 
 -- Rebord annoncé par le serveur sur le modèle d'un autre combattant : numéro de l'annonce, sorte, ticks intangibles,
--- heure locale de sa réception
-local ledgeSeen: { [Model]: { stamp: unknown, kind: string?, ticks: number, at: number } } = setmetatable(
+-- rebord (Ledge.key), heure locale de sa réception
+local ledgeSeen: { [Model]: { stamp: unknown, kind: string?, ticks: number, key: string?, at: number } } = setmetatable(
 	{},
 	{ __mode = "k" }
 ) :: any
@@ -86,15 +86,32 @@ local function ledgeStatus(model: Model, now: number): (string?, boolean)
 	local value = model:GetAttribute(LedgeConfig.ATTRIBUTE)
 	local seen = ledgeSeen[model]
 	if not seen or seen.stamp ~= value then
-		local kind, ticks = nil, 0
+		local kind, ticks, key = nil, 0, nil
 		if typeof(value) == "string" then
-			local parsedKind, parsedTicks = string.match(value, "^%d+:(%a+):(%d+)$")
-			kind, ticks = parsedKind, tonumber(parsedTicks) or 0
+			local parsedKind, parsedTicks, parsedKey = string.match(value, "^%d+:(%a+):(%d+):(.*)$")
+			kind, ticks, key = parsedKind, tonumber(parsedTicks) or 0, parsedKey
 		end
-		seen = { stamp = value, kind = kind, ticks = ticks, at = now }
+		seen = { stamp = value, kind = kind, ticks = ticks, key = key, at = now }
 		ledgeSeen[model] = seen
 	end
 	return seen.kind, (now - seen.at) * MovementConfig.TICK_RATE < seen.ticks
+end
+
+-- Cette méthode permet de lister les rebords que tiennent les autres combattants, d'après les annonces du serveur,
+-- lorsque la simulation du joueur local avance d'un tick : un rebord tenu ne s'attrape pas.
+local function blockedLedges(own: Model): { [string]: boolean }
+	local blocked = {}
+	local now = os.clock()
+	for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
+		if model ~= own then
+			local kind = ledgeStatus(model, now)
+			local seen = ledgeSeen[model]
+			if kind == LedgeConfig.Kinds.Hang and seen and seen.key then
+				blocked[seen.key] = true
+			end
+		end
+	end
+	return blocked
 end
 
 -- Cette méthode permet de relever, à chaque tick, les annonces d'esquive et de rebord des autres combattants lorsque
@@ -156,8 +173,9 @@ function CombatController.start(stage: StageTypes.Stage)
 	local launches: { Types.Launch } = {}
 	local blocks: { Types.Block } = {}
 	local grabEvents: { { any } } = {}
-	-- Éjections du rebord envoyées par le serveur (bloc, côté), appliquées au tick suivant
-	local trumps: { { number } } = {}
+	-- Rebords refusés par le serveur (bloc, côté) : déjà tenus, appliqués au tick suivant
+	local refusals: { { number } } = {}
+	MovementController.setLedgeBlocker(blockedLedges)
 	-- Dernier coup annoncé, et modèle pour lequel il l'a été (un nouveau personnage repart de zéro)
 	local announcedSeq = 0
 	local announcedChargeSeq = 0
@@ -197,11 +215,11 @@ function CombatController.start(stage: StageTypes.Stage)
 		elseif action == CombatConfig.ACTION_RELEASE and typeof(first) == "number" and typeof(second) == "number" then
 			table.insert(grabEvents, { action, first, second })
 		elseif
-			action == CombatConfig.ACTION_LEDGE_TRUMP
+			action == CombatConfig.ACTION_LEDGE_REFUSED
 			and typeof(first) == "number"
 			and typeof(second) == "number"
 		then
-			table.insert(trumps, { first, second })
+			table.insert(refusals, { first, second })
 		end
 	end)
 
@@ -216,7 +234,7 @@ function CombatController.start(stage: StageTypes.Stage)
 			table.clear(launches)
 			table.clear(blocks)
 			table.clear(grabEvents)
-			table.clear(trumps)
+			table.clear(refusals)
 			meter.record = nil
 		end
 
@@ -227,11 +245,11 @@ function CombatController.start(stage: StageTypes.Stage)
 		if ledgeKind then
 			remote:FireServer(CombatConfig.ACTION_LEDGE, ledgeKind, ledgePlatform, ledgeSide)
 		end
-		-- Éjecté du rebord par un arrivant
-		for _, trump in trumps do
-			state = Fighter.applyLedgeTrump(state, trump[1], trump[2])
+		-- Rebord refusé par le serveur : un autre le tenait déjà
+		for _, refusal in refusals do
+			state = Fighter.applyLedgeRefused(state, refusal[1], refusal[2])
 		end
-		table.clear(trumps)
+		table.clear(refusals)
 
 		-- Prises : saisie confirmée (durée du maintien) ou refusée, saisi par un autre, libéré
 		for _, event in grabEvents do

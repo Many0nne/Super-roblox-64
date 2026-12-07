@@ -2,8 +2,8 @@
 -- valide (Shared.Combat.HitValidation), puis calcule les dégâts et l'éjection, ou le coup bloqué, qu'il fait
 -- appliquer à la cible. Il arbitre aussi les prises (Shared.Combat.Defense) : saisie acceptée, durée du maintien,
 -- matraquage, petits coups, projection, libération, y compris quand un tiers frappe l'un des deux. Il tient aussi
--- les rebords (issue #22) : un seul combattant par rebord (l'arrivant éjecte l'occupant), intangibilité de l'accroche
--- et des façons de le quitter. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
+-- les rebords (issue #22) : un seul combattant par rebord (tant qu'il est tenu, un autre ne peut pas s'y accrocher),
+-- intangibilité de l'accroche et des façons de le quitter. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
 -- des fenêtres intangibles et de l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7).
 -- Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
@@ -38,8 +38,8 @@ local CombatService = {}
 -- `launch` : applique une éjection (envoi au client du joueur, ou simulation du serveur pour le mannequin), avec
 -- une phrase qui dit quel coup pour la sonde ; `block` : applique un coup bloqué par son bouclier ; `grabbed` : le
 -- fait tenir (pieds en x, y, regard, durée maximale en ticks) ; `release` : finit sa prise sans projection
--- (poussée en studs/s, ticks sans contrôle) ; `trumped` : l'éjecte du rebord (bloc, côté) qu'un autre vient
--- d'attraper. `guard` (combattant simulé par le serveur) : son bouclier est-il levé, et sa réserve ; `intangible`
+-- (poussée en studs/s, ticks sans contrôle) ; `ledgeRefused` : lui fait lâcher le rebord (bloc, côté) auquel il
+-- s'est accroché alors qu'un autre le tenait déjà. `guard` (combattant simulé par le serveur) : son bouclier est-il levé, et sa réserve ; `intangible`
 -- (idem) : est-il intangible. Sans eux, le serveur suit bouclier, esquives et rebord d'après les annonces du client.
 export type Combatant = {
 	id: string,
@@ -51,7 +51,7 @@ export type Combatant = {
 	block: (Types.Block) -> (),
 	grabbed: (number, number, number, number) -> (),
 	release: (number, number) -> (),
-	trumped: (number, number) -> (),
+	ledgeRefused: (number, number) -> (),
 	guard: (() -> (boolean, number))?,
 	intangible: (() -> boolean)?,
 }
@@ -163,15 +163,15 @@ local function isIntangible(combatant: Combatant, now: number): boolean
 end
 
 -- Cette méthode permet d'annoncer sur le modèle d'un combattant ce qu'il fait au rebord lorsqu'il s'y accroche ou le
--- quitte : la sorte (LedgeConfig.Kinds) et ses ticks intangibles, ou rien (nil). Les autres clients jouent la pose et
--- ne visent pas un combattant intangible.
-local function announceLedge(model: Model?, kind: string?, ticks: number?)
+-- quitte : la sorte (LedgeConfig.Kinds), ses ticks intangibles et le rebord (Ledge.key), ou rien (nil). Les autres
+-- clients jouent la pose, ne visent pas un combattant intangible et ne s'accrochent pas à un rebord tenu.
+local function announceLedge(model: Model?, kind: string?, ticks: number?, key: string?)
 	if not model then
 		return
 	end
 	if kind then
 		stamp += 1
-		model:SetAttribute(LedgeConfig.ATTRIBUTE, string.format("%d:%s:%d", stamp, kind, ticks or 0))
+		model:SetAttribute(LedgeConfig.ATTRIBUTE, string.format("%d:%s:%d:%s", stamp, kind, ticks or 0, key or ""))
 	else
 		model:SetAttribute(LedgeConfig.ATTRIBUTE, "")
 	end
@@ -534,6 +534,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	-- Touché, il retrouve son esquive aérienne, lâche le rebord et le compte de ses accroches repart de zéro
 	lastAirDodge[target.id] = nil
 	if ledgeHeld[target.id] then
+		probe(string.format("%s lâche le rebord %s : touché", target.name, ledgeHeld[target.id]))
 		announceLedge(model, nil)
 	end
 	releaseLedge(target.id)
@@ -745,10 +746,11 @@ end
 
 -- Cette méthode permet de traiter ce qu'un combattant fait au rebord lorsque son client l'annonce (ou que le
 -- mannequin le simule) : accroche (`kind` Hang, avec le bloc et le côté du rebord), puis la façon de le quitter.
--- L'accroche doit être plausible (Ledge.checkGrab) et hors d'une prise ; acceptée, elle éjecte l'occupant du
--- rebord s'il y en a un (un seul combattant par rebord) et donne l'intangibilité du nombre d'accroches vu par le
--- serveur. Le quitter libère le rebord et donne l'intangibilité de la façon choisie ; l'attaque de remontée est
--- retenue pour autoriser son coup. Une accroche refusée ne donne rien (le client reste accroché chez lui).
+-- L'accroche doit être plausible (Ledge.checkGrab), hors d'une prise, et le rebord libre : un seul combattant par
+-- rebord, un rebord tenu se refuse (le client, dont l'annonce a croisé celle de l'occupant, lâche). Acceptée, elle
+-- donne l'intangibilité du nombre d'accroches vu par le serveur. Le quitter libère le rebord et donne l'intangibilité
+-- de la façon choisie ; l'attaque de remontée est retenue pour autoriser son coup. Une accroche refusée ne donne
+-- rien.
 function CombatService.ledge(combatant: Combatant, kind: unknown, platform: unknown, side: unknown)
 	local model = modelInPlay(combatant)
 	local stage = currentStage
@@ -770,23 +772,22 @@ function CombatService.ledge(combatant: Combatant, kind: unknown, platform: unkn
 			probe(string.format("accroche de %s refusée : %s", combatant.name, reason or "?"))
 			return
 		end
-		releaseLedge(id)
 		local key = Ledge.key(ledge)
 		local occupantId = ledgeOccupants[key]
 		local occupant = if occupantId and occupantId ~= id then combatants[occupantId] else nil
 		if occupant then
-			releaseLedge(occupant.id)
-			announceLedge(occupant.model(), nil)
-			probe(string.format("%s éjecte %s du rebord %s", combatant.name, occupant.name, key))
-			occupant.trumped(ledge.platform, ledge.side)
+			probe(string.format("accroche de %s refusée : rebord %s tenu par %s", combatant.name, key, occupant.name))
+			combatant.ledgeRefused(ledge.platform, ledge.side)
+			return
 		end
+		releaseLedge(id)
 		ledgeOccupants[key] = id
 		ledgeHeld[id] = key
 		local grabs = (ledgeGrabs[id] or 0) + 1
 		ledgeGrabs[id] = grabs
 		local ticks = Ledge.intangibleTicks(Kinds.Hang, stats, grabs)
 		ledgeWindows[id] = { from = now, to = now + ticks }
-		announceLedge(model, Kinds.Hang, ticks)
+		announceLedge(model, Kinds.Hang, ticks, key)
 		probe(
 			string.format(
 				"%s accroché au rebord %s : accroche %d, intangible %d ticks",
@@ -816,7 +817,7 @@ function CombatService.ledge(combatant: Combatant, kind: unknown, platform: unkn
 	if kind == Kinds.Attack then
 		ledgeAttackAt[id] = now
 	end
-	announceLedge(model, kind, ticks)
+	announceLedge(model, kind, ticks, key)
 	probe(string.format("%s quitte le rebord %s : %s, intangible %d ticks", combatant.name, key, kind, ticks))
 end
 
@@ -938,11 +939,23 @@ function CombatService.sendRelease(player: Player, vx: number, lag: number)
 	event:FireClient(player, CombatConfig.ACTION_RELEASE, vx, lag)
 end
 
--- Cette méthode permet d'éjecter du rebord le combattant d'un joueur lorsqu'un autre s'y accroche : c'est sa
--- simulation qui l'applique (bloc et côté du rebord, pour ne rien faire s'il l'a déjà quitté).
-function CombatService.sendLedgeTrump(player: Player, platform: number, side: number)
+-- Cette méthode permet de faire lâcher au combattant d'un joueur un rebord que le serveur lui refuse (déjà tenu) :
+-- c'est sa simulation qui l'applique (bloc et côté du rebord, pour ne rien faire s'il l'a déjà quitté).
+function CombatService.sendLedgeRefused(player: Player, platform: number, side: number)
 	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
-	event:FireClient(player, CombatConfig.ACTION_LEDGE_TRUMP, platform, side)
+	event:FireClient(player, CombatConfig.ACTION_LEDGE_REFUSED, platform, side)
+end
+
+-- Cette méthode permet de donner les rebords tenus par un autre que `exceptId` (Ledge.key -> vrai) lorsque le
+-- serveur simule un combattant (mannequin) : il ne peut pas s'y accrocher.
+function CombatService.blockedLedges(exceptId: string): { [string]: boolean }
+	local blocked = {}
+	for key, occupantId in ledgeOccupants do
+		if occupantId ~= exceptId then
+			blocked[key] = true
+		end
+	end
+	return blocked
 end
 
 -- Cette méthode permet d'ouvrir le combat lorsque le serveur démarre sur `stage` : elle crée le RemoteEvent et

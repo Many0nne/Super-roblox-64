@@ -223,8 +223,8 @@ function TestDummy.start(stage: Types.Stage)
 			intangible = function()
 				return Fighter.isIntangible(state, character, CombatTuning.current())
 			end,
-			trumped = function(platform, side)
-				state = Fighter.applyLedgeTrump(state, platform, side)
+			ledgeRefused = function(platform, side)
+				state = Fighter.applyLedgeRefused(state, platform, side)
 			end,
 		}
 		CombatService.register(combatant :: CombatService.Combatant)
@@ -350,7 +350,11 @@ function TestDummy.start(stage: Types.Stage)
 		ticks, accumulator =
 			FixedTimestep.advance(accumulator, dt, MovementConfig.TICK_DURATION, MovementConfig.MAX_TICKS_PER_FRAME)
 		local tuning = CombatTuning.current()
-		local input = if model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) == true then SHIELD_INPUT else NO_INPUT
+		local input = table.clone(
+			if model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) == true then SHIELD_INPUT else NO_INPUT
+		) :: any
+		-- Un rebord tenu par un joueur ne s'attrape pas (un seul combattant par rebord)
+		input.blockedLedges = CombatService.blockedLedges(COMBATANT_ID)
 		for _ = 1, ticks do
 			local previous = state
 			state = Fighter.step(state, input, character, stage, tuning)

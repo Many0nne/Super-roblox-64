@@ -100,12 +100,24 @@ function Ledge.hangPosition(ledge: Ledge, stats: Stats): (number, number)
 end
 
 -- Cette méthode permet de trouver le rebord qu'attrape un combattant en chute lorsque ses pieds sont en `x`, `y` :
--- le plus proche dont la position d'accroche est à portée (vers l'extérieur, au-dessus, en dessous). Les conditions
--- d'état (chute, bas tenu, délai avant de se raccrocher) sont vérifiées par Fighter. Retourne le rebord, ou nil.
-function Ledge.detect(stage: Stage, x: number, y: number, stats: Stats, ledgeStats: Types.LedgeStats): Ledge?
+-- le plus proche dont la position d'accroche est à portée (vers l'extérieur, au-dessus, en dessous), hors des rebords
+-- tenus par un autre combattant (`blocked` : Ledge.key -> vrai ; un seul combattant par rebord, il passe à côté).
+-- Les conditions d'état (chute, bas tenu, délai avant de se raccrocher) sont vérifiées par Fighter. Retourne le
+-- rebord, ou nil.
+function Ledge.detect(
+	stage: Stage,
+	x: number,
+	y: number,
+	stats: Stats,
+	ledgeStats: Types.LedgeStats,
+	blocked: { [string]: boolean }?
+): Ledge?
 	local best: Ledge? = nil
 	local bestDistance = math.huge
 	for _, ledge in Ledge.list(stage) do
+		if blocked and blocked[Ledge.key(ledge)] then
+			continue
+		end
 		local hangX, hangY = Ledge.hangPosition(ledge, stats)
 		local out = (x - hangX) * ledge.side
 		local dy = y - hangY

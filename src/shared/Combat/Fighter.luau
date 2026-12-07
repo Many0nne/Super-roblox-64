@@ -28,6 +28,7 @@ type Stats = CharacterTypes.MovementStats
 -- même règle d'appui), et les impulsions de direction de ce tick : `tapX` (-1 ou 1 : direction de côté fraîchement
 -- pressée), `tapUp`, `tapDown`. `aim` : ces impulsions viennent du stick d'attaque, qui attaque aussi
 -- (`attackPressed`) et dirige le coup sans déplacer le combattant. Voir docs/combat.md, « Entrées ».
+-- `blockedLedges` : rebords tenus par un autre combattant (Ledge.key -> vrai), où l'on ne peut pas s'accrocher.
 export type Input = Movement.Input & {
 	up: boolean?,
 	attack: boolean?,
@@ -39,6 +40,7 @@ export type Input = Movement.Input & {
 	tapUp: boolean?,
 	tapDown: boolean?,
 	aim: boolean?,
+	blockedLedges: { [string]: boolean }?,
 }
 
 -- État d'un combattant. `body` : état du déplacement (position des pieds, vitesse, regard) ; `name` : état nommé
@@ -123,8 +125,7 @@ export type State = {
 	-- Rebord (issue #22) : bloc et côté du rebord tenu (nil : pas au rebord), façon de le quitter en cours
 	-- (LedgeConfig.Kinds ; nil : il pend) et son tick, ticks passés accroché, accroches depuis le dernier passage au
 	-- sol ou le dernier coup reçu, ticks intangibles restants (accroche ou façon de le quitter), ticks avant de pouvoir
-	-- se raccrocher, ticks sans contrôle après en avoir été éjecté par un arrivant, accroches faites (le client
-	-- annonce chacune)
+	-- se raccrocher, accroches faites (le client annonce chacune)
 	ledgePlatform: number?,
 	ledgeSide: number,
 	ledgeAction: string?,
@@ -133,7 +134,6 @@ export type State = {
 	ledgeGrabs: number,
 	ledgeIntangible: number,
 	ledgeCooldown: number,
-	ledgeLag: number,
 	ledgeSeq: number,
 }
 
@@ -161,8 +161,7 @@ local Fighter = {}
 -- et ceux du bouclier : levé, figé par un coup bloqué, baisse, étourdi après une casse. Prises et esquives (issue
 -- #30) : roulade, saisie (préparation et récupération), il tient, petit coup du maintien, projection, il est tenu,
 -- libéré, esquive aérienne, récupération à l'atterrissage d'une esquive. Rebord (issue #22) : accroché, remontée
--- (aussi avant l'attaque de remontée), roulade de remontée, saut depuis le rebord (le temps de se hisser), éjecté du
--- rebord par un arrivant.
+-- (aussi avant l'attaque de remontée), roulade de remontée, saut depuis le rebord (le temps de se hisser).
 local states = table.clone(Movement.States) :: { [string]: string }
 states.Attack = "Attack"
 states.AirAttack = "AirAttack"
@@ -186,7 +185,6 @@ states.LedgeHang = "LedgeHang"
 states.LedgeClimb = "LedgeClimb"
 states.LedgeRoll = "LedgeRoll"
 states.LedgeJump = "LedgeJump"
-states.LedgeTrumped = "LedgeTrumped"
 Fighter.States = table.freeze(states)
 local States = Fighter.States
 local Slots = Moves.Slots
@@ -699,7 +697,7 @@ end
 
 -- Cette méthode permet de savoir si un combattant peut s'accrocher à ce tick, d'après ce qu'il vient de simuler
 -- (`name`) : libre en l'air ou en esquive aérienne, en descente, bas non tenu, sans coup ni prise en cours, et le délai
--- avant de se raccrocher écoulé.
+-- avant de se raccrocher écoulé. Un rebord tenu par un autre est écarté par Ledge.detect.
 local function canCatch(s: State, input: Input, name: string): boolean
 	local body = s.body
 	return not body.grounded
@@ -707,7 +705,6 @@ local function canCatch(s: State, input: Input, name: string): boolean
 		and not input.down
 		and s.ledgePlatform == nil
 		and s.ledgeCooldown == 0
-		and s.ledgeLag == 0
 		and s.moveId == nil
 		and s.hitstun == 0
 		and not s.held
@@ -875,14 +872,6 @@ local function stepLedge(
 	return States.LedgeHang
 end
 
--- Cette méthode permet d'avancer d'un tick un combattant éjecté du rebord par un arrivant : sans contrôle, il vole
--- sur la poussée reçue jusqu'à la fin du délai ou au sol.
-local function stepTrumped(s: State, input: Input, character: Character, stage: Stage): string
-	s.body = Movement.step(s.body, lockedInput(input), character.movement, stage)
-	s.ledgeLag = if s.body.grounded then 0 else s.ledgeLag - 1
-	return if s.body.grounded then s.body.name else States.LedgeTrumped
-end
-
 -- Cette méthode permet de créer l'état d'un combattant lorsqu'il apparaît : immobile, sans coup en cours, réserve
 -- du bouclier pleine (`tuning` : réglages en vigueur, CombatConfig.TUNING par défaut). Une attaque, un bouclier ou
 -- une saisie déjà tenus ne déclenchent rien.
@@ -951,7 +940,6 @@ function Fighter.newState(
 		ledgeGrabs = 0,
 		ledgeIntangible = 0,
 		ledgeCooldown = 0,
-		ledgeLag = 0,
 		ledgeSeq = 0,
 	}
 end
@@ -960,7 +948,7 @@ end
 -- nouvel état sans modifier celui qu'elle reçoit. Ordre : arrêt sur image, étourdissement, tenu, libéré, il tient,
 -- étourdissement de casse, figement derrière le bouclier, récupération d'atterrissage, esquive aérienne, baisse
 -- du bouclier, coup en cours, bouclier (roulade, saisie), esquive aérienne, saisie, nouveau coup, sinon déplacement
--- libre ; rebord : éjecté du rebord et accroché (ou en train de le quitter) après la prise, et accroche au rebord
+-- libre ; rebord : accroché (ou en train de le quitter) après la prise, et accroche au rebord
 -- quand un combattant libre passe à portée en tombant. L'état porte le nom de ce que le tick a simulé : un coup de N ticks est nommé
 -- « coup » pendant N ticks exactement. `tuning` : réglages en vigueur (CombatConfig.TUNING par défaut).
 function Fighter.step(state: State, input: Input, character: Character, stage: Stage, tuning: Types.Tuning?): State
@@ -1051,8 +1039,6 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			name = States.GrabRelease
 		elseif s.holding ~= nil then
 			name = stepHold(s, input, character, stage, pressed, tap, grabStats)
-		elseif s.ledgeLag > 0 then
-			name = stepTrumped(s, input, character, stage)
 		elseif s.ledgePlatform ~= nil then
 			name = stepLedge(s, input, character, stage, ledgeStats, pressed, jumpPressed, shieldPressed)
 		elseif s.shieldBreak > 0 then
@@ -1142,7 +1128,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		end
 		-- Rebord à portée en tombant : il s'y accroche, sans bouton
 		if canCatch(s, input, name) then
-			local ledge = Ledge.detect(stage, s.body.x, s.body.y, character.movement, ledgeStats)
+			local ledge = Ledge.detect(stage, s.body.x, s.body.y, character.movement, ledgeStats, input.blockedLedges)
 			if ledge then
 				grabLedge(s, ledge, character, ledgeStats)
 				name = States.LedgeHang
@@ -1187,7 +1173,6 @@ local function interrupt(s: State)
 	clearLedge(s)
 	s.ledgeIntangible = 0
 	s.ledgeCooldown = 0
-	s.ledgeLag = 0
 end
 
 -- Cette méthode permet de faire encaisser une éjection à un combattant lorsqu'un coup le touche : ce qu'il faisait
@@ -1511,8 +1496,8 @@ end
 
 -- Cette méthode permet de savoir ce qu'un combattant vient de faire au rebord lorsque son client (ou le serveur pour
 -- le mannequin) suit sa simulation tick par tick (`previous` : état d'avant) : accroché, façon de le quitter qui
--- commence, ou lâché. Retourne la sorte (LedgeConfig.Kinds), le bloc et le côté du rebord, ou nil. Une éjection du
--- rebord ou un coup reçu, décidés par le serveur, ne s'annoncent pas.
+-- commence, ou lâché. Retourne la sorte (LedgeConfig.Kinds), le bloc et le côté du rebord, ou nil. Un coup reçu,
+-- décidé par le serveur, ne s'annonce pas.
 function Fighter.ledgeEvent(previous: State, current: State): (string?, number?, number?)
 	if current.ledgeSeq ~= previous.ledgeSeq and current.ledgePlatform ~= nil then
 		return LedgeKinds.Hang, current.ledgePlatform, current.ledgeSide
@@ -1520,30 +1505,36 @@ function Fighter.ledgeEvent(previous: State, current: State): (string?, number?,
 		return current.ledgeAction, current.ledgePlatform, current.ledgeSide
 	elseif Fighter.isHanging(previous) and current.ledgePlatform == nil and current.ledgeAction == nil then
 		-- Lâché ou fini sans passer par une action : un lâcher (le serveur ignore un rebord qu'il a déjà libéré)
-		if current.ledgeLag == 0 and current.hitstun == 0 and current.hitlag == 0 then
+		if current.hitstun == 0 and current.hitlag == 0 then
 			return LedgeKinds.Drop, previous.ledgePlatform, previous.ledgeSide
 		end
 	end
 	return nil, nil, nil
 end
 
--- Cette méthode permet d'éjecter un combattant du rebord lorsqu'un autre s'y accroche (un seul combattant par
--- rebord, annoncé par le serveur) : poussé vers l'extérieur et un peu vers le haut, sans contrôle TRUMP_LAG ticks,
--- ni intangible ni capable de se raccrocher avant la fin du délai. Sans effet s'il ne pend plus à ce rebord
--- (`platform`, `side`), par exemple parce qu'il remonte déjà.
-function Fighter.applyLedgeTrump(state: State, platform: unknown, side: unknown): State
+-- Cette méthode permet de donner le rebord auquel pend un combattant (Ledge.key) lorsque l'on bloque ce rebord aux
+-- autres (un seul combattant par rebord) ; nil s'il n'y pend pas (une remontée commencée le libère).
+function Fighter.heldLedge(state: State): string?
+	if not Fighter.isHanging(state) then
+		return nil
+	end
+	return Ledge.key({ platform = state.ledgePlatform, side = state.ledgeSide, x = 0, y = 0 })
+end
+
+-- Cette méthode permet de faire lâcher un rebord que le serveur a refusé (un autre combattant le tenait déjà, les
+-- deux annonces s'étant croisées) : il tombe de là où il pendait, sans intangibilité, et ne s'y raccroche pas aussitôt.
+-- Sans effet s'il ne pend plus à ce rebord (`platform`, `side`), par exemple parce qu'il remonte déjà.
+function Fighter.applyLedgeRefused(state: State, platform: unknown, side: unknown): State
 	if not Fighter.isHanging(state) or state.ledgePlatform ~= platform or state.ledgeSide ~= side then
 		return state
 	end
 	local s = table.clone(state)
-	s.body = Movement.launch(s.body, state.ledgeSide * LedgeConfig.TRUMP_SPEED_OUT, LedgeConfig.TRUMP_SPEED_UP)
+	local body = Movement.launch(s.body, 0, 0)
+	s.body = body
 	clearLedge(s)
 	s.ledgeIntangible = 0
-	s.ledgeLag = LedgeConfig.TRUMP_LAG
-	s.ledgeCooldown = LedgeConfig.TRUMP_LAG + LedgeConfig.TRUMP_REGRAB_TICKS
-	s.attackBuffer = 0
-	s.attackTap = nil
-	s.name = States.LedgeTrumped
+	s.ledgeCooldown = LedgeConfig.REGRAB_TICKS
+	s.name = States.Fall
 	s.ticksInState = 0
 	return s
 end
