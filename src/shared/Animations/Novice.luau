@@ -1,9 +1,13 @@
 -- Jeu d'animations original du premier personnage : une piste propre à chaque état de déplacement, style vif (garde
--- au repos, course penchée, salto au saut en l'air). Sources : tools/animations/Novice.luau, fabriquées par
+-- au repos, course penchée, salto au saut en l'air), et des pistes d'entrée qui posent et tiennent une pose franche
+-- aux changements d'état (départ de course, remontées). Sources : tools/animations/Novice.luau, fabriquées par
 -- `lune run tools/build-animations.luau Novice` puis publiées comme assets Animation. Voir docs/animations.md.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Animations.Types)
+
+-- Départ de course : grand écart buste penché, posé presque sans fondu et tenu 0,15 s, puis relâché vers le cycle
+local RUN_START: Types.Lead = { clip = "RunStart", duration = 0.15, fade = 0.025, release = 0.08 }
 
 local Novice: Types.AnimationSet = {
 	fade = 0.1,
@@ -18,22 +22,41 @@ local Novice: Types.AnimationSet = {
 		-- Vitesses au sol : le pied posé recule à vitesse constante pendant tout l'appui (cinématique inverse), à la
 		-- vitesse donnée par l'outil de fabrication. Les deux cycles posent le pied gauche au début du cycle.
 		Walk = { id = "rbxassetid://88299192466995", groundSpeed = 8.5, cycle = "Stride" },
-		Run = { id = "rbxassetid://82754080796072", groundSpeed = 24, cycle = "Stride" },
-		Skid = { id = "rbxassetid://135643123349346" },
-		JumpSquat = { id = "rbxassetid://80424377738082" },
-		Jump = { id = "rbxassetid://120490406441042" },
-		AirJump = { id = "rbxassetid://74962203496521" },
+		Run = { id = "rbxassetid://80592496224332", groundSpeed = 24, cycle = "Stride" },
+		Skid = { id = "rbxassetid://138730040869308" },
+		JumpSquat = { id = "rbxassetid://75331000612261" },
+		Jump = { id = "rbxassetid://107438684375104" },
+		AirJump = { id = "rbxassetid://84099934557069" },
 		Fall = { id = "rbxassetid://140175793445898" },
 		FastFall = { id = "rbxassetid://111754744244613" },
-		Land = { id = "rbxassetid://118550664143695" },
+		Land = { id = "rbxassetid://93449857075934" },
+		-- Pistes d'entrée (`leads` des états)
+		RunStart = { id = "rbxassetid://100352530008799" },
+		SkidRecover = { id = "rbxassetid://87153506443006" },
+		LandRecover = { id = "rbxassetid://133330024994507" },
 	},
 
 	states = {
-		Idle = { clip = "Idle", fade = 0.15 },
+		-- Après un freinage ou une réception, une remontée (rebond au-delà de la garde) précède la garde
+		Idle = {
+			clip = "Idle",
+			fade = 0.15,
+			leads = {
+				Skid = { clip = "SkidRecover", duration = 0.14, fade = 0.03, release = 0.1 },
+				Land = { clip = "LandRecover", duration = 0.14, fade = 0.03, release = 0.1 },
+			},
+		},
 		Walk = { clip = "Walk" },
-		Run = { clip = "Run" },
-		-- Freinage et demi-tour : pied avant planté, buste en arrière, posé d'un coup (l'état dure 5 à 7 images)
-		Skid = { clip = "Skid", fade = 0.05 },
+		-- Le départ de course remplace l'accélération : plus de jambes au ralenti au démarrage, et le demi-tour finit
+		-- sur cet accent. Au-delà, la vitesse de lecture ne descend pas sous 0,75 (course contre un mur).
+		Run = {
+			clip = "Run",
+			minRate = 0.75,
+			leads = { Idle = RUN_START, Walk = RUN_START, Land = RUN_START, Skid = RUN_START },
+		},
+		-- Freinage et demi-tour : pied avant planté, buste en arrière, atteint en 0,03 s et tenu (l'état dure 5 à
+		-- 7 images)
+		Skid = { clip = "Skid", fade = 0.02 },
 		-- Préparation : accroupi bras en arrière ; le saut repart toujours du début
 		JumpSquat = { clip = "JumpSquat", fade = 0.03, restart = true },
 		Jump = { clip = "Jump", fade = 0.05 },
@@ -42,8 +65,8 @@ local Novice: Types.AnimationSet = {
 		Fall = { clip = "Fall", fade = 0.2 },
 		-- Corps gainé, bras plaqués en arrière : se distingue de la chute bras levés
 		FastFall = { clip = "FastFall", fade = 0.08 },
-		-- Impact accroupi, posé sans délai : l'état ne dure que 4 ticks
-		Land = { clip = "Land", fade = 0.03 },
+		-- Impact recroquevillé, posé à la première image : l'état ne dure que 4 ticks
+		Land = { clip = "Land", fade = 0 },
 
 		-- États de combat : la piste sert de fond, les poses provisoires des coups tournent les articulations
 		-- par-dessus (Client.PoseController, docs/combat.md)

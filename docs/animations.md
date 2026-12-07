@@ -34,14 +34,26 @@ serveur et aux autres joueurs.
 |---|---|---|---|---|
 | `Idle` | `Idle` (72335461167234), boucle 0,9 s | 0,15 s | 1 | Garde : pied gauche devant, pied arrière sur la pointe, poings hauts, léger rebond |
 | `Walk` | `Walk` (88299192466995), boucle 0,4 s | 0,1 s | vitesse au sol / 8,5 | Marche fléchie, bras qui balancent |
-| `Run` | `Run` (82754080796072), boucle 0,417 s | 0,1 s | vitesse au sol / 24 | Buste penché, talon chassé, genou haut, phase de vol |
-| `Skid` | `Skid` (135643123349346) | 0,05 s | 1 | Pied avant planté talon en avant, bassin reculé, buste en arrière |
-| `JumpSquat` | `JumpSquat` (80424377738082), relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière |
-| `Jump` | `Jump` (120490406441042) | 0,05 s | 1 | Détente bras au ciel, puis genou gauche qui monte |
-| `AirJump` | `AirJump` (74962203496521), relancée | 0,05 s | 1 | Salto avant groupé (un tour en 0,33 s), ouverture en ciseaux |
+| `Run` | `Run` (80592496224332), boucle 0,417 s | 0,1 s | vitesse au sol / 24, au moins 0,75 | Buste penché à 27°, regard horizontal, talon chassé, genou haut, coudes à 35° |
+| `Skid` | `Skid` (138730040869308) | 0,02 s | 1 | Pied avant planté, buste à 30° en arrière, atteint en 0,03 s et tenu ; la tête part en arrière avec retard |
+| `JumpSquat` | `JumpSquat` (75331000612261), relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière |
+| `Jump` | `Jump` (107438684375104) | 0,05 s | 1 | Détente bras au ciel, puis en 0,07 s genou gauche haut et jambe droite tendue, tenu |
+| `AirJump` | `AirJump` (84099934557069), relancée | 0,05 s | 1 | Salto avant groupé (un tour en 0,33 s), ouverture en ciseaux |
 | `Fall` | `Fall` (140175793445898), boucle 0,6 s | 0,2 s | 1 | Bras levés et écartés, jambe gauche repliée |
 | `FastFall` | `FastFall` (111754744244613), boucle 0,3 s | 0,08 s | 1 | Corps gainé, bras plaqués en arrière, pointes tendues |
-| `Land` | `Land` (118550664143695) | 0,03 s | 1 | Impact accroupi, bras devant, remontée vers la garde |
+| `Land` | `Land` (93449857075934) | 0 | 1 | Impact recroquevillé vers l'avant, posé à la première image ; la tête plonge avec retard |
+
+Pistes d'entrée (`leads`) : jouées à la place de la piste de l'état pendant ses premiers instants, selon l'état
+d'origine.
+
+| État | Depuis | Piste (asset) | Durée | Fondu d'entrée, de relâche | Pose |
+|---|---|---|---|---|---|
+| `Run` | `Idle`, `Walk`, `Land`, `Skid` | `RunStart` (100352530008799) | 0,15 s | 0,025 s, 0,08 s | Buste penché à 37°, bassin bas, grand écart, bras presque tendus en opposition |
+| `Idle` | `Skid` | `SkidRecover` (87153506443006) | 0,14 s | 0,03 s, 0,1 s | Le buste repart vers l'avant au-delà de la garde, le pied avant se replace |
+| `Idle` | `Land` | `LandRecover` (133330024994507) | 0,14 s | 0,03 s, 0,1 s | Le corps se redresse un peu au-delà de la garde, puis s'y pose |
+
+Le demi-tour (`Run` → `Skid` → `Run`) finit donc sur le départ de course ; la réception se lit environ 0,23 s
+(`Land` 4 ticks, puis la remontée).
 
 Les états de combat gardent la même correspondance que dans `DefaultR15` (tableau ci-dessous) : la piste de fond est
 la garde, la chute ou le saut du jeu `Novice`. Les tests vérifient que chaque état de déplacement du premier
@@ -71,7 +83,13 @@ pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articula
 - **Une piste (`clips`)** : `id` de l'asset ; `groundSpeed` si c'est une piste de déplacement ; `cycle` pour les
   pistes en phase entre elles.
 - **Un état (`states`)** : `clip`, `fade`, `rate` ; `keepCycle` (la piste en cours continue si elle est de la même
-  famille de cycles que `clip`) ; `restart` (entrer dans l'état relance la piste même si elle joue déjà).
+  famille de cycles que `clip`) ; `restart` (entrer dans l'état relance la piste même si elle joue déjà) ; `leads`
+  (pistes d'entrée par état d'origine : `clip`, `duration`, `fade`, `release`) ; `fadeFrom` (fondu vers la piste de
+  l'état selon l'état d'origine) ; `minRate` (vitesse de lecture minimale propre à l'état).
+- **Transitions :** `Client.AnimationController` retient l'état d'où vient le personnage et l'heure d'entrée dans
+  l'état en cours, et les passe à `AnimationPlayback.next` (`from`, `elapsed`). Tant que `elapsed` est sous la
+  `duration` d'une piste d'entrée, elle joue (vitesse 1) ; ensuite la piste de l'état prend le relais avec le fondu
+  `release`. Le moteur ne connaît aucun état par son nom : tout est dans le jeu d'animations.
 - Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`),
   sauf si l'état d'arrivée porte `restart` (`JumpSquat` : un nouveau saut repart toujours du début).
 - `AnimationPlayback.validate` liste les incohérences d'un jeu ; un test vérifie que chaque état de
@@ -94,6 +112,22 @@ Choix faits avec les pistes par défaut (jeu `DefaultR15`, qui n'est plus celui 
   sol, ils sont levés un quart de seconde après le décollage).
 - **Atterrissage :** aucune piste par défaut ne convient ; `Land` (4 ticks) fond vers la pose de repos.
 - **Chute rapide :** même piste que la chute, lue plus vite ; la différence se voit peu.
+
+## Poses tenues
+
+Principe tiré d'une référence du genre analysée image par image (30 images/s) : à chaque changement d'état, le
+personnage arrive sur une **pose extrême dès la première image**, la **tient 4 à 9 images**, puis la relâche en 3 ou
+4 ; le temps tenu vaut environ deux fois le temps du mouvement qui y mène. Un fondu linéaire de 3 à 6 images d'une
+pose à l'autre, sans rien tenir entre les deux, se lit mou et sans liaison.
+
+Application dans le jeu `Novice` :
+
+- pose d'impact atteinte en 0,02 à 0,07 s (fondu d'entrée de 0 à 0,03 s, clé d'arrivée « out »), puis tenue avec une
+  dérive de 2 à 3° pour qu'elle ne paraisse pas figée (freinage, réception, saut, départ de course) ;
+- relâche par une piste d'entrée de l'état suivant (`RunStart`, `SkidRecover`, `LandRecover`) qui passe au-delà de la
+  pose d'arrivée avant de s'y poser, plutôt que par un long fondu ;
+- mouvement secondaire de la tête : elle suit avec 1 à 2 images de retard (−6° au freinage, plongée de 8° à la
+  réception), puis revient en 0,1 s.
 
 ## Fabriquer et publier les pistes originales
 
@@ -185,8 +219,8 @@ Mesures du jeu `Novice`, playtest Studio du 2026-12-07 (sonde, clavier simulé),
 
 | Mesure | `DefaultR15` | `Novice` |
 |---|---|---|
-| Course à 24 studs/s, glissement au milieu de l'appui | +0,2 à +0,3 studs/s (1 %) | −0,0 à +0,0 studs/s (0 %), vitesse naturelle 23,95 à 24,00 |
-| Course, glissement moyen sur tout l'appui | +3,0 à +3,3 studs/s (13 %) | +3,2 à +3,8 studs/s (13 à 16 %) |
+| Course à 24 studs/s, glissement au milieu de l'appui | +0,2 à +0,3 studs/s (1 %) | −0,0 à +0,0 studs/s (0 %), vitesse naturelle 23,95 à 24,00 ; après le buste penché à 27° (2026-12-07, 3 relevés) : +0,2 à +0,5 (1 à 2 %), vitesse naturelle 23,5 à 23,8 |
+| Course, glissement moyen sur tout l'appui | +3,0 à +3,3 studs/s (13 %) | +3,2 à +3,8 studs/s (13 à 16 %) ; après : +2,2 à +2,6 (9 à 11 %) |
 | Marche à 10 studs/s, glissement au milieu de l'appui | 0,0 à +0,1 studs/s (0 à 1 %) | −0,0 studs/s (0 %), vitesse naturelle 8,50 |
 | Marche, glissement moyen sur tout l'appui | +1,2 à +1,5 studs/s (12 à 15 %) | +0,5 à +0,7 studs/s (5 à 7 %) |
 | Hauteur de la racine (`RootHeight`), `HipHeight` | 3, 2 | 3, 2 (inchangées : le skin n'ajoute que des pièces sans masse) |
@@ -194,7 +228,11 @@ Mesures du jeu `Novice`, playtest Studio du 2026-12-07 (sonde, clavier simulé),
 Le glissement « sur tout l'appui » de la course vient des images où la sonde compte le pied comme posé alors qu'il
 quitte le sol ou s'y pose (pied à moins de 0,08 stud du sol qui recule) : pendant l'appui proprement dit, le recul est
 constant. Piste jouée par état, relevée côté serveur : `Idle`, `Run`, `Skid` (aussi au demi-tour, puis retour à
-`Run`), `Jump`, `AirJump`, `Fall`, `FastFall`, `Land` ; `Fall` × 1,6 à l'éjection, × 0,5 accroché au rebord.
+`Run`), `Jump`, `AirJump`, `Fall`, `FastFall`, `Land` ; `Fall` × 1,6 à l'éjection, × 0,5 accroché au rebord. Avec les
+pistes d'entrée, côté serveur : `Idle` → `RunStart` (0,15 à 0,22 s) → `Run` ; `Skid` → `SkidRecover` (0,15 s) →
+`Idle` ; demi-tour `Skid` → `RunStart` → `Run` ; `Land` → `RunStart` (direction tenue) ou `LandRecover` (0,17 s) →
+`Idle`. Les relevés de la sonde qui couvrent le départ de course (vitesse au sol de 21,8) ne comptent pas : la piste
+d'entrée n'est pas un cycle.
 
 Ces glissements sont ceux des valeurs retenues (`groundSpeed` de 6,2 et 11,3). La vitesse naturelle relevée varie
 d'une seconde à l'autre (course : 11,14 à 11,50 sur dix relevés à vitesse constante, moyenne 11,3 ; marche : 6,12 à
@@ -240,10 +278,12 @@ le serveur, pas sur l'écran d'un autre client).
   piste de course démarre à la même position chez le serveur). C'est ce qui garde les cycles en phase.
 - **Chaque `AdjustSpeed` est répliqué :** `AnimationController` ne réajuste la vitesse de lecture que si elle change
   de plus de 0,02.
-- **Dernière pose d'une piste non bouclée :** la piste est figée (`AdjustSpeed(0)`) `HOLD_MARGIN` avant sa fin, large
-  devant le délai de réplication, sinon elle serait déjà finie chez les autres joueurs quand l'ordre leur arrive.
-  Aucune piste n'atteint sa fin aujourd'hui (le saut dure 1,08 s, la montée 0,5 s) : ce maintien n'est vérifié ni
-  en jeu ni en réplication.
+- **Dernière pose d'une piste non bouclée :** la piste est figée (`AdjustSpeed(0)`) `HOLD_MARGIN` (0,15 s) avant sa
+  fin, large devant le délai de réplication, sinon elle serait déjà finie chez les autres joueurs quand l'ordre leur
+  arrive. Une piste non bouclée plus courte que `HOLD_MARGIN` reste donc figée sur sa **première** image : c'était le
+  cas de la réception, du freinage et de la préparation du saut dans la première version du jeu `Novice`.
+  `tools/build-animations.luau` ajoute à chaque piste non bouclée une fin tenue de 0,2 s (`Builder.HOLD_TAIL`),
+  pour que la pose figée soit la dernière.
 - **Deux sauts en l'air d'affilée ne relanceraient pas la piste :** l'état reste `AirJump`, rien ne signale le
   second saut à l'animation. Sans effet tant que les personnages n'ont qu'un saut en l'air ; au-delà, le mouvement
   devra exposer un compteur de sauts.

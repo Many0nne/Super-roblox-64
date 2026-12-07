@@ -89,7 +89,7 @@ local function walk(t: number): Spec
 end
 
 -- Cette méthode permet de donner la pose de la course lorsque la phase du cycle est connue (0 : pose du pied gauche) :
--- buste penché, bassin le plus bas au milieu de l'appui, bras qui pompent coudes pliés.
+-- buste penché à 27°, regard horizontal, bassin le plus bas au milieu de l'appui, bras qui pompent coudes peu pliés.
 local function run(t: number): Spec
 	local phase = (t / RUN.length) % 1
 	local lf, lh, lp = foot(RUN, RUN_SWING, phase)
@@ -97,17 +97,17 @@ local function run(t: number): Spec
 	local swing = math.cos(TAU * (phase - 0.04))
 	return {
 		py = -0.24 - 0.1 * math.cos(2 * TAU * (phase - RUN.stance / 2)),
-		prx = -6,
-		waist_x = -12,
+		prx = -10,
+		waist_x = -17,
 		waist_y = 10 * swing,
-		neck_x = 14,
+		neck_x = 24,
 		neck_y = -8 * swing,
 		lsh_x = 10 - 70 * swing,
 		lsh_z = -8,
-		lel = 65 + 15 * swing,
+		lel = 35 + 10 * swing,
 		rsh_x = 10 + 70 * swing,
 		rsh_z = 8,
-		rel = 65 - 15 * swing,
+		rel = 35 - 10 * swing,
 		lf = lf,
 		lh = lh,
 		lp = lp,
@@ -172,7 +172,8 @@ local CROUCH: Spec = {
 	rf = -0.32,
 }
 
--- Saut : détente bras gauche au ciel, puis genou gauche qui monte, jambe droite repliée sous le corps
+-- Saut : détente bras au ciel, puis en 0,07 s la silhouette en opposition, tenue : genou gauche haut, jambe droite
+-- presque tendue vers le bas
 local JUMP_LAUNCH: Spec = {
 	py = 0.1,
 	waist_x = 4,
@@ -200,12 +201,12 @@ local JUMP_RISE: Spec = {
 	rsh_x = -25,
 	rsh_z = 20,
 	rel = 40,
-	lhip = 75,
-	lknee = -105,
+	lhip = 85,
+	lknee = -100,
 	lankle = -5,
 	rhip = -5,
-	rknee = -70,
-	rankle = -30,
+	rknee = -15,
+	rankle = -40,
 }
 
 -- Saut en l'air : salto avant groupé, puis ouverture en ciseaux
@@ -343,43 +344,52 @@ local function fastFall(t: number): Spec
 	})
 end
 
--- Réception : impact accroupi bras écartés vers le bas, puis remontée vers la garde
+-- Pose tenue : les pistes de transition posent une pose extrême dès la première image, la tiennent (légère dérive)
+-- environ deux fois plus longtemps que le mouvement qui y mène, puis la relâchent (docs/animations.md, « Poses
+-- tenues »).
+
+-- Réception : impact recroquevillé vers l'avant, bras devant ; la tête plonge avec un temps de retard
 local LAND_IMPACT: Spec = {
-	py = -0.75,
-	prx = -18,
-	waist_x = -20,
-	neck_x = 22,
-	lsh_x = 70,
+	py = -0.85,
+	prx = -25,
+	waist_x = -25,
+	neck_x = 30,
+	lsh_x = 50,
 	lsh_z = -25,
-	lel = 30,
-	rsh_x = 55,
+	lel = 25,
+	rsh_x = 40,
 	rsh_z = 25,
-	rel = 30,
+	rel = 25,
 	lf = 0.6,
 	rf = -0.55,
 }
-local LAND_RECOVER: Spec = {
-	py = -0.55,
-	prx = -12,
-	waist_x = -14,
-	neck_x = 16,
-	lsh_x = 90,
-	lsh_z = -10,
-	lel = 60,
-	rsh_x = 70,
-	rsh_z = -5,
-	rel = 75,
+
+-- Remontée après la réception : le corps se redresse un peu au-delà de la garde, puis s'y pose
+local LAND_RISE: Spec = {
+	py = -0.22,
+	prx = -4,
+	pry = -6,
+	waist_x = -4,
+	waist_y = -12,
+	neck_x = 6,
+	neck_y = 15,
+	lsh_x = 85,
+	lsh_z = -8,
+	lel = 55,
+	rsh_x = 60,
+	rsh_z = -10,
+	rel = 70,
 	lf = 0.6,
-	rf = -0.6,
-	rp = -8,
+	rf = -0.62,
+	rp = -10,
 }
 
--- Freinage : pied avant planté talon en avant, bassin reculé, buste en arrière, bras qui équilibrent
+-- Freinage : pied avant planté talon en avant, bassin reculé, buste à 30° en arrière, bras qui équilibrent
 local SKID_START: Spec = {
 	px = -0.15,
 	py = -0.45,
-	prx = 8,
-	waist_x = 8,
+	prx = 10,
+	waist_x = 10,
 	neck_x = -2,
 	lsh_x = 60,
 	lsh_z = -30,
@@ -395,33 +405,106 @@ local SKID_HOLD: Spec = {
 	px = -0.25,
 	py = -0.6,
 	prx = 14,
-	waist_x = 12,
+	waist_x = 16,
 	neck_x = -4,
-	lsh_x = 80,
+	lsh_x = 85,
 	lsh_z = -35,
-	lel = 20,
-	rsh_x = -70,
+	lel = 15,
+	rsh_x = -75,
 	rsh_z = 35,
-	rel = 35,
+	rel = 30,
 	lf = 1.05,
 	lp = 25,
 	rf = -0.65,
 	rp = -10,
 }
+-- Fin du freinage tenu : dérive de 2 à 3°
+local SKID_DRIFT = Builder.with(SKID_HOLD, { prx = 16, waist_x = 18, lsh_x = 88, rsh_x = -78 })
+
+-- Remontée après le freinage : le buste repart vers l'avant au-delà de la garde, le pied avant se replace
+local SKID_REBOUND: Spec = {
+	px = -0.05,
+	py = -0.45,
+	prx = -10,
+	pry = -5,
+	waist_x = -14,
+	waist_y = -10,
+	neck_x = 18,
+	neck_y = 12,
+	lsh_x = 90,
+	lsh_z = -10,
+	lel = 50,
+	rsh_x = 30,
+	rsh_z = -5,
+	rel = 60,
+	lf = 0.8,
+	lh = 0.2,
+	lp = 5,
+	rf = -0.65,
+	rp = -10,
+}
+
+-- Départ de course : buste penché à 37°, bassin bas, grand écart des jambes, bras presque tendus en opposition
+local RUN_START: Spec = {
+	py = -0.5,
+	prx = -12,
+	waist_x = -25,
+	waist_y = 12,
+	neck_x = 32,
+	neck_y = -10,
+	lsh_x = -60,
+	lsh_z = -10,
+	lel = 15,
+	rsh_x = 85,
+	rsh_z = 8,
+	rel = 15,
+	lf = 0.85,
+	rf = -1.0,
+	rh = 0.05,
+	rp = -35,
+}
+local RUN_START_DRIFT = Builder.with(RUN_START, { py = -0.53, prx = -13, waist_x = -27, lsh_x = -63, rsh_x = 88 })
 
 local clips: { Builder.Clip } = {
 	{ name = "Idle", length = IDLE_LENGTH, loop = true, rate = 30, legs = "ik", at = idle },
 	{ name = "Walk", length = WALK.length, loop = true, rate = 60, legs = "ik", at = walk },
 	{ name = "Run", length = RUN.length, loop = true, rate = 60, legs = "ik", at = run },
 	{
+		name = "RunStart",
+		length = 0.15,
+		loop = false,
+		rate = 60,
+		legs = "ik",
+		at = Builder.keyed({
+			{ t = 0, pose = RUN_START },
+			{ t = 0.15, pose = RUN_START_DRIFT, ease = "linear" },
+		}),
+	},
+	{
 		name = "Skid",
-		length = 0.06,
+		length = 0.2,
 		loop = false,
 		rate = 60,
 		legs = "ik",
 		at = Builder.keyed({
 			{ t = 0, pose = SKID_START },
-			{ t = 0.06, pose = SKID_HOLD, ease = "out" },
+			{ t = 0.03, pose = SKID_HOLD, ease = "out" },
+			-- La tête part en arrière avec un temps de retard, puis revient
+			{ t = 0.07, pose = Builder.with(SKID_HOLD, { neck_x = -10 }) },
+			{ t = 0.17, pose = Builder.with(SKID_DRIFT, { neck_x = -4 }) },
+			{ t = 0.2, pose = SKID_DRIFT, ease = "linear" },
+		}),
+	},
+	{
+		name = "SkidRecover",
+		length = 0.14,
+		loop = false,
+		rate = 60,
+		legs = "ik",
+		at = Builder.keyed({
+			{ t = 0, pose = SKID_DRIFT },
+			{ t = 0.06, pose = SKID_REBOUND, ease = "out" },
+			{ t = 0.14, pose = GUARD },
 		}),
 	},
 	{
@@ -431,20 +514,21 @@ local clips: { Builder.Clip } = {
 		rate = 60,
 		legs = "ik",
 		at = Builder.keyed({
-			{ t = 0, pose = Builder.blend(GUARD, CROUCH, 0.5) },
-			{ t = 0.05, pose = CROUCH, ease = "out" },
+			{ t = 0, pose = Builder.blend(GUARD, CROUCH, 0.7) },
+			{ t = 0.03, pose = CROUCH, ease = "out" },
+			{ t = 0.05, pose = Builder.with(CROUCH, { py = -0.85 }) },
 		}),
 	},
 	{
 		name = "Jump",
 		length = 0.32,
 		loop = false,
-		rate = 30,
+		rate = 60,
 		legs = "angles",
 		at = Builder.keyed({
 			{ t = 0, pose = JUMP_LAUNCH },
-			{ t = 0.12, pose = Builder.blend(JUMP_LAUNCH, JUMP_RISE, 0.75), ease = "out" },
-			{ t = 0.32, pose = JUMP_RISE },
+			{ t = 0.07, pose = JUMP_RISE, ease = "out" },
+			{ t = 0.32, pose = Builder.with(JUMP_RISE, { waist_x = -10, lsh_x = 104, lhip = 88 }), ease = "linear" },
 		}),
 	},
 	{ name = "AirJump", length = AIR_JUMP_LENGTH, loop = false, rate = 60, legs = "angles", at = airJump },
@@ -458,7 +542,21 @@ local clips: { Builder.Clip } = {
 		legs = "ik",
 		at = Builder.keyed({
 			{ t = 0, pose = LAND_IMPACT },
-			{ t = 0.1, pose = LAND_RECOVER, ease = "out" },
+			-- La tête plonge avec un temps de retard, puis revient
+			{ t = 0.035, pose = Builder.with(LAND_IMPACT, { neck_x = 22 }) },
+			{ t = 0.1, pose = Builder.with(LAND_IMPACT, { py = -0.8 }) },
+		}),
+	},
+	{
+		name = "LandRecover",
+		length = 0.14,
+		loop = false,
+		rate = 60,
+		legs = "ik",
+		at = Builder.keyed({
+			{ t = 0, pose = Builder.with(LAND_IMPACT, { py = -0.8 }) },
+			{ t = 0.06, pose = LAND_RISE, ease = "out" },
+			{ t = 0.14, pose = GUARD },
 		}),
 	},
 }

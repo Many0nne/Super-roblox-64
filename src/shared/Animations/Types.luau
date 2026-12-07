@@ -14,6 +14,20 @@ export type Clip = {
 	cycle: string?,
 }
 
+-- Piste d'entrée : jouée à la place de la piste de l'état pendant ses premiers instants, quand on y arrive depuis un
+-- état donné (départ de course, remontée après une réception). Elle pose une pose franche dès la première image et la
+-- tient, au lieu d'un simple fondu d'une pose à l'autre.
+export type Lead = {
+	-- Nom de la piste (clé de `clips`)
+	clip: string,
+	-- Durée (secondes) pendant laquelle elle remplace la piste de l'état
+	duration: number,
+	-- Durée (secondes) du fondu vers la piste d'entrée ; par défaut celui de l'état
+	fade: number?,
+	-- Durée (secondes) du fondu de la piste d'entrée vers celle de l'état ; par défaut celui de l'état
+	release: number?,
+}
+
 -- Ce que joue un état du mouvement.
 export type StateAnimation = {
 	-- Nom de la piste (clé de `clips`)
@@ -27,6 +41,12 @@ export type StateAnimation = {
 	keepCycle: boolean?,
 	-- Vrai : entrer dans l'état relance la piste du début, même si elle joue déjà (nouveau saut)
 	restart: boolean?,
+	-- Pistes d'entrée, par état d'origine
+	leads: { [string]: Lead }?,
+	-- Durée (secondes) du fondu vers la piste de l'état, par état d'origine ; remplace `fade` pour ces origines
+	fadeFrom: { [string]: number }?,
+	-- Vitesse de lecture minimale d'une piste calée sur la vitesse au sol ; par défaut `minRate` du jeu
+	minRate: number?,
 }
 
 export type AnimationSet = {

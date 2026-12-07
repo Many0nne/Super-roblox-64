@@ -21,7 +21,8 @@ local RENDER_STEP_NAME = "FighterAnimation"
 local PRIORITY = Enum.AnimationPriority[AnimationConfig.TRACK_PRIORITY]
 
 -- Personnage en cours d'animation : ses pistes chargées (par nom de piste du jeu d'animations), la piste en cours,
--- l'état du mouvement à l'image précédente, la vitesse de lecture, et si la piste est figée sur sa dernière pose.
+-- l'état du mouvement à l'image précédente, l'état d'où il venait et l'heure (os.clock) d'entrée dans l'état en cours
+-- (pistes d'entrée), la vitesse de lecture, et si la piste est figée sur sa dernière pose.
 type Session = {
 	model: Model,
 	root: BasePart,
@@ -29,6 +30,8 @@ type Session = {
 	tracks: { [string]: AnimationTrack },
 	playing: string?,
 	state: string?,
+	from: string?,
+	since: number,
 	rate: number,
 	held: boolean,
 }
@@ -62,6 +65,8 @@ local function beginSession(model: Model, set: AnimationTypes.AnimationSet): Ses
 		tracks = tracks,
 		playing = nil,
 		state = nil,
+		from = nil,
+		since = os.clock(),
 		rate = 1,
 		held = false,
 	}
@@ -126,10 +131,16 @@ local function update(session: Session)
 		return
 	end
 	local entered = stateName ~= session.state
+	if entered then
+		session.from = session.state
+		session.since = os.clock()
+	end
 	session.state = stateName
 	-- Vitesse de la simulation, posée sur la racine par MovementController juste avant dans la même image
 	local groundSpeed = math.abs(session.root.AssemblyLinearVelocity.X)
-	local step = AnimationPlayback.next(session.set, session.playing, stateName, groundSpeed, entered)
+	local elapsed = os.clock() - session.since
+	local step =
+		AnimationPlayback.next(session.set, session.playing, stateName, groundSpeed, entered, session.from, elapsed)
 	if not step then
 		return
 	end

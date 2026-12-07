@@ -21,6 +21,10 @@ local Instance = roblox.Instance
 
 local Builder = {}
 
+-- Fin tenue (secondes) ajoutée aux pistes non bouclées : Client.AnimationController fige une piste non bouclée
+-- AnimationConfig.HOLD_MARGIN (0,15 s) avant sa fin ; sans cette fin, la pose figée ne serait pas la dernière
+Builder.HOLD_TAIL = 0.2
+
 export type Spec = { [string]: number }
 export type Ease = "linear" | "smooth" | "out" | "in"
 export type Key = { t: number, pose: Spec, ease: Ease? }
@@ -197,10 +201,16 @@ function Builder.sequence(clip: Clip): (any, Report)
 	sequence.Priority = roblox.Enum.AnimationPriority.Movement
 
 	local count = math.max(1, math.ceil(clip.length * clip.rate - 1e-6))
-	local report: Report = { keyframes = count + 1, reach = 0, lowest = math.huge, ankles = {} }
+	local times = {}
 	for index = 0, count do
-		local t = clip.length * index / count
-		local joints, reach, feet = Builder.solve(clip.at(t), clip.legs)
+		table.insert(times, clip.length * index / count)
+	end
+	if not clip.loop then
+		table.insert(times, clip.length + Builder.HOLD_TAIL)
+	end
+	local report: Report = { keyframes = #times, reach = 0, lowest = math.huge, ankles = {} }
+	for _, t in times do
+		local joints, reach, feet = Builder.solve(clip.at(math.min(t, clip.length)), clip.legs)
 		report.reach = math.max(report.reach, reach)
 		if feet.Left then
 			report.lowest = math.min(report.lowest, feet.Left[2], feet.Right[2])
