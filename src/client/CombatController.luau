@@ -60,7 +60,8 @@ local function seemsIntangible(model: Model, now: number): boolean
 		dodgeSeen[model] = seen
 	end
 	local slot = seen.slot
-	if slot ~= Moves.Slots.DodgeRoll and slot ~= DefenseConfig.AIR_DODGE_MOVE then
+	local airDodge = slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
+	if slot ~= Moves.Slots.DodgeRoll and not airDodge then
 		return false
 	end
 	local character = characterOf(model)
@@ -231,7 +232,7 @@ function CombatController.start(stage: StageTypes.Stage)
 
 		-- Esquive aérienne lancée, appui de matraquage compté (le serveur en décide la portée)
 		if state.airDodgeSeq ~= previous.airDodgeSeq then
-			remote:FireServer(CombatConfig.ACTION_AIR_DODGE)
+			remote:FireServer(CombatConfig.ACTION_AIR_DODGE, state.airDodgeX ~= 0 or state.airDodgeY ~= 0)
 		end
 		if state.held and state.mashSeq ~= previous.mashSeq then
 			remote:FireServer(CombatConfig.ACTION_MASH)

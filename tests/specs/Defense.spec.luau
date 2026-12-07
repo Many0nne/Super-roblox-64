@@ -1,6 +1,6 @@
 -- Vérifie les prises et les esquives (issue #30) : règles pures (Shared.Combat.Defense), machine à états du teneur,
 -- du tenu, de la roulade et de l'esquive aérienne (Shared.Combat.Fighter), contrôles du serveur
--- (Shared.Combat.HitValidation) et préréglages A/B/C.
+-- (Shared.Combat.HitValidation) et réglages retenus le 2026-12-07.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Characters = loader:require("src/shared/Characters")
@@ -22,6 +22,18 @@ return function(T, Loader)
 	local GRAB = TUNING.grab
 	local DODGE = TUNING.dodge
 	local Reasons = HitValidation.Reasons
+
+	-- Cette méthode permet de composer des réglages qui changent quelques valeurs des prises ou des esquives lorsqu'un
+	-- test vérifie un facteur (portée, intangibilité de la roulade) sans préréglage en place.
+	local function tuningWith(group: string, changes: { [string]: any })
+		local tuning = table.clone(TUNING)
+		local stats = table.clone(TUNING[group])
+		for key, value in changes do
+			stats[key] = value
+		end
+		tuning[group] = stats
+		return tuning
+	end
 
 	-- Cette méthode permet de composer les entrées d'un tick lorsqu'un test décrit un scénario : tout est relâché
 	-- sauf ce que `held` précise.
@@ -78,8 +90,8 @@ return function(T, Loader)
 
 	T.describe("Defense : règles pures", function()
 		T.it("allonge le maintien avec le pourcentage de la cible, jusqu'au plafond", function()
-			T.expectEqual(Defense.holdLimit(0, GRAB), GRAB.holdBase)
-			T.expectEqual(Defense.holdLimit(100, GRAB), 180)
+			T.expectEqual(Defense.holdLimit(0, GRAB), 90)
+			T.expectEqual(Defense.holdLimit(100, GRAB), 270)
 			T.expect(Defense.holdLimit(50, GRAB) < Defense.holdLimit(100, GRAB))
 			T.expectEqual(Defense.holdLimit(999, GRAB), GRAB.holdMax)
 		end)
@@ -178,8 +190,8 @@ return function(T, Loader)
 			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(3, false) }, TUNING), nil, "déjà prise")
 			local near = { id = "proche", x = 1.5, y = 0, hurtbox = NOVICE.hurtbox }
 			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(3), near }, TUNING), "proche")
-			-- Portée × 1,3 (préréglage B) : la cible à 4 studs est prise
-			local strong = CombatPresets.tuning({ grab = "B" })
+			-- Portée × 1,3 : la cible à 4 studs est prise
+			local strong = tuningWith("grab", { rangeScale = 1.3 })
 			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(4) }, strong), "cible")
 		end)
 
@@ -405,9 +417,9 @@ return function(T, Loader)
 			T.expect(state.body.x <= 40 + NOVICE.movement.bodyHalfWidth)
 		end)
 
-		T.it("suit le préréglage d'intangibilité, durée totale inchangée", function()
-			local _, generous = roll(0, 1, CombatPresets.tuning({ dodge = "B" }))
-			local _, strict = roll(0, 1, CombatPresets.tuning({ dodge = "C" }))
+		T.it("suit le facteur d'intangibilité, durée totale inchangée", function()
+			local _, generous = roll(0, 1, tuningWith("dodge", { rollIntangibleScale = 1.35 }))
+			local _, strict = roll(0, 1, tuningWith("dodge", { rollIntangibleScale = 0.65 }))
 			T.expectEqual(generous, 19)
 			T.expectEqual(strict, 9)
 		end)
@@ -442,26 +454,73 @@ return function(T, Loader)
 			T.expectNear(state.body.y, y, 1e-6)
 		end)
 
-		T.it("est intangible sa fenêtre, puis tombe impuissant : ni coup, ni saut, ni nouvelle esquive", function()
-			local state = dodge({ moveX = -1 })
+		T.it("sur place : intangible sa fenêtre, aucune action pendant l'esquive, puis la main revient", function()
+			local state = dodge()
 			local intangible = if Fighter.isIntangible(state, NOVICE) then 1 else 0
-			state = run(state, NEUTRAL, DODGE.airDuration - 1, function(s)
+			local jumps = state.body.airJumpsLeft
+			state = run(state, input({ attackPressed = true, jumpPressed = true }), DODGE.airDuration - 1, function(s)
 				if Fighter.isIntangible(s, NOVICE) then
 					intangible += 1
 				end
+				T.expectEqual(s.name, States.AirDodge, "ni coup ni saut pendant l'esquive")
 			end)
 			T.expectEqual(intangible, DODGE.airIntangible)
-			state = run(state, NEUTRAL, 1)
-			T.expectEqual(state.name, States.Helpless)
-			local jumps = state.body.airJumpsLeft
-			state = run(state, input({ attack = true, jump = true, shield = true }), 1)
-			state = run(state, input({ attackPressed = true, jumpPressed = true }), 1)
-			T.expectEqual(state.name, States.Helpless)
-			T.expect(state.moveId == nil)
 			T.expectEqual(state.body.airJumpsLeft, jumps)
-			-- Atterrissage : récupération d'esquive, puis la main revient
+			-- Pas de chute impuissante (Ultimate) : au tick suivant, le combattant attaque
+			state = run(state, input({ attackPressed = true }), 1)
+			T.expectEqual(state.name, States.AirAttack)
+		end)
+
+		T.it("dirigée : même intangibilité, fin nettement plus longue sans action", function()
+			T.expect(DODGE.airDirectedDuration >= DODGE.airDuration * 1.4, "fin dirigée nettement plus longue")
+			local state = dodge({ moveX = -1 })
+			local intangible = if Fighter.isIntangible(state, NOVICE) then 1 else 0
+			state = run(state, input({ attackPressed = true }), DODGE.airDirectedDuration - 1, function(s)
+				if Fighter.isIntangible(s, NOVICE) then
+					intangible += 1
+				end
+				T.expectEqual(s.name, States.AirDodge, "aucune action pendant la fin d'une esquive dirigée")
+			end)
+			T.expectEqual(intangible, DODGE.airIntangible)
+			state = run(state, input({ attackPressed = true }), 1)
+			T.expectEqual(state.name, States.AirAttack)
+		end)
+
+		T.it("une seule par passage en l'air, rendue à l'atterrissage", function()
+			local state = dodge()
+			state = run(state, NEUTRAL, DODGE.airDuration)
+			T.expect(not state.body.grounded)
+			state = run(state, input({ shield = true }), 1)
+			T.expect(state.name ~= States.AirDodge, "deuxième esquive refusée en l'air")
+			-- Le saut en l'air reste disponible
+			state = run(state, input({ jumpPressed = true }), 1)
+			T.expectEqual(state.name, States.AirJump)
+			-- Au sol, puis en l'air de nouveau : l'esquive revient
+			while not state.body.grounded do
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+			end
+			state = run(state, NEUTRAL, 2)
+			state = run(state, input({ jump = true }), 6)
+			T.expect(not state.body.grounded)
+			state = run(state, input({ jump = true, shield = true }), 1)
+			T.expectEqual(state.name, States.AirDodge)
+		end)
+
+		T.it("rendue par un coup reçu", function()
+			local state = run(dodge(), NEUTRAL, DODGE.airDuration)
+			state = Fighter.applyHit(state, { vx = 5, vy = 30, hitstun = 10, hitlag = 0 })
+			state = run(state, NEUTRAL, 10)
+			T.expect(not state.body.grounded)
+			state = run(state, input({ shield = true }), 1)
+			T.expectEqual(state.name, States.AirDodge)
+		end)
+
+		T.it("finit au sol par la récupération d'esquive si elle touche le sol", function()
+			local state = Fighter.newState(0, 3, 1, NOVICE, STAGE)
+			state = run(state, NEUTRAL, 1)
+			state = run(state, input({ shield = true }), 1)
 			local landing = 0
-			while state.name == States.Helpless do
+			while state.name == States.AirDodge do
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			end
 			while state.name == States.DodgeLand do
@@ -545,23 +604,21 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("Préréglages des prises et des esquives", function()
-		T.it("propose trois jeux nettement différents, A étant le réglage en place", function()
-			local a = CombatPresets.tuning({})
-			T.expectEqual(a.grab, DefenseConfig.GRAB)
-			T.expectEqual(a.dodge, DefenseConfig.DODGE)
-			local b = CombatPresets.tuning({ grab = "B", dodge = "B" })
-			local c = CombatPresets.tuning({ grab = "C", dodge = "C" })
-			T.expect(b.grab.rangeScale > 1 and c.grab.rangeScale < 1)
-			T.expect(Defense.holdLimit(100, b.grab) > Defense.holdLimit(100, a.grab))
-			T.expect(Defense.holdLimit(100, c.grab) < Defense.holdLimit(100, a.grab))
-			T.expect(b.dodge.airDistance > a.dodge.airDistance and c.dodge.airDistance < a.dodge.airDistance)
-			for _, tuning in { a, b, c } do
-				T.expect(
-					tuning.dodge.airStartup + tuning.dodge.airIntangible <= tuning.dodge.airDuration,
-					"intangibilité comprise dans l'esquive"
-				)
-			end
+	T.describe("Réglages retenus des prises et des esquives", function()
+		T.it("garde le choix de l'utilisateur du 2026-12-07 : A, maintien de B, sans préréglage en place", function()
+			T.expectEqual(GRAB, DefenseConfig.GRAB)
+			T.expectEqual(DODGE, DefenseConfig.DODGE)
+			T.expectEqual(GRAB.rangeScale, 1)
+			T.expectEqual(GRAB.throwScale, 1)
+			T.expectEqual(GRAB.mashTicks, 6)
+			T.expectEqual(GRAB.holdBase, 90)
+			T.expectEqual(GRAB.holdPerPercent, 1.8)
+			T.expectEqual(GRAB.holdMax, 420)
+			T.expectEqual(DODGE.rollIntangibleScale, 1)
+			T.expectEqual(DODGE.airIntangible, 24)
+			T.expectEqual(DODGE.airDistance, 7)
+			T.expect(DODGE.airStartup + DODGE.airIntangible <= DODGE.airDuration, "intangibilité comprise")
+			T.expectEqual(#CombatPresets.groups, 0, "groupes retirés une fois le choix fait")
 		end)
 	end)
 end

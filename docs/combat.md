@@ -142,8 +142,7 @@ roulade, la saisie et les deux projections (tableau plus bas). Les 13 coups :
 
 Récupération à l'atterrissage des coups aériens : Toupie 6, Percée 7, Fauchée 9, Ruade 10, Talon plongeant 14 ticks.
 
-Prises et roulade (issue #30), valeurs du réglage en place (préréglages A) ; les facteurs des préréglages B et C
-s'appliquent par-dessus (section « Comparer des réglages en jeu ») :
+Prises et roulade (issue #30), valeurs retenues le 2026-12-07 :
 
 | Emplacement | Nom | Entrée | Prép. / active / récup. | Ce qu'il fait |
 |---|---|---|---|---|
@@ -202,7 +201,8 @@ Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 1
   fraîchement pressée, croix, stick gauche donné d'un coup, stick droit de côté). Une direction déjà tenue en levant
   le bouclier ne roule pas.
 - **Esquive aérienne** : bouclier **pressé** en l'air (un bouclier tenu depuis le sol ne la déclenche pas en sautant),
-  dans la direction tenue au moment de l'appui (huit directions, haut = touches de saut qui sont aussi haut).
+  dans la direction tenue au moment de l'appui (huit directions, haut = touches de saut qui sont aussi haut). Une
+  seule par passage en l'air.
 - **Pendant le maintien** : attaque = petit coup ; direction (tenue ou impulsion) vers le regard = projection avant,
   à l'opposé = projection arrière. La direction tenue au moment où la saisie attrape ne compte qu'une fois relâchée
   (sinon une saisie en marchant projetterait aussitôt). Tenu, chaque appui (attaque, saut, bouclier, saisie,
@@ -255,7 +255,7 @@ N ticks exactement).
 | `Throw` | Projection en cours | Aucun |
 | `Held` | Il est tenu | Matraquage seulement ; figé là où le serveur l'a placé |
 | `GrabRelease` | Prise finie sans projection | Aucun ; glisse sur la poussée |
-| `AirDodge`, `Helpless`, `DodgeLand` | Esquive aérienne, chute impuissante, récupération à l'atterrissage | Aucun ; dérive seulement en chute impuissante |
+| `AirDodge`, `DodgeLand` | Esquive aérienne (jusqu'au bout de sa fin), récupération si elle touche le sol | Aucun |
 
 Un tick (`Fighter.step`), dans l'ordre :
 
@@ -265,7 +265,7 @@ Un tick (`Fighter.step`), dans l'ordre :
 4. **Tenu**, puis **libéré** (`releaseLag`), puis **il tient** (petit coup, projection).
 5. **Étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
 6. **Récupération d'atterrissage** (`landingLag`, après un coup aérien ou une esquive).
-7. **Esquive aérienne** en cours, puis **chute impuissante**.
+7. **Esquive aérienne** en cours.
 8. **Baisse du bouclier** (relâché sans saut).
 9. **Coup** en cours, sinon **bouclier** tenu (saut excepté ; roulade ou saisie depuis le bouclier), sinon esquive
    aérienne (bouclier pressé en l'air), sinon saisie, sinon départ d'un coup si le tampon est ouvert. Un coup au sol
@@ -438,9 +438,13 @@ mannequin, simulé par le serveur, donne directement son état (`Combatant.guard
 
 ## Prises
 
-Issue #30. Décisions de l'utilisateur du 2026-12-07 : saisie par touche dédiée et par bouclier + attaque ; maintien
-plafonné selon le pourcentage de la cible, écourté par son matraquage, petits coups ou projection pour le teneur ;
-pas de projection haute ni basse ; un coup d'un tiers libère.
+Issue #30. Référence de genre : Super Smash Bros, Ultimate pour le moderne ; on en reprend les comportements et les
+ordres de grandeur, jamais les valeurs d'un personnage. Décisions de l'utilisateur du 2026-12-07 : saisie par touche
+dédiée et par bouclier + attaque ; maintien plafonné selon le pourcentage de la cible, écourté par son matraquage,
+petits coups (gardés après le test) ou projection pour le teneur ; pas de projection haute ni basse ; un coup d'un
+tiers libère. Après comparaison en jeu des préréglages, même date : prises du préréglage A (portée, matraquage,
+projections), **maintien du préréglage B**, plus long à bas pourcentage comme dans la référence : 90 ticks + 1,8 par
+point de pourcentage, au plus 420 (1,5 s à 0 %, 4,5 s à 100 %, 7 s au plus).
 
 **Représentation : chacun reste simulé seul.** La simulation ne fait avancer qu'un combattant à la fois, et chaque
 client simule le sien (issue #7). Une prise ne crée donc pas d'état commun : le teneur passe dans l'état `Hold`
@@ -495,26 +499,33 @@ aérienne, et refuse de saisir un combattant qui tient ou est tenu. Pour les aut
 la préparation et la fenêtre active (`travel` studs), arrêt net pour la récupération ; elle ne tombe pas du bord
 (elle s'y arrête). Intangible pendant la fenêtre active ; le préréglage multiplie cette fenêtre
 (`rollIntangibleScale`), la récupération compense pour garder la durée totale (`Defense.rollPhases`). Le combattant
-finit tourné vers son point de départ ; bouclier encore tenu, il se relève.
+finit tourné vers son point de départ ; bouclier encore tenu, il se relève. Valeurs du préréglage A, retenues le
+2026-12-07.
 
-**Esquive aérienne** (moteur, sans emplacement du kit ; réglages `DefenseConfig.DODGE`) : bouclier pressé en l'air.
-Déplacement de `airDistance` studs en `airTravel` ticks dans la direction tenue, sans gravité, puis arrêt net ; sans
-direction, sur place. Intangible de `airStartup + 1` à `airStartup + airIntangible`. Au bout de `airDuration` ticks :
-**chute impuissante** (dérive avec la direction, ni coup, ni saut, ni esquive, ni chute rapide) jusqu'au sol.
-L'atterrissage, pendant l'esquive ou la chute, donne `airLandingLag` ticks de récupération (`DodgeLand`) et met fin à
-l'intangibilité.
+**Esquive aérienne** (moteur, sans emplacement du kit ; réglages `DefenseConfig.DODGE`), **façon Ultimate**
+(décision de l'utilisateur du 2026-12-07, qui remplace la chute impuissante d'abord retenue) : bouclier pressé en
+l'air. Déplacement de `airDistance` (7) studs en `airTravel` (12) ticks dans la direction tenue, sans gravité, puis
+arrêt net ; sans direction, sur place. Intangible de `airStartup + 1` à `airStartup + airIntangible` (ticks 4 à 27),
+sur place comme dirigée. Ensuite le combattant tombe sans pouvoir agir jusqu'à la fin de l'esquive, **nettement plus
+longue dirigée que sur place** (`airDirectedDuration` 66 ticks, 1,1 s, contre `airDuration` 42, 0,7 s : un
+rapport d'environ 1,5, de l'ordre de celui du genre), puis **reprend la main** : pas de chute impuissante. **Une seule par passage en
+l'air** (`airDodgeUsed`), rendue à l'atterrissage et par un coup reçu (ou une saisie). Si elle touche le sol,
+`airLandingLag` (10) ticks de récupération (`DodgeLand`), et l'intangibilité s'arrête.
 
 **Contrôle du serveur.** Une esquive n'est intangible pour le serveur que s'il l'a acceptée :
 
 - roulade : annoncée par `start` ; refusée si le bouclier n'est pas levé pour le serveur. Le client n'annonce donc
   pas la baisse du bouclier quand il le quitte pour rouler ou saisir : c'est l'annonce du coup qui la baisse ;
-- esquive aérienne : annoncée par `airdodge` ; refusée pendant l'éjection d'un coup reçu, avant la fin possible du
-  dernier coup, pendant une prise, ou moins de `HitValidation.airDodgeInterval` (fin de l'intangibilité +
-  récupération d'atterrissage, 37 ticks en A) après la précédente, à `START_TOLERANCE_TICKS` près. Sans savoir si le
-  client est au sol, c'est ce qui empêche un client modifié de rester intangible presque sans arrêt ;
+- esquive aérienne : annoncée par `airdodge` (dirigée ou non) ; refusée pendant l'éjection d'un coup reçu, avant la
+  fin possible du dernier coup, pendant une prise, ou moins de `HitValidation.airDodgeInterval` (fin de
+  l'intangibilité + récupération d'atterrissage, 37 ticks) après la précédente, à `START_TOLERANCE_TICKS` près ; un
+  coup reçu ou une saisie efface la précédente (l'esquive est rendue). Le serveur ne sait pas qui est au sol (issue
+  #7) : il ne peut pas appliquer « une par passage en l'air » ; cet écart minimal est ce qui empêche un client modifié
+  de rester intangible presque sans arrêt. En jeu, deux esquives sont séparées d'un atterrissage et d'un saut : seule
+  une esquive relancée moins de ~0,5 s après un atterrissage pendant l'esquive précédente est refusée à tort ;
 - le serveur retient la fenêtre (`HitValidation.dodgeWindow`, heure de l'annonce) et refuse coups et saisies sur une
   cible intangible (`HitValidation.isIntangible`) ;
-- il écrit `CombatMove` = `numéro:DodgeRoll` ou `numéro:AirDodge` : les autres clients en déduisent la fenêtre et ne
+- il écrit `CombatMove` = `numéro:DodgeRoll`, `numéro:AirDodge` ou `numéro:AirDodgeDirected` : les autres clients en déduisent la fenêtre et ne
   visent pas une cible intangible (sinon l'attaquant se figerait sur un coup refusé), et jouent la pose.
 
 ## Vies et partie
@@ -551,7 +562,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `grab` | modèle de la cible attrapée, index de la zone |
 | client → serveur | `pummel` | rien : petit coup du maintien, au tick où il porte |
 | client → serveur | `mash` | rien : appui de matraquage compté par le client tenu |
-| client → serveur | `airdodge` | rien : esquive aérienne lancée |
+| client → serveur | `airdodge` | esquive aérienne lancée : dirigée (vrai) ou sur place |
 | serveur → client | `launch` | vitesse x et y, ticks d'étourdissement, ticks d'arrêt sur image |
 | serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |
 | serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
@@ -630,7 +641,6 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
-| `V`, `N` | Préréglage suivant des prises, des esquives (section « Comparer des réglages en jeu ») |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés, coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
 
@@ -650,15 +660,18 @@ réglages du bouclier). Le bandeau du haut de l'écran les affiche avec leur tou
 `Client.Debug.PresetSwitcher`). `A` est le réglage en place ; une fois le choix fait, reporter la valeur dans
 `CombatConfig.TUNING` ou `Shared.ShieldConfig` (ou dans les coups) et **retirer le groupe et sa touche**.
 
-**En cours de comparaison : prises (touche `V`, attribut `GrabPreset`) et esquives (touche `N`, attribut
-`DodgePreset`)**, issue #30. Deux groupes pour juger l'un sans l'autre. Les valeurs propres au personnage (zone de
-saisie, projections, roulade) restent dans le kit ; les préréglages les modulent par des facteurs (`rangeScale`,
-`throwScale`, `rollIntangibleScale`) et remplacent les règles du moteur. Une fois la lettre choisie : reporter ses
-valeurs dans `Shared.DefenseConfig` (et, si un facteur n'est plus 1, multiplier les valeurs du kit et remettre le
-facteur à 1), puis retirer le groupe et sa touche. Touche libre : `B`. `lune run tools/measure-combat.luau Novice
-grab=B dodge=C` mesure une combinaison.
+**Aucun groupe en ce moment** : tous les choix sont faits, le bandeau ne montre rien (sauf un groupe de mouvement
+actif, `docs/movement.md`). La mécanique reste en place pour la prochaine question de ressenti
+(`Server.Debug.PresetService` crée toujours le RemoteEvent `DebugPreset`, `Shared.CombatTuning` résout une liste vide en
+`CombatConfig.TUNING`) ; un test la vérifie avec un groupe d'essai. Touches libres déjà utilisées et sans conflit :
+`V`, `B`, `N`. `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage avant de le retenir. Les
+facteurs de `Shared.DefenseConfig` (`rangeScale`, `throwScale`, `rollIntangibleScale`, à 1) permettent à un futur
+préréglage de moduler les valeurs du kit sans le recopier.
 
-| Prises | A : équilibrée (en place) | B : forte | C : faible |
+Prises et esquives (issue #30) : deux groupes comparés en jeu, touches `V` (prises) et `N` (esquives), retirés le
+2026-12-07 après le choix de l'utilisateur (prises A avec le maintien de B, esquives A) :
+
+| Prises | A : équilibrée (retenue, sauf le maintien) | B : forte (maintien retenu) | C : faible |
 |---|---|---|---|
 | Portée de saisie (centre de la cible au plus loin) | × 1 (3,60 studs) | × 1,3 (4,41) | × 0,75 (2,92) |
 | Maintien : base + par point de pourcentage, plafond | 60 + 1,2 / %, 300 | 90 + 1,8 / %, 420 | 40 + 0,8 / %, 200 |
@@ -669,11 +682,10 @@ grab=B dodge=C` mesure une combinaison.
 | Esquives | A : équilibrées (en place) | B : généreuses | C : strictes |
 |---|---|---|---|
 | Roulade : ticks intangibles (sur 30) | 14 | 19 | 9 |
-| Esquive aérienne : ticks intangibles, durée avant chute impuissante | 24, 42 | 30, 48 | 16, 36 |
+| Esquive aérienne : ticks intangibles, durée (alors suivie d'une chute impuissante) | 24, 42 | 30, 48 | 16, 36 |
 | Esquive aérienne : distance | 7 studs | 10 studs | 4,5 studs |
 
-Communs aux trois : libération à 14 studs/s et 14 ticks sans contrôle, esquive aérienne en 12 ticks de déplacement,
-intangible à partir du 4e tick, 10 ticks de récupération à l'atterrissage.
+Esquives A retenues ; la chute impuissante a été retirée le même jour (esquive façon Ultimate, section « Esquives »).
 
 Choix retenus, à garder en tête :
 
@@ -683,6 +695,8 @@ Choix retenus, à garder en tête :
 | Arrêt sur image | × 1 (3 à 8 ticks selon le coup) | aucun, × 2 | 2026-12-06 |
 | Bouclier | « équilibré » (`Shared.ShieldConfig`) | « généreux », « fragile » (tableau ci-dessous) | 2026-12-06 |
 | Terme en dégâts | charge pleine = ~20 points de sortie plus tôt, sorties sans charge inchangées | aucune : objectif chiffré donné par l'utilisateur | 2026-12-07 |
+| Prises | portée, matraquage et projections de A ; maintien de B (1,5 s à 0 %, 4,5 s à 100 %) | B forte, C faible (tableau ci-dessus) | 2026-12-07 |
+| Esquives | A (roulade intangible 14 ticks, esquive aérienne 24 ticks sur 7 studs), sans chute impuissante | B généreuses, C strictes | 2026-12-07 |
 
 Terme en dégâts (issue #36) : pas de préréglages A/B/C. Les sorties sans charge étant figées, le poids du terme ne
 change que ce que gagne une charge, et l'utilisateur a fixé ce gain (~20 points) ; un préréglage de ce poids
@@ -878,47 +892,42 @@ latence), et la manette.
 
 ### Prises et esquives
 
-`lune run tools/measure-combat.luau` (issue #30), pour chaque préréglage. « Matraquage » : la cible matraque au plus
-vite (un appui compté tous les 4 ticks, 15 par seconde, au-delà de ce qu'un joueur tient longtemps).
+`lune run tools/measure-combat.luau` (issue #30), réglages retenus le 2026-12-07. « Matraquage » : la cible matraque
+au plus vite (un appui compté tous les 4 ticks, 15 par seconde, au-delà de ce qu'un joueur tient longtemps).
 
-| Préréglage | Portée (studs) | Maintien à 0 % | à 50 % | à 100 % | à 100 %, matraquage | Plafond |
-|---|---|---|---|---|---|---|
-| A | 3,60 | 1,00 s | 2,00 s | 3,00 s | 1,20 s | 5,00 s |
-| B | 4,41 | 1,50 s | 3,00 s | 4,50 s | 2,23 s | 7,00 s |
-| C | 2,92 | 0,67 s | 1,33 s | 2,00 s | 0,67 s | 3,33 s |
+| Portée (studs) | Maintien à 0 % | à 50 % | à 100 % | à 100 %, matraquage | Plafond |
+|---|---|---|---|---|---|
+| 3,60 | 1,50 s (90 ticks) | 3,00 s | 4,50 s (270 ticks) | 1,80 s | 7,00 s |
 
 Éloignement maximal (studs) d'une cible inerte au centre, pourcentage avant la projection, et sortie des limites :
 
-| Projection | Préréglage | 0 % | 50 % | 100 % | 150 % | Sortie |
-|---|---|---|---|---|---|---|
-| Avant (9 dégâts, 42°) | A | 6,8 | 13,9 | 23,0 | 33,5 | 178 % |
-| | B | 10,2 | 20,7 | 33,4 | sorti | 122 % |
-| | C | 4,7 | 9,4 | 15,6 | 22,9 | 249 % |
-| Arrière (11 dégâts, 140°) | A | 6,8 | 16,5 | 28,6 | sorti | 134 % |
-| | B | 9,9 | 23,7 | sorti | sorti | 92 % |
-| | C | 4,7 | 11,2 | 20,0 | 30,2 | 185 % |
-
-| Préréglage | Roulade intangible | Roulade | Esquive aérienne intangible | Avant la chute impuissante | Distance |
+| Projection | 0 % | 50 % | 100 % | 150 % | Sortie |
 |---|---|---|---|---|---|
-| A | 14 ticks (5 à 18), 0,23 s | 30 ticks, 9 studs | 24 ticks (4 à 27), 0,40 s | 42 ticks, 0,70 s | 7 studs |
-| B | 19 ticks (5 à 23), 0,32 s | 30 ticks, 9 studs | 30 ticks (4 à 33), 0,50 s | 48 ticks, 0,80 s | 10 studs |
-| C | 9 ticks (5 à 13), 0,15 s | 30 ticks, 9 studs | 16 ticks (4 à 19), 0,27 s | 36 ticks, 0,60 s | 4,5 studs |
+| Avant (9 dégâts, 42°) | 6,8 | 13,9 | 23,0 | 33,5 | 178 % |
+| Arrière (11 dégâts, 140°) | 6,8 | 16,5 | 28,6 | sorti | 134 % |
 
-En jeu (playtest Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
+| Esquive | Intangible | Durée sans action | Distance |
+|---|---|---|---|
+| Roulade | 14 ticks (5 à 18), 0,23 s | 30 ticks, 0,50 s | 9 studs |
+| Esquive aérienne sur place | 24 ticks (4 à 27), 0,40 s | 42 ticks, 0,70 s, puis la main revient | 0 |
+| Esquive aérienne dirigée | 24 ticks (4 à 27), 0,40 s | 66 ticks, 1,10 s, puis la main revient | 7 studs |
+
+Les deux esquives aériennes : 10 ticks de récupération si elles touchent le sol.
+
+En jeu (playtests Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
 
 | Vérification | Résultat |
 |---|---|
-| Saisie (`I`) du mannequin à 3 studs, 0 % | acceptée, maintien 60 ticks : libéré 1,00 s plus tard, les deux s'écartent |
-| Même saisie à 100 % | maintien 180 ticks, libéré 3,02 s plus tard |
-| Portée, préréglage A | prise à 3,50 et 3,55 studs, ratée à 3,8 (calcul : 3,60) |
-| Portée et maintien, préréglage B, vers la gauche | prise à 4 studs, libéré 1,50 s plus tard à 0 % |
+| Saisie (`I`) du mannequin à 3 studs | acceptée ; maintien des préréglages A (comparaison) : 1,00 s à 0 %, 3,02 s à 100 % |
+| Maintien retenu (90 + 1,8 / %) | 1,50 s à 0 % (90 ticks), 4,50 s à 100 % (270 ticks) |
+| Portée | prise à 3,50 et 3,55 studs, ratée à 3,8 (calcul : 3,60) ; portée × 1,3 (préréglage B) : prise à 4 studs vers la gauche |
 | Projection avant, 0 % / 100 % | 6,8 / 23,0 studs, comme la simulation |
 | Projection arrière, 0 % / 100 % | 6,8 / 28,6 studs vers l'arrière, partie 0,20 s (12 ticks) après l'appui |
 | Petits coups (`J` pendant le maintien) | 0 → 1,5 → 3 % |
 | Roulade (`L` tenu puis `D`) | 9,0 studs en 0,50 s, acceptée par le serveur, bouclier relevé à la fin |
-| Esquive aérienne vers la droite après un saut | acceptée ; `J` et `Espace` pendant l'esquive sans effet |
-| Esquive aérienne sur place après un double saut | 0,70 s d'esquive, chute impuissante, 10 ticks (0,17 s) de récupération au sol |
-| Touches `V` et `N` pressées | préréglages et bandeau changent (`Prises : B`, `Esquives : C`) |
+| Esquive aérienne sur place, au sommet d'un double saut | 0,70 s d'esquive, puis la main revient (`Fall`) : `J` donne un coup aérien avant le sol ; un second `L` en l'air ne lance rien |
+| Esquive aérienne dirigée (droite), même hauteur | 7,0 studs ; encore en esquive à l'atterrissage, 0,93 s plus tard (`J` sans effet), puis 10 ticks (0,17 s) de récupération |
+| Bandeau de préréglages | absent (groupes retirés) |
 | Client modifié (annonces à la main) | roulade hors du bouclier, projection sans prise, saisie annoncée à 10 studs, seconde esquive aérienne 10 ticks après la première : refusées avec leur motif |
 
 Non vérifié en jeu : le matraquage (le mannequin ne matraque pas et ne saisit pas ; couvert par les tests Lune),

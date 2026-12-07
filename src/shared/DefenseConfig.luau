@@ -1,18 +1,20 @@
 -- Réglages des prises et des esquives communs à tous les personnages (issue #30). Ce qui est propre à un personnage
 -- (zone et temps de la saisie, petit coup du maintien, projections, roulade) est dans son kit
--- (Characters.<id>.Moves) ; ici, les règles du moteur et les facteurs que les préréglages de debug font varier.
+-- (Characters.<id>.Moves) ; ici, les règles du moteur, et des facteurs (à 1) qui modulent les valeurs du kit le temps
+-- d'une comparaison en jeu. Référence de genre : Super Smash Bros, Ultimate pour le moderne ; on en reprend les
+-- comportements et les ordres de grandeur, jamais les valeurs d'un personnage.
 -- Durées en ticks de simulation (1/60 s), distances en studs, vitesses en studs/s. Voir docs/combat.md, « Prises »
 -- et « Esquives ».
 local DefenseConfig = {
-	-- Réglages en place (Types.GrabStats) : préréglage A des prises, à comparer en jeu avec B et C
-	-- (Shared.CombatPresets) avant d'être retenu
+	-- Réglages retenus (Types.GrabStats), choix de l'utilisateur du 2026-12-07 sur préréglages comparés en jeu :
+	-- préréglage A, sauf le maintien, pris au préréglage B (celui de la référence est plus long à bas pourcentage)
 	GRAB = {
 		-- Portée de la zone de saisie du kit, telle quelle
 		rangeScale = 1,
-		-- Maintien : 1 s à 0 %, 3 s à 100 %, au plus 5 s
-		holdBase = 60,
-		holdPerPercent = 1.2,
-		holdMax = 300,
+		-- Maintien : 1,5 s à 0 %, 4,5 s à 100 %, au plus 7 s
+		holdBase = 90,
+		holdPerPercent = 1.8,
+		holdMax = 420,
 		-- Matraquage : chaque appui compté retire 6 ticks, au plus un appui compté tous les 4 ticks (15 par seconde)
 		mashTicks = 6,
 		mashInterval = 4,
@@ -23,15 +25,19 @@ local DefenseConfig = {
 		releaseLag = 14,
 	},
 
-	-- Réglages en place (Types.DodgeStats) : préréglage A des esquives
+	-- Réglages retenus (Types.DodgeStats) : préréglage A des esquives, choix de l'utilisateur du 2026-12-07. Esquive
+	-- aérienne façon Ultimate, même date : pas de chute impuissante, une par passage en l'air, fin plus longue
+	-- dirigée que sur place
 	DODGE = {
 		-- Fenêtre intangible de la roulade telle que dans le kit
 		rollIntangibleScale = 1,
-		-- Esquive aérienne : intangible du 4e au 27e tick, 42 ticks en tout (0,7 s) puis chute impuissante ; 7 studs
-		-- parcourus en 12 ticks dans la direction tenue ; 10 ticks de récupération à l'atterrissage
+		-- Esquive aérienne : intangible du 4e au 27e tick ; sur place 42 ticks en tout (0,7 s), dirigée 66 (1,1 s),
+		-- sans pouvoir agir jusqu'au bout, puis la main revient ; 7 studs parcourus en 12 ticks dans la direction
+		-- tenue ; 10 ticks de récupération si elle touche le sol
 		airStartup = 3,
 		airIntangible = 24,
 		airDuration = 42,
+		airDirectedDuration = 66,
 		airDistance = 7,
 		airTravel = 12,
 		airLandingLag = 10,
@@ -60,9 +66,10 @@ local DefenseConfig = {
 	KIND_HOLD = "Hold",
 	KIND_HELD = "Held",
 	-- Ce qu'écrit le serveur dans l'attribut du coup en cours (CombatConfig.MOVE_ATTRIBUTE) pour un petit coup du
-	-- maintien et pour une esquive aérienne, qui ne sont pas des emplacements du kit
+	-- maintien et pour une esquive aérienne (sur place ou dirigée), qui ne sont pas des emplacements du kit
 	PUMMEL_MOVE = "Pummel",
 	AIR_DODGE_MOVE = "AirDodge",
+	AIR_DODGE_DIRECTED_MOVE = "AirDodgeDirected",
 }
 
 return DefenseConfig

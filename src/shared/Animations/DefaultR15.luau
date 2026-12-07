@@ -63,7 +63,6 @@ local DefaultR15: Types.AnimationSet = {
 		Held = { clip = "Idle", fade = 0.05 },
 		GrabRelease = { clip = "Idle", fade = 0.08 },
 		AirDodge = { clip = "Fall", fade = 0.05 },
-		Helpless = { clip = "Fall", fade = 0.1, rate = 0.6 },
 		DodgeLand = { clip = "Idle", fade = 0.08 },
 	},
 }

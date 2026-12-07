@@ -109,13 +109,14 @@ export type State = {
 	mashSeq: number,
 	-- Ticks sans contrôle après une prise finie sans projection
 	releaseLag: number,
-	-- Esquive aérienne : tick en cours (0 : aucune), direction, esquives lancées ; chute impuissante qui suit jusqu'à
-	-- l'atterrissage ; vrai si la récupération d'atterrissage en cours suit une esquive
+	-- Esquive aérienne : tick en cours (0 : aucune), direction, esquives lancées ; vrai si celle de ce passage en
+	-- l'air est déjà prise (rendue à l'atterrissage et par un coup reçu) ; vrai si la récupération d'atterrissage en
+	-- cours suit une esquive
 	airDodgeTick: number,
 	airDodgeX: number,
 	airDodgeY: number,
 	airDodgeSeq: number,
-	helpless: boolean,
+	airDodgeUsed: boolean,
 	dodgeLanding: boolean,
 }
 
@@ -142,7 +143,7 @@ local Fighter = {}
 -- l'atterrissage, vol d'éjection (étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu), étourdi au sol,
 -- et ceux du bouclier : levé, figé par un coup bloqué, baisse, étourdi après une casse. Prises et esquives (issue
 -- #30) : roulade, saisie (préparation et récupération), il tient, petit coup du maintien, projection, il est tenu,
--- libéré, esquive aérienne, chute impuissante, récupération à l'atterrissage d'une esquive.
+-- libéré, esquive aérienne, récupération à l'atterrissage d'une esquive.
 local states = table.clone(Movement.States) :: { [string]: string }
 states.Attack = "Attack"
 states.AirAttack = "AirAttack"
@@ -161,7 +162,6 @@ states.Throw = "Throw"
 states.Held = "Held"
 states.GrabRelease = "GrabRelease"
 states.AirDodge = "AirDodge"
-states.Helpless = "Helpless"
 states.DodgeLand = "DodgeLand"
 Fighter.States = table.freeze(states)
 local States = Fighter.States
@@ -266,19 +266,6 @@ local function tumbleInput(input: Input, grounded: boolean): Movement.Input
 		moveX = if grounded then 0 else input.moveX,
 		run = false,
 		jump = false,
-		down = false,
-		jumpPressed = false,
-		downPressed = false,
-	}
-end
-
--- Cette méthode permet de donner au déplacement les entrées d'un combattant en chute impuissante : il dérive avec
--- la direction tenue, sans sauter ni lancer la chute rapide.
-local function helplessInput(input: Input): Movement.Input
-	return {
-		moveX = input.moveX,
-		run = false,
-		jump = input.jump,
 		down = false,
 		jumpPressed = false,
 		downPressed = false,
@@ -622,10 +609,11 @@ local function stepHold(
 end
 
 -- Cette méthode permet de lancer une esquive aérienne lorsque le bouclier est pressé en l'air : direction tenue
--- (sur place sans direction), chute rapide et coup en attente abandonnés.
+-- (sur place sans direction), chute rapide et coup en attente abandonnés ; c'est la seule de ce passage en l'air.
 local function beginAirDodge(s: State, input: Input)
 	local x, y = Defense.airDodgeDirection(input.moveX, input.up == true, input.down == true)
 	s.airDodgeTick = 0
+	s.airDodgeUsed = true
 	s.airDodgeX = x
 	s.airDodgeY = y
 	s.airDodgeSeq += 1
@@ -639,8 +627,9 @@ local function beginAirDodge(s: State, input: Input)
 end
 
 -- Cette méthode permet d'avancer d'un tick une esquive aérienne : déplacement à vitesse constante dans sa direction
--- pendant `airTravel` ticks (sans gravité), arrêt net, puis chute sans contrôle jusqu'à la fin de l'esquive, suivie
--- de la chute impuissante. L'atterrissage l'interrompt et donne la récupération d'atterrissage.
+-- pendant `airTravel` ticks (sans gravité), arrêt net, puis chute sans contrôle jusqu'à la fin de l'esquive, plus
+-- longue pour une esquive dirigée que sur place ; ensuite le combattant reprend la main (pas de chute impuissante,
+-- comme dans les épisodes modernes du genre). L'atterrissage l'interrompt et donne la récupération d'atterrissage.
 local function stepAirDodge(s: State, input: Input, character: Character, stage: Stage, stats: Types.DodgeStats)
 	s.airDodgeTick += 1
 	local before = s.body
@@ -664,21 +653,8 @@ local function stepAirDodge(s: State, input: Input, character: Character, stage:
 		s.airDodgeTick = 0
 		s.landingLag = stats.airLandingLag
 		s.dodgeLanding = true
-	elseif s.airDodgeTick >= stats.airDuration then
+	elseif s.airDodgeTick >= Defense.airDodgeDuration(s.airDodgeX, s.airDodgeY, stats) then
 		s.airDodgeTick = 0
-		s.helpless = true
-	end
-end
-
--- Cette méthode permet d'avancer d'un tick un combattant en chute impuissante : il dérive avec la direction tenue,
--- rien d'autre, jusqu'à l'atterrissage qui donne la récupération d'une esquive.
-local function stepHelpless(s: State, input: Input, character: Character, stage: Stage, stats: Types.DodgeStats)
-	local body = Movement.step(s.body, helplessInput(input), controlStats(s, character), stage)
-	s.body = body
-	if body.grounded then
-		s.helpless = false
-		s.landingLag = stats.airLandingLag
-		s.dodgeLanding = true
 	end
 end
 
@@ -740,16 +716,16 @@ function Fighter.newState(
 		airDodgeX = 0,
 		airDodgeY = 0,
 		airDodgeSeq = 0,
-		helpless = false,
+		airDodgeUsed = false,
 		dodgeLanding = false,
 	}
 end
 
 -- Cette méthode permet d'avancer un combattant d'un tick lorsque ses entrées sont connues ; elle retourne un
 -- nouvel état sans modifier celui qu'elle reçoit. Ordre : arrêt sur image, étourdissement, tenu, libéré, il tient,
--- étourdissement de casse, figement derrière le bouclier, récupération d'atterrissage, esquive aérienne, chute
--- impuissante, baisse du bouclier, coup en cours, bouclier (roulade, saisie), esquive aérienne, saisie, nouveau
--- coup, sinon déplacement libre. L'état porte le nom de ce que le tick a simulé : un coup de N ticks est nommé
+-- étourdissement de casse, figement derrière le bouclier, récupération d'atterrissage, esquive aérienne, baisse
+-- du bouclier, coup en cours, bouclier (roulade, saisie), esquive aérienne, saisie, nouveau coup, sinon déplacement
+-- libre. L'état porte le nom de ce que le tick a simulé : un coup de N ticks est nommé
 -- « coup » pendant N ticks exactement. `tuning` : réglages en vigueur (CombatConfig.TUNING par défaut).
 function Fighter.step(state: State, input: Input, character: Character, stage: Stage, tuning: Types.Tuning?): State
 	local s = table.clone(state)
@@ -854,9 +830,6 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		elseif s.airDodgeTick > 0 then
 			stepAirDodge(s, input, character, stage, dodgeTuning)
 			name = States.AirDodge
-		elseif s.helpless then
-			stepHelpless(s, input, character, stage, dodgeTuning)
-			name = States.Helpless
 		else
 			-- Bouclier relâché (sans saut) : il se baisse, sans protection ni action
 			if wasShielding and not wantsShield(s, input) and not jumpPressed and s.body.grounded then
@@ -896,8 +869,8 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 					stepLocked(s, input, character, stage)
 					name = if s.body.grounded then States.Shield else s.body.name
 				end
-			elseif not s.body.grounded and shieldPressed then
-				-- Bouclier pressé en l'air : esquive aérienne
+			elseif not s.body.grounded and shieldPressed and not s.airDodgeUsed then
+				-- Bouclier pressé en l'air : esquive aérienne, une par passage en l'air
 				beginAirDodge(s, input)
 				stepAirDodge(s, input, character, stage, dodgeTuning)
 				name = States.AirDodge
@@ -931,6 +904,10 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		end
 	end
 
+	-- Au sol, l'esquive aérienne est rendue
+	if s.body.grounded then
+		s.airDodgeUsed = false
+	end
 	name = updateShield(s, name, shieldStats)
 	s.ticksInState = if name == state.name then state.ticksInState + 1 else 0
 	s.name = name
@@ -938,7 +915,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 end
 
 -- Cette méthode permet d'arracher un combattant à une prise ou à une esquive lorsqu'un coup le touche, qu'il est
--- saisi ou qu'il bloque : il ne tient plus, n'est plus tenu, n'esquive plus et n'est plus en chute impuissante.
+-- saisi ou qu'il bloque : il ne tient plus, n'est plus tenu, n'esquive plus, et retrouve son esquive aérienne.
 local function interrupt(s: State)
 	s.holding = nil
 	s.holdTicks = 0
@@ -947,7 +924,7 @@ local function interrupt(s: State)
 	s.heldTicks = 0
 	s.releaseLag = 0
 	s.airDodgeTick = 0
-	s.helpless = false
+	s.airDodgeUsed = false
 	s.dodgeLanding = false
 	s.grabBuffer = 0
 end

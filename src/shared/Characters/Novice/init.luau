@@ -119,8 +119,7 @@ local Novice: Types.Character = {
 			LeftShoulder = { 40, 0, -40 },
 			RightShoulder = { 40, 0, 40 },
 		},
-		-- Esquive aérienne (groupé, bras croisés), chute impuissante (bras levés, jambes pendantes), récupération à
-		-- l'atterrissage (accroupi)
+		-- Esquive aérienne (groupé, bras croisés), récupération à l'atterrissage (accroupi)
 		AirDodge = {
 			Waist = { 30, 0, 0 },
 			LeftShoulder = { 70, 0, 30 },
@@ -129,13 +128,6 @@ local Novice: Types.Character = {
 			RightHip = { 70, 0, 0 },
 			LeftKnee = { -90, 0, 0 },
 			RightKnee = { -90, 0, 0 },
-		},
-		Helpless = {
-			LeftShoulder = { 160, 0, 0 },
-			RightShoulder = { 160, 0, 0 },
-			Neck = { -15, 0, 0 },
-			LeftHip = { 10, 0, 0 },
-			RightHip = { -10, 0, 0 },
 		},
 		DodgeLand = {
 			Waist = { 20, 0, 0 },

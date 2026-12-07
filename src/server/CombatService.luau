@@ -481,6 +481,8 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
 	breakHoldOnHit(target.id)
+	-- Touché, il retrouve son esquive aérienne
+	lastAirDodge[target.id] = nil
 	target.launch(launch, label)
 end
 
@@ -576,6 +578,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	if remote then
 		remote:FireClient(player, CombatConfig.ACTION_HOLD, limit)
 	end
+	lastAirDodge[target.id] = nil
 	target.grabbed(x, y, -attack.facing, limit)
 end
 
@@ -620,9 +623,10 @@ local function onPummel(attacker: Combatant)
 	announce(attacker.model(), CombatConfig.MOVE_ATTRIBUTE, DefenseConfig.PUMMEL_MOVE)
 end
 
--- Cette méthode permet de traiter une esquive aérienne lorsqu'un client l'annonce : hors d'une éjection reçue, d'un
--- coup en cours et d'une prise, pas plus souvent que permis ; acceptée, le serveur retient sa fenêtre intangible.
-local function onAirDodge(player: Player, combatant: Combatant)
+-- Cette méthode permet de traiter une esquive aérienne lorsqu'un client l'annonce (`directed` : dans une direction,
+-- ou sur place) : hors d'une éjection reçue, d'un coup en cours et d'une prise, pas plus souvent que permis ;
+-- acceptée, le serveur retient sa fenêtre intangible et l'annonce aux autres clients (pose, intangibilité).
+local function onAirDodge(player: Player, combatant: Combatant, directed: unknown)
 	local model = modelInPlay(combatant)
 	if not model then
 		return
@@ -651,7 +655,11 @@ local function onAirDodge(player: Player, combatant: Combatant)
 	end
 	lastAirDodge[combatant.id] = now
 	dodges[combatant.id] = HitValidation.dodgeWindow(now, nil, tuning.dodge)
-	announce(model, CombatConfig.MOVE_ATTRIBUTE, DefenseConfig.AIR_DODGE_MOVE)
+	announce(
+		model,
+		CombatConfig.MOVE_ATTRIBUTE,
+		if directed == true then DefenseConfig.AIR_DODGE_DIRECTED_MOVE else DefenseConfig.AIR_DODGE_MOVE
+	)
 end
 
 -- Cette méthode permet de faire partir une projection lorsque sa préparation est écoulée sur l'horloge du
@@ -675,6 +683,7 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	announce(target.model(), CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local label = string.format("%s de %s sur %s à %d %%", move.label, holder.name, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
+	lastAirDodge[target.id] = nil
 	target.launch(launch, label)
 end
 
@@ -791,7 +800,7 @@ function CombatService.start()
 		elseif action == CombatConfig.ACTION_PUMMEL then
 			onPummel(attacker)
 		elseif action == CombatConfig.ACTION_AIR_DODGE then
-			onAirDodge(player, attacker)
+			onAirDodge(player, attacker, first)
 		elseif action == CombatConfig.ACTION_END then
 			local model = attacker.model()
 			if model then

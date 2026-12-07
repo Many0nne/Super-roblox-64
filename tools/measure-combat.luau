@@ -1,7 +1,7 @@
 -- Mesure le kit d'un personnage en rejouant la simulation de combat (Shared.Combat) sur le stage de test : durées
 -- de chaque coup, dégâts, éjection d'une cible au repos sur le sol à 0, 50, 100 et 150 %, smashes à charge nulle,
 -- moyenne et pleine, bouclier (coup bloqué ou non, coups avant casse, tenue et recharge), puis prises et esquives
--- pour chaque préréglage (portée de saisie, maintien, projections, roulade, esquive aérienne). Usage, depuis la
+-- au réglage en place (portée de saisie, maintien, projections, roulade, esquive aérienne sur place et dirigée). Usage, depuis la
 -- racine du dépôt :
 --   lune run tools/measure-combat.luau [id] [groupe=lettre ...] [x=nombre]
 -- `groupe=lettre` : préréglage de Shared.CombatPresets à mesurer avant de le retenir (ex. knockback=B),
@@ -387,133 +387,115 @@ end
 
 -- Prises et esquives (issue #30) ------------------------------------------------------------------------------
 
-local GRAB_LETTERS = { "A", "B", "C" }
 local MASHING = { moveX = 0, run = false, jump = false, down = false, attack = false, attackPressed = true }
-
--- Cette méthode permet de donner les réglages d'un préréglage des prises ou des esquives lorsqu'on le mesure : la
--- sélection passée en argument, avec la lettre demandée pour ce groupe.
-local function tuningWith(group: string, letter: string)
-	local chosen = table.clone(selection)
-	chosen[group] = letter
-	return CombatPresets.tuning(chosen)
-end
 
 -- Cette méthode permet de mesurer combien de ticks une cible reste tenue lorsqu'on rejoue sa simulation : sans
 -- matraquage, ou en matraquant au plus vite ; le serveur libère à la durée maximale moins le matraquage compté.
-local function heldTicks(limit: number, mashing: boolean, tuning): number
+local function heldTicks(limit: number, mashing: boolean): number
 	local hold = Defense.newHold("teneur", "cible", 1, 0, limit)
-	local state = Fighter.applyHeld(Fighter.newState(2, 0, -1, character, STAGE, tuning), 2, 0, -1, limit)
+	local state = Fighter.applyHeld(Fighter.newState(2, 0, -1, character, STAGE, TUNING), 2, 0, -1, limit)
 	local ticks = 0
 	while ticks < Defense.releaseAt(hold) do
 		local before = state.mashSeq
-		state = Fighter.step(state, if mashing then MASHING else NEUTRAL, character, STAGE, tuning)
+		state = Fighter.step(state, if mashing then MASHING else NEUTRAL, character, STAGE, TUNING)
 		ticks += 1
 		if state.mashSeq ~= before then
-			Defense.mash(hold, ticks, tuning.grab)
+			Defense.mash(hold, ticks, TUNING.grab)
 		end
 	end
 	return ticks
 end
 
+-- Cette méthode permet d'écrire une durée en ticks et en secondes lorsqu'on remplit un tableau.
+local function ticksCell(ticks: number): string
+	return string.format("%d ticks (%.2f s)", ticks, ticks * DT)
+end
+
 local grabMove = character.moves.Grab
 if grabMove then
+	local stats = TUNING.grab
+	local box = Defense.grabHitbox(grabMove.hitboxes[1], stats.rangeScale)
+	local reach = box.x + (box.halfWidth or box.radius or 0) + character.hurtbox.halfWidth
 	print("")
 	print("Saisie : portée (pieds du teneur -> centre de la cible la plus loin attrapée) et maintien (cible inerte, ou qui matraque au plus vite) :")
 	print("")
-	print("| Préréglage | Portée (studs) | Maintien à 0 % | à 50 % | à 100 % | à 100 %, matraquage | Plafond |")
-	print("|---|---|---|---|---|---|---|")
-	for _, letter in GRAB_LETTERS do
-		local tuning = tuningWith("grab", letter)
-		local stats = tuning.grab
-		local box = Defense.grabHitbox(grabMove.hitboxes[1], stats.rangeScale)
-		local reach = box.x + (box.halfWidth or box.radius or 0) + character.hurtbox.halfWidth
-		local cells = {}
-		for _, percent in { 0, 50, 100 } do
-			local limit = Defense.holdLimit(percent, stats)
-			table.insert(cells, string.format("%d ticks (%.2f s)", limit, limit * DT))
-		end
-		local mashed = heldTicks(Defense.holdLimit(100, stats), true, tuning)
-		print(
-			string.format(
-				"| %s | %.2f | %s | %d ticks (%.2f s) | %d ticks (%.2f s) |",
-				letter,
-				reach,
-				table.concat(cells, " | "),
-				mashed,
-				mashed * DT,
-				stats.holdMax,
-				stats.holdMax * DT
-			)
+	print("| Portée (studs) | Maintien à 0 % | à 50 % | à 100 % | à 100 %, matraquage | Plafond |")
+	print("|---|---|---|---|---|---|")
+	print(
+		string.format(
+			"| %.2f | %s | %s | %s | %s | %s |",
+			reach,
+			ticksCell(Defense.holdLimit(0, stats)),
+			ticksCell(Defense.holdLimit(50, stats)),
+			ticksCell(Defense.holdLimit(100, stats)),
+			ticksCell(heldTicks(Defense.holdLimit(100, stats), true)),
+			ticksCell(stats.holdMax)
 		)
-	end
+	)
 
 	print("")
 	print("Projections : éloignement maximal (studs) de la cible inerte posée au centre, pourcentage avant la projection :")
 	print("")
-	print("| Projection | Préréglage | 0 % | 50 % | 100 % | 150 % | Sortie des limites |")
-	print("|---|---|---|---|---|---|---|")
+	print("| Projection | 0 % | 50 % | 100 % | 150 % | Sortie des limites |")
+	print("|---|---|---|---|---|---|")
 	for _, slot in { "ThrowForward", "ThrowBack" } do
 		local move = character.moves[slot]
 		if move then
-			for _, letter in GRAB_LETTERS do
-				local tuning = tuningWith("grab", letter)
-				local hit = Defense.throwHit(move.hit, tuning.grab)
-				local saved = TUNING
-				TUNING = tuning
-				local cells = {}
-				for _, percent in PERCENTS do
-					table.insert(cells, cell(measure(hit, percent)))
-				end
-				local threshold = killPercent(hit)
-				TUNING = saved
-				print(
-					string.format(
-						"| %s (%d dégâts, %d°) | %s | %s | %s |",
-						move.label,
-						hit.damage,
-						hit.angle,
-						letter,
-						table.concat(cells, " | "),
-						killCell(threshold)
-					)
-				)
+			local hit = Defense.throwHit(move.hit, stats)
+			local cells = {}
+			for _, percent in PERCENTS do
+				table.insert(cells, cell(measure(hit, percent)))
 			end
+			print(
+				string.format(
+					"| %s (%d dégâts, %d°) | %s | %s |",
+					move.label,
+					hit.damage,
+					hit.angle,
+					table.concat(cells, " | "),
+					killCell(killPercent(hit))
+				)
+			)
 		end
 	end
 end
 
 local rollMove = character.moves.DodgeRoll
+local dodge = TUNING.dodge
 print("")
-print("Esquives : intangibilité (ticks), durée, distance :")
+print("Esquives : intangibilité, durée, distance :")
 print("")
-print("| Préréglage | Roulade : intangible | Roulade : durée | Roulade : distance | Esquive aérienne : intangible | Durée avant chute impuissante | Distance | Récupération à l'atterrissage |")
-print("|---|---|---|---|---|---|---|---|")
-for _, letter in GRAB_LETTERS do
-	local stats = tuningWith("dodge", letter).dodge
-	local rollFrom, rollTo = 0, -1
-	if rollMove then
-		rollFrom, rollTo = Defense.intangibleWindow(rollMove, stats)
-	end
-	local airFrom, airTo = Defense.intangibleWindow(nil, stats)
+print("| Esquive | Intangible | Durée sans action | Distance |")
+print("|---|---|---|---|")
+if rollMove then
+	local from, to = Defense.intangibleWindow(rollMove, dodge)
 	print(
 		string.format(
-			"| %s | %d (ticks %d à %d, %.2f s) | %d ticks (%.2f s) | %.1f studs | %d (ticks %d à %d, %.2f s) | %d ticks (%.2f s) | %.1f studs | %d ticks |",
-			letter,
-			rollTo - rollFrom + 1,
-			rollFrom,
-			rollTo,
-			(rollTo - rollFrom + 1) * DT,
-			if rollMove then Moves.duration(rollMove) else 0,
-			if rollMove then Moves.duration(rollMove) * DT else 0,
-			if rollMove then rollMove.travel or 0 else 0,
-			airTo - airFrom + 1,
-			airFrom,
-			airTo,
-			(airTo - airFrom + 1) * DT,
-			stats.airDuration,
-			stats.airDuration * DT,
-			stats.airDistance,
-			stats.airLandingLag
+			"| Roulade | %d ticks (%d à %d, %.2f s) | %s | %.1f studs |",
+			to - from + 1,
+			from,
+			to,
+			(to - from + 1) * DT,
+			ticksCell(Moves.duration(rollMove)),
+			rollMove.travel or 0
 		)
 	)
+end
+do
+	local from, to = Defense.intangibleWindow(nil, dodge)
+	for _, kind in { { "Esquive aérienne sur place", 0 }, { "Esquive aérienne dirigée", 1 } } do
+		print(
+			string.format(
+				"| %s | %d ticks (%d à %d, %.2f s) | %s, puis la main revient (au sol : %d ticks de récupération) | %.1f studs |",
+				kind[1],
+				to - from + 1,
+				from,
+				to,
+				(to - from + 1) * DT,
+				ticksCell(Defense.airDodgeDuration(kind[2], 0, dodge)),
+				dodge.airLandingLag,
+				kind[2] * dodge.airDistance
+			)
+		)
+	end
 end

@@ -161,11 +161,13 @@ export type DodgeStats = {
 	-- Fenêtre intangible de la roulade de chaque personnage, multipliée (la récupération compense : durée totale
 	-- inchangée)
 	rollIntangibleScale: number,
-	-- Esquive aérienne : ticks avant l'intangibilité, ticks intangibles, durée totale (puis chute impuissante),
-	-- distance parcourue dans la direction tenue et en combien de ticks, récupération à l'atterrissage
+	-- Esquive aérienne : ticks avant l'intangibilité, ticks intangibles, durée totale sur place et dirigée (sans
+	-- action jusqu'au bout), distance parcourue dans la direction tenue et en combien de ticks, récupération à
+	-- l'atterrissage
 	airStartup: number,
 	airIntangible: number,
 	airDuration: number,
+	airDirectedDuration: number,
 	airDistance: number,
 	airTravel: number,
 	airLandingLag: number,

@@ -135,7 +135,7 @@ end
 
 -- Cette méthode permet de choisir la pose du joueur local et son poids lorsqu'une image est rendue, d'après l'état
 -- de sa simulation : coup en cours, petit coup du maintien, sinon état de combat (il tient, il est tenu, esquive
--- aérienne, chute impuissante...).
+-- aérienne...).
 local function localPose(state: Fighter.State, character: CharacterTypes.Character): (Types.Pose?, number)
 	local move = if state.moveId then character.moves[state.moveId] else nil
 	local pummel = pummelOf(character)
@@ -150,15 +150,19 @@ local function localPose(state: Fighter.State, character: CharacterTypes.Charact
 end
 
 -- Cette méthode permet de retrouver le déroulé d'un coup annoncé par le serveur pour un autre combattant lorsqu'on
--- le pose : un emplacement du kit, le petit coup du maintien, ou l'esquive aérienne (sa pose, sur sa durée).
+-- le pose : un emplacement du kit, le petit coup du maintien, ou l'esquive aérienne (sa pose, sur sa durée, plus
+-- longue dirigée que sur place).
 local function announcedMove(character: CharacterTypes.Character, slot: string?): Timed?
 	if not slot then
 		return nil
 	elseif slot == DefenseConfig.PUMMEL_MOVE then
 		return pummelOf(character)
-	elseif slot == DefenseConfig.AIR_DODGE_MOVE then
+	elseif slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE then
 		local pose = character.poses[Fighter.States.AirDodge]
-		local duration = CombatTuning.current().dodge.airDuration
+		local stats = CombatTuning.current().dodge
+		local duration = if slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
+			then stats.airDirectedDuration
+			else stats.airDuration
 		return if pose then { startup = 2, active = math.max(duration - 4, 1), recovery = 2, pose = pose } else nil
 	end
 	return character.moves[slot]

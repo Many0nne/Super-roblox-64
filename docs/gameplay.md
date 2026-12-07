@@ -38,11 +38,13 @@ Décisions de l'utilisateur (2026-12-06) :
   avant, haut, bas ; en l'air neutre, avant, arrière, haut, bas. 3 vies par joueur, le dernier en jeu gagne, puis la
   partie recommence. Puis le bouclier (issue #18, au sol seulement, `docs/combat.md`), puis roulade, esquive
   aérienne, saisie et projections avant et arrière (issue #30) ; l'accroche au rebord vient ensuite.
-- **Prises et esquives** (issue #30, décisions de l'utilisateur du 2026-12-07) : roulade depuis le bouclier +
-  direction ; esquive aérienne directionnelle (bouton du bouclier en l'air), intangible un instant puis chute
-  impuissante jusqu'au sol ; saisie par une touche dédiée ou bouclier + attaque, ratée = longue récupération ;
-  maintien plafonné selon le pourcentage de la cible, écourté par son matraquage, petits coups ou projection pour le
-  teneur ; un coup d'un tiers libère. Valeurs de ressenti à choisir par préréglages A/B/C (`docs/combat.md`).
+- **Prises et esquives** (issue #30, décisions de l'utilisateur du 2026-12-07 ; référence de genre : Super Smash
+  Bros, Ultimate pour le moderne, dont on reprend comportements et ordres de grandeur) : roulade depuis le bouclier
+  + direction ; esquive aérienne directionnelle (bouton du bouclier en l'air), intangible un instant, une par passage
+  en l'air, fin plus longue dirigée que sur place, sans chute impuissante ; saisie par une touche dédiée ou bouclier
+  + attaque, ratée = longue récupération ; maintien de 1,5 s à 0 % à 4,5 s à 100 %, écourté par le matraquage de la
+  cible, petits coups ou projection avant/arrière pour le teneur ; un coup d'un tiers libère. Détail dans
+  `docs/combat.md`.
 
 Choix techniques qui en découlent :
 

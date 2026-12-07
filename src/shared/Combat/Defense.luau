@@ -88,6 +88,12 @@ function Defense.intangibleWindow(move: Types.Move?, stats: Types.DodgeStats): (
 	return stats.airStartup + 1, stats.airStartup + stats.airIntangible
 end
 
+-- Cette méthode permet de donner la durée totale (ticks) d'une esquive aérienne lorsqu'on la déroule : plus longue
+-- dirigée (direction `x`, `y` non nulle) que sur place, comme dans les épisodes modernes du genre.
+function Defense.airDodgeDuration(x: number, y: number, stats: Types.DodgeStats): number
+	return if x ~= 0 or y ~= 0 then stats.airDirectedDuration else stats.airDuration
+end
+
 -- Cette méthode permet de donner la direction d'une esquive aérienne lorsqu'elle part : celle tenue (stick ou
 -- touches, huit directions), d'une longueur 1 ; 0, 0 sans direction (esquive sur place).
 function Defense.airDodgeDirection(moveX: number, up: boolean, down: boolean): (number, number)

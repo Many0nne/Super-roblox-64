@@ -240,9 +240,11 @@ function HitValidation.checkPummel(hold: Defense.Hold?, now: number, pummel: Typ
 end
 
 -- Cette méthode permet de donner l'écart minimal (ticks) entre deux esquives aériennes lorsque le serveur en reçoit
--- une : la fin de l'intangibilité de la précédente, plus sa récupération d'atterrissage. Une esquive arrêtée tôt
--- par l'atterrissage ne gagne rien à être relancée plus vite : sans savoir si le client est au sol (issue #7), le
--- serveur refuse ce rythme, qui donnerait une intangibilité quasi continue à un client modifié.
+-- une : la fin de l'intangibilité de la précédente, plus sa récupération d'atterrissage. Il n'y en a qu'une par
+-- passage en l'air (rendue à l'atterrissage et par un coup reçu) : en jeu, la suivante demande d'avoir touché le sol
+-- et ressauté. Le serveur ne sait pas qui est au sol (issue #7) ; cet écart l'empêche d'accorder à un client modifié
+-- une intangibilité quasi continue, au prix de refuser une esquive relancée très vite après un atterrissage (le
+-- serveur oublie la précédente quand le combattant est touché ou saisi).
 function HitValidation.airDodgeInterval(stats: Types.DodgeStats): number
 	local _, to = Defense.intangibleWindow(nil, stats)
 	return to + stats.airLandingLag
