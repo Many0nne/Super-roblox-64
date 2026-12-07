@@ -1,6 +1,6 @@
 -- Touches de debug du mannequin de test (Studio seulement) : T le téléporte sous la souris, Y le retire ou le
 -- remet en jeu, U fait défiler son pourcentage de dégâts (0, 50, 100, 150 %), G lui fait tenir ou relâcher son
--- bouclier. Le serveur applique la demande
+-- bouclier, F fait défiler ce qu'il fait de lui-même (rien, attaque). Le serveur applique la demande
 -- (Server.Debug.TestDummy).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -16,6 +16,7 @@ local MOVE_KEY = Enum.KeyCode.T
 local TOGGLE_KEY = Enum.KeyCode.Y
 local PERCENT_KEY = Enum.KeyCode.U
 local SHIELD_KEY = Enum.KeyCode.G
+local BEHAVIOR_KEY = Enum.KeyCode.F
 
 -- Cette méthode permet de trouver le point du plan de combat situé sous la souris lorsque le joueur demande
 -- de déplacer le mannequin ; retourne nil si le rayon de la souris ne croise pas le plan.
@@ -51,6 +52,8 @@ function DummyControls.start()
 			remote:FireServer("percent")
 		elseif input.KeyCode == SHIELD_KEY then
 			remote:FireServer("shield")
+		elseif input.KeyCode == BEHAVIOR_KEY then
+			remote:FireServer("behavior")
 		end
 	end)
 end

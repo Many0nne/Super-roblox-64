@@ -31,8 +31,11 @@ end
 
 -- Cette méthode permet de calculer la vitesse d'éjection (studs/s) lorsqu'un coup touche : elle croît avec le
 -- pourcentage de la cible après le coup et avec les dégâts du coup (seuls et croisés avec ce pourcentage), et
--- décroît avec le poids de la cible.
+-- décroît avec le poids de la cible. Un coup à éjection fixe (`setKnockback`, coups multiples) donne toujours la même.
 function Knockback.speed(hit: Hit, percent: number, weight: number, tuning: Tuning): number
+	if hit.setKnockback then
+		return hit.setKnockback
+	end
 	local damage = hit.damage
 	local growth = hit.knockbackGrowth * (1 + CombatConfig.KNOCKBACK_DAMAGE_GROWTH * damage)
 	local raw = hit.baseKnockback + CombatConfig.KNOCKBACK_DAMAGE_SPEED * damage + growth * percent / 100

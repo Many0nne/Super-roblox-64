@@ -15,6 +15,8 @@ local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local Special = require(ReplicatedStorage.Shared.Combat.Special)
+local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -29,10 +31,13 @@ type Stats = CharacterTypes.MovementStats
 -- pressée), `tapUp`, `tapDown`. `aim` : ces impulsions viennent du stick d'attaque, qui attaque aussi
 -- (`attackPressed`) et dirige le coup sans déplacer le combattant. Voir docs/combat.md, « Entrées ».
 -- `blockedLedges` : rebords tenus par un autre combattant (Ledge.key -> vrai), où l'on ne peut pas s'accrocher.
+-- `special` et `specialPressed` : touche spéciale (issue #29), même règle d'appui que l'attaque.
 export type Input = Movement.Input & {
 	up: boolean?,
 	attack: boolean?,
 	attackPressed: boolean?,
+	special: boolean?,
+	specialPressed: boolean?,
 	shield: boolean?,
 	grab: boolean?,
 	grabPressed: boolean?,
@@ -62,8 +67,9 @@ export type State = {
 	tap: Types.Tap?,
 	tapAge: number,
 	attackTap: Types.Tap?,
-	-- Cibles déjà touchées par le coup en cours : un coup ne touche qu'une fois chaque cible
-	struck: { [any]: boolean },
+	-- Cibles déjà touchées par le coup en cours, et par quels groupes de zones : un coup ne touche qu'une fois chaque
+	-- cible par groupe (coups multiples, Types.Hitbox.group)
+	struck: { [any]: { [number]: boolean } },
 	-- Ticks d'arrêt sur image restants : rien ne bouge, ni le coup ni le corps
 	hitlag: number,
 	-- Éjection reçue, appliquée à la fin de l'arrêt sur image
@@ -135,6 +141,15 @@ export type State = {
 	ledgeIntangible: number,
 	ledgeCooldown: number,
 	ledgeSeq: number,
+	-- Spéciaux (issue #29) : touche tenue au tick précédent, ticks pendant lesquels un appui reste à servir ; chute
+	-- impuissante après le spécial haut (rendue au sol, au rebord ou par un coup reçu) et le coup qui l'a laissée (sa
+	-- redescente flottante) ; objets lancés « un seul à la fois » encore en jeu : emplacement -> ticks avant la fin de
+	-- leur durée de vie
+	specialHeld: boolean,
+	specialBuffer: number,
+	helpless: boolean,
+	helplessSlot: string?,
+	objectTicks: { [string]: number },
 }
 
 -- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte. `grabbable` faux : une
@@ -147,11 +162,12 @@ export type Target = {
 	grabbable: boolean?,
 }
 
--- Coup porté : cible, index de la zone dans le coup, et ce qu'elle inflige.
+-- Coup porté : cible, index de la zone dans le coup, ce qu'elle inflige et son groupe (coups multiples).
 export type Strike = {
 	id: any,
 	hitbox: number,
 	hit: Types.Hit,
+	group: number,
 }
 
 local Fighter = {}
@@ -161,7 +177,8 @@ local Fighter = {}
 -- et ceux du bouclier : levé, figé par un coup bloqué, baisse, étourdi après une casse. Prises et esquives (issue
 -- #30) : roulade, saisie (préparation et récupération), il tient, petit coup du maintien, projection, il est tenu,
 -- libéré, esquive aérienne, récupération à l'atterrissage d'une esquive. Rebord (issue #22) : accroché, remontée
--- (aussi avant l'attaque de remontée), roulade de remontée, saut depuis le rebord (le temps de se hisser).
+-- (aussi avant l'attaque de remontée), roulade de remontée, saut depuis le rebord (le temps de se hisser). Spéciaux
+-- (issue #29) : chute impuissante.
 local states = table.clone(Movement.States) :: { [string]: string }
 states.Attack = "Attack"
 states.AirAttack = "AirAttack"
@@ -185,6 +202,7 @@ states.LedgeHang = "LedgeHang"
 states.LedgeClimb = "LedgeClimb"
 states.LedgeRoll = "LedgeRoll"
 states.LedgeJump = "LedgeJump"
+states.Helpless = "Helpless"
 Fighter.States = table.freeze(states)
 local States = Fighter.States
 local Slots = Moves.Slots
@@ -226,15 +244,49 @@ local function dodgeStats(stats: Stats): Stats
 	return dodge
 end
 
+local motionCache: { [Stats]: Stats } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de donner les stats de mouvement d'un segment de déplacement imposé par un coup (issue #29) :
+-- la vitesse fixée par le segment n'est ni freinée, ni accélérée, ni tirée par la gravité ; murs, plafonds et sols
+-- arrêtent comme d'habitude.
+local function motionStats(stats: Stats): Stats
+	local cached = motionCache[stats]
+	if cached then
+		return cached
+	end
+	local motion = table.clone(stats)
+	motion.gravity = 0
+	motion.airAcceleration = 0
+	motion.airDeceleration = 0
+	motion.maxFallSpeed = math.huge
+	motion.groundAcceleration = 0
+	motion.groundDeceleration = 0
+	motion.turnDeceleration = 0
+	motionCache[stats] = motion
+	return motion
+end
+
+-- Cette méthode permet de rapprocher une vitesse d'une cible d'au plus `maxDelta` lorsqu'un segment de déplacement
+-- laisse un contrôle léger.
+local function approach(value: number, target: number, maxDelta: number): number
+	if value < target then
+		return math.min(value + maxDelta, target)
+	end
+	return math.max(value - maxDelta, target)
+end
+
 -- Cette méthode permet de nommer l'état d'un combattant qui exécute un coup du kit lorsqu'un tick se termine :
--- roulade, saisie, projection, coup aérien ou coup au sol.
-local function moveStateName(slot: string, move: Types.Move): string
+-- roulade, saisie, projection, coup aérien ou coup au sol ; un spécial utilisable partout prend le nom de l'endroit
+-- où il se trouve.
+local function moveStateName(slot: string, move: Types.Move, body: Movement.State): string
 	if slot == Slots.DodgeRoll then
 		return States.Roll
 	elseif slot == Slots.Grab then
 		return States.Grab
 	elseif Moves.THROWS[slot] then
 		return States.Throw
+	elseif move.anywhere then
+		return if body.grounded then States.Attack else States.AirAttack
 	end
 	return if move.air then States.AirAttack else States.Attack
 end
@@ -353,8 +405,39 @@ local function beginMove(s: State, input: Input, character: Character, slot: str
 	s.attackBuffer = 0
 	s.attackTap = nil
 	s.grabBuffer = 0
+	s.specialBuffer = 0
 	s.charge = 0
 	s.charging = character.moves[slot].chargeable == true and input.attack == true
+end
+
+-- Cette méthode permet de lancer le spécial demandé lorsqu'un appui sur la touche spéciale est à servir (issue #29) :
+-- haut, bas ou neutre selon les directions tenues, au sol comme en l'air ; pendant la préparation d'un saut, il
+-- annule le saut (spécial au sol). Un spécial dont l'objet « un seul à la fois » est encore en jeu ne part pas.
+local function tryStartSpecial(s: State, input: Input, character: Character)
+	local slot, facing = Moves.selectSpecial(input.moveX, input.up == true, input.down == true, s.body.facing)
+	if character.moves[slot] and Fighter.canSpecial(s, character, slot) then
+		beginMove(s, input, character, slot, facing)
+	end
+end
+
+-- Cette méthode permet de changer le spécial neutre en spécial haut ou bas lorsque haut ou bas est pressé juste
+-- après la touche spéciale (au plus SPECIAL_LATE_TICKS ticks) : au clavier, haut est aussi le saut, et les deux
+-- touches pressées presque ensemble doivent donner le spécial haut dans les deux ordres.
+local function tryUpgradeSpecial(s: State, input: Input, character: Character, tap: Types.Tap)
+	local slot = if tap.kind == Moves.TapKinds.Up
+		then Slots.SpecialUp
+		elseif tap.kind == Moves.TapKinds.Down then Slots.SpecialDown
+		else nil
+	if
+		not slot
+		or not Moves.canUpgrade(s.moveId :: string, slot)
+		or not character.moves[slot]
+		or not Fighter.canSpecial(s, character, slot)
+		or s.moveTick > CombatConfig.SPECIAL_LATE_TICKS
+	then
+		return
+	end
+	beginMove(s, input, character, slot, s.body.facing)
 end
 
 -- Cette méthode permet de lancer le coup demandé lorsqu'un appui sur attaque est à servir : elle choisit le coup
@@ -400,12 +483,53 @@ local function tryUpgradeMove(s: State, input: Input, character: Character, tap:
 	beginMove(s, input, character, slot, if tap.kind == Moves.TapKinds.Side then tap.sign else s.body.facing)
 end
 
+-- Cette méthode permet d'avancer d'un tick le corps d'un combattant pendant un segment de déplacement imposé par
+-- son coup (issue #29) : vitesse verticale tenue sans gravité (un vy positif fait décoller), vitesse horizontale
+-- imposée ou menée par la direction tenue (contrôle léger), regard gardé ; au dernier tick du segment, seule la part
+-- `carry` de la vitesse verticale reste. Un segment sans vy laisse la gravité agir.
+local function stepMotion(
+	before: Movement.State,
+	input: Input,
+	character: Character,
+	stage: Stage,
+	segment: Types.Motion,
+	tick: number,
+	vy: number?
+): Movement.State
+	local stats = character.movement
+	local dt = MovementConfig.TICK_DURATION
+	local body = table.clone(before)
+	if vy and vy > 0 and body.grounded then
+		body = Movement.launch(body, body.vx, vy)
+	elseif vy then
+		body.vy = vy
+	elseif not body.grounded then
+		body.vy = math.max(body.vy - stats.gravity * dt, -stats.maxFallSpeed)
+	end
+	if segment.vx then
+		body.vx = body.facing * segment.vx
+	elseif segment.drift then
+		local direction = if input.moveX > 0 then 1 elseif input.moveX < 0 then -1 else 0
+		body.vx = approach(body.vx, direction * segment.drift, (segment.driftAcceleration or 0) * dt)
+	end
+	local moved = Movement.step(body, lockedInput(input), motionStats(stats), stage)
+	moved.facing = before.facing
+	if vy and tick == segment.to and not moved.grounded then
+		moved.vy = vy * (segment.carry or 0)
+	end
+	return moved
+end
+
 -- Cette méthode permet d'avancer d'un tick un combattant qui porte un coup : au sol il ne se déplace plus (il
 -- glisse sur son élan), en l'air il garde son élan et son regard ; l'atterrissage interrompt un coup aérien. Un
 -- smash charge tant que l'attaque est tenue, jusqu'au plafond où il part tout seul : le tick où la charge cesse est
--- le premier de la préparation.
-local function stepMove(s: State, input: Input, character: Character, stage: Stage)
-	local move = character.moves[s.moveId :: string]
+-- le premier de la préparation. Spéciaux (issue #29) : un segment de déplacement imposé mène le corps ; un spécial
+-- utilisable partout suit les règles de l'endroit où il se trouve sans s'interrompre (sauf s'il a une récupération
+-- d'atterrissage) ; fini en l'air, un coup `helpless` laisse le combattant en chute impuissante.
+local function stepMove(s: State, input: Input, character: Character, stage: Stage, tuned: Types.Tuning?)
+	local specialStats = (tuned or CombatConfig.TUNING).special
+	local slot = s.moveId :: string
+	local move = character.moves[slot]
 	local before = s.body
 	s.moveTick += 1
 	if s.charging then
@@ -415,11 +539,22 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 			s.charging = false
 		end
 	end
-	if move.air then
-		local body = Movement.step(before, driftInput(input, s.downLock), controlStats(s, character), stage)
+	local ownTick = s.moveTick - s.charge
+	local segment = if s.charging then nil else Moves.motionAt(move, ownTick)
+	local vy = if segment then Special.motionVy(slot, segment, specialStats) else nil
+	local airborne = not before.grounded
+	if segment and (airborne or (vy or 0) > 0) then
+		s.body = stepMotion(before, input, character, stage, segment, ownTick, vy)
+	elseif move.air or (move.anywhere and airborne) then
+		local stats = controlStats(s, character)
+		if move.float and move.motion and ownTick > move.motion[#move.motion].to then
+			-- Après le déplacement imposé : la redescente flotte déjà
+			stats = Special.floatStats(character.movement, move.float, specialStats)
+		end
+		local body = Movement.step(before, driftInput(input, s.downLock), stats, stage)
 		body.facing = before.facing
 		s.body = body
-		if body.grounded then
+		if body.grounded and (move.air or move.landingLag) then
 			endMove(s)
 			s.landingLag = move.landingLag or 0
 			s.dodgeLanding = false
@@ -446,15 +581,45 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 	else
 		local body = Movement.step(before, lockedInput(input), character.movement, stage)
 		s.body = body
-		-- Glissé hors du bord : le coup au sol est abandonné, le combattant tombe
-		if not body.grounded then
+		-- Glissé hors du bord : le coup au sol est abandonné, le combattant tombe (un spécial continue en l'air)
+		if not body.grounded and not move.anywhere then
 			endMove(s)
 			return
 		end
 	end
+	local def = move.projectile
+	if def and def.single and not s.charging and ownTick == def.spawnTick then
+		s.objectTicks = table.clone(s.objectTicks)
+		s.objectTicks[slot] = Special.projectileDef(slot, def, specialStats).lifetime
+	end
 	if s.moveTick >= Moves.duration(move, s.charge) then
 		endMove(s)
+		if move.helpless and not s.body.grounded then
+			s.helpless = true
+			s.helplessSlot = slot
+		end
 	end
+end
+
+-- Cette méthode permet d'avancer d'un tick un combattant en chute impuissante (après le spécial haut) : il dérive
+-- avec la direction tenue mais ne fait rien d'autre (ni saut, ni coup, ni spécial, ni esquive, ni chute rapide)
+-- jusqu'au sol, où une courte récupération l'attend ; il flotte si le coup qui l'y a laissé a une redescente
+-- flottante. Le rebord et un coup reçu l'en sortent aussi. Retourne le nom de l'état.
+local function stepHelpless(s: State, input: Input, character: Character, stage: Stage, tuned: Types.Tuning): string
+	local move = if s.helplessSlot then character.moves[s.helplessSlot] else nil
+	local stats = if move and move.float
+		then Special.floatStats(character.movement, move.float, tuned.special)
+		else controlStats(s, character)
+	local body = Movement.step(s.body, driftInput(input, true), stats, stage)
+	s.body = body
+	if body.grounded then
+		s.helpless = false
+		s.helplessSlot = nil
+		s.landingLag = SpecialConfig.HELPLESS_LANDING_TICKS
+		s.dodgeLanding = false
+		return States.AttackLand
+	end
+	return States.Helpless
 end
 
 -- Cette méthode permet d'avancer d'un tick un combattant étourdi : son vol suit les stats d'éjection ; s'il touche
@@ -643,6 +808,7 @@ local function beginAirDodge(s: State, input: Input)
 	s.attackBuffer = 0
 	s.attackTap = nil
 	s.grabBuffer = 0
+	s.specialBuffer = 0
 	local body = table.clone(s.body)
 	body.fastFalling = false
 	body.fastFallArmed = false
@@ -696,27 +862,37 @@ local function clearLedge(s: State)
 end
 
 -- Cette méthode permet de savoir si un combattant peut s'accrocher à ce tick, d'après ce qu'il vient de simuler
--- (`name`) : libre en l'air ou en esquive aérienne, en descente, bas non tenu, sans coup ni prise en cours, et le délai
--- avant de se raccrocher écoulé. Un rebord tenu par un autre est écarté par Ledge.detect.
-local function canCatch(s: State, input: Input, name: string): boolean
+-- (`name`) : libre en l'air, en esquive aérienne ou en chute impuissante, en descente, bas non tenu, sans prise en
+-- cours ni coup (sauf la récupération d'un coup qui s'accroche, le spécial haut), et le délai avant de se raccrocher
+-- écoulé. Un rebord tenu par un autre est écarté par Ledge.detect.
+local function canCatch(s: State, input: Input, name: string, character: Character): boolean
 	local body = s.body
+	local move = if s.moveId then character.moves[s.moveId] else nil
+	local moveCatches = move ~= nil
+		and move.grabsLedge == true
+		and Moves.phase(move, s.moveTick, s.charge) == Moves.Phases.Recovery
 	return not body.grounded
 		and body.vy <= 0
 		and not input.down
 		and s.ledgePlatform == nil
 		and s.ledgeCooldown == 0
-		and s.moveId == nil
+		and (s.moveId == nil or moveCatches)
 		and s.hitstun == 0
 		and not s.held
 		and s.holding == nil
-		and (name == body.name or name == States.AirDodge)
+		and (name == body.name or name == States.AirDodge or name == States.Helpless or moveCatches)
 end
 
 -- Cette méthode permet d'accrocher un combattant à un rebord lorsqu'il passe à portée en tombant : placé contre le
--- bloc, tourné vers le stage, immobile ; esquive en cours abandonnée ; saut en l'air et esquive aérienne rendus ;
--- intangible d'autant moins longtemps qu'il s'est déjà accroché sans repasser par le sol.
+-- bloc, tourné vers le stage, immobile ; esquive en cours (ou récupération du spécial haut) abandonnée ; saut en
+-- l'air, esquive aérienne et spécial haut rendus (fin de la chute impuissante) ; intangible d'autant moins longtemps
+-- qu'il s'est déjà accroché sans repasser par le sol.
 local function grabLedge(s: State, ledge: Ledge.Ledge, character: Character, ledgeStats: Types.LedgeStats)
 	local stats = character.movement
+	endMove(s)
+	s.helpless = false
+	s.helplessSlot = nil
+	s.specialBuffer = 0
 	local x, y = Ledge.hangPosition(ledge, stats)
 	local body = Movement.launch(s.body, 0, 0)
 	body.x = x
@@ -817,6 +993,7 @@ local function beginLedgeAction(
 	s.attackBuffer = 0
 	s.attackTap = nil
 	s.grabBuffer = 0
+	s.specialBuffer = 0
 	return stepLedgeAction(s, input, character, stage, ledge, ledgeStats)
 end
 
@@ -941,6 +1118,11 @@ function Fighter.newState(
 		ledgeIntangible = 0,
 		ledgeCooldown = 0,
 		ledgeSeq = 0,
+		specialHeld = true,
+		specialBuffer = 0,
+		helpless = false,
+		helplessSlot = nil,
+		objectTicks = {},
 	}
 end
 
@@ -976,6 +1158,14 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	end
 	local shieldPressed = input.shield == true and not state.shieldHeld
 	s.shieldHeld = input.shield == true
+	local specialPressed = input.special == true and not state.specialHeld
+	if input.specialPressed ~= nil then
+		specialPressed = input.specialPressed
+	end
+	s.specialHeld = input.special == true
+	if specialPressed then
+		s.specialBuffer = CombatConfig.SPECIAL_BUFFER_TICKS
+	end
 	s.direction = if input.moveX > 0 then 1 elseif input.moveX < 0 then -1 else 0
 	-- Impulsion de direction : retenue avec l'appui sur attaque fait au plus SMASH_INPUT_WINDOW_TICKS ticks après
 	-- elle, ou arrivée au plus SMASH_LATE_TICKS ticks après un appui pas encore servi
@@ -999,6 +1189,16 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	end
 	if s.downLock and not input.down then
 		s.downLock = false
+	end
+	-- Objets « un seul à la fois » : leur durée de vie s'écoule, même pendant un arrêt sur image du lanceur
+	if next(s.objectTicks) ~= nil then
+		local remaining = {}
+		for objectSlot, ticks in s.objectTicks do
+			if ticks > 1 then
+				remaining[objectSlot] = ticks - 1
+			end
+		end
+		s.objectTicks = remaining
 	end
 
 	if s.hitlag > 0 then
@@ -1063,6 +1263,8 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		elseif s.airDodgeTick > 0 then
 			stepAirDodge(s, input, character, stage, dodgeTuning)
 			name = States.AirDodge
+		elseif s.helpless then
+			name = stepHelpless(s, input, character, stage, tuned)
 		else
 			-- Bouclier relâché (sans saut) : il se baisse, sans protection ni action
 			if wasShielding and not wantsShield(s, input) and not jumpPressed and s.body.grounded then
@@ -1070,6 +1272,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			end
 			if tap and s.moveId then
 				tryUpgradeMove(s, input, character, tap)
+				tryUpgradeSpecial(s, input, character, tap)
 			end
 			local slot = s.moveId
 			local move = if slot then character.moves[slot] else nil
@@ -1078,8 +1281,8 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				s.shieldDrop = if s.body.grounded then s.shieldDrop - 1 else 0
 				name = States.ShieldDrop
 			elseif move then
-				stepMove(s, input, character, stage)
-				name = moveStateName(slot :: string, move)
+				stepMove(s, input, character, stage, tuned)
+				name = moveStateName(slot :: string, move, s.body)
 			elseif wantsShield(s, input) and not jumpPressed then
 				-- Bouclier levé : immobile (il glisse sur son élan) ; il peut sauter, rouler (impulsion de côté) ou
 				-- saisir (attaque ou touche de saisie). Glissé hors du bord, le bouclier tombe
@@ -1109,17 +1312,19 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				name = States.AirDodge
 			else
 				-- Saut depuis le bouclier : le bouclier tombe sans délai, le saut part. La saisie passe avant un
-				-- coup pressé au même moment ; elle annule un saut en préparation
+				-- coup pressé au même moment, le spécial aussi ; tous deux annulent un saut en préparation
 				if s.grabBuffer > 0 and s.body.grounded and character.moves[Slots.Grab] then
 					beginMove(s, input, character, Slots.Grab, s.body.facing)
+				elseif s.specialBuffer > 0 and not wasShielding then
+					tryStartSpecial(s, input, character)
 				elseif s.attackBuffer > 0 and not wasShielding then
 					tryStartMove(s, input, character)
 				end
 				slot = s.moveId
 				move = if slot then character.moves[slot] else nil
 				if move then
-					stepMove(s, input, character, stage)
-					name = moveStateName(slot :: string, move)
+					stepMove(s, input, character, stage, tuned)
+					name = moveStateName(slot :: string, move, s.body)
 				else
 					stepFree(s, input, character, stage)
 					name = s.body.name
@@ -1127,7 +1332,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			end
 		end
 		-- Rebord à portée en tombant : il s'y accroche, sans bouton
-		if canCatch(s, input, name) then
+		if canCatch(s, input, name, character) then
 			local ledge = Ledge.detect(stage, s.body.x, s.body.y, character.movement, ledgeStats, input.blockedLedges)
 			if ledge then
 				grabLedge(s, ledge, character, ledgeStats)
@@ -1142,6 +1347,9 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		end
 		if s.grabBuffer > 0 then
 			s.grabBuffer -= 1
+		end
+		if s.specialBuffer > 0 then
+			s.specialBuffer -= 1
 		end
 	end
 
@@ -1158,7 +1366,8 @@ end
 
 -- Cette méthode permet d'arracher un combattant à une prise, à une esquive ou au rebord lorsqu'un coup le touche,
 -- qu'il est saisi ou qu'il bloque : il ne tient plus, n'est plus tenu, n'esquive plus, lâche le rebord (sans délai
--- pour s'y raccrocher ni intangibilité), et retrouve son esquive aérienne.
+-- pour s'y raccrocher ni intangibilité), retrouve son esquive aérienne et son spécial haut (fin de la chute
+-- impuissante).
 local function interrupt(s: State)
 	s.holding = nil
 	s.holdTicks = 0
@@ -1173,6 +1382,10 @@ local function interrupt(s: State)
 	clearLedge(s)
 	s.ledgeIntangible = 0
 	s.ledgeCooldown = 0
+	-- Spéciaux : la chute impuissante s'arrête (le spécial haut est rendu)
+	s.helpless = false
+	s.helplessSlot = nil
+	s.specialBuffer = 0
 end
 
 -- Cette méthode permet de faire encaisser une éjection à un combattant lorsqu'un coup le touche : ce qu'il faisait
@@ -1280,9 +1493,10 @@ function Fighter.activeShapes(
 	return shapes
 end
 
--- Cette méthode permet de trouver les cibles que touche le coup en cours à ce tick : pour chaque cible pas encore
--- touchée par ce coup, la première zone active (ordre de priorité) qui recouvre sa boîte. Rien pour un coup qui
--- ne frappe pas (roulade, saisie, projection).
+-- Cette méthode permet de trouver les cibles que touche le coup en cours à ce tick : pour chaque cible, la première
+-- zone active (ordre de priorité) qui recouvre sa boîte et dont le groupe ne l'a pas encore touchée (un coup ne
+-- touche qu'une fois chaque cible par groupe). Rien pour un coup qui ne frappe pas (roulade, saisie, projection,
+-- objet lancé).
 function Fighter.detectHits(state: State, character: Character, targets: { Target }): { Strike }
 	local strikes = {}
 	local move = if state.moveId then character.moves[state.moveId] else nil
@@ -1294,17 +1508,19 @@ function Fighter.detectHits(state: State, character: Character, targets: { Targe
 		return strikes
 	end
 	for _, target in targets do
-		if not state.struck[target.id] then
-			local rect = Hitboxes.hurtRect(target.x, target.y, target.hurtbox)
-			for _, entry in shapes do
-				if Hitboxes.overlaps(entry.shape, rect) then
-					table.insert(strikes, {
-						id = target.id,
-						hitbox = entry.index,
-						hit = Moves.chargedHit(Moves.hitOf(move, move.hitboxes[entry.index]), state.charge),
-					})
-					break
-				end
+		local struck = state.struck[target.id]
+		local rect = Hitboxes.hurtRect(target.x, target.y, target.hurtbox)
+		for _, entry in shapes do
+			local hitbox = move.hitboxes[entry.index]
+			local group = Moves.groupOf(hitbox)
+			if not (struck and struck[group]) and Hitboxes.overlaps(entry.shape, rect) then
+				table.insert(strikes, {
+					id = target.id,
+					hitbox = entry.index,
+					hit = Moves.chargedHit(Moves.hitOf(move, hitbox), state.charge),
+					group = group,
+				})
+				break
 			end
 		end
 	end
@@ -1340,12 +1556,14 @@ function Fighter.detectGrab(
 	return best, bestIndex
 end
 
--- Cette méthode permet de retenir qu'une cible a été touchée par le coup en cours et de figer l'attaquant le temps
--- de l'arrêt sur image ; retourne un nouvel état.
-function Fighter.registerHit(state: State, id: any, hitlag: number): State
+-- Cette méthode permet de retenir qu'une cible a été touchée par le coup en cours (par le groupe de zones `group`, 1
+-- par défaut) et de figer l'attaquant le temps de l'arrêt sur image ; retourne un nouvel état.
+function Fighter.registerHit(state: State, id: any, hitlag: number, group: number?): State
 	local s = table.clone(state)
 	s.struck = table.clone(state.struck)
-	s.struck[id] = true
+	local groups = table.clone(s.struck[id] or {})
+	groups[group or 1] = true
+	s.struck[id] = groups
 	s.hitlag = math.max(s.hitlag, hitlag)
 	return s
 end
@@ -1476,6 +1694,46 @@ function Fighter.pummelLands(previous: State, current: State, character: Charact
 	local grab = character.moves[Slots.Grab]
 	local pummel = grab and grab.pummel
 	return pummel ~= nil and current.pummelTick ~= previous.pummelTick and current.pummelTick == pummel.startup + 1
+end
+
+-- Cette méthode permet de savoir si un objet part à ce tick lorsque le client suit sa simulation (issue #29) :
+-- retourne l'emplacement du coup et la définition de son objet au réglage en vigueur (`tuning`) au tick où il part,
+-- une seule fois même figé ; nil sinon.
+function Fighter.projectileLaunch(
+	previous: State,
+	current: State,
+	character: Character,
+	tuning: Types.Tuning?
+): (string?, Types.ProjectileDef?)
+	local slot = current.moveId
+	local move = if slot then character.moves[slot] else nil
+	local def = move and move.projectile
+	if not slot or not def or (current.moveTick == previous.moveTick and current.moveSeq == previous.moveSeq) then
+		return nil, nil
+	elseif current.moveTick - current.charge ~= def.spawnTick then
+		return nil, nil
+	end
+	return slot, Special.projectileDef(slot, def, (tuning or CombatConfig.TUNING).special)
+end
+
+-- Cette méthode permet de savoir si un combattant peut lancer un spécial lorsqu'il le demande : non si l'objet « un
+-- seul à la fois » de ce coup est encore en jeu (bombe posée), oui sinon.
+function Fighter.canSpecial(state: State, character: Character, slot: string): boolean
+	local move = character.moves[slot]
+	local def = move and move.projectile
+	return not (def and def.single and state.objectTicks[slot] ~= nil)
+end
+
+-- Cette méthode permet d'oublier un objet « un seul à la fois » lorsqu'il finit avant le bout de sa durée de vie
+-- (sorti des limites) : le spécial qui le lance redevient disponible. Retourne un nouvel état.
+function Fighter.objectGone(state: State, slot: string): State
+	if state.objectTicks[slot] == nil then
+		return state
+	end
+	local s = table.clone(state)
+	s.objectTicks = table.clone(state.objectTicks)
+	s.objectTicks[slot] = nil
+	return s
 end
 
 -- Cette méthode permet de savoir si une projection part à ce tick lorsque le client suit sa simulation : premier

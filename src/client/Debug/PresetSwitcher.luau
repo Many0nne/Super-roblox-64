@@ -26,7 +26,7 @@ local MOVEMENT_KEYS = { Enum.KeyCode.P, Enum.KeyCode.ButtonSelect }
 local MOVEMENT_KEY_HINT = "P ou Select"
 -- Aucune touche tant qu'aucun groupe n'est déclaré dans Shared.CombatPresets. Choisir des lettres qui ne se lisent
 -- pas comme un chiffre et qu'aucun autre outil n'utilise (voir les pièges de docs/combat.md) : V, B et N ont servi
--- et sont libres
+-- et sont libres (la touche B du clavier n'est pas le bouton B de la manette, qui lance le spécial)
 local COMBAT_KEYS: { [string]: Enum.KeyCode } = {}
 
 local GUI_NAME = "DebugPresets"

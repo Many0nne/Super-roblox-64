@@ -21,9 +21,9 @@ Décisions de l'utilisateur (2026-12-06) :
   à l'écran, sans sortir des limites du stage.
 - **Contrôles :** clavier et manette pour la première version jouable, tactile plus tard. Clavier : Q/D (et A/D en
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
-  J attaque ; L bouclier (tenu ; pressé en l'air : esquive aérienne) ; M saisie (; en QWERTY, L + J aussi) ; K spécial réservé à
-  la suite du combat. Manette : stick gauche ou croix déplacer, A ou Y sauter, stick ou croix vers le bas descendre ;
-  X attaque ; L1/R1 bouclier et esquive aérienne ; R2/L2 saisie (L1/R1 + X aussi) ; B spécial réservé.
+  J attaque ; L bouclier (tenu ; pressé en l'air : esquive aérienne) ; M saisie (; en QWERTY, L + J aussi) ; K spécial (haut, bas ou
+  rien tenu). Manette : stick gauche ou croix déplacer, A ou Y sauter, stick ou croix vers le bas descendre ;
+  X attaque ; L1/R1 bouclier et esquive aérienne ; R2/L2 saisie (L1/R1 + X aussi) ; B spécial.
 - **Smash (issue #28, 2026-12-06) :** pas de bouton d'attaque forte. Direction tapée et attaque dans la même courte
   fenêtre (quelques images) donnent le smash, tenu il se charge ; sinon c'est un tilt. Manette : stick gauche donné
   d'un coup, ou stick droit. Attaque en pleine course : dash attack. Détail dans `docs/combat.md`, « Entrées ».
@@ -54,6 +54,18 @@ Décisions de l'utilisateur (2026-12-06) :
   pour empêcher l'adversaire de revenir. Valeurs du préréglage A « équilibré » (choisi le 2026-12-07 parmi trois
   comparés en jeu) : portée 2,5 studs, intangible 1 s puis −0,33 s par accroche, remontée 0,5 s. Détail et mesures
   dans `docs/combat.md`.
+- **Attaques spéciales** (issue #29, décisions de l'utilisateur du 2026-12-07 ; référence : Ultimate, comportements
+  et ordres de grandeur) : chaque personnage a un **thème** qui habille ses spéciaux ; celui du Novice est
+  **l'équipement des parties classiques de combat à coups de briques** (révision du kit le même jour : la brique et
+  le contre, pas assez « univers Roblox », ont été retirés). Spécial neutre : **lance-fusée**, une fusée lente en ligne
+  droite qui explose au contact d'un combattant ou du stage, ou en bout de portée, avec une petite zone d'éjection.
+  Spécial haut : **gravity coil** tenu en main, un saut très haut avec une frappe légère au départ, puis une
+  redescente flottante en **chute impuissante** ; il est rendu au sol, à l'accroche d'un rebord ou par un coup reçu.
+  Spécial bas : **bombe à retardement**, posée ou lâchée, qui clignote de plus en plus vite et explose au bout de 2 s,
+  poseur compris ; une seule à la fois. Fusée et bombe partagent la même explosion de zone, réutilisable par les
+  autres personnages. Pas de spécial latéral. Poses provisoires qui rappellent le thème. Hauteur du coil, flottement
+  du coil et vitesse de la fusée : préréglage A de chaque groupe retenu par l'utilisateur le 2026-12-07 (les groupes de
+  comparaison et leurs touches ont été retirés). Détail et mesures dans `docs/combat.md`.
 
 Choix techniques qui en découlent :
 
@@ -110,8 +122,8 @@ Choix techniques qui en découlent :
 2. Mouvement du premier personnage.
 3. Animations provisoires branchées sur les états.
 4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; bouclier (fait, issue #18) ; esquives
-   et prises (fait, issue #30) ; accroche au rebord (fait, issue #22) ; puis
-   spéciaux (issue #29), dont le spécial haut qui sert de récupération.
+   et prises (fait, issue #30) ; accroche au rebord (fait, issue #22) ; spéciaux (fait, issue #29), dont le
+   spécial haut qui sert de récupération.
 5. Personnages : format de kit en données, deuxième personnage.
 6. Partie : sélection du personnage, règles, HUD, fin de partie.
 7. Bots, puis partie avec des joueurs au hasard (matchmaking).

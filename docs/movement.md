@@ -79,7 +79,7 @@ réplique aux autres.
 
 `Client.InputReader` rend à chaque tick `moveX` (-1 à 1), `run`, `jump`, `down`, plus `jumpPressed` et `downPressed`
 (appuis survenus depuis le tick précédent). Pour le combat il rend aussi `up` (haut tenu), `attack` et
-`attackPressed`, et `shield` (bouclier tenu) (`docs/combat.md`) ; `special` est lu mais sans effet.
+`attackPressed`, et `shield` (bouclier tenu) (`docs/combat.md`) ; `special` et `specialPressed` (touche spéciale, issue #29).
 
 - **Marche ou course : « appui franc ».** Au stick, l'inclinaison dose : sous `STICK_DEADZONE` rien, jusqu'à
   `STICK_RUN_THRESHOLD` une marche d'autant plus rapide que le stick est incliné, au-delà la course. Au clavier et à

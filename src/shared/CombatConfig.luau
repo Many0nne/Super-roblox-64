@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
+local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 
 local CombatConfig = {
 	-- Partie : vies par combattant, invulnérabilité à la réapparition (secondes), délai avant la partie suivante
@@ -76,7 +77,8 @@ local CombatConfig = {
 	-- Force d'éjection × 0,8 : choix de l'utilisateur du 2026-12-06, pour que les vies durent tant que le retour
 	-- vers le stage est court (pas encore d'accroche au rebord)
 	-- Arrêt sur image × 1 : même choix, même date. Bouclier : réglages de Shared.ShieldConfig. Prises et esquives :
-	-- réglages de Shared.DefenseConfig. Accroche au rebord : réglages de Shared.LedgeConfig
+	-- réglages de Shared.DefenseConfig. Accroche au rebord : réglages de Shared.LedgeConfig. Spéciaux : facteurs de
+	-- Shared.SpecialConfig
 	TUNING = {
 		knockbackScale = 0.8,
 		hitlagScale = 1,
@@ -84,7 +86,14 @@ local CombatConfig = {
 		grab = DefenseConfig.GRAB,
 		dodge = DefenseConfig.DODGE,
 		ledge = LedgeConfig.LEDGE,
+		special = SpecialConfig.SPECIAL,
 	},
+
+	-- Spéciaux (issue #29) : un appui sur la touche spéciale reste valable ce nombre de ticks, comme l'attaque ; haut
+	-- ou bas pressé au plus SPECIAL_LATE_TICKS ticks après la touche change le spécial neutre lancé en spécial haut ou
+	-- bas (au clavier, haut est aussi le saut : les deux touches pressées presque ensemble, dans les deux ordres)
+	SPECIAL_BUFFER_TICKS = 6,
+	SPECIAL_LATE_TICKS = 2,
 
 	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "charge" (fin de la
 	-- charge d'un smash, ticks chargés), "end" (coup interrompu), "hit" (cible, zone), "shield" (bouclier levé,
@@ -94,7 +103,9 @@ local CombatConfig = {
 	-- maintien) ou "grabRefused" (saisie refusée) au teneur, "held" (tenu : position, regard, durée) à la cible, et
 	-- "release" (prise finie sans projection : poussée, ticks sans contrôle) aux deux. Rebord (issue #22) : le client
 	-- annonce "ledge" (accroche, puis la façon dont il le quitte, avec le bloc et le côté), le serveur envoie
-	-- "ledgeRefused" à celui qui s'est accroché à un rebord déjà tenu (les deux annonces s'étant croisées)
+	-- "ledgeRefused" à celui qui s'est accroché à un rebord déjà tenu (les deux annonces s'étant croisées). Spéciaux
+	-- (issue #29) : le client annonce "explode" (l'un de ses objets explose : emplacement du coup, âge de l'objet,
+	-- combattants touchés)
 	REMOTE = "Combat",
 	ACTION_START = "start",
 	ACTION_CHARGE = "charge",
@@ -113,6 +124,7 @@ local CombatConfig = {
 	ACTION_RELEASE = "release",
 	ACTION_LEDGE = "ledge",
 	ACTION_LEDGE_REFUSED = "ledgeRefused",
+	ACTION_EXPLODE = "explode",
 	-- Ce qu'annonce "shield"
 	SHIELD_UP = "up",
 	SHIELD_DOWN = "down",

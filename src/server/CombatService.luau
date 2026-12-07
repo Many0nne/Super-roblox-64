@@ -3,7 +3,9 @@
 -- appliquer à la cible. Il arbitre aussi les prises (Shared.Combat.Defense) : saisie acceptée, durée du maintien,
 -- matraquage, petits coups, projection, libération, y compris quand un tiers frappe l'un des deux. Il tient aussi
 -- les rebords (issue #22) : un seul combattant par rebord (tant qu'il est tenu, un autre ne peut pas s'y accrocher),
--- intangibilité de l'accroche et des façons de le quitter. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
+-- intangibilité de l'accroche et des façons de le quitter. Spéciaux (issue #29) : il retient les objets lancés (le
+-- trajet de chacun, rejoué pour juger une explosion annoncée par le lanceur) et applique leurs explosions de zone,
+-- au lanceur compris quand elles le touchent. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
 -- des fenêtres intangibles et de l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7).
 -- Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
@@ -20,13 +22,18 @@ local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
+local Explosion = require(ReplicatedStorage.Shared.Combat.Explosion)
+local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
 local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
+local Special = require(ReplicatedStorage.Shared.Combat.Special)
+local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -39,8 +46,9 @@ local CombatService = {}
 -- une phrase qui dit quel coup pour la sonde ; `block` : applique un coup bloqué par son bouclier ; `grabbed` : le
 -- fait tenir (pieds en x, y, regard, durée maximale en ticks) ; `release` : finit sa prise sans projection
 -- (poussée en studs/s, ticks sans contrôle) ; `ledgeRefused` : lui fait lâcher le rebord (bloc, côté) auquel il
--- s'est accroché alors qu'un autre le tenait déjà. `guard` (combattant simulé par le serveur) : son bouclier est-il levé, et sa réserve ; `intangible`
--- (idem) : est-il intangible. Sans eux, le serveur suit bouclier, esquives et rebord d'après les annonces du client.
+-- s'est accroché alors qu'un autre le tenait déjà. `guard` (combattant simulé par le serveur) : son bouclier est-il
+-- levé, et sa réserve ; `intangible` (idem) : est-il intangible. Sans eux, le serveur suit bouclier, esquives et
+-- rebord d'après les annonces du client.
 export type Combatant = {
 	id: string,
 	name: string,
@@ -57,14 +65,28 @@ export type Combatant = {
 }
 
 -- Coup en cours ou dernier coup d'un joueur : emplacement, regard annoncé, heure de départ, arrêts sur image
--- accordés (ticks), cibles déjà touchées, et charge retenue d'un smash (nil tant qu'elle n'est pas annoncée).
+-- accordés (ticks), cibles déjà touchées (et par quels groupes de zones : coups multiples), et charge retenue d'un
+-- smash (nil tant qu'elle n'est pas annoncée).
 type Attack = {
 	moveId: string,
 	facing: number,
 	startedAt: number,
 	hitlag: number,
-	struck: { [string]: boolean },
+	struck: { [string]: { [number]: boolean } },
 	charge: number?,
+}
+
+-- Objet lancé par un combattant, vu par le serveur (issue #29) : emplacement du coup qui l'a lancé, heure de son
+-- départ (ticks), pieds du lanceur au départ du coup et son regard, définition au réglage en vigueur ; `consumed` :
+-- il a déjà explosé.
+type ThrownObject = {
+	slot: string,
+	spawnAt: number,
+	x: number,
+	y: number,
+	facing: number,
+	def: Types.ProjectileDef,
+	consumed: boolean,
 }
 
 local combatants: { [string]: Combatant } = {}
@@ -88,6 +110,8 @@ local ledgeHeld: { [string]: string } = {}
 local ledgeGrabs: { [string]: number } = {}
 local ledgeWindows: { [string]: HitValidation.Window } = {}
 local ledgeAttackAt: { [string]: number } = {}
+-- Spéciaux (issue #29) : objets lancés par chaque combattant
+local thrown: { [string]: { ThrownObject } } = {}
 local currentStage: StageTypes.Stage? = nil
 -- Numéro des annonces (coup, étourdissement) écrites sur les modèles : il change à chaque annonce
 local stamp = 0
@@ -311,9 +335,86 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 	end
 end
 
+-- Cette méthode permet de faire le tri dans les objets lancés par un combattant lorsqu'il en lance un, en touche un
+-- ou commence autre chose : ceux qui ont déjà touché ou dont la durée de vie est passée sont oubliés, et avec
+-- `dropPending` ceux qui ne sont pas encore partis (le coup qui devait les lancer a été remplacé ou interrompu).
+local function pruneThrown(id: string, now: number, dropPending: boolean)
+	local list = thrown[id]
+	if not list then
+		return
+	end
+	local kept: { ThrownObject } = {}
+	for _, object in list do
+		local age = now - object.spawnAt
+		local expired = age > object.def.lifetime + CombatConfig.WINDOW_TOLERANCE_TICKS
+		if not object.consumed and not expired and not (dropPending and age < 0) then
+			table.insert(kept, object)
+		end
+	end
+	if #kept > 0 then
+		thrown[id] = kept
+	else
+		thrown[id] = nil
+	end
+end
+
+-- Cette méthode permet de savoir si l'objet « un seul à la fois » d'un coup est encore en jeu lorsqu'un client
+-- relance ce coup (bombe déjà posée) : un objet non explosé, parti depuis moins que sa durée de vie (moins la
+-- tolérance de fenêtre, pour une explosion et une nouvelle annonce qui se croisent).
+local function singleActive(attacker: Combatant, slot: string, now: number): boolean
+	local move = attacker.character.moves[slot]
+	if not move or not move.projectile or not move.projectile.single then
+		return false
+	end
+	local objects: { ThrownObject } = thrown[attacker.id] or {}
+	for _, object in objects do
+		local age = now - object.spawnAt
+		if
+			object.slot == slot
+			and not object.consumed
+			and age < object.def.lifetime - CombatConfig.WINDOW_TOLERANCE_TICKS
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- Cette méthode permet de retenir l'objet qu'un spécial accepté lancera lorsque le serveur reçoit son départ (issue
+-- #29) : heure de départ, pieds et regard du lanceur, définition au réglage en vigueur. Tout autre coup oublie un
+-- objet qui n'est pas encore parti.
+local function startSpecial(attacker: Combatant, slot: string, move: Types.Move, facing: number, tuning: Types.Tuning)
+	local start = nowTicks()
+	pruneThrown(attacker.id, start, true)
+	local base = move.projectile
+	if not base then
+		return
+	end
+	local def = Special.projectileDef(slot, base, tuning.special)
+	local x, y = attacker.position()
+	local list: { ThrownObject } = thrown[attacker.id] or {}
+	table.insert(list, {
+		slot = slot,
+		spawnAt = start + def.spawnTick - 1,
+		x = x,
+		y = y,
+		facing = facing,
+		def = def,
+		consumed = false,
+	})
+	thrown[attacker.id] = list
+end
+
+-- Cette méthode permet d'annoncer sur le modèle d'un combattant simulé par le serveur (mannequin) le coup qu'il
+-- lance, comme le serveur le fait pour un joueur : les autres clients jouent la pose et les effets.
+function CombatService.announceMove(model: Model?, slot: string)
+	announce(model, CombatConfig.MOVE_ATTRIBUTE, slot)
+end
+
 -- Cette méthode permet de traiter l'annonce d'un coup lorsqu'un client le lance : le coup doit exister dans son kit
 -- et pouvoir s'enchaîner sur le précédent ; il est alors retenu avec son heure de départ et annoncé aux autres
--- clients (un smash, comme « en charge » jusqu'à l'annonce de sa charge).
+-- clients (un smash, comme « en charge » jusqu'à l'annonce de sa charge). Un spécial retient en plus son objet ; il
+-- est refusé tant que son objet « un seul à la fois » est en jeu.
 local function onStart(player: Player, attacker: Combatant, moveId: unknown, facing: unknown)
 	local model = modelInPlay(attacker)
 	if not model then
@@ -351,6 +452,8 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		ok, reason = false, Reasons.NoHold
 	elseif ok and moveId == Moves.Slots.DodgeRoll and not (entry and guardOf(attacker, CombatTuning.current()).up) then
 		ok, reason = false, Reasons.RollWithoutShield
+	elseif ok and singleActive(attacker, moveId :: string, nowTicks()) then
+		ok, reason = false, "objet déjà en jeu"
 	elseif ok and moveId == Moves.Slots.LedgeAttack then
 		-- L'attaque de remontée suit une remontée annoncée depuis le rebord, au bout de sa durée
 		local at = ledgeAttackAt[attacker.id]
@@ -378,6 +481,7 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	elseif moveId == Moves.Slots.DodgeRoll then
 		dodges[attacker.id] = HitValidation.dodgeWindow(nowTicks(), move, tuning.dodge)
 	end
+	startSpecial(attacker, moveId :: string, move, facing :: number, tuning)
 	attacks[player] = {
 		moveId = moveId :: string,
 		facing = facing :: number,
@@ -424,8 +528,98 @@ local function onCharge(player: Player, attacker: Combatant, announced: unknown)
 	announce(model, CombatConfig.MOVE_ATTRIBUTE, attack.moveId)
 end
 
+-- Résultat d'un coup appliqué par le serveur
+local Outcomes = table.freeze({
+	Hit = "hit",
+	Blocked = "blocked",
+})
+
+-- Cette méthode permet d'appliquer à une cible un coup déjà jugé plausible (coup d'un joueur, explosion, coup du
+-- mannequin) lorsque le serveur le résout : bouclier levé (coup bloqué), sinon dégâts et éjection. `facing` : regard
+-- de l'attaquant (ou du lanceur) ; `fromX` : position d'où part le coup (centre d'une explosion), qui décide du côté
+-- de la cible ; `label` : ce qu'écrit la sonde. Retourne le résultat et l'arrêt sur image subi par l'attaquant.
+local function applyStrike(
+	target: Combatant,
+	model: Model,
+	hit: Types.Hit,
+	facing: number,
+	fromX: number,
+	label: string
+): (string, number)
+	local tuning = CombatTuning.current()
+	local targetX = target.position()
+	local side = Explosion.side(fromX, targetX, facing)
+
+	-- Bouclier levé : le coup est bloqué, ni dégâts ni éjection
+	local guard = if target.guard then nil else guardOf(target, tuning)
+	local shielding, reserve
+	if target.guard then
+		shielding, reserve = target.guard()
+	else
+		shielding, reserve = (guard :: Shield.Guard).up, (guard :: Shield.Guard).reserve
+	end
+	if shielding then
+		local block = Shield.block(hit, reserve, side, tuning)
+		if guard then
+			guard.reserve = block.shield
+			if block.broken then
+				guard.up = false
+				guard.brokenUntil = guard.at + block.hitlag + block.stun
+			end
+		end
+		if block.broken then
+			CombatService.announceShield(model, ShieldConfig.KIND_BREAK, block.stun)
+		else
+			CombatService.announceShield(model, ShieldConfig.KIND_UP, block.shield)
+		end
+		probe(
+			string.format(
+				"%s bloqué par %s : réserve %.1f -> %.1f%s",
+				label,
+				target.name,
+				reserve,
+				block.shield,
+				if block.broken then ", bouclier cassé" else string.format(", figé %d ticks", block.stun)
+			)
+		)
+		target.block(block)
+		return Outcomes.Blocked, block.hitlag
+	end
+
+	local before = MatchService.percent(target.id)
+	local percent = Knockback.percentAfter(before, hit)
+	local launch = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning)
+	if guard then
+		guard.stunnedUntil = guard.at + launch.hitlag + launch.hitstun
+		-- Touché pendant l'étourdissement d'une casse : il en sort avec la part de réserve rendue
+		if guard.brokenUntil > guard.at then
+			guard.brokenUntil = guard.at
+			guard.reserve = tuning.shield.max * tuning.shield.breakRefill
+		end
+	end
+	MatchService.setPercent(target.id, percent)
+	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
+	local described = string.format("%s sur %s à %d %%", label, target.name, before)
+	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", described, before, percent, launch.hitstun))
+	breakHoldOnHit(target.id)
+	-- Touché, il retrouve son esquive aérienne, lâche le rebord et le compte de ses accroches repart de zéro ; un
+	-- objet qu'il n'a pas encore lancé est perdu
+	lastAirDodge[target.id] = nil
+	if ledgeHeld[target.id] then
+		probe(string.format("%s lâche le rebord %s : touché", target.name, ledgeHeld[target.id]))
+		announceLedge(model, nil)
+	end
+	releaseLedge(target.id)
+	ledgeGrabs[target.id] = nil
+	pruneThrown(target.id, nowTicks(), true)
+	target.launch(launch, described)
+	return Outcomes.Hit, launch.hitlag
+end
+
 -- Cette méthode permet de traiter un coup porté lorsqu'un client le signale : fenêtre active, portée et état de
--- la cible sont contrôlés, puis le serveur ajoute les dégâts, calcule l'éjection et la fait appliquer à la cible.
+-- la cible sont contrôlés, puis le serveur ajoute les dégâts, calcule l'éjection et la fait appliquer à la cible
+-- (ou le fait bloquer par son bouclier). Une cible n'est touchée qu'une fois par groupe de
+-- zones du coup (coups multiples).
 local function onHit(player: Player, attacker: Combatant, targetModel: unknown, hitboxIndex: unknown)
 	local attack = attacks[player]
 	local target = combatantOf(targetModel)
@@ -434,7 +628,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		return
 	end
 	local model = modelInPlay(target)
-	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or attack.struck[target.id] then
+	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
 		return
 	end
 
@@ -467,79 +661,169 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason or "?"))
 		return
 	end
-
-	local hit = Moves.chargedHit(Moves.hitOf(move, move.hitboxes[hitboxIndex :: number]), attack.charge)
-	local tuning = CombatTuning.current()
-	local side = if targetX > attackerX then 1 elseif targetX < attackerX then -1 else attack.facing
-	attack.struck[target.id] = true
-
-	-- Bouclier levé : le coup est bloqué, ni dégâts ni éjection
-	local guard = if target.guard then nil else guardOf(target, tuning)
-	local shielding, reserve
-	if target.guard then
-		shielding, reserve = target.guard()
-	else
-		shielding, reserve = (guard :: Shield.Guard).up, (guard :: Shield.Guard).reserve
-	end
-	if shielding then
-		local block = Shield.block(hit, reserve, side, tuning)
-		attack.hitlag += block.hitlag
-		if guard then
-			guard.reserve = block.shield
-			if block.broken then
-				guard.up = false
-				guard.brokenUntil = guard.at + block.hitlag + block.stun
-			end
-		end
-		if block.broken then
-			CombatService.announceShield(model, ShieldConfig.KIND_BREAK, block.stun)
-		else
-			CombatService.announceShield(model, ShieldConfig.KIND_UP, block.shield)
-		end
-		probe(
-			string.format(
-				"%s de %s bloqué par %s : réserve %.1f -> %.1f%s",
-				move.label,
-				attacker.name,
-				target.name,
-				reserve,
-				block.shield,
-				if block.broken then ", bouclier cassé" else string.format(", figé %d ticks", block.stun)
-			)
-		)
-		target.block(block)
+	local hitbox = move.hitboxes[hitboxIndex :: number]
+	local group = Moves.groupOf(hitbox)
+	local struck = attack.struck[target.id] or {}
+	if struck[group] then
 		return
 	end
+	struck[group] = true
+	attack.struck[target.id] = struck
 
-	local before = MatchService.percent(target.id)
-	local percent = Knockback.percentAfter(before, hit)
-	local launch = Knockback.launch(hit, percent, target.character.movement.weight, attack.facing, side, tuning)
-	attack.hitlag += launch.hitlag
-	if guard then
-		guard.stunnedUntil = guard.at + launch.hitlag + launch.hitstun
-		-- Touché pendant l'étourdissement d'une casse : il en sort avec la part de réserve rendue
-		if guard.brokenUntil > guard.at then
-			guard.brokenUntil = guard.at
-			guard.reserve = tuning.shield.max * tuning.shield.breakRefill
-		end
-	end
-	MatchService.setPercent(target.id, percent)
-	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
-	local label = string.format("%s de %s sur %s à %d %%", move.label, attacker.name, target.name, before)
+	local hit = Moves.chargedHit(Moves.hitOf(move, hitbox), attack.charge)
+	local label = string.format("%s de %s", move.label, attacker.name)
 	if attack.charge then
 		label ..= string.format(" (charge %d ticks, dégâts %.1f)", attack.charge, hit.damage)
 	end
-	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
-	breakHoldOnHit(target.id)
-	-- Touché, il retrouve son esquive aérienne, lâche le rebord et le compte de ses accroches repart de zéro
-	lastAirDodge[target.id] = nil
-	if ledgeHeld[target.id] then
-		probe(string.format("%s lâche le rebord %s : touché", target.name, ledgeHeld[target.id]))
-		announceLedge(model, nil)
+	local _, hitlag = applyStrike(target, model, hit, attack.facing, attackerX, label)
+	attack.hitlag += hitlag
+end
+
+-- Cette méthode permet de retrouver l'objet d'un lanceur qui explose lorsque son client l'annonce : le plus ancien
+-- de ce coup, pas encore explosé, dont l'âge vu par le serveur est celui annoncé (WINDOW_TOLERANCE_TICKS près).
+local function findThrown(attacker: Combatant, slot: string, age: number, now: number): ThrownObject?
+	local objects: { ThrownObject } = thrown[attacker.id] or {}
+	for _, object in objects do
+		if not object.consumed and object.slot == slot then
+			local elapsed = now - object.spawnAt
+			if math.abs(elapsed - age) <= CombatConfig.WINDOW_TOLERANCE_TICKS then
+				return object
+			end
+		end
 	end
-	releaseLedge(target.id)
-	ledgeGrabs[target.id] = nil
-	target.launch(launch, label)
+	return nil
+end
+
+-- Cette méthode permet de juger où explose un objet annoncé à l'âge `age` lorsque le serveur rejoue son trajet
+-- (issue #29) : un objet de contact peut exploser plus tôt que la fin de son trajet (sur un combattant), jamais plus
+-- tard ; un autre (bombe) seulement à sa fin, et pas hors des limites. Retourne le point de l'explosion, ou nil.
+local function explosionPoint(object: ThrownObject, age: number, stage: StageTypes.Stage): Projectile.State?
+	local def = object.def
+	local tolerance = CombatConfig.WINDOW_TOLERANCE_TICKS
+	local full = Projectile.replay(def, object.x, object.y, object.facing, stage, def.lifetime)
+	if age > full.age + tolerance or not Projectile.explodes(full) and age >= full.age - tolerance then
+		return nil
+	elseif not def.contact and math.abs(age - full.age) > tolerance then
+		return nil
+	end
+	if age >= full.age then
+		return full
+	end
+	return Projectile.replay(def, object.x, object.y, object.facing, stage, age)
+end
+
+-- Cette méthode permet de traiter un objet qui explose lorsque son lanceur le signale (issue #29) : l'objet doit être
+-- en jeu et son trajet, rejoué depuis son départ, doit pouvoir finir là (explosionPoint). L'explosion est annoncée aux
+-- autres clients, puis chaque combattant signalé (EXPLOSION_MAX_TARGETS au plus) la prend s'il est en jeu, ni
+-- invulnérable ni intangible, et dans la zone vue par le serveur (RANGE_TOLERANCE près) ; le lanceur, si l'explosion le
+-- touche aussi, la prend dès que le serveur le voit dans la zone, signalé ou non. Le lanceur n'est pas figé.
+local function onExplode(attacker: Combatant, slot: unknown, age: unknown, listed: unknown)
+	local stage = currentStage
+	if typeof(slot) ~= "string" or typeof(age) ~= "number" or age ~= age or not stage or not modelInPlay(attacker) then
+		return
+	end
+	local now = nowTicks()
+	pruneThrown(attacker.id, now, false)
+	local object = findThrown(attacker, slot, age, now)
+	local point = if object then explosionPoint(object, math.floor(age), stage) else nil
+	if not object or not point then
+		probe(string.format("explosion de %s (%s) refusée : aucun objet n'a pu exploser là", attacker.name, slot))
+		return
+	end
+	object.consumed = true
+	local def = object.def
+	local explosion = def.explosion
+	local attackerModel = attacker.model()
+	if attackerModel then
+		stamp += 1
+		attackerModel:SetAttribute(
+			SpecialConfig.EXPLOSION_ATTRIBUTE,
+			string.format("%d:%s:%.2f:%.2f", stamp, slot, point.x, point.y)
+		)
+	end
+	if not MatchService.isPlaying() then
+		return
+	end
+	-- Combattants signalés (sans doublon), puis le lanceur si l'explosion le touche aussi
+	local victims: { Combatant } = {}
+	local seen: { [string]: boolean } = {}
+	if typeof(listed) == "table" then
+		for index, entry in listed :: { any } do
+			if index > SpecialConfig.EXPLOSION_MAX_TARGETS then
+				break
+			end
+			local target = combatantOf(entry)
+			if target and not seen[target.id] and target ~= attacker then
+				seen[target.id] = true
+				table.insert(victims, target)
+			end
+		end
+	end
+	local label = string.format("%s de %s", def.label, attacker.name)
+	for _, target in victims do
+		local model = modelInPlay(target)
+		local x, y = target.position()
+		local rect = Hitboxes.hurtRect(x, y, target.character.hurtbox)
+		if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
+			continue
+		elseif isIntangible(target, now) then
+			probe(string.format("%s sur %s refusée : %s", label, target.name, HitValidation.Reasons.Intangible))
+		elseif not Explosion.touches(point.x, point.y, explosion.radius, rect, CombatConfig.RANGE_TOLERANCE) then
+			probe(string.format("%s sur %s refusée : %s", label, target.name, HitValidation.Reasons.OutOfRange))
+		else
+			applyStrike(target, model, explosion.hit, object.facing, point.x, label)
+		end
+	end
+	if explosion.hurtsOwner and attackerModel and not attackerModel:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
+		local x, y = attacker.position()
+		local rect = Hitboxes.hurtRect(x, y, attacker.character.hurtbox)
+		if not isIntangible(attacker, now) and Explosion.touches(point.x, point.y, explosion.radius, rect) then
+			applyStrike(attacker, attackerModel, explosion.hit, object.facing, point.x, label)
+		end
+	end
+end
+
+-- Cette méthode permet de frapper un combattant avec le coup d'un combattant simulé par le serveur (mannequin) lorsque
+-- sa simulation le voit toucher : la cible doit être en jeu, ni invulnérable ni intangible. Retourne vrai si le coup
+-- a été appliqué (bloqué compris).
+function CombatService.serverHit(
+	attacker: Combatant,
+	targetId: string,
+	hit: Types.Hit,
+	facing: number,
+	label: string
+): boolean
+	local target = combatants[targetId]
+	if not target or target == attacker or not modelInPlay(attacker) or not MatchService.isPlaying() then
+		return false
+	end
+	local model = modelInPlay(target)
+	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or isIntangible(target, nowTicks()) then
+		return false
+	end
+	if holds[attacker.id] or heldBy[attacker.id] then
+		return false
+	end
+	local attackerX = attacker.position()
+	applyStrike(target, model, hit, facing, attackerX, label)
+	return true
+end
+
+-- Cette méthode permet de lister les cibles d'un combattant simulé par le serveur (mannequin) lorsqu'il porte un coup :
+-- les autres combattants en jeu, là où le serveur les voit, sauf les invulnérables et les intangibles.
+function CombatService.targetsFor(
+	id: string
+): { { id: any, x: number, y: number, hurtbox: Types.Hurtbox, grabbable: boolean? } }
+	local targets = {}
+	local now = nowTicks()
+	for otherId, other in combatants do
+		local model = if otherId ~= id then modelInPlay(other) else nil
+		if model and not model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) and not isIntangible(other, now) then
+			local x, y = other.position()
+			table.insert(targets, { id = otherId, x = x, y = y, hurtbox = other.character.hurtbox, grabbable = false })
+		end
+	end
+	return targets
 end
 
 -- Cette méthode permet de traiter une saisie annoncée lorsqu'un client dit avoir attrapé une cible : la saisie
@@ -567,7 +851,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	end
 	local model = modelInPlay(target)
 	local now = nowTicks()
-	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or attack.struck[target.id] then
+	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or attack.struck[target.id] ~= nil then
 		refuse(Reasons.OutOfRange)
 		return
 	elseif holds[attacker.id] then
@@ -610,7 +894,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	local hold = Defense.newHold(attacker.id, target.id, attack.facing, now, limit)
 	holds[attacker.id] = hold
 	heldBy[target.id] = attacker.id
-	attack.struck[target.id] = true
+	attack.struck[target.id] = { [1] = true }
 	-- Saisi, le bouclier tombe
 	local entry = guards[target.id]
 	if entry and entry.guard.up then
@@ -890,6 +1174,7 @@ function CombatService.unregister(id: string, player: Player?)
 	releaseLedge(id)
 	ledgeGrabs[id] = nil
 	ledgeAttackAt[id] = nil
+	thrown[id] = nil
 	if player then
 		playerIds[player] = nil
 		attacks[player] = nil
@@ -989,11 +1274,15 @@ function CombatService.start(stage: StageTypes.Stage)
 			onAirDodge(player, attacker, first)
 		elseif action == CombatConfig.ACTION_LEDGE then
 			CombatService.ledge(attacker, first, second, third)
+		elseif action == CombatConfig.ACTION_EXPLODE then
+			onExplode(attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_END then
 			local model = attacker.model()
 			if model then
 				model:SetAttribute(CombatConfig.MOVE_ATTRIBUTE, "")
 			end
+			-- Coup interrompu : l'objet qu'il devait lancer ne part pas
+			pruneThrown(attacker.id, nowTicks(), true)
 		end
 	end)
 	event.Parent = ReplicatedStorage

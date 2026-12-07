@@ -1,7 +1,9 @@
 -- Mannequin de test (Studio seulement) : un deuxième combattant sans entrées, simulé par le serveur avec la même
 -- machine à états que les joueurs (Shared.Combat.Fighter). Il encaisse les coups, est éjecté, sort des limites et
 -- réapparaît ; la caméra le cadre. On le pilote par ses attributs (PlanePosition, Enabled, DebugPercent,
--- Participant, DebugShield) ou par les touches de debug du client. Voir docs/stage-camera.md et docs/combat.md.
+-- Participant, DebugShield, DebugBehavior) ou par les touches de debug du client. Il peut aussi attaquer de
+-- lui-même (DebugBehavior, issue #29) : ses coups sont détectés et appliqués par le serveur. Voir
+-- docs/stage-camera.md et docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,6 +17,7 @@ local EjectionMeter = require(ReplicatedStorage.Shared.Combat.EjectionMeter)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
@@ -107,6 +110,8 @@ function TestDummy.start(stage: Types.Stage)
 	local model, root = createModel()
 	local state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
 	local accumulator = 0
+	-- Ticks simulés depuis le départ : cadence des actions de son comportement de debug
+	local simulated = 0
 	-- Dernier état du bouclier annoncé aux clients ("up", "break" ou nil)
 	local announcedShield: string? = nil
 	local meter = EjectionMeter.new()
@@ -121,6 +126,7 @@ function TestDummy.start(stage: Types.Stage)
 	model:SetAttribute(DebugConfig.DUMMY_PARTICIPANT_ATTRIBUTE, true)
 	model:SetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE, 0)
 	model:SetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE, false)
+	model:SetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE, "")
 	model:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, ROOT_HEIGHT)
 	model:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, character.id)
 
@@ -269,6 +275,49 @@ function TestDummy.start(stage: Types.Stage)
 				DebugConfig.DUMMY_SHIELD_ATTRIBUTE,
 				model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) ~= true
 			)
+		elseif action == "behavior" then
+			local behaviors = DebugConfig.DUMMY_BEHAVIORS
+			local index = table.find(behaviors, model:GetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE)) or 1
+			local following = behaviors[index % #behaviors + 1]
+			model:SetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE, following)
+			print(string.format("[mannequin] comportement : %s", if following == "" then "rien" else following))
+		end
+	end
+
+	-- Cette méthode permet d'ajouter aux entrées du mannequin l'action de son comportement de debug lorsque son
+	-- intervalle est écoulé (`tick` : ticks simulés depuis le départ) : un Coup d'élan vers le joueur le plus proche
+	-- (direction tenue le tick de l'appui seulement).
+	local function addBehavior(input: any, tick: number)
+		local behavior = model:GetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE)
+		if tick % DebugConfig.DUMMY_ACTION_PERIOD_TICKS ~= 0 then
+			return
+		elseif behavior == "attack" then
+			local nearest, best = nil, math.huge
+			for _, target in CombatService.targetsFor(COMBATANT_ID) do
+				local distance = math.abs(target.x - state.body.x)
+				if distance < best then
+					nearest, best = target, distance
+				end
+			end
+			input.attack = true
+			input.attackPressed = true
+			if nearest then
+				input.moveX = if nearest.x >= state.body.x then 1 else -1
+			end
+		end
+	end
+
+	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est
+	-- simulé : il se fige (arrêt sur image), le serveur applique le coup à la cible (bouclier compris).
+	local function strike(tuning)
+		local slot = state.moveId
+		if not slot or not combatant then
+			return
+		end
+		local label = string.format("%s de %s", character.moves[slot].label, DISPLAY_NAME)
+		for _, hit in Fighter.detectHits(state, character, CombatService.targetsFor(COMBATANT_ID)) do
+			state = Fighter.registerHit(state, hit.id, Knockback.hitlag(hit.hit, tuning), hit.group)
+			CombatService.serverHit(combatant, hit.id, hit.hit, state.body.facing, label)
 		end
 	end
 
@@ -350,14 +399,21 @@ function TestDummy.start(stage: Types.Stage)
 		ticks, accumulator =
 			FixedTimestep.advance(accumulator, dt, MovementConfig.TICK_DURATION, MovementConfig.MAX_TICKS_PER_FRAME)
 		local tuning = CombatTuning.current()
-		local input = table.clone(
-			if model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) == true then SHIELD_INPUT else NO_INPUT
-		) :: any
+		local held = if model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) == true then SHIELD_INPUT else NO_INPUT
 		-- Un rebord tenu par un joueur ne s'attrape pas (un seul combattant par rebord)
-		input.blockedLedges = CombatService.blockedLedges(COMBATANT_ID)
+		local blocked = CombatService.blockedLedges(COMBATANT_ID)
 		for _ = 1, ticks do
 			local previous = state
+			simulated += 1
+			local input = table.clone(held) :: any
+			input.blockedLedges = blocked
+			addBehavior(input, simulated)
 			state = Fighter.step(state, input, character, stage, tuning)
+			-- Coup lancé : annoncé aux clients (poses), puis ses coups portés
+			if state.moveId and state.moveSeq ~= previous.moveSeq then
+				CombatService.announceMove(model, state.moveId)
+			end
+			strike(tuning)
 			-- Rebord : accroche et lâcher annoncés au combat, qui tient l'occupant de chaque rebord
 			local kind, platform, side = Fighter.ledgeEvent(previous, state)
 			if kind and combatant then

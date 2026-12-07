@@ -21,6 +21,9 @@ export type Hit = {
 	-- Vrai : la cible part du côté où elle se trouve par rapport à l'attaquant, plutôt que selon son regard
 	-- (coup qui frappe tout autour)
 	away: boolean?,
+	-- Éjection fixe (studs/s) : remplace la formule (ni pourcentage, ni dégâts, ni poids, ni force globale). Sert aux
+	-- coups multiples, dont les premiers coups doivent garder la cible devant l'attaquant (issue #29)
+	setKnockback: number?,
 }
 
 -- Zone qui touche. `x`, `y` : centre par rapport aux pieds de l'attaquant, x vers l'avant (son regard), y vers le haut.
@@ -37,6 +40,82 @@ export type Hitbox = {
 	to: number?,
 	-- Remplace `hit` du coup pour cette zone (zone plus forte ou plus faible que les autres)
 	hit: Hit?,
+	-- Coups multiples (issue #29) : une cible est touchée une fois par groupe (1 par défaut). Des zones de groupes
+	-- différents, à des ticks différents, la touchent chacune une fois
+	group: number?,
+}
+
+-- Segment de déplacement imposé à l'auteur d'un coup (issue #29 : spécial haut ; la dash attack pourra s'en servir).
+-- Pendant les ticks `from` à `to` du coup, la gravité ne s'applique pas : `vy` est la vitesse verticale tenue (un vy
+-- positif fait décoller du sol). Horizontalement, `vx` impose une vitesse vers l'avant (le regard) ; sans `vx`, la
+-- direction tenue mène la vitesse vers ±`drift` à `driftAcceleration` studs/s² (contrôle léger). Au dernier tick du
+-- segment, la vitesse verticale devient `vy` × `carry` (0 par défaut : arrêt net), puis la gravité reprend.
+export type Motion = {
+	from: number,
+	to: number,
+	vx: number?,
+	vy: number?,
+	drift: number?,
+	driftAcceleration: number?,
+	carry: number?,
+}
+
+-- Explosion de zone (issue #29, révision du kit : fusée et bombe du Novice ; réutilisable par tout personnage) :
+-- cercle de rayon `radius` (studs) centré sur l'objet qui explose. Tout combattant dont la boîte touchée recoupe le
+-- cercle prend `hit`, éjecté loin du centre (côté où il se trouve, angle de `hit`) ; le lanceur aussi si
+-- `hurtsOwner`. Règles en fonctions pures dans Shared.Combat.Explosion.
+export type ExplosionDef = {
+	radius: number,
+	hit: Hit,
+	hurtsOwner: boolean?,
+	-- Rendu provisoire : couleur de la sphère (RVB 0-255) et durée de l'effet (secondes)
+	visual: { color: { number }, duration: number },
+}
+
+-- Objet de combat lancé par un coup et qui lui survit (issue #29 : la fusée et la bombe du Novice). Il vole seul, en
+-- fonctions pures (Shared.Combat.Projectile), et finit en touchant le stage, un combattant (`contact`), en sortant des
+-- limites ou au bout de sa durée de vie ; il explose alors (`explosion`), sauf hors des limites. Un objet qui se pose
+-- (`rests`) reste au sol jusqu'au bout de sa durée de vie (minuterie). Positions en studs par rapport aux pieds du
+-- lanceur (x vers son regard), vitesses en studs/s.
+export type ProjectileDef = {
+	label: string,
+	-- Tick du coup où l'objet part, et position de son centre à ce moment
+	spawnTick: number,
+	x: number,
+	y: number,
+	-- Vitesse de départ (vers l'avant, vers le haut), gravité (studs/s²) et vitesse de chute maximale
+	vx: number,
+	vy: number,
+	gravity: number,
+	maxFallSpeed: number,
+	-- Boîte de l'objet (de part et d'autre de son centre) : collisions avec le stage et combattants touchés
+	halfWidth: number,
+	halfHeight: number,
+	-- Durée de vie maximale (ticks) : portée d'un objet qui vole, minuterie d'un objet qui se pose
+	lifetime: number,
+	-- Vrai : il finit en touchant un combattant (autre que son lanceur)
+	contact: boolean?,
+	-- Vrai : posé sur le dessus d'un bloc, il y reste (immobile) au lieu de finir
+	rests: boolean?,
+	-- Vrai : au plus un objet de ce coup en jeu par combattant ; le coup ne part pas tant qu'il y est
+	single: boolean?,
+	explosion: ExplosionDef,
+	-- Rendu provisoire : sorte d'objet (le client sait la dessiner : "Rocket", "Bomb"), taille (studs, x vers l'avant),
+	-- couleur principale (RVB 0-255)
+	visual: {
+		kind: string,
+		size: { number },
+		color: { number },
+	},
+}
+
+-- Redescente d'un spécial haut (issue #29 : gravity coil) : après son déplacement imposé et pendant la chute
+-- impuissante qui suit, gravité et vitesse de chute maximale multipliées (flottement), contrôle horizontal en l'air
+-- multiplié (vitesse maximale et accélération).
+export type Float = {
+	gravityScale: number,
+	maxFallSpeed: number,
+	driftScale: number,
 }
 
 -- Pose provisoire : rotation de chaque articulation du rig, en degrés autour de x, y, z, suivie pour certaines d'un
@@ -84,6 +163,20 @@ export type Move = {
 	chargeable: boolean?,
 	-- Pose tenue pendant la charge (coup chargeable seulement)
 	chargePose: Pose?,
+	-- Spéciaux (issue #29). `anywhere` : utilisable au sol comme en l'air ; en l'air il garde l'élan et dérive, au
+	-- sol il glisse sur l'élan ; passer de l'un à l'autre ne l'interrompt pas, sauf `landingLag` donné (il s'arrête
+	-- alors à l'atterrissage, avec cette récupération)
+	anywhere: boolean?,
+	-- Déplacement imposé à l'auteur, segment par segment
+	motion: { Motion }?,
+	-- Vrai : fini en l'air, le combattant tombe sans pouvoir agir jusqu'au sol, à un rebord ou à un coup reçu
+	helpless: boolean?,
+	-- Vrai : il peut s'accrocher à un rebord pendant la récupération du coup, en descente
+	grabsLedge: boolean?,
+	-- Objet lancé par le coup (le coup lui-même n'a ni `hit` ni zone)
+	projectile: ProjectileDef?,
+	-- Redescente flottante après le déplacement imposé et pendant la chute impuissante (spécial haut)
+	float: Float?,
 }
 
 -- Impulsion de direction (touche fraîchement pressée, stick donné d'un coup) : de côté (`sign` : 1 vers +X, -1
@@ -201,6 +294,17 @@ export type LedgeStats = {
 	attackIntangible: number,
 }
 
+-- Réglages des spéciaux (Shared.SpecialConfig.SPECIAL par défaut, issue #29) : facteurs appliqués aux valeurs du kit
+-- de chaque personnage, que les préréglages font varier sans recopier le kit.
+export type SpecialStats = {
+	-- Spécial haut : vitesse des segments de montée multipliée (la hauteur gagnée suit à peu près son carré)
+	upRiseScale: number,
+	-- Spécial haut : gravité et vitesse de chute maximale de la redescente flottante multipliées
+	floatFallScale: number,
+	-- Spécial neutre : vitesse de l'objet lancé multipliée, sa durée de vie divisée d'autant (portée inchangée)
+	neutralSpeedScale: number,
+}
+
 -- Réglages globaux que les préréglages de debug font varier (CombatConfig.TUNING par défaut)
 export type Tuning = {
 	knockbackScale: number,
@@ -209,6 +313,7 @@ export type Tuning = {
 	grab: GrabStats,
 	dodge: DodgeStats,
 	ledge: LedgeStats,
+	special: SpecialStats,
 }
 
 return {}

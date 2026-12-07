@@ -174,6 +174,19 @@ local Novice: Types.Character = {
 			LeftKnee = { -80, 0, 0 },
 			RightKnee = { -80, 0, 0 },
 		},
+		-- Chute impuissante après le gravity coil (issue #29) : bras en l'air (le coil reste dans la main droite),
+		-- corps relâché, jambes ballantes
+		Helpless = {
+			Waist = { -10, 0, 0 },
+			Neck = { -20, 0, 0 },
+			LeftShoulder = { 165, 0, 25 },
+			RightShoulder = { 165, 0, -25 },
+			LeftElbow = { 25, 0, 0 },
+			RightElbow = { 25, 0, 0 },
+			LeftHip = { 15, 0, 0 },
+			RightHip = { -10, 0, 0 },
+			RightKnee = { -35, 0, 0 },
+		},
 	},
 }
 

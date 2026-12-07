@@ -8,12 +8,13 @@ dernier en jeu gagne. Puis le bouclier (issue #18, section « Bouclier »), la d
 (issue #28, section « Smashes et charge »), et le terme en dégâts de la formule d'éjection, avec les dégâts du kit
 alignés sur les ordres de grandeur du genre (issue #36, section « Dégâts et éjection »), puis la roulade, l'esquive
 aérienne, la saisie et les projections (issue #30, sections « Prises » et « Esquives »), puis l'accroche au rebord
-(issue #22, section « Accroche au rebord »). Pas encore : spéciaux, bots, menus, autorité serveur du déplacement
-(issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
+(issue #22, section « Accroche au rebord »), puis les trois spéciaux (issue #29, section « Attaques spéciales »).
+Pas encore : bots, menus, autorité serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont
+conçus pour ce jeu.
 
 La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code ;
 l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu cette action parmi celles du rebord).
-18 sont remplis. La section suivante dit lesquels et ce qu'il reste.
+21 sont remplis (tous sauf `Shield`, action du moteur). La section suivante dit lesquels.
 
 ## Architecture
 
@@ -30,6 +31,9 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Shared.Combat.Shield`, `Shared.ShieldConfig` | Pur : coup bloqué, casse, taille de la bulle, réserve vue par le serveur ; réglages du bouclier |
 | `Shared.Combat.Defense`, `Shared.DefenseConfig` | Pur : portée de saisie, durée du maintien, place de la cible tenue, projection, fenêtres intangibles, maintien tenu par le serveur (matraquage compté) ; réglages des prises et des esquives |
 | `Shared.Combat.Ledge`, `Shared.LedgeConfig` | Pur : rebords d'un stage, détection de l'accroche, trajets pour quitter le rebord, intangibilité dégressive, contrôles du serveur ; réglages du rebord |
+| `Shared.Combat.Projectile` | Pur : objet lancé qui survit au coup (départ, vol, pose au sol, contact, fin et explosion, trajet rejoué par le serveur) |
+| `Shared.Combat.Explosion` | Pur : explosion de zone (combattants touchés, lanceur compris ou non, côté de l'éjection) |
+| `Shared.Combat.Special`, `Shared.SpecialConfig` | Pur : réglages en vigueur appliqués au kit (montée et redescente flottante du spécial haut, vitesse de l'objet du spécial neutre) ; réglages communs des spéciaux |
 | `Shared.Combat.Match` | Pur : vies, élimination, fin de partie, vainqueur |
 | `Shared.Combat.EjectionMeter` | Pur : relevé d'une éjection (sonde, outil de mesure) |
 | `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
@@ -38,6 +42,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Client.PoseController` | Joue les poses provisoires de tous les combattants |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
+| `Client.SpecialDisplay` | Effets des spéciaux : fusée en vol, bombe qui clignote, explosions, gravity coil dans la main |
 | `Server.CombatService` | Reçoit les annonces, les valide, calcule dégâts et éjection |
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
 | `Server.FighterSpawner` | Vie perdue hors limites, réapparition invulnérable, spectateur une fois éliminé |
@@ -64,7 +69,7 @@ Deux niveaux, donc : `Shared.Combat.Moves` tient la structure commune (`Slots`, 
 | Attaques au sol | `GroundNeutral`, `TiltForward`, `TiltUp`, `TiltDown` | implémentés |
 | | `DashAttack`, `SmashForward`, `SmashUp`, `SmashDown` | implémentés (issue #28), smashes chargeables |
 | Attaques aériennes | `AirNeutral`, `AirForward`, `AirBack`, `AirUp`, `AirDown` | implémentés |
-| Attaques spéciales | `SpecialNeutral`, `SpecialUp`, `SpecialDown` | réservés (issue #29) |
+| Attaques spéciales | `SpecialNeutral`, `SpecialUp`, `SpecialDown` | implémentés (issue #29), section « Attaques spéciales » |
 | Actions défensives et prises | `Shield` | action commune du moteur, pas un coup du kit (section « Bouclier ») ; l'esquive aérienne aussi, sans emplacement (section « Esquives ») |
 | | `DodgeRoll`, `Grab`, `ThrowForward`, `ThrowBack` | implémentés (issue #30) |
 | Rebord | `LedgeAttack` | implémenté (issue #22) : lancé par le moteur à la fin de la remontée, pas par `Moves.select` |
@@ -77,14 +82,13 @@ refuse toujours un emplacement inconnu. Un emplacement réservé mais vide se tr
 `Moves.filledSlots(kit)` donne, dans l'ordre du moveset, ceux que le kit remplit (c'est ce que parcourt
 `tools/measure-combat.luau`).
 
-Ce que la structure réserve mais que le moteur ne sait pas encore faire — à traiter avec l'issue de chaque catégorie,
-pas avant :
+Ce que les spéciaux ont ajouté au moteur (issue #29), réutilisable par les autres emplacements :
 
-- **Entrées** : les spéciaux demandent un bouton à eux (`K`, `B`, réservés).
-- **Coup qui déplace son auteur** : `Types.Move` décrit des zones, pas un déplacement imposé. Le spécial haut, qui sert
-  de récupération, en a besoin — et touche donc `Shared.Movement`.
-- **`air`** : `validate` exige que `air` soit vrai pour les seuls emplacements préfixés `Air`. Un spécial utilisable au
-  sol comme en l'air ne rentrera pas dans cette règle telle quelle.
+- **Entrées** : la touche spéciale (`K`, bouton `B`) et son tampon (`SPECIAL_BUFFER_TICKS`).
+- **Coup qui déplace son auteur** : `Types.Move.motion`, des segments de déplacement imposé (section « Attaques
+  spéciales »). La Ruée pourrait s'en servir pour une poussée propre ; elle n'a pas été touchée (ressenti validé).
+- **Au sol comme en l'air** : `air` reste réservé aux emplacements préfixés `Air` ; un spécial porte `anywhere`
+  (`Moves.validate` le réserve aux spéciaux).
 
 ## Format d'un coup
 
@@ -103,6 +107,8 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `pose` | Pose provisoire : rotation de chaque articulation en degrés |
 | `travel` | Roulade seulement : distance (studs) parcourue pendant la préparation et la fenêtre active (intangible) |
 | `holdDistance`, `pummel` | Saisie seulement : écart (studs) entre les pieds du teneur et ceux de la cible tenue ; petit coup du maintien (`startup`, `active`, `recovery`, `damage`, `hitlag`, `pose`) |
+| `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
+| `projectile`, `float` | Spéciaux : objet lancé qui explose (`Types.ProjectileDef`, le coup lui-même n'a alors ni `hit` ni zone) ; redescente flottante (`Types.Float`) |
 
 `Moves.validate` contrôle la forme de chaque emplacement : un coup frappe (`hit` et au moins une zone), la roulade a
 `travel` et ni `hit` ni zone, la saisie a sa zone, `holdDistance` et `pummel` mais pas de `hit`, une projection a
@@ -117,13 +123,17 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 - Une zone peut porter `from` et `to` (ticks du coup pendant lesquels elle touche, par défaut toute la fenêtre active ;
   comptés sans la charge, qui les décale) et son propre `hit` (zone plus forte ou plus faible). La première zone de la
   liste qui recouvre la cible décide.
+- **Coups multiples** (issue #29) : une zone porte un `group` (1 par défaut) ; un coup touche chaque cible une fois
+  **par groupe** (`Fighter.State.struck` et le serveur retiennent les groupes). `setKnockback` donne une éjection fixe
+  (ni pourcentage, ni dégâts, ni poids, ni force globale) : elle garde la cible devant l'attaquant entre deux coups.
 
 `Moves.validate(kit)` liste les incohérences ; un test valide le kit de chaque personnage du registre.
 
 ## Kit du premier personnage (`Characters.Novice`)
 
-Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le kit remplit 18 emplacements, dont la
-roulade, la saisie, les deux projections (tableau plus bas) et l'attaque de remontée (section « Accroche au rebord »).
+Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le kit remplit 21 emplacements, dont la
+roulade, la saisie, les deux projections (tableau plus bas), l'attaque de remontée (section « Accroche au rebord ») et
+les trois spéciaux, Fusée, Gravity coil et Bombe (section « Attaques spéciales »).
 Les 13 coups :
 `GroundNeutral` (Direct), `TiltForward` (Coup d'élan), `TiltUp` (Montant), `TiltDown` (Balayage), `DashAttack` (Ruée),
 `SmashForward` (Frappe lourde), `SmashUp` (Coup de bélier), `SmashDown` (Grand balayage), `AirNeutral` (Toupie),
@@ -210,6 +220,13 @@ Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 1
 - **Esquive aérienne** : bouclier **pressé** en l'air (un bouclier tenu depuis le sol ne la déclenche pas en sautant),
   dans la direction tenue au moment de l'appui (huit directions, haut = touches de saut qui sont aussi haut). Une
   seule par passage en l'air.
+- **Spécial** (issue #29) : touche `K`, bouton `B`, au sol comme en l'air ; haut tenu le spécial haut, bas tenu le
+  spécial bas, sinon le spécial neutre (une direction de côté tourne le combattant vers elle : pas de spécial latéral).
+  Même tampon que l'attaque, passe avant un coup pressé au même moment, annule un saut en préparation (`Z` puis `K`
+  donne le coil depuis le sol). Haut ou bas pressé au plus `SPECIAL_LATE_TICKS` (2) ticks **après** `K` change le
+  spécial neutre lancé en spécial haut ou bas (`Moves.canUpgrade`, accepté par le serveur) : au clavier, `Z` et `K`
+  presque ensemble donnent le coil dans les deux ordres, sans consommer le saut en l'air. Ni depuis le bouclier, ni
+  depuis le rebord, ni pendant la chute impuissante ; le spécial bas, pas tant que sa bombe est en jeu.
 - **Pendant le maintien** : attaque = petit coup ; direction (tenue ou impulsion) vers le regard = projection avant,
   à l'opposé = projection arrière. La direction tenue au moment où la saisie attrape ne compte qu'une fois relâchée
   (sinon une saisie en marchant projetterait aussitôt). Tenu, chaque appui (attaque, saut, bouclier, saisie,
@@ -265,6 +282,9 @@ N ticks exactement).
 | `AirDodge`, `DodgeLand` | Esquive aérienne (jusqu'au bout de sa fin), récupération si elle touche le sol | Aucun |
 | `LedgeHang` | Accroché à un rebord | Les façons de le quitter (section « Accroche au rebord ») |
 | `LedgeClimb`, `LedgeRoll`, `LedgeJump` | Remontée (aussi avant l'attaque de remontée), roulade de remontée, le temps de se hisser avant le saut | Aucun ; trajet imposé |
+| `Helpless` | Chute impuissante après le spécial haut, jusqu'au sol, au rebord ou à un coup reçu | Dérive seulement |
+
+Un spécial en cours porte le nom `Attack` au sol et `AirAttack` en l'air, selon l'endroit où il se trouve à ce tick.
 
 Un tick (`Fighter.step`), dans l'ordre :
 
@@ -274,11 +294,12 @@ Un tick (`Fighter.step`), dans l'ordre :
 4. **Tenu**, puis **libéré** (`releaseLag`), puis **il tient** (petit coup, projection).
 5. **Étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
 6. **Récupération d'atterrissage** (`landingLag`, après un coup aérien ou une esquive).
-7. **Esquive aérienne** en cours.
+7. **Esquive aérienne** en cours, puis **chute impuissante** (redescente flottante après le coil).
 8. **Baisse du bouclier** (relâché sans saut).
 9. **Coup** en cours, sinon **bouclier** tenu (saut excepté ; roulade ou saisie depuis le bouclier), sinon esquive
-   aérienne (bouclier pressé en l'air), sinon saisie, sinon départ d'un coup si le tampon est ouvert. Un coup au sol
-   s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage.
+   aérienne (bouclier pressé en l'air), sinon saisie, sinon spécial, sinon départ d'un coup si le tampon est ouvert.
+   Un coup au sol s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage ;
+   un spécial continue (sauf le coil, qui s'arrête à l'atterrissage).
 10. Sinon **déplacement libre** (`Movement.step`).
 11. **Rebord** : après la prise (point 4), accroché (ou en train de le quitter) ; et en fin
     de tick, un combattant libre (ou en esquive aérienne) qui passe à portée d'un rebord libre en tombant s'y accroche.
@@ -614,6 +635,170 @@ client annonce `ledge` (sorte, bloc, côté) à chaque accroche et à chaque fa�
   n'y a plus rien) : pose (`Client.PoseController`), cible ignorée pendant l'intangibilité, non saisissable
   accrochée, rebord bloqué tant que la sorte est `Hang`.
 
+## Attaques spéciales
+
+Issue #29. Référence de genre : Super Smash Bros Ultimate ; on en reprend les comportements et les ordres de
+grandeur, jamais les valeurs ni le kit d'un personnage. Décisions de l'utilisateur (2026-12-07) : chaque personnage a
+un **thème** qui habille ses spéciaux. Celui du Novice, révisé le même jour après un premier playtest (moteur et
+ressenti validés, mais la Brique, le Ressort et la Bulle ne faisaient pas assez « univers Roblox ») : **l'équipement
+des parties classiques de combat à coups de briques**. Le contre et la brique ont été retirés. Poses provisoires qui
+rappellent le thème (#12 pour les animations). Touche `K`, bouton `B`, direction tenue pour choisir (section
+« Entrées »).
+
+| Emplacement | Nom | Entrée | Prép. / active / récup. | Ce qu'il fait |
+|---|---|---|---|---|
+| `SpecialNeutral` | Fusée | `K` | 14 / 2 / 20 (0,60 s) | Tire au tick 15 une fusée qui file droit, lentement (22 studs/s), et explose au contact d'un combattant ou du stage, ou au bout de 1,5 s (35 studs) |
+| `SpecialUp` | Gravity coil | haut + `K` | 4 / 4 / 26 | Saut très haut (+20,5 studs), le coil tenu dans la main droite, frappe légère au départ (6 dégâts), puis redescente flottante en chute impuissante |
+| `SpecialDown` | Bombe | bas + `K` | 8 / 2 / 16 (0,43 s) | Pose au tick 9 une bombe devant soi (ou la lâche en l'air : elle tombe et se pose) ; elle clignote de plus en plus vite et explose 2 s plus tard, poseur compris. Une seule à la fois |
+
+### Gravity coil (spécial haut) : déplacement imposé, redescente flottante et chute impuissante
+
+- **Déplacement imposé** (`Types.Motion`, générique) : pendant les ticks `from` à `to` d'un segment, la gravité ne
+  s'applique pas, `vy` est tenue (un vy positif fait décoller), la vitesse horizontale est imposée (`vx`) ou menée
+  par la direction tenue vers ±`drift` (contrôle léger) ; au dernier tick, `carry` × vy reste, puis la gravité
+  reprend (`Fighter` : `stepMotion`). Coil : ticks 1 à 4 ramassé (en l'air la chute s'arrête), ticks 5 à 14 saut à
+  60 studs/s (× `upRiseScale` du réglage en vigueur), dérive ±10 studs/s (accélération 80), la moitié de la vitesse
+  gardée à la fin : le sommet vient pendant la redescente flottante, 0,93 s après l'appui.
+- **Frappe au départ** : une zone ronde autour du corps (rayon 2,3, centre 2,8 au-dessus des pieds) pendant la
+  fenêtre active (ticks 5 à 8) : 6 dégâts, 80°, 34 + 30. Elle soulève sans sortir (5,4 studs d'éloignement à 0 %,
+  17,3 à 100 %).
+- **Redescente flottante** (`Types.Float`, champ `float` du coup) : après le dernier segment imposé et pendant la
+  chute impuissante qui suit, gravité × 0,35 (× `floatFallScale`), chute plafonnée à 13 studs/s (× `floatFallScale`),
+  contrôle en l'air × 0,4 (vitesse maximale et accélération). Stats dérivées par `Special.floatStats`, en cache.
+  Première version à × 0,8 de contrôle : saut + coil ramenaient de 72 studs du bord (contre 36,7 au Ressort) ; × 0,4
+  garde un retour long (45,5) sans le rendre démesuré.
+- **Chute impuissante** (`helpless`) : fini en l'air, le combattant passe en `Helpless` (`helplessSlot` retient le
+  coup, pour sa redescente) : il dérive avec la direction tenue, mais ni saut, ni coup, ni spécial, ni esquive, ni
+  chute rapide. Elle s'arrête **au sol** (récupération de `HELPLESS_LANDING_TICKS`, 10 ticks), **à l'accroche d'un
+  rebord**, ou **quand il subit un coup** : c'est la recharge du spécial haut (décision de l'utilisateur). Atterri
+  pendant le coil lui-même (sur une plateforme), il s'arrête avec `landingLag` (12 ticks).
+- **Rebord** (`grabsLedge`) : pendant la récupération du coil (en redescente) comme pendant la chute impuissante, il
+  s'accroche au rebord. Lancé sous le bloc du stage, il bute contre le dessous et tombe (retour raté, comme dans le
+  genre).
+
+### Fusée et bombe (spéciaux neutre et bas) : objets de combat qui explosent
+
+`Shared.Combat.Projectile`, en fonctions pures, réutilisable par tout personnage (définition en données,
+`Types.ProjectileDef`, sous `projectile` dans le coup) : départ devant le lanceur au tick `spawnTick`, vol tick par
+tick (gravité, chute maximale), puis fin : au contact d'un combattant (`contact`), sur le dessus d'un bloc
+(plateforme traversable comprise) ou contre le côté ou le dessous d'un bloc plein, hors des limites d'éjection, ou au
+bout de `lifetime`. Un objet qui se pose (`rests`) reste immobile sur le dessus d'un bloc (et ne glisse plus contre
+un mur) jusqu'au bout de sa durée de vie : c'est sa minuterie. **Tout objet explose à sa fin, sauf hors des
+limites** (`Projectile.explodes`) ; le coup qui le lance n'a ni `hit` ni zone (`Moves.validate` exige l'explosion).
+
+- **Fusée** : part à 1,8 stud devant et 3,4 au-dessus des pieds (hauteur d'épaule : elle touche un adversaire
+  debout), 22 studs/s (× `neutralSpeedScale`, moins vite que la course), sans gravité, 90 ticks de vie (÷
+  `neutralSpeedScale` : portée de 35 studs quel que soit le réglage). Boîte de 2 × 0,7 studs. Contact : elle finit
+  sur le premier combattant qu'elle touche (pas son tireur).
+- **Bombe** : part à 1,4 stud devant les pieds, centre à 0,8 au-dessus (posée tout de suite au sol), sans vitesse,
+  gravité 90 (lâchée de 20 studs, elle se pose en 0,68 s), boîte de 1,6 × 1,6 studs, minuterie de 120 ticks (2 s)
+  comptée depuis son départ, sans contact. **Une seule à la fois** (`single`) : `Fighter.State.objectTicks` compte la
+  durée de vie de la bombe en jeu, `Fighter.canSpecial` refuse le spécial bas tant qu'elle court (l'appui est
+  perdu) ; `Fighter.objectGone` la rend aussitôt si elle sort des limites avant. Choix évident appliqué (comme les
+  bombes du genre) : pas de deuxième bombe qui remplacerait la première.
+
+**Explosion de zone** (`Shared.Combat.Explosion`, `Types.ExplosionDef`, sous `explosion` dans l'objet), commune à la
+fusée et à la bombe et réutilisable : un cercle de rayon `radius` centré sur l'objet touche chaque combattant dont la
+boîte le recoupe (`Explosion.touches` : point de la boîte le plus proche du centre) ; le lanceur seulement si
+`hurtsOwner` (`Explosion.targets`). L'éjection (`hit`, `away`) part **loin du centre** (`Explosion.side`) ; pile au
+centre, dans le sens de l'objet.
+
+| Explosion | Rayon | Touche son lanceur | Dégâts | Angle | Base + croissance |
+|---|---|---|---|---|---|
+| Fusée | 3,5 studs | non | 9 | 50° | 20 + 38 |
+| Bombe | 4,5 studs | oui | 12 | 60° | 24 + 44 |
+
+- Le client du lanceur fait voler ses objets (`Client.CombatController`) ; à la fin d'un objet qui explose, il
+  cherche les combattants dans la zone (lui compris pour la bombe) et envoie `explode` (emplacement du coup, âge de
+  l'objet, combattants touchés). Le lanceur n'est pas figé (l'objet vole seul).
+- Le serveur retient chaque objet à l'annonce du coup (emplacement, pieds du lanceur, regard, heure de départ, objet
+  au réglage en vigueur) et **rejoue son trajet** (`Projectile.replay`) : il retrouve l'objet dont l'âge annoncé est
+  le sien (`WINDOW_TOLERANCE_TICKS`, 12, près), refuse une explosion plus tardive que la fin de son trajet (ou, sans
+  contact, qui n'est pas à cette fin), et place l'explosion là où le trajet rejoué arrive à cet âge. Chaque combattant
+  signalé (8 au plus) la prend s'il est dans la zone vue par le serveur, `RANGE_TOLERANCE` (8 studs) près ; le
+  lanceur d'une bombe la prend dès que le serveur le voit dans la zone, **qu'il se soit signalé ou non**. Un bouclier
+  levé la bloque (coup bloqué ordinaire). Un objet n'explose qu'une fois ; un coup remplacé ou interrompu avant son
+  départ ne lance rien. Le serveur refuse aussi une deuxième bombe tant que la première court (« objet déjà en jeu »).
+- Le serveur écrit `CombatExplosion` = `numéro:emplacement:x:y` sur le lanceur : les autres clients, qui rejouent ses
+  objets depuis l'annonce du coup (`CombatMove`), retirent le plus ancien de ce coup et montrent l'explosion à cet
+  endroit.
+
+### Rendu provisoire (`Client.SpecialDisplay`, thème des parties classiques à coups de briques)
+
+- **Fusée** : corps blanc de 2 × 0,7 studs couché dans le sens du vol, nez rond et ailerons bleus (couleur distincte
+  du mannequin, rouge), flamme orange qui vacille derrière, fumée (`Smoke`) qui reste en traînée.
+- **Bombe** : boule noire de 1,6 stud, mèche et étincelle jaune ; elle clignote en rouge (matière `Neon`), d'une
+  période de 0,5 s au départ à 0,07 s à la fin (environ 9 éclats en 2 s).
+- **Explosion** : l'explosion classique de Roblox (`Explosion`, pression nulle, aucune jointure cassée : rien que
+  l'image) et une sphère orange qui grandit jusqu'au diamètre de la zone et s'efface (0,35 s pour la fusée, 0,45 s
+  pour la bombe). Relevé en jeu : l'explosion classique domine l'image, la sphère se voit peu.
+- **Gravity coil** : un `SpringConstraint` visible (violet, 8 spires, 2,2 studs, sans raideur ni amortissement : aucun
+  effet physique) entre deux points de la main droite, dans l'axe de la main : il suit la pose sans calcul. Montré
+  pendant le coil et sa chute impuissante. La première version (ressort sous les pieds, placé d'après la position du
+  corps) flottait sous les pieds sur les captures.
+- Poses : Fusée (tube à l'épaule, deux bras devant), Gravity coil (bras droit tendu vers le haut), Bombe (accroupi,
+  bras qui pose), `Helpless` (bras en l'air, corps relâché).
+
+### Comparer des réglages en jeu (issue #29)
+
+Trois groupes de `Shared.CombatPresets` ont été comparés en jeu, puis retirés le 2026-12-07 : l'utilisateur a retenu
+**le préréglage A de chacun**, qui est le réglage en place (`Shared.SpecialConfig.SPECIAL`, facteurs à 1, aucune valeur
+du kit n'a changé). Plus de touche `V`, `N` ni `B` pour ces groupes, plus d'attribut de Workspace
+(`CoilHeightPreset`, `CoilFloatPreset`, `RocketSpeedPreset`).
+
+| Groupe | A (retenu) | B (écarté) | C (écarté) |
+|---|---|---|---|
+| Hauteur du gravity coil | × 1 : +20,5 studs | × 0,88 : +16,9 studs | × 1,12 : +24,4 studs |
+| Flottement du gravity coil | × 1 : chute à 13 studs/s | × 1,4 : 18,2 studs/s | × 0,75 : 9,8 studs/s |
+| Vitesse de la fusée | × 1 : 22 studs/s | × 0,7 : 15,4 studs/s | × 1,4 : 30,8 studs/s |
+
+`lune run tools/measure-specials.luau` ne mesure plus que le réglage en place (lignes « Réglage en place », identiques
+aux anciennes lignes A) ; pour comparer à nouveau, redéclarer un groupe sur `special` (voir « Comparer des réglages en
+jeu » plus haut).
+
+### Mesures
+
+`lune run tools/measure-specials.luau` (simulation) :
+
+| Mesure | Valeur |
+|---|---|
+| Coil, hauteur gagnée (en l'air au repos comme depuis le sol) | +20,47 studs (hauteur A), +16,88 (B), +24,36 (C) ; flottement B : +17,40, C : +24,04 ; saut en l'air : +11,44 |
+| Coil, sommet / chute impuissante | sommet 0,93 s après l'appui, chute impuissante à 0,58 s |
+| Coil, redescente du sommet à la hauteur de départ | 1,75 s (A), 1,12 s (flottement B), 2,62 s (flottement C) ; chute plafonnée à 13 / 18,2 / 9,8 studs/s |
+| Coil, direction tenue | 1,9 stud parcouru à la fin du saut imposé |
+| Coil, frappe sur une cible debout à 1,2 stud | 1 frappe au tick 5 (0,08 s), 6 dégâts ; éloignement 5,4 / 10,5 / 17,3 studs à 0 / 50 / 100 % |
+| Fusée | part 0,25 s après l'appui ; à vide, explose à 34,8 studs des pieds après 1,50 s (B : 2,15 s, C : 1,07 s, même portée) ; vol à 3,4 studs du sol |
+| Bombe | part 0,15 s après l'appui, posée à 1,4 stud devant ; explose 2,00 s après son départ (120 ticks) ; touche un combattant dont les pieds sont à 5,4 studs au plus de son centre |
+| Explosion de la fusée sur une cible inerte | 0 % : 3,1 studs (24 studs/s) ; 50 % : 9,3 (41) ; 100 % : 19,2 (57) |
+| Explosion de la bombe sur une cible inerte | 0 % : 4,7 studs (31 studs/s) ; 50 % : 12,6 (50) ; 100 % : 24,3 (70) |
+
+Distance maximale au bord (studs, pieds → bord) depuis laquelle on revient, parti au repos en l'air, direction du
+stage tenue, au meilleur moment (même méthode que `tools/measure-ledge.luau`) :
+
+| Préréglage | +10 : saut | +10 : coil seul | +10 : saut + coil | 0 : saut | 0 : coil seul | 0 : saut + coil | −10 : saut | −10 : coil seul | −10 : saut + coil |
+|---|---|---|---|---|---|---|---|---|---|
+| Hauteur A (en place) | 26,9 | 34,4 | 51,3 | 22,8 | 28,4 | 45,5 | 18,0 | 22,7 | 39,5 |
+| Hauteur B | 26,9 | 31,6 | 48,6 | 22,8 | 25,6 | 42,7 | 18,0 | 19,8 | 36,9 |
+| Hauteur C | 26,9 | 37,2 | 54,2 | 22,8 | 31,4 | 48,3 | 18,0 | 25,6 | 42,5 |
+| Flottement B | 26,9 | 25,6 | 41,9 | 22,8 | 21,4 | 37,5 | 18,0 | 17,2 | 33,4 |
+| Flottement C | 26,9 | 46,3 | 64,4 | 22,8 | 38,4 | 56,6 | 18,0 | 30,6 | 48,9 |
+
+À hauteur du sol, le saut en l'air puis le coil ramènent de 45,5 studs du bord (Ressort de la première version :
+36,7 ; saut + esquive aérienne : 33,1). Toutes les lettres restent au-dessus des 36,7 du Ressort.
+
+En jeu (playtest Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
+
+| Vérification | Résultat |
+|---|---|
+| `Z` puis `K` depuis le sol | +20,56 studs (simulation : +20,47), coil visible dans la main droite pendant la redescente |
+| Fusée sur le mannequin à 20 studs | « Fusée de manyonne sur Mannequin à 0 % : 0 % -> 9 % », 24,3 studs/s à 50°, 3,1 studs (= simulation) |
+| Fusée tirée à vide | vole droit, flamme et fumée en traînée (capture) |
+| Bombe posée, poseur resté à côté | « Bombe de manyonne sur manyonne à 0 % : 0 % -> 12 % », 31 studs/s à 60°, 4,7 studs (= simulation) |
+| Bombe entre le poseur et le mannequin | les deux touchés (+12 chacun), éjectés chacun de son côté (mannequin à 60°, poseur à 120°) |
+
+Non vérifié en jeu : la manette (`B`), deux joueurs réels (objets et explosions vus d'un autre client, latence), la
+deuxième bombe refusée et la recharge du coil au rebord (couvertes par les tests Lune).
+
 ## Vies et partie
 
 Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
@@ -656,6 +841,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | serveur → client | `release` | à l'un ou l'autre : prise finie sans projection (poussée x, ticks sans contrôle) |
 | client → serveur | `ledge` | accroche (`Hang`) ou façon de quitter le rebord (`Climb`, `Roll`, `Attack`, `Jump`, `Drop`), bloc, côté |
 | serveur → client | `ledgeRefused` | à celui qui s'est accroché à un rebord déjà tenu (annonces croisées) : bloc, côté |
+| client → serveur | `explode` | l'un de ses objets explose : emplacement du coup, âge de l'objet (ticks), combattants pris dans la zone (issue #29) |
 
 Déroulé : le client de l'attaquant simule son coup, cherche à chaque tick les cibles que recouvrent ses zones (là où
 il les voit), se fige tout de suite (arrêt sur image) et envoie `hit`. Le serveur valide, ajoute les dégâts, calcule
@@ -683,7 +869,8 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
-rebord »).
+rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
+explose.
 
 **Limites restantes** (à lever avec l'autorité serveur du déplacement, issue #7) :
 
@@ -707,6 +894,13 @@ rebord »).
 - La cible tenue est placée d'après la position du teneur vue par le serveur au moment de la saisie : une saisie
   en glissant (depuis une course) peut placer la cible à une fraction de stud de là où le teneur s'est arrêté chez
   lui.
+- Le serveur ne sait pas qui est au sol ni en chute impuissante (issue #7) : il n'empêche pas un client modifié de
+  relancer le coil sans attendre le sol (seul l'écart minimal entre deux coups compte). Le déplacement restant
+  simulé par le client, cela ne lui donne rien qu'il n'ait déjà.
+- Explosions : le serveur place l'objet d'après la position du lanceur à l'annonce du coup, pas au départ de l'objet
+  (quelques ticks plus tard) ; un client modifié peut faire exploser une fusée plus tôt sur son trajet (jamais plus
+  tard), ou ne pas signaler un adversaire touché. Le poseur d'une bombe, lui, est jugé par le serveur même s'il ne
+  se signale pas.
 
 ## Poses provisoires
 
@@ -729,6 +923,7 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît ; saisi, il reste tenu toute la durée du maintien (il ne matraque pas) |
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
+| `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien, ou `attack` (un Coup d'élan vers le joueur le plus proche toutes les 1,5 s, ses coups jugés par le serveur) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés, coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
@@ -749,13 +944,15 @@ réglages du bouclier). Le bandeau du haut de l'écran les affiche avec leur tou
 `Client.Debug.PresetSwitcher`). `A` est le réglage en place ; une fois le choix fait, reporter la valeur dans
 `CombatConfig.TUNING` ou `Shared.ShieldConfig` (ou dans les coups) et **retirer le groupe et sa touche**.
 
-**Aucun groupe en ce moment** : tous les choix sont faits, le bandeau ne montre rien (sauf un groupe de mouvement
-actif, `docs/movement.md`). La mécanique reste en place pour la prochaine question de ressenti
-(`Server.Debug.PresetService` crée toujours le RemoteEvent `DebugPreset`, `Shared.CombatTuning` résout une liste vide en
-`CombatConfig.TUNING`) ; un test la vérifie avec un groupe d'essai. Touches libres déjà utilisées et sans conflit :
-`V`, `B`, `N`. `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage avant de le retenir. Les
-facteurs de `Shared.DefenseConfig` (`rangeScale`, `throwScale`, `rollIntangibleScale`, à 1) permettent à un futur
-préréglage de moduler les valeurs du kit sans le recopier.
+Spéciaux (issue #29) : trois groupes comparés en jeu (hauteur et flottement du gravity coil, vitesse de la fusée),
+retirés le 2026-12-07 après le choix de l'utilisateur (A pour chacun ; section « Comparer des réglages en jeu (issue
+#29) »). Il ne reste **aucun groupe** : le bandeau ne montre rien (sauf un groupe de mouvement actif,
+`docs/movement.md`) et `Shared.CombatTuning` résout la liste vide en `CombatConfig.TUNING`. Un préréglage peut ne
+remplacer que des champs d'une table (`special = { upRiseScale = 1.12 }`) : plusieurs groupes règlent ainsi chacun un
+champ de la même table. Les facteurs de `Shared.SpecialConfig.SPECIAL` et de `Shared.DefenseConfig` (`rangeScale`,
+`throwScale`, `rollIntangibleScale`, à 1) permettent à un futur préréglage de moduler les valeurs du kit sans le
+recopier. `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage d'un groupe déclaré avant de le
+retenir.
 
 Prises et esquives (issue #30) : deux groupes comparés en jeu, touches `V` (prises) et `N` (esquives), retirés le
 2026-12-07 après le choix de l'utilisateur (prises A avec le maintien de B, esquives A) :
@@ -1100,16 +1297,18 @@ pour un autre, intangibilité vue d'un autre client).
   dégâts d'un coup change aussi sa puissance ; pour garder sa sortie, recalculer base et croissance (« Dégâts et
   éjection »). Ordres de grandeur des dégâts : ceux du kit `Novice` (tilts 10 à 14, smashes 16 à 18, aériens 9 à 15).
 - **Ajouter une zone** à un coup : une ligne dans `hitboxes`, placée dans la liste selon sa priorité.
-- **Remplir un emplacement réservé** (spécial) : l'ajouter à `Moves.REQUIRED`, dire dans
-  `Moves.select` quelles entrées le donnent, puis l'écrire dans le kit de chaque personnage — un emplacement exigé
-  mais absent fait échouer le test du registre. L'emplacement lui-même est déjà dans `Moves.Slots` et
-  `Moves.BY_CATEGORY` : voir « Structure du moveset » pour ce qui manque au moteur avant de pouvoir le remplir.
+- **Spéciaux d'un nouveau personnage** : les trois emplacements sont exigés. Le moteur sait faire un déplacement
+  imposé (`motion`), une chute impuissante (`helpless`), l'accroche pendant la récupération (`grabsLedge`), des coups
+  multiples (`group`, `setKnockback`), un objet lancé (`projectile`, rendu par sa `visual.kind` dans
+  `Client.SpecialDisplay` : une nouvelle sorte d'objet y demande son dessin), qui explose (`explosion`, au contact ou
+  à sa minuterie, lanceur compris ou non), un seul à la fois (`single`), et une redescente flottante (`float`). Un comportement
+  hors de ces briques demande d'étendre le moteur, de façon générique.
 - **Nouvelle catégorie ou nouvel emplacement hors structure** : la structure est arrêtée (issue #27). En sortir se
   décide avec l'utilisateur, pas en passant.
 - **Nouveau personnage** : `moves` (roulade, saisie et projections comprises), `hurtbox` et `poses` dans sa table
   (`Characters.Types.Character`), poses des états `Hold`, `Held`, `GrabRelease`, `AirDodge`, `Helpless`,
   `DodgeLand` et celles du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`) comprises, et
-  l'attaque de remontée (`LedgeAttack`) dans son kit. Le moteur ne change pas.
+  l'attaque de remontée (`LedgeAttack`) et les trois spéciaux dans son kit. Le moteur ne change pas.
 
 ## Pièges
 
@@ -1192,9 +1391,9 @@ pour un autre, intangibilité vue d'un autre client).
 
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
-- **Le retour vers le stage reste court** : un saut en l'air, 19 studs/s en l'air, l'esquive aérienne et l'accroche
-  au rebord. Parti au repos à hauteur du sol, on revient d'au plus 22,7 studs du bord (33,1 avec l'esquive) au
-  préréglage A, contre 16,6 (27,2) sans accroche. Le spécial haut (issue #29) reste le vrai moyen de récupération.
+- **Retour vers le stage** : un saut en l'air, 19 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le
+  gravity coil (issue #29). Parti au repos à hauteur du sol, on revient d'au plus 22,7 studs du bord au saut seul,
+  33,1 avec l'esquive, 45,5 avec le coil (section « Attaques spéciales »).
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
 - **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas de poussée pour l'attaquant qui frappe un
@@ -1203,6 +1402,7 @@ pour un autre, intangibilité vue d'un autre client).
   travers du teneur (pas de pivot de la cible avant le lancer) ; pas d'esquive sur place au sol (spot dodge).
 - **Ruée** : elle glisse sur l'élan de la course au freinage du sol (2 studs environ), sans poussée propre : le format
   d'un coup ne sait pas déplacer son auteur.
-- **4 emplacements du moveset sur 22 sont vides** (les trois spéciaux ; `Shield` reste vide, le bouclier venant du moteur) : voir
-  « Structure du moveset ». Conséquence la plus lourde en jeu : sans spécial haut, un combattant éjecté n'a aucun
-  moyen de récupération au-delà de son saut en l'air.
+- **`Shield` reste le seul emplacement vide du moveset** : le bouclier vient du moteur.
+- **Spéciaux** : pas de limite au nombre de fusées en vol (la durée du coup, 0,60 s, et le vol d'une fusée, 1,5 s,
+  en laissent au plus trois à la fois) ; les autres clients ne voient ni la pose de la chute impuissante ni le coil
+  pendant la redescente (elle n'est pas annoncée par le serveur : ils voient le coil le temps du coup seulement).

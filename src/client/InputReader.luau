@@ -9,11 +9,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fighter = require(Shared.Combat.Fighter)
 local InputConfig = require(Shared.InputConfig)
 
--- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, bouclier, saisie, impulsions), plus la touche
--- réservée à la suite du combat (spécial : lue, sans effet pour l'instant).
-export type Input = Fighter.Input & {
-	special: boolean,
-}
+-- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, spécial, bouclier, saisie, impulsions).
+export type Input = Fighter.Input
 
 local InputReader = {}
 
@@ -24,7 +21,16 @@ local GAMEPAD_BUTTONS = InputConfig.GAMEPAD
 -- Appuis survenus depuis la dernière lecture : un appui plus court qu'un tick, ou fait sur une seconde touche de
 -- saut alors que la première est tenue, n'est ainsi jamais perdu. `tapX`, `tapUp`, `tapDown` : impulsions de
 -- direction faites au clavier ou à la croix
-local pressed = { jump = false, down = false, attack = false, grab = false, tapX = 0, tapUp = false, tapDown = false }
+local pressed = {
+	jump = false,
+	down = false,
+	attack = false,
+	grab = false,
+	special = false,
+	tapX = 0,
+	tapUp = false,
+	tapDown = false,
+}
 local stickWasDown = false
 
 -- Stick gauche : numéro de la lecture en cours, dernière lecture où chaque axe était dans la zone morte, et axe déjà
@@ -105,6 +111,7 @@ end
 -- la réapparition ne doit pas faire sauter le personnage dès qu'il apparaît.
 function InputReader.clear()
 	pressed.jump, pressed.down, pressed.attack, pressed.grab = false, false, false, false
+	pressed.special = false
 	pressed.tapX, pressed.tapUp, pressed.tapDown = 0, false, false
 end
 
@@ -146,6 +153,8 @@ function InputReader.start()
 			pressed.attack = true
 		elseif contains(KEYBOARD_KEYS.grab, keyCode) or contains(GAMEPAD_BUTTONS.grab, keyCode) then
 			pressed.grab = true
+		elseif contains(KEYBOARD_KEYS.special, keyCode) or contains(GAMEPAD_BUTTONS.special, keyCode) then
+			pressed.special = true
 		end
 	end)
 end
@@ -155,6 +164,7 @@ end
 function InputReader.read(): Input
 	local jumpPressed, downPressed, attackPressed, grabPressed =
 		pressed.jump, pressed.down, pressed.attack, pressed.grab
+	local specialPressed = pressed.special
 	local tapX, tapUp, tapDown = pressed.tapX, pressed.tapUp, pressed.tapDown
 	InputReader.clear()
 	readCount += 1
@@ -169,6 +179,7 @@ function InputReader.read(): Input
 			attack = false,
 			attackPressed = false,
 			special = false,
+			specialPressed = false,
 			shield = false,
 			grab = false,
 			grabPressed = false,
@@ -230,6 +241,7 @@ function InputReader.read(): Input
 		attack = anyKeyDown(KEYBOARD_KEYS.attack) or anyButtonDown(GAMEPAD_BUTTONS.attack) or aimHeld,
 		attackPressed = attackPressed,
 		special = anyKeyDown(KEYBOARD_KEYS.special) or anyButtonDown(GAMEPAD_BUTTONS.special),
+		specialPressed = specialPressed,
 		shield = anyKeyDown(KEYBOARD_KEYS.shield) or anyButtonDown(GAMEPAD_BUTTONS.shield),
 		grab = anyKeyDown(KEYBOARD_KEYS.grab) or anyButtonDown(GAMEPAD_BUTTONS.grab),
 		grabPressed = grabPressed,
