@@ -238,6 +238,9 @@ local function addPlayer(player: Player, stage: Types.Stage)
 			release = function(vx, lag)
 				CombatService.sendRelease(player, vx, lag)
 			end,
+			trumped = function(platform, side)
+				CombatService.sendLedgeTrump(player, platform, side)
+			end,
 		}, player)
 	end
 	FighterSpawner.spawn(player, stage)

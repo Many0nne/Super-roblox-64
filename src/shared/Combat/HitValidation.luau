@@ -43,6 +43,7 @@ HitValidation.Reasons = table.freeze({
 	PummelTooSoon = "petit coup trop tôt",
 	RollWithoutShield = "roulade hors du bouclier",
 	AirDodgeTooSoon = "esquive aérienne trop tôt",
+	LedgeAttackOffLedge = "attaque de remontée hors du rebord",
 })
 
 -- Fenêtre intangible d'un combattant vue par le serveur (heures en ticks, bornes comprises)

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 
 local CombatConfig = {
@@ -75,13 +76,14 @@ local CombatConfig = {
 	-- Force d'éjection × 0,8 : choix de l'utilisateur du 2026-12-06, pour que les vies durent tant que le retour
 	-- vers le stage est court (pas encore d'accroche au rebord)
 	-- Arrêt sur image × 1 : même choix, même date. Bouclier : réglages de Shared.ShieldConfig. Prises et esquives :
-	-- réglages de Shared.DefenseConfig
+	-- réglages de Shared.DefenseConfig. Accroche au rebord : réglages de Shared.LedgeConfig
 	TUNING = {
 		knockbackScale = 0.8,
 		hitlagScale = 1,
 		shield = ShieldConfig.STATS,
 		grab = DefenseConfig.GRAB,
 		dodge = DefenseConfig.DODGE,
+		ledge = LedgeConfig.LEDGE,
 	},
 
 	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "charge" (fin de la
@@ -90,7 +92,9 @@ local CombatConfig = {
 	-- matraquage du combattant tenu) et "airdodge" (esquive aérienne, direction) ; le serveur envoie "launch"
 	-- (éjection à appliquer) ou "block" (coup bloqué) au client de la cible, "hold" (saisie confirmée, durée du
 	-- maintien) ou "grabRefused" (saisie refusée) au teneur, "held" (tenu : position, regard, durée) à la cible, et
-	-- "release" (prise finie sans projection : poussée, ticks sans contrôle) aux deux
+	-- "release" (prise finie sans projection : poussée, ticks sans contrôle) aux deux. Rebord (issue #22) : le client
+	-- annonce "ledge" (accroche, puis la façon dont il le quitte, avec le bloc et le côté), le serveur envoie
+	-- "ledgeTrump" à celui qu'un arrivant éjecte du rebord
 	REMOTE = "Combat",
 	ACTION_START = "start",
 	ACTION_CHARGE = "charge",
@@ -107,6 +111,8 @@ local CombatConfig = {
 	ACTION_GRAB_REFUSED = "grabRefused",
 	ACTION_HELD = "held",
 	ACTION_RELEASE = "release",
+	ACTION_LEDGE = "ledge",
+	ACTION_LEDGE_TRUMP = "ledgeTrump",
 	-- Ce qu'annonce "shield"
 	SHIELD_UP = "up",
 	SHIELD_DOWN = "down",

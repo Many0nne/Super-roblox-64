@@ -64,6 +64,13 @@ local DefaultR15: Types.AnimationSet = {
 		GrabRelease = { clip = "Idle", fade = 0.08 },
 		AirDodge = { clip = "Fall", fade = 0.05 },
 		DodgeLand = { clip = "Idle", fade = 0.08 },
+		-- Rebord (issue #22) : poses provisoires par-dessus la chute (accroché, éjecté du rebord), le repos (remontée,
+		-- roulade) ou le saut
+		LedgeHang = { clip = "Fall", fade = 0.08, rate = 0.5 },
+		LedgeClimb = { clip = "Idle", fade = 0.05 },
+		LedgeRoll = { clip = "Idle", fade = 0.05 },
+		LedgeJump = { clip = "Jump", fade = 0.05, restart = true },
+		LedgeTrumped = { clip = "Fall", fade = 0.05, rate = 1.6 },
 	},
 }
 

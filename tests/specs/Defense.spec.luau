@@ -639,7 +639,13 @@ return function(T, Loader)
 			T.expectEqual(DODGE.airIntangible, 24)
 			T.expectEqual(DODGE.airDistance, 7)
 			T.expect(DODGE.airStartup + DODGE.airIntangible <= DODGE.airDuration, "intangibilité comprise")
-			T.expectEqual(#CombatPresets.groups, 0, "groupes retirés une fois le choix fait")
+			-- Groupes des prises et des esquives retirés une fois le choix fait : aucun groupe en place ne les remplace
+			for _, group in CombatPresets.groups do
+				for _, preset in group.presets do
+					T.expectEqual(preset.overrides.grab, nil, group.id .. " remplace les prises")
+					T.expectEqual(preset.overrides.dodge, nil, group.id .. " remplace les esquives")
+				end
+			end
 		end)
 	end)
 end
