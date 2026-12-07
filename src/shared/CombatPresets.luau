@@ -28,8 +28,8 @@ export type Group = {
 
 local CombatPresets = {
 	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig.TUNING (force d'éjection
-	-- × 0,8 et arrêt sur image × 1, choix de l'utilisateur du 2026-12-06) et dans Shared.ShieldConfig (bouclier
-	-- « équilibré », même date). Pour la prochaine question de ressenti, déclarer ici un groupe, par exemple :
+	-- × 0,8 et arrêt sur image × 1, choix de l'utilisateur du 2026-12-06), dans Shared.ShieldConfig (bouclier
+	-- « équilibré », même date) et dans Shared.DefenseConfig (prises et esquives, 2026-12-07). Pour la prochaine question de ressenti, déclarer ici un groupe, par exemple :
 	-- {
 	-- 	id = "knockback",
 	-- 	title = "Force d'éjection",

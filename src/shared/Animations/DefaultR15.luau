@@ -54,6 +54,16 @@ local DefaultR15: Types.AnimationSet = {
 		ShieldStun = { clip = "Idle", fade = 0.05 },
 		ShieldDrop = { clip = "Idle", fade = 0.08 },
 		ShieldBreak = { clip = "Idle", fade = 0.05 },
+		-- Prises et esquives (issue #30) : poses provisoires par-dessus le repos, ou la chute en l'air
+		Roll = { clip = "Idle", fade = 0.05 },
+		Grab = { clip = "Idle", fade = 0.05 },
+		Hold = { clip = "Idle", fade = 0.05 },
+		Pummel = { clip = "Idle", fade = 0.05 },
+		Throw = { clip = "Idle", fade = 0.05 },
+		Held = { clip = "Idle", fade = 0.05 },
+		GrabRelease = { clip = "Idle", fade = 0.08 },
+		AirDodge = { clip = "Fall", fade = 0.05 },
+		DodgeLand = { clip = "Idle", fade = 0.08 },
 	},
 }
 

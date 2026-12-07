@@ -12,8 +12,11 @@ local InputConfig = {
 		-- comme une impulsion (direction + attaque donne le tilt, jamais le smash)
 		walk = { Enum.KeyCode.LeftShift },
 		attack = { Enum.KeyCode.J },
-		-- Bouclier, tenu
+		-- Bouclier, tenu ; pressé en l'air : esquive aérienne
 		shield = { Enum.KeyCode.L },
+		-- Saisie (bouclier + attaque la donne aussi) : M, à droite de L en AZERTY, et ; à la même place en QWERTY.
+		-- Pas I ni O : la caméra par défaut de Roblox s'en sert pour zoomer et les capte (docs/combat.md, pièges)
+		grab = { Enum.KeyCode.M, Enum.KeyCode.Semicolon },
 		-- Réservée à la suite du combat : lue, sans effet pour l'instant
 		special = { Enum.KeyCode.K },
 	},
@@ -29,6 +32,7 @@ local InputConfig = {
 		attack = { Enum.KeyCode.ButtonX },
 		special = { Enum.KeyCode.ButtonB },
 		shield = { Enum.KeyCode.ButtonR1, Enum.KeyCode.ButtonL1 },
+		grab = { Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL2 },
 	},
 
 	-- Stick gauche : inclinaison (0 à 1) sous laquelle il est tenu pour relâché, à partir de laquelle on court

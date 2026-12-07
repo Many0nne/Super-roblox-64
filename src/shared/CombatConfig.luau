@@ -2,6 +2,7 @@
 -- Durées en ticks de simulation (1/60 s) sauf mention contraire, vitesses en studs/s. Voir docs/combat.md.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 
 local CombatConfig = {
@@ -73,24 +74,39 @@ local CombatConfig = {
 	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) peuvent en proposer des variantes.
 	-- Force d'éjection × 0,8 : choix de l'utilisateur du 2026-12-06, pour que les vies durent tant que le retour
 	-- vers le stage est court (pas encore d'accroche au rebord)
-	-- Arrêt sur image × 1 : même choix, même date. Bouclier : réglages de Shared.ShieldConfig
+	-- Arrêt sur image × 1 : même choix, même date. Bouclier : réglages de Shared.ShieldConfig. Prises et esquives :
+	-- réglages de Shared.DefenseConfig
 	TUNING = {
 		knockbackScale = 0.8,
 		hitlagScale = 1,
 		shield = ShieldConfig.STATS,
+		grab = DefenseConfig.GRAB,
+		dodge = DefenseConfig.DODGE,
 	},
 
 	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "charge" (fin de la
-	-- charge d'un smash, ticks chargés), "end" (coup interrompu), "hit" (cible, zone) et "shield" (bouclier levé,
-	-- baissé ou cassé) ; le serveur envoie "launch" (éjection à appliquer) ou "block" (coup bloqué) au client de la cible
+	-- charge d'un smash, ticks chargés), "end" (coup interrompu), "hit" (cible, zone), "shield" (bouclier levé,
+	-- baissé ou cassé), "grab" (cible attrapée, zone), "pummel" (petit coup du maintien), "mash" (appui de
+	-- matraquage du combattant tenu) et "airdodge" (esquive aérienne, direction) ; le serveur envoie "launch"
+	-- (éjection à appliquer) ou "block" (coup bloqué) au client de la cible, "hold" (saisie confirmée, durée du
+	-- maintien) ou "grabRefused" (saisie refusée) au teneur, "held" (tenu : position, regard, durée) à la cible, et
+	-- "release" (prise finie sans projection : poussée, ticks sans contrôle) aux deux
 	REMOTE = "Combat",
 	ACTION_START = "start",
 	ACTION_CHARGE = "charge",
 	ACTION_END = "end",
 	ACTION_HIT = "hit",
 	ACTION_SHIELD = "shield",
+	ACTION_GRAB = "grab",
+	ACTION_PUMMEL = "pummel",
+	ACTION_MASH = "mash",
+	ACTION_AIR_DODGE = "airdodge",
 	ACTION_LAUNCH = "launch",
 	ACTION_BLOCK = "block",
+	ACTION_HOLD = "hold",
+	ACTION_GRAB_REFUSED = "grabRefused",
+	ACTION_HELD = "held",
+	ACTION_RELEASE = "release",
 	-- Ce qu'annonce "shield"
 	SHIELD_UP = "up",
 	SHIELD_DOWN = "down",

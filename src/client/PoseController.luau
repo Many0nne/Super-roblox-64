@@ -12,6 +12,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Characters = require(Shared.Characters)
 local CharacterTypes = require(Shared.Characters.Types)
 local CombatConfig = require(Shared.CombatConfig)
+local CombatTuning = require(Shared.CombatTuning)
+local DefenseConfig = require(Shared.DefenseConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local MovementConfig = require(Shared.MovementConfig)
@@ -97,9 +99,17 @@ local function rigOf(model: Model): Rig
 	return created
 end
 
+-- Déroulé minimal d'une pose minutée : préparation, fenêtre active, récupération (ticks), et la pose
+type Timed = {
+	startup: number,
+	active: number,
+	recovery: number,
+	pose: Types.Pose,
+}
+
 -- Cette méthode permet de calculer le poids de la pose d'un coup lorsque son tick est connu (charge non comprise) :
 -- elle se met en place pendant la préparation, tient pendant la fenêtre active et se défait pendant la récupération.
-local function moveWeight(move: Types.Move, tick: number): number
+local function moveWeight(move: Timed, tick: number): number
 	if tick <= move.startup then
 		return tick / move.startup
 	elseif tick <= move.startup + move.active then
@@ -117,21 +127,51 @@ local function parse(value: unknown): string?
 	return string.match(value, "^%d+:(.+)$")
 end
 
+-- Cette méthode permet de donner le petit coup du maintien d'un personnage lorsqu'on le pose ; nil s'il n'en a pas.
+local function pummelOf(character: CharacterTypes.Character): Types.Pummel?
+	local grab = character.moves[Moves.Slots.Grab]
+	return grab and grab.pummel
+end
+
 -- Cette méthode permet de choisir la pose du joueur local et son poids lorsqu'une image est rendue, d'après l'état
--- de sa simulation : coup en cours, sinon état de combat.
+-- de sa simulation : coup en cours, petit coup du maintien, sinon état de combat (il tient, il est tenu, esquive
+-- aérienne...).
 local function localPose(state: Fighter.State, character: CharacterTypes.Character): (Types.Pose?, number)
 	local move = if state.moveId then character.moves[state.moveId] else nil
+	local pummel = pummelOf(character)
 	if move and state.charging then
 		return move.chargePose or move.pose, 1
 	elseif move then
 		return move.pose, moveWeight(move, state.moveTick - state.charge)
+	elseif state.pummelTick > 0 and pummel then
+		return pummel.pose, moveWeight(pummel, state.pummelTick)
 	end
 	return character.poses[state.name], 1
 end
 
+-- Cette méthode permet de retrouver le déroulé d'un coup annoncé par le serveur pour un autre combattant lorsqu'on
+-- le pose : un emplacement du kit, le petit coup du maintien, ou l'esquive aérienne (sa pose, sur sa durée, plus
+-- longue dirigée que sur place).
+local function announcedMove(character: CharacterTypes.Character, slot: string?): Timed?
+	if not slot then
+		return nil
+	elseif slot == DefenseConfig.PUMMEL_MOVE then
+		return pummelOf(character)
+	elseif slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE then
+		local pose = character.poses[Fighter.States.AirDodge]
+		local stats = CombatTuning.current().dodge
+		local duration = if slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
+			then stats.airDirectedDuration
+			else stats.airDuration
+		return if pose then { startup = 2, active = math.max(duration - 4, 1), recovery = 2, pose = pose } else nil
+	end
+	return character.moves[slot]
+end
+
 -- Cette méthode permet de choisir la pose d'un combattant distant et son poids lorsqu'une image est rendue,
--- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon coup en cours,
--- minutés sur l'horloge locale.
+-- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon coup en cours
+-- (petit coup du maintien et esquive aérienne compris), sinon prise (il tient, il est tenu), minutés sur
+-- l'horloge locale.
 local function remotePose(
 	model: Model,
 	rig: Rig,
@@ -165,16 +205,24 @@ local function remotePose(
 		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 		rig.moveStart = now
 	end
-	local move = if rig.move then character.moves[rig.move] else nil
+	local move = announcedMove(character, rig.move)
 	-- Smash en charge : sa pose tient jusqu'à l'annonce du départ du coup (au plus la charge pleine, marge comprise)
 	local chargeLimit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
+	local chargePose = if move and rig.move then (character.moves[rig.move] or {} :: any).chargePose else nil
 	if move and rig.charging and (now - rig.moveStart) * tickRate < chargeLimit then
-		return move.chargePose or move.pose, 1
+		return chargePose or move.pose, 1
 	elseif move and not rig.charging then
 		local tick = (now - rig.moveStart) * tickRate + 1
-		if tick <= Moves.duration(move) then
+		if tick <= move.startup + move.active + move.recovery then
 			return move.pose, moveWeight(move, tick)
 		end
+	end
+
+	local grab = parse(model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE))
+	if grab == DefenseConfig.KIND_HOLD then
+		return character.poses[Fighter.States.Hold], 1
+	elseif grab == DefenseConfig.KIND_HELD then
+		return character.poses[Fighter.States.Held], 1
 	end
 	return nil, 0
 end

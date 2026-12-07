@@ -1,5 +1,6 @@
 -- Affichage des zones de combat (Studio seulement) : la boîte dans laquelle chaque combattant peut être touché, et
--- les zones actives du coup du joueur local, dessinées devant le plan de combat. La touche H l'allume ou l'éteint ;
+-- les zones actives du coup du joueur local (saisie comprise, à la portée en vigueur), dessinées devant le plan de
+-- combat. La boîte est bleue pendant l'invulnérabilité, et pour le joueur local pendant l'intangibilité d'une esquive. La touche H l'allume ou l'éteint ;
 -- c'est l'attribut DebugConfig.HITBOX_DISPLAY_ATTRIBUTE de Workspace, côté client. Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Characters = require(Shared.Characters)
 local CombatConfig = require(Shared.CombatConfig)
+local CombatTuning = require(Shared.CombatTuning)
 local DebugConfig = require(Shared.DebugConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
@@ -107,12 +109,19 @@ function HitboxDisplay.start()
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value - 1, function()
 		usedBoxes, usedDiscs = 0, 0
 		if Workspace:GetAttribute(attribute) == true then
+			local tuning = CombatTuning.current()
+			local localState, localModel = MovementController.getState()
 			for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 				local root = model:FindFirstChild("HumanoidRootPart")
 				local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 				if root and root:IsA("BasePart") and typeof(rootHeight) == "number" then
 					local hurtbox = characterOf(model).hurtbox
 					local shielded = model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) ~= nil
+						or (
+							model == localModel
+							and localState ~= nil
+							and Fighter.isIntangible(localState, characterOf(model), tuning)
+						)
 					drawBox(
 						root.Position.X,
 						root.Position.Y - rootHeight + hurtbox.height / 2,
@@ -122,9 +131,8 @@ function HitboxDisplay.start()
 					)
 				end
 			end
-			local state, model = MovementController.getState()
-			if state and model then
-				for _, entry in Fighter.activeShapes(state, characterOf(model)) do
+			if localState and localModel then
+				for _, entry in Fighter.activeShapes(localState, characterOf(localModel), nil, tuning) do
 					local shape: Hitboxes.Shape = entry.shape
 					if shape.shape == "circle" then
 						drawDisc(shape.x, shape.y, shape.radius, HIT_COLOR)

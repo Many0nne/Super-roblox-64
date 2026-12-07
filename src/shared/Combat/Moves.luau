@@ -133,10 +133,17 @@ end
 Moves.ORDER = table.freeze(order)
 Moves.CATEGORY_OF = table.freeze(categoryOf)
 
+-- Projections : la cible tenue est projetée sans zone, au tick qui suit la préparation (issue #30)
+Moves.THROWS = table.freeze({
+	[Slots.ThrowForward] = true,
+	[Slots.ThrowBack] = true,
+})
+
 -- Emplacements qu'un kit doit remplir aujourd'hui : les attaques au sol (dash attack et smashes compris, issue #28)
--- et aériennes, sans spécial, prise ni action défensive. Les autres emplacements sont réservés mais encore vides ;
--- les remplir est le travail des issues #29 (spéciaux) et #30 (esquive, prises). Le bouclier (`Shield`) n'est pas
--- un coup du kit : c'est une action commune du moteur (Shared.Combat.Fighter, réglages dans Shared.ShieldConfig).
+-- et aériennes, la roulade, la saisie et les deux projections (issue #30), sans spécial. Les spéciaux sont réservés
+-- mais encore vides (issue #29). Le bouclier (`Shield`) n'est pas un coup du kit : c'est une action commune du
+-- moteur (Shared.Combat.Fighter, réglages dans Shared.ShieldConfig), comme l'esquive aérienne
+-- (Shared.DefenseConfig), qui n'a pas d'emplacement.
 Moves.REQUIRED = table.freeze({
 	Slots.GroundNeutral,
 	Slots.TiltForward,
@@ -151,7 +158,17 @@ Moves.REQUIRED = table.freeze({
 	Slots.AirBack,
 	Slots.AirUp,
 	Slots.AirDown,
+	Slots.DodgeRoll,
+	Slots.Grab,
+	Slots.ThrowForward,
+	Slots.ThrowBack,
 })
+
+-- Cette méthode permet de savoir si un coup frappe avec ses zones lorsqu'on cherche des cibles ou qu'on le mesure :
+-- il a de quoi infliger et au moins une zone (pas la roulade, la saisie ni une projection).
+function Moves.strikes(move: Move): boolean
+	return move.hit ~= nil and #move.hitboxes > 0
+end
 
 -- Cette méthode permet de donner la durée totale d'un coup en ticks lorsqu'on déroule ou valide ce coup ;
 -- `charge` : ticks de charge de cette fois-ci (0 par défaut), qui précèdent la préparation.
@@ -202,7 +219,7 @@ end
 -- Cette méthode permet de donner ce qu'inflige une zone lorsqu'elle touche : son propre coup si elle en porte un,
 -- sinon celui du coup.
 function Moves.hitOf(move: Move, hitbox: Hitbox): Types.Hit
-	return hitbox.hit or move.hit
+	return (hitbox.hit or move.hit) :: Types.Hit
 end
 
 -- Cette méthode permet de donner le multiplicateur de dégâts d'une charge lorsqu'un smash touche : 1 sans charge,
@@ -346,6 +363,63 @@ local function validatePose(problems: { string }, name: string, pose: Types.Pose
 	end
 end
 
+-- Cette méthode permet de noter ce qui manque ou est de trop à un coup selon son emplacement lorsqu'un kit est
+-- contrôlé : un coup frappe (de quoi infliger, au moins une zone), la roulade se déplace sans frapper, la saisie
+-- attrape avec sa zone et porte son petit coup, une projection inflige sans zone.
+local function validateShape(problems: { string }, name: string, slot: string, move: Move)
+	local zones = #move.hitboxes
+	if slot == Slots.DodgeRoll then
+		if move.hit or zones > 0 then
+			table.insert(problems, name .. " : la roulade ne frappe pas (ni coup ni zone)")
+		end
+		if not move.travel or move.travel < 0 then
+			table.insert(problems, name .. " : distance de la roulade manquante ou négative")
+		end
+	elseif slot == Slots.Grab then
+		if move.hit then
+			table.insert(problems, name .. " : la saisie n'inflige rien elle-même")
+		end
+		if zones == 0 then
+			table.insert(problems, name .. " : aucune zone de saisie")
+		end
+		if not move.holdDistance or move.holdDistance <= 0 then
+			table.insert(problems, name .. " : distance de maintien manquante")
+		end
+		local pummel = move.pummel
+		if not pummel then
+			table.insert(problems, name .. " : petit coup du maintien manquant")
+		else
+			if pummel.startup < 1 or pummel.active < 1 or pummel.recovery < 0 then
+				table.insert(problems, name .. " : durées du petit coup invalides")
+			end
+			if pummel.damage < 0 or pummel.hitlag < 0 then
+				table.insert(problems, name .. " : petit coup négatif")
+			end
+			validatePose(problems, name .. " petit coup", pummel.pose)
+		end
+	elseif Moves.THROWS[slot] then
+		if not move.hit then
+			table.insert(problems, name .. " : la projection n'inflige rien")
+		end
+		if zones > 0 then
+			table.insert(problems, name .. " : une projection n'a pas de zone")
+		end
+	else
+		if not move.hit then
+			table.insert(problems, name .. " : le coup n'inflige rien")
+		end
+		if zones == 0 then
+			table.insert(problems, name .. " : aucune zone")
+		end
+	end
+	if slot ~= Slots.Grab and (move.pummel or move.holdDistance) then
+		table.insert(problems, name .. " : maintien réservé à la saisie")
+	end
+	if slot ~= Slots.DodgeRoll and move.travel then
+		table.insert(problems, name .. " : distance réservée à la roulade")
+	end
+end
+
 -- Cette méthode permet de lister les emplacements qu'un kit remplit lorsqu'on le parcourt (doc, outil de mesure) :
 -- l'ordre du moveset, en sautant les emplacements réservés mais encore vides.
 function Moves.filledSlots(moves: Types.MoveSet): { string }
@@ -393,10 +467,10 @@ function Moves.validate(moves: Types.MoveSet): { string }
 		if move.air and (move.landingLag or 0) < 0 then
 			table.insert(problems, name .. " : récupération d'atterrissage négative")
 		end
-		if #move.hitboxes == 0 then
-			table.insert(problems, name .. " : aucune zone")
+		validateShape(problems, name, key, move)
+		if move.hit then
+			validateHit(problems, name, move.hit)
 		end
-		validateHit(problems, name, move.hit)
 		for index, hitbox in move.hitboxes do
 			validateHitbox(problems, string.format("%s zone %d", name, index), move, hitbox)
 		end

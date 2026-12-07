@@ -1,7 +1,9 @@
--- Combat du joueur local : annonce au serveur les coups lancés et le bouclier (levé, baissé, cassé), cherche les
--- cibles touchées à chaque tick de la simulation et les lui signale, et applique au combattant local les éjections
--- et les coups bloqués que le serveur lui envoie. Le serveur reste la référence des pourcentages, des vies, de la
--- réserve du bouclier et de l'éjection appliquée. Voir docs/combat.md, « Réseau ».
+-- Combat du joueur local : annonce au serveur les coups lancés, le bouclier (levé, baissé, cassé), les esquives
+-- aériennes, la saisie qui attrape, les petits coups du maintien et le matraquage ; cherche les cibles touchées à
+-- chaque tick de la simulation et les lui signale ; applique au combattant local les éjections, les coups bloqués et
+-- les prises (confirmée, refusée, tenu, libéré) que le serveur lui envoie. Le serveur reste la référence des
+-- pourcentages, des vies, de la réserve du bouclier, des prises et de l'éjection appliquée. Voir docs/combat.md,
+-- « Réseau ».
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,6 +14,8 @@ local Characters = require(Shared.Characters)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local DebugConfig = require(Shared.DebugConfig)
+local Defense = require(Shared.Combat.Defense)
+local DefenseConfig = require(Shared.DefenseConfig)
 local EjectionMeter = require(Shared.Combat.EjectionMeter)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
@@ -40,13 +44,42 @@ local function matchIsPlaying(): boolean
 	return folder ~= nil and folder:GetAttribute(CombatConfig.PHASE_ATTRIBUTE) == CombatConfig.PHASE_PLAYING
 end
 
+-- Esquive annoncée par le serveur sur le modèle d'un autre combattant (attribut du coup en cours) : numéro de
+-- l'annonce, emplacement ou nom de l'esquive, heure locale de sa réception
+local dodgeSeen: { [Model]: { stamp: unknown, slot: string?, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de savoir si un autre combattant est intangible, vu par ce client, lorsqu'on cherche des
+-- cibles : sa roulade ou son esquive aérienne annoncée par le serveur, minutée depuis la réception de l'annonce.
+-- Sans cela l'attaquant se figerait sur un coup que le serveur refusera.
+local function seemsIntangible(model: Model, now: number): boolean
+	local value = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
+	local seen = dodgeSeen[model]
+	if not seen or seen.stamp ~= value then
+		local slot = if typeof(value) == "string" then string.match(value, "^%d+:([^:]+)") else nil
+		seen = { stamp = value, slot = slot, at = now }
+		dodgeSeen[model] = seen
+	end
+	local slot = seen.slot
+	local airDodge = slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
+	if slot ~= Moves.Slots.DodgeRoll and not airDodge then
+		return false
+	end
+	local character = characterOf(model)
+	local roll = if slot == Moves.Slots.DodgeRoll then character.moves[Moves.Slots.DodgeRoll] else nil
+	local from, to = Defense.intangibleWindow(roll, CombatTuning.current().dodge)
+	local tick = (now - seen.at) * MovementConfig.TICK_RATE + 1
+	return tick >= from and tick <= to
+end
+
 -- Cette méthode permet de lister les combattants que le joueur local peut toucher lorsqu'un de ses coups est
--- actif : les autres modèles en jeu, là où ce client les voit, sauf ceux que protège l'invulnérabilité.
+-- actif : les autres modèles en jeu, là où ce client les voit, sauf ceux que protège l'invulnérabilité ou une
+-- esquive. Ceux qui sont déjà dans une prise ne peuvent pas être saisis.
 local function collectTargets(own: Model): { Fighter.Target }
 	local targets = {}
 	if not matchIsPlaying() then
 		return targets
 	end
+	local now = os.clock()
 	for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 		local root = model:FindFirstChild("HumanoidRootPart")
 		local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
@@ -56,12 +89,15 @@ local function collectTargets(own: Model): { Fighter.Target }
 			and root:IsA("BasePart")
 			and typeof(rootHeight) == "number"
 			and not model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME)
+			and not seemsIntangible(model, now)
 		then
+			local grab = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
 			table.insert(targets, {
 				id = model,
 				x = root.Position.X,
 				y = root.Position.Y - rootHeight,
 				hurtbox = characterOf(model).hurtbox,
+				grabbable = not (typeof(grab) == "string" and grab ~= ""),
 			})
 		end
 	end
@@ -72,9 +108,11 @@ end
 -- tick par tick pour annoncer ses coups, signaler ceux qui touchent et lui faire encaisser ceux qu'il reçoit.
 function CombatController.start(stage: StageTypes.Stage)
 	local remote = ReplicatedStorage:WaitForChild(CombatConfig.REMOTE) :: RemoteEvent
-	-- Éjections et coups bloqués envoyés par le serveur, appliqués au tick suivant de la simulation
+	-- Éjections, coups bloqués et messages des prises envoyés par le serveur, appliqués au tick suivant de la
+	-- simulation (prises d'abord, puis coups bloqués, puis éjections)
 	local launches: { Types.Launch } = {}
 	local blocks: { Types.Block } = {}
+	local grabEvents: { { any } } = {}
 	-- Dernier coup annoncé, et modèle pour lequel il l'a été (un nouveau personnage repart de zéro)
 	local announcedSeq = 0
 	local announcedChargeSeq = 0
@@ -99,6 +137,20 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(fifth) == "boolean"
 		then
 			table.insert(blocks, { vx = first, stun = second, hitlag = third, shield = fourth, broken = fifth })
+		elseif action == CombatConfig.ACTION_HOLD and typeof(first) == "number" then
+			table.insert(grabEvents, { action, first })
+		elseif action == CombatConfig.ACTION_GRAB_REFUSED then
+			table.insert(grabEvents, { action })
+		elseif
+			action == CombatConfig.ACTION_HELD
+			and typeof(first) == "number"
+			and typeof(second) == "number"
+			and typeof(third) == "number"
+			and typeof(fourth) == "number"
+		then
+			table.insert(grabEvents, { action, first, second, third, fourth })
+		elseif action == CombatConfig.ACTION_RELEASE and typeof(first) == "number" and typeof(second) == "number" then
+			table.insert(grabEvents, { action, first, second })
 		end
 	end)
 
@@ -112,8 +164,24 @@ function CombatController.start(stage: StageTypes.Stage)
 			announcedChargeSeq = 0
 			table.clear(launches)
 			table.clear(blocks)
+			table.clear(grabEvents)
 			meter.record = nil
 		end
+
+		-- Prises : saisie confirmée (durée du maintien) ou refusée, saisi par un autre, libéré
+		for _, event in grabEvents do
+			local kind = event[1]
+			if kind == CombatConfig.ACTION_HOLD then
+				state = Fighter.confirmHold(state, event[2])
+			elseif kind == CombatConfig.ACTION_GRAB_REFUSED then
+				state = Fighter.cancelHold(state, character)
+			elseif kind == CombatConfig.ACTION_HELD then
+				state = Fighter.applyHeld(state, event[2], event[3], event[4], event[5])
+			elseif kind == CombatConfig.ACTION_RELEASE then
+				state = Fighter.applyRelease(state, event[2], event[3])
+			end
+		end
+		table.clear(grabEvents)
 
 		-- Coups reçus, bloqués puis non bloqués : le dernier l'emporte s'il y en a plusieurs dans le même tick
 		local tuning = CombatTuning.current()
@@ -129,11 +197,14 @@ function CombatController.start(stage: StageTypes.Stage)
 		end
 		table.clear(launches)
 
-		-- Bouclier : levé, baissé, ou cassé en le tenant (une casse par un coup bloqué vient du serveur, qui la connaît)
+		-- Bouclier : levé, baissé, ou cassé en le tenant (une casse par un coup bloqué vient du serveur, qui la
+		-- connaît). Quitté pour une roulade ou une saisie, c'est l'annonce du coup qui le baisse : le serveur contrôle
+		-- que la roulade part bien du bouclier levé
 		local wasShielding, isShielding = Fighter.isShielding(previous), Fighter.isShielding(state)
+		local startsMove = state.moveId ~= nil and state.moveSeq ~= announcedSeq
 		if isShielding and not wasShielding then
 			remote:FireServer(CombatConfig.ACTION_SHIELD, CombatConfig.SHIELD_UP)
-		elseif wasShielding and not isShielding then
+		elseif wasShielding and not isShielding and not startsMove then
 			local broken = state.name == Fighter.States.ShieldBreak and state.hitlag == 0
 			remote:FireServer(
 				CombatConfig.ACTION_SHIELD,
@@ -159,12 +230,37 @@ function CombatController.start(stage: StageTypes.Stage)
 			remote:FireServer(CombatConfig.ACTION_CHARGE, state.charge)
 		end
 
+		-- Esquive aérienne lancée, appui de matraquage compté (le serveur en décide la portée)
+		if state.airDodgeSeq ~= previous.airDodgeSeq then
+			remote:FireServer(CombatConfig.ACTION_AIR_DODGE, state.airDodgeX ~= 0 or state.airDodgeY ~= 0)
+		end
+		if state.held and state.mashSeq ~= previous.mashSeq then
+			remote:FireServer(CombatConfig.ACTION_MASH)
+		end
+
 		-- Coups portés : l'attaquant se fige tout de suite, le serveur décide des dégâts et de l'éjection
-		if state.moveId then
+		if state.moveId == Moves.Slots.Grab then
+			local targetId, hitbox = Fighter.detectGrab(state, character, collectTargets(model), tuning)
+			if targetId then
+				state = Fighter.beginHold(state, targetId)
+				remote:FireServer(CombatConfig.ACTION_GRAB, targetId, hitbox)
+			end
+		elseif state.moveId then
 			for _, strike in Fighter.detectHits(state, character, collectTargets(model)) do
 				state = Fighter.registerHit(state, strike.id, Knockback.hitlag(strike.hit, tuning))
 				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox)
 			end
+		end
+		-- Petit coup du maintien et projection : le serveur les applique à la cible tenue, le teneur se fige
+		if Fighter.pummelLands(previous, state, character) then
+			local pummel = (character.moves[Moves.Slots.Grab] :: Types.Move).pummel :: Types.Pummel
+			remote:FireServer(CombatConfig.ACTION_PUMMEL)
+			state = Fighter.freeze(state, math.floor(pummel.hitlag * tuning.hitlagScale + 0.5))
+		elseif Fighter.throwLands(previous, state, character) then
+			state = Fighter.freeze(
+				state,
+				Knockback.hitlag(character.moves[state.moveId :: string].hit :: Types.Hit, tuning)
+			)
 		end
 
 		if meter.record then

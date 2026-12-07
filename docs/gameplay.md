@@ -21,8 +21,9 @@ Décisions de l'utilisateur (2026-12-06) :
   à l'écran, sans sortir des limites du stage.
 - **Contrôles :** clavier et manette pour la première version jouable, tactile plus tard. Clavier : Q/D (et A/D en
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
-  J attaque ; L bouclier (tenu) ; K spécial réservé à la suite du combat. Manette : stick gauche ou croix déplacer, A
-  ou Y sauter, stick ou croix vers le bas descendre ; X attaque ; L1/R1 bouclier ; B spécial réservé.
+  J attaque ; L bouclier (tenu ; pressé en l'air : esquive aérienne) ; M saisie (; en QWERTY, L + J aussi) ; K spécial réservé à
+  la suite du combat. Manette : stick gauche ou croix déplacer, A ou Y sauter, stick ou croix vers le bas descendre ;
+  X attaque ; L1/R1 bouclier et esquive aérienne ; R2/L2 saisie (L1/R1 + X aussi) ; B spécial réservé.
 - **Smash (issue #28, 2026-12-06) :** pas de bouton d'attaque forte. Direction tapée et attaque dans la même courte
   fenêtre (quelques images) donnent le smash, tenu il se charge ; sinon c'est un tilt. Manette : stick gauche donné
   d'un coup, ou stick droit. Attaque en pleine course : dash attack. Détail dans `docs/combat.md`, « Entrées ».
@@ -35,8 +36,15 @@ Décisions de l'utilisateur (2026-12-06) :
   ses vêtements, ni ses proportions). Plus simple pour les animations et les hitbox.
 - **Première passe de combat** (issue #17) : kit « coups de base », sans coup spécial ni coup chargé : au sol neutre,
   avant, haut, bas ; en l'air neutre, avant, arrière, haut, bas. 3 vies par joueur, le dernier en jeu gagne, puis la
-  partie recommence. Puis le bouclier (issue #18, au sol seulement, `docs/combat.md`) ; esquive, saisie et accroche au
-  rebord viennent ensuite.
+  partie recommence. Puis le bouclier (issue #18, au sol seulement, `docs/combat.md`), puis roulade, esquive
+  aérienne, saisie et projections avant et arrière (issue #30) ; l'accroche au rebord vient ensuite.
+- **Prises et esquives** (issue #30, décisions de l'utilisateur du 2026-12-07 ; référence de genre : Super Smash
+  Bros, Ultimate pour le moderne, dont on reprend comportements et ordres de grandeur) : roulade depuis le bouclier
+  + direction ; esquive aérienne directionnelle (bouton du bouclier en l'air), intangible un instant, une par passage
+  en l'air, fin plus longue dirigée que sur place, sans chute impuissante ni arrêt net (élan et dérive gardés) ; saisie par une touche dédiée ou bouclier
+  + attaque, ratée = longue récupération ; maintien de 1,5 s à 0 % à 4,5 s à 100 %, écourté par le matraquage de la
+  cible, petits coups ou projection avant/arrière pour le teneur ; un coup d'un tiers libère. Détail dans
+  `docs/combat.md`.
 
 Choix techniques qui en découlent :
 
@@ -92,8 +100,8 @@ Choix techniques qui en découlent :
 1. Stage de test et caméra dynamique.
 2. Mouvement du premier personnage.
 3. Animations provisoires branchées sur les états.
-4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; bouclier (fait, issue #18) ; puis
-   esquive, saisie, accroche au rebord.
+4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; bouclier (fait, issue #18) ; esquives
+   et prises (issue #30) ; puis accroche au rebord.
 5. Personnages : format de kit en données, deuxième personnage.
 6. Partie : sélection du personnage, règles, HUD, fin de partie.
 7. Bots, puis partie avec des joueurs au hasard (matchmaking).

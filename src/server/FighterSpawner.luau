@@ -232,6 +232,12 @@ local function addPlayer(player: Player, stage: Types.Stage)
 			block = function(block)
 				CombatService.sendBlock(player, block)
 			end,
+			grabbed = function(x, y, facing, limit)
+				CombatService.sendHeld(player, x, y, facing, limit)
+			end,
+			release = function(vx, lag)
+				CombatService.sendRelease(player, vx, lag)
+			end,
 		}, player)
 	end
 	FighterSpawner.spawn(player, stage)

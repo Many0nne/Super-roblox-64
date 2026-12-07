@@ -1,12 +1,16 @@
 -- Validation par le serveur de ce qu'annonce un client, en fonctions pures : le coup existe et peut s'enchaîner,
 -- la charge d'un smash a pu durer ce qu'il annonce, le coup porté tombe dans la fenêtre active de sa zone, la cible
--- est à portée plausible, le bouclier levé a de quoi l'être. Le déplacement restant
+-- est à portée plausible, le bouclier levé a de quoi l'être, la saisie attrape à portée et dans sa fenêtre (marges
+-- plus serrées qu'un coup), le petit coup du maintien et l'esquive aérienne respectent leur cadence, la cible d'un
+-- coup n'est pas intangible (roulade, esquive aérienne). Le déplacement restant
 -- simulé par les clients (issue #7), ces contrôles sont larges : ils écartent l'impossible, pas le douteux.
 -- Voir docs/combat.md, « Réseau ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
+local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
+local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -30,7 +34,22 @@ HitValidation.Reasons = table.freeze({
 	ChargeAlready = "charge déjà annoncée",
 	ChargePending = "charge pas encore annoncée",
 	ChargeReduced = "charge ramenée à ce que le serveur a mesuré",
+	NotGrab = "pas une saisie",
+	NotGrabbable = "cible déjà tenue ou qui tient",
+	Intangible = "cible intangible",
+	NoHold = "aucune prise en cours",
+	Holding = "prise en cours",
+	Held = "tenu",
+	PummelTooSoon = "petit coup trop tôt",
+	RollWithoutShield = "roulade hors du bouclier",
+	AirDodgeTooSoon = "esquive aérienne trop tôt",
 })
+
+-- Fenêtre intangible d'un combattant vue par le serveur (heures en ticks, bornes comprises)
+export type Window = {
+	from: number,
+	to: number,
+}
 local Reasons = HitValidation.Reasons
 
 -- Cette méthode permet de décider si un coup annoncé peut commencer lorsque le serveur reçoit "start" : il doit
@@ -164,6 +183,113 @@ function HitValidation.checkShield(
 		return false, Reasons.ShieldBusy
 	end
 	return true, nil
+end
+
+-- Cette méthode permet de décider si une saisie annoncée est plausible lorsque le serveur reçoit "grab" : le coup
+-- en cours est la saisie, l'heure du serveur tombe dans la fenêtre de sa zone et la cible est à portée, avec des
+-- marges plus serrées que pour un coup (GRAB_WINDOW_TOLERANCE_TICKS, GRAB_RANGE_TOLERANCE) : une saisie abusive
+-- coûte plus cher. La zone suit la portée en vigueur (`rangeScale`). Mêmes arguments que `checkHit` sinon.
+-- Retourne vrai, ou faux et le motif.
+function HitValidation.checkGrab(
+	move: Types.Move?,
+	hitboxIndex: unknown,
+	elapsedTicks: number,
+	facing: number,
+	attackerX: number,
+	attackerY: number,
+	targetX: number,
+	targetY: number,
+	hurtbox: Types.Hurtbox,
+	rangeScale: number
+): (boolean, string?)
+	if not move then
+		return false, Reasons.NoMove
+	elseif move.id ~= Moves.Slots.Grab then
+		return false, Reasons.NotGrab
+	end
+	local hitbox = if typeof(hitboxIndex) == "number" then move.hitboxes[hitboxIndex] else nil
+	if not hitbox then
+		return false, Reasons.UnknownHitbox
+	end
+	local from, to = Moves.window(move, hitbox)
+	local tolerance = DefenseConfig.GRAB_WINDOW_TOLERANCE_TICKS
+	if elapsedTicks < from - tolerance or elapsedTicks > to + tolerance then
+		return false, Reasons.OutOfWindow
+	end
+	local rect = Hitboxes.hurtRect(targetX, targetY, hurtbox)
+	local placed = Defense.grabHitbox(hitbox, rangeScale)
+	local shape = Hitboxes.place(placed, attackerX, attackerY, facing, DefenseConfig.GRAB_RANGE_TOLERANCE)
+	if Hitboxes.overlaps(shape, rect) then
+		return true, nil
+	end
+	return false, Reasons.OutOfRange
+end
+
+-- Cette méthode permet de décider si un petit coup du maintien annoncé est plausible lorsque le serveur reçoit
+-- "pummel" : une prise est en cours (`hold`), et le précédent petit coup a pu se terminer (sa durée, à
+-- PUMMEL_TOLERANCE_TICKS près). Retourne vrai, ou faux et le motif.
+function HitValidation.checkPummel(hold: Defense.Hold?, now: number, pummel: Types.Pummel?): (boolean, string?)
+	if not hold or not pummel or hold.throwAt then
+		return false, Reasons.NoHold
+	end
+	local duration = pummel.startup + pummel.active + pummel.recovery
+	if now - hold.lastPummel < duration - DefenseConfig.PUMMEL_TOLERANCE_TICKS then
+		return false, Reasons.PummelTooSoon
+	end
+	return true, nil
+end
+
+-- Cette méthode permet de donner l'écart minimal (ticks) entre deux esquives aériennes lorsque le serveur en reçoit
+-- une : la fin de l'intangibilité de la précédente, plus sa récupération d'atterrissage. Il n'y en a qu'une par
+-- passage en l'air (rendue à l'atterrissage et par un coup reçu) : en jeu, la suivante demande d'avoir touché le sol
+-- et ressauté. Le serveur ne sait pas qui est au sol (issue #7) ; cet écart l'empêche d'accorder à un client modifié
+-- une intangibilité quasi continue, au prix de refuser une esquive relancée très vite après un atterrissage (le
+-- serveur oublie la précédente quand le combattant est touché ou saisi).
+function HitValidation.airDodgeInterval(stats: Types.DodgeStats): number
+	local _, to = Defense.intangibleWindow(nil, stats)
+	return to + stats.airLandingLag
+end
+
+-- Cette méthode permet de décider si une esquive aérienne annoncée peut partir lorsque le serveur reçoit
+-- "airdodge" : pas pendant l'éjection d'un coup reçu (`stunnedUntil`), pas avant la fin possible du dernier coup
+-- (`previousId`, `elapsedTicks`, `previousCharge`, à START_TOLERANCE_TICKS près), pas plus tôt que l'écart minimal
+-- après la précédente (`lastAirDodge`, heure en ticks). Retourne vrai, ou faux et le motif.
+function HitValidation.checkAirDodge(
+	now: number,
+	stunnedUntil: number,
+	lastAirDodge: number,
+	stats: Types.DodgeStats,
+	moves: Types.MoveSet,
+	previousId: string?,
+	elapsedTicks: number,
+	previousCharge: number?
+): (boolean, string?)
+	local tolerance = CombatConfig.START_TOLERANCE_TICKS
+	if now < stunnedUntil - tolerance then
+		return false, Reasons.ShieldStunned
+	end
+	local previous = if previousId then moves[previousId] else nil
+	if previous and elapsedTicks < Moves.minimumInterval(previous, previousCharge) - tolerance then
+		return false, Reasons.TooEarly
+	end
+	if now - lastAirDodge < HitValidation.airDodgeInterval(stats) - tolerance then
+		return false, Reasons.AirDodgeTooSoon
+	end
+	return true, nil
+end
+
+-- Cette méthode permet de donner la fenêtre intangible d'une esquive vue par le serveur lorsqu'il l'accepte :
+-- `start` heure de l'annonce (ticks), `move` la roulade du kit (nil : esquive aérienne). Les ticks de l'esquive
+-- comptent à partir de 1 au départ.
+function HitValidation.dodgeWindow(start: number, move: Types.Move?, stats: Types.DodgeStats): Window
+	local from, to = Defense.intangibleWindow(move, stats)
+	return { from = start + from - 1, to = start + to }
+end
+
+-- Cette méthode permet de savoir si une cible est intangible à l'heure `now` (ticks) lorsqu'un coup ou une saisie
+-- la vise : dans la fenêtre de sa dernière esquive acceptée.
+function HitValidation.isIntangible(window: Window?, now: number): boolean
+	return window ~= nil and now >= window.from and now <= window.to
 end
 
 return HitValidation

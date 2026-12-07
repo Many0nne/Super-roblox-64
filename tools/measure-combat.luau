@@ -1,6 +1,7 @@
 -- Mesure le kit d'un personnage en rejouant la simulation de combat (Shared.Combat) sur le stage de test : durées
 -- de chaque coup, dégâts, éjection d'une cible au repos sur le sol à 0, 50, 100 et 150 %, smashes à charge nulle,
--- moyenne et pleine, et bouclier (coup bloqué ou non, coups avant casse, tenue et recharge). Usage, depuis la
+-- moyenne et pleine, bouclier (coup bloqué ou non, coups avant casse, tenue et recharge), puis prises et esquives
+-- au réglage en place (portée de saisie, maintien, projections, roulade, esquive aérienne sur place et dirigée). Usage, depuis la
 -- racine du dépôt :
 --   lune run tools/measure-combat.luau [id] [groupe=lettre ...] [x=nombre]
 -- `groupe=lettre` : préréglage de Shared.CombatPresets à mesurer avant de le retenir (ex. knockback=B),
@@ -13,6 +14,7 @@ local Loader = require("../tests/lib/Loader")
 
 local loader = Loader.new()
 local Characters = loader:require("src/shared/Characters")
+local Defense = loader:require("src/shared/Combat/Defense")
 local CombatConfig = loader:require("src/shared/CombatConfig")
 local CombatPresets = loader:require("src/shared/CombatPresets")
 local EjectionMeter = loader:require("src/shared/Combat/EjectionMeter")
@@ -51,6 +53,13 @@ if not character then
 end
 
 local STAGE = Stages.Test
+-- Coups qui frappent avec leurs zones (sans roulade, saisie ni projections, mesurées à part)
+local strikeSlots = {}
+for _, slot in Moves.filledSlots(character.moves) do
+	if Moves.strikes(character.moves[slot]) then
+		table.insert(strikeSlots, slot)
+	end
+end
 local DT = MovementConfig.TICK_DURATION
 local TUNING = CombatPresets.tuning(selection)
 local PERCENTS = { 0, 50, 100, 150 }
@@ -89,7 +98,7 @@ print(
 print("")
 print("| Coup | Préparation | Active | Récupération | Total | Atterrissage | Dégâts | Angle |")
 print("|---|---|---|---|---|---|---|---|")
-for _, slot in Moves.filledSlots(character.moves) do
+for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	print(
 		string.format(
@@ -102,8 +111,8 @@ for _, slot in Moves.filledSlots(character.moves) do
 			Moves.duration(move),
 			Moves.duration(move) * DT,
 			if move.air then tostring(move.landingLag or 0) else "sans objet",
-			move.hit.damage,
-			move.hit.angle
+			(move.hit :: any).damage,
+			(move.hit :: any).angle
 		)
 	)
 end
@@ -113,7 +122,7 @@ print("Éloignement maximal du point d'impact (studs), cible sans direction tenu
 print("")
 print("| Coup | 0 % | 50 % | 100 % | 150 % |")
 print("|---|---|---|---|---|")
-for _, slot in Moves.filledSlots(character.moves) do
+for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	local cells = {}
 	for _, percent in PERCENTS do
@@ -127,7 +136,7 @@ print("Vitesse d'éjection (studs/s) et étourdissement (ticks) :")
 print("")
 print("| Coup | 0 % | 50 % | 100 % | 150 % |")
 print("|---|---|---|---|---|")
-for _, slot in Moves.filledSlots(character.moves) do
+for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	local cells = {}
 	for _, percent in PERCENTS do
@@ -158,7 +167,7 @@ print("Pourcentage (avant le coup) à partir duquel la cible sort des limites (s
 print("")
 print(string.format("| Coup | Cible en x = %g |", targetX))
 print("|---|---|")
-for _, slot in Moves.filledSlots(character.moves) do
+for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	print(string.format("| %s | %s |", move.label, killCell(killPercent(move.hit))))
 end
@@ -182,7 +191,7 @@ print("")
 print("| Coup | Charge (ticks) | Dégâts | Sortie des limites (cible inerte au centre) | Durée totale |")
 print("|---|---|---|---|---|")
 local chargeGains = {}
-for _, slot in Moves.filledSlots(character.moves) do
+for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	if move.chargeable then
 		local thresholds = {}
@@ -233,7 +242,7 @@ print(
 	"| Coup | Sans charge | Chargé (simulé) | Formule, dégâts × facteur | Si l'éjection était aussi × facteur |"
 )
 print("|---|---|---|---|---|")
-for _, slot in Moves.filledSlots(character.moves) do
+for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	if move.chargeable then
 		local scale = CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE
@@ -332,7 +341,7 @@ print(
 	"| Coup | Sans bouclier : % après, éloignement (studs) | Bloqué : % après, poussée (studs) | Figement (ticks) | Réserve retirée |"
 )
 print("|---|---|---|---|---|")
-for _, slot in Moves.filledSlots(character.moves) do
+for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	local record = measure(move.hit, 0)
 	local push, stun, spent = measureBlock(move.hit, TUNING)
@@ -372,6 +381,174 @@ do
 			lightTicks * DT,
 			stats.breakStun * DT,
 			stats.dropLag
+		)
+	)
+end
+
+-- Prises et esquives (issue #30) ------------------------------------------------------------------------------
+
+local MASHING = { moveX = 0, run = false, jump = false, down = false, attack = false, attackPressed = true }
+
+-- Cette méthode permet de mesurer combien de ticks une cible reste tenue lorsqu'on rejoue sa simulation : sans
+-- matraquage, ou en matraquant au plus vite ; le serveur libère à la durée maximale moins le matraquage compté.
+local function heldTicks(limit: number, mashing: boolean): number
+	local hold = Defense.newHold("teneur", "cible", 1, 0, limit)
+	local state = Fighter.applyHeld(Fighter.newState(2, 0, -1, character, STAGE, TUNING), 2, 0, -1, limit)
+	local ticks = 0
+	while ticks < Defense.releaseAt(hold) do
+		local before = state.mashSeq
+		state = Fighter.step(state, if mashing then MASHING else NEUTRAL, character, STAGE, TUNING)
+		ticks += 1
+		if state.mashSeq ~= before then
+			Defense.mash(hold, ticks, TUNING.grab)
+		end
+	end
+	return ticks
+end
+
+-- Cette méthode permet d'écrire une durée en ticks et en secondes lorsqu'on remplit un tableau.
+local function ticksCell(ticks: number): string
+	return string.format("%d ticks (%.2f s)", ticks, ticks * DT)
+end
+
+local grabMove = character.moves.Grab
+if grabMove then
+	local stats = TUNING.grab
+	local box = Defense.grabHitbox(grabMove.hitboxes[1], stats.rangeScale)
+	local reach = box.x + (box.halfWidth or box.radius or 0) + character.hurtbox.halfWidth
+	print("")
+	print("Saisie : portée (pieds du teneur -> centre de la cible la plus loin attrapée) et maintien (cible inerte, ou qui matraque au plus vite) :")
+	print("")
+	print("| Portée (studs) | Maintien à 0 % | à 50 % | à 100 % | à 100 %, matraquage | Plafond |")
+	print("|---|---|---|---|---|---|")
+	print(
+		string.format(
+			"| %.2f | %s | %s | %s | %s | %s |",
+			reach,
+			ticksCell(Defense.holdLimit(0, stats)),
+			ticksCell(Defense.holdLimit(50, stats)),
+			ticksCell(Defense.holdLimit(100, stats)),
+			ticksCell(heldTicks(Defense.holdLimit(100, stats), true)),
+			ticksCell(stats.holdMax)
+		)
+	)
+
+	print("")
+	print("Projections : éloignement maximal (studs) de la cible inerte posée au centre, pourcentage avant la projection :")
+	print("")
+	print("| Projection | 0 % | 50 % | 100 % | 150 % | Sortie des limites |")
+	print("|---|---|---|---|---|---|")
+	for _, slot in { "ThrowForward", "ThrowBack" } do
+		local move = character.moves[slot]
+		if move then
+			local hit = Defense.throwHit(move.hit, stats)
+			local cells = {}
+			for _, percent in PERCENTS do
+				table.insert(cells, cell(measure(hit, percent)))
+			end
+			print(
+				string.format(
+					"| %s (%d dégâts, %d°) | %s | %s |",
+					move.label,
+					hit.damage,
+					hit.angle,
+					table.concat(cells, " | "),
+					killCell(killPercent(hit))
+				)
+			)
+		end
+	end
+end
+
+local rollMove = character.moves.DodgeRoll
+local dodge = TUNING.dodge
+print("")
+print("Esquives : intangibilité, durée, distance :")
+print("")
+print("| Esquive | Intangible | Durée sans action | Trajet imposé |")
+print("|---|---|---|---|")
+if rollMove then
+	local from, to = Defense.intangibleWindow(rollMove, dodge)
+	print(
+		string.format(
+			"| Roulade | %d ticks (%d à %d, %.2f s) | %s | %.1f studs |",
+			to - from + 1,
+			from,
+			to,
+			(to - from + 1) * DT,
+			ticksCell(Moves.duration(rollMove)),
+			rollMove.travel or 0
+		)
+	)
+end
+do
+	local from, to = Defense.intangibleWindow(nil, dodge)
+	for _, kind in { { "Esquive aérienne sur place", 0 }, { "Esquive aérienne dirigée", 1 } } do
+		print(
+			string.format(
+				"| %s | %d ticks (%d à %d, %.2f s) | %s, dérive comprise, puis la main revient (au sol : %d ticks de récupération) | %.1f studs |",
+				kind[1],
+				to - from + 1,
+				from,
+				to,
+				(to - from + 1) * DT,
+				ticksCell(Defense.airDodgeDuration(kind[2], 0, dodge)),
+				dodge.airLandingLag,
+				kind[2] * dodge.airDistance
+			)
+		)
+	end
+end
+
+-- Cette méthode permet de mesurer le déplacement d'une esquive aérienne lorsqu'on la rejoue haut en l'air, au-delà du
+-- bord du stage (rien sur la trajectoire), à partir du repos : `press` direction de l'esquive (moveX, up, down),
+-- `hold` direction tenue pendant l'esquive. Retourne la distance horizontale du trajet imposé, celle de toute
+-- l'esquive et la chute (studs).
+local function airDodgeTravel(press: { [string]: any }, hold: number): (number, number, number)
+	local state = Fighter.newState(60, 80, 1, character, STAGE, TUNING)
+	state = Fighter.step(state, NEUTRAL, character, STAGE, TUNING)
+	local body = table.clone(state.body)
+	body.vy = 0
+	state.body = body
+	local x0, y0 = state.body.x, state.body.y
+	local first = table.clone(NEUTRAL)
+	for key, value in press do
+		first[key] = value
+	end
+	first.shield = true
+	state = Fighter.step(state, first, character, STAGE, TUNING)
+	local travelX = 0
+	local held = { moveX = hold, run = false, jump = false, down = false, attack = false, shield = true }
+	while state.airDodgeTick > 0 do
+		if state.airDodgeTick == dodge.airTravel then
+			travelX = state.body.x - x0
+		end
+		state = Fighter.step(state, held, character, STAGE, TUNING)
+	end
+	return travelX, state.body.x - x0, y0 - state.body.y
+end
+
+print("")
+print("Esquive aérienne, depuis le repos haut en l'air : déplacement horizontal (studs) et chute pendant l'esquive :")
+print("")
+print("| Esquive | Direction tenue pendant l'esquive | Trajet imposé | Toute l'esquive | Chute |")
+print("|---|---|---|---|---|")
+for _, case in {
+	{ "Sur place", {}, 0, "aucune" },
+	{ "Sur place", {}, 1, "vers l'avant" },
+	{ "Dirigée vers l'avant", { moveX = 1 }, 0, "aucune" },
+	{ "Dirigée vers l'avant", { moveX = 1 }, 1, "vers l'avant" },
+	{ "Dirigée vers l'avant", { moveX = 1 }, -1, "vers l'arrière" },
+} do
+	local travel, total, fall = airDodgeTravel(case[2], case[3])
+	print(
+		string.format(
+			"| %s | %s | %s | %.1f | %.1f |",
+			case[1],
+			case[4],
+			if next(case[2]) then string.format("%.1f", travel) else "sans objet",
+			total,
+			fall
 		)
 	)
 end

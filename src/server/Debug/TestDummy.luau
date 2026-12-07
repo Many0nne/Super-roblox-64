@@ -209,8 +209,17 @@ function TestDummy.start(stage: Types.Stage)
 			block = function(block)
 				state = Fighter.applyBlock(state, block)
 			end,
+			grabbed = function(x, y, facing, limit)
+				state = Fighter.applyHeld(state, x, y, facing, limit)
+			end,
+			release = function(vx, lag)
+				state = Fighter.applyRelease(state, vx, lag)
+			end,
 			guard = function()
 				return Fighter.isShielding(state), state.shield
+			end,
+			intangible = function()
+				return Fighter.isIntangible(state, character, CombatTuning.current())
 			end,
 		})
 		eliminated = false

@@ -1,5 +1,5 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
--- sans coup spécial. Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
+-- roulade, saisie et projections (issue #30), sans coup spécial. Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
 -- Dégâts alignés sur les ordres de grandeur du genre (issue #36) ; base et croissance de l'éjection recalculées
 -- pour le terme en dégâts de la formule, de sorte qu'un coup non chargé sorte au même pourcentage qu'avant.
@@ -332,6 +332,98 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { 150, 0, 0 },
 			LeftShoulder = { 150, 0, 0 },
 			Waist = { 8, 0, 0 },
+		},
+	},
+
+	-- Prises et esquive (issue #30). Roulade : depuis le bouclier + direction, 9 studs ; intangible pendant la
+	-- fenêtre active (la récupération, vulnérable, se punit). Le réglage en vigueur (Shared.DefenseConfig.DODGE)
+	-- peut allonger ou raccourcir la fenêtre intangible, la récupération compense.
+	DodgeRoll = {
+		id = "DodgeRoll",
+		label = "Roulade",
+		air = false,
+		startup = 4,
+		active = 14,
+		recovery = 12,
+		travel = 9,
+		hitboxes = {},
+		pose = {
+			Waist = { 45, 0, 0 },
+			Neck = { 30, 0, 0 },
+			LeftShoulder = { 60, 0, 0 },
+			RightShoulder = { 60, 0, 0 },
+			LeftHip = { 80, 0, 0 },
+			RightHip = { 80, 0, 0 },
+			LeftKnee = { -100, 0, 0 },
+			RightKnee = { -100, 0, 0 },
+		},
+	},
+	-- Saisie : rapide, courte (moins loin que le Direct), longue récupération si elle ne prend rien. Attrape la
+	-- première cible que recouvre sa zone, la tient à 2 studs devant soi.
+	Grab = {
+		id = "Grab",
+		label = "Saisie",
+		air = false,
+		startup = 6,
+		active = 2,
+		recovery = 28,
+		holdDistance = 2,
+		hitboxes = {
+			{ shape = "box", x = 1.7, y = 2.8, halfWidth = 1, halfHeight = 1.8 },
+		},
+		pose = {
+			RightShoulder = { 90, 0, 0 },
+			LeftShoulder = { 90, 0, 0 },
+			Waist = { -12, 0, 0 },
+		},
+		-- Petit coup du maintien : genou dans le ventre, 1,5 point, toutes les 15 ticks au plus
+		pummel = {
+			startup = 4,
+			active = 1,
+			recovery = 10,
+			damage = 1.5,
+			hitlag = 3,
+			pose = {
+				RightHip = { 70, 0, 0 },
+				RightKnee = { -60, 0, 0 },
+				RightShoulder = { 80, 0, 0 },
+				LeftShoulder = { 80, 0, 0 },
+			},
+		},
+	},
+	-- Projection avant : envoie loin devant, plutôt pour placer que pour sortir (la cible part à 42°).
+	ThrowForward = {
+		id = "ThrowForward",
+		label = "Projection avant",
+		air = false,
+		startup = 10,
+		active = 1,
+		recovery = 18,
+		hit = { damage = 9, angle = 42, baseKnockback = 30, knockbackGrowth = 30, hitlag = 4 },
+		hitboxes = {},
+		pose = {
+			RightShoulder = { 120, 0, 0 },
+			LeftShoulder = { 120, 0, 0 },
+			Waist = { -25, 0, 0 },
+			LeftHip = { 30, 0, 0 },
+			RightHip = { -25, 0, 0 },
+		},
+	},
+	-- Projection arrière : le teneur pivote et lance la cible derrière lui, la projection qui sort du stage.
+	ThrowBack = {
+		id = "ThrowBack",
+		label = "Projection arrière",
+		air = false,
+		startup = 12,
+		active = 1,
+		recovery = 20,
+		hit = { damage = 11, angle = 140, baseKnockback = 26, knockbackGrowth = 38, hitlag = 5 },
+		hitboxes = {},
+		pose = {
+			Waist = { 15, 120, 0 },
+			RightShoulder = { 140, 0, 0 },
+			LeftShoulder = { 140, 0, 0 },
+			Neck = { -15, 0, 0 },
 		},
 	},
 }
