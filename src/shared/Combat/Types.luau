@@ -175,6 +175,32 @@ export type DodgeStats = {
 	airLandingLag: number,
 }
 
+-- Réglages de l'accroche au rebord (Shared.LedgeConfig.LEDGE par défaut, issue #22). Durées en ticks, distances en
+-- studs. Ce sont les valeurs de ressenti que les préréglages font varier ; les règles fixes sont dans LedgeConfig.
+export type LedgeStats = {
+	-- Détection : écart des pieds à la position d'accroche au plus, vers l'extérieur du stage, au-dessus, en dessous
+	reachOut: number,
+	reachAbove: number,
+	reachBelow: number,
+	-- Intangibilité à l'accroche : à la première accroche depuis le sol (ou depuis un coup reçu), puis retirée à
+	-- chaque nouvelle accroche sans être repassé par le sol (jamais sous zéro)
+	hangIntangible: number,
+	hangIntangibleStep: number,
+	-- Lâcher forcé au bout de ce nombre de ticks accroché
+	hangMax: number,
+	-- Remontée : durée, ticks intangibles depuis son début
+	climbTicks: number,
+	climbIntangible: number,
+	-- Roulade de remontée : durée, distance parcourue sur le stage, ticks intangibles
+	rollTicks: number,
+	rollDistance: number,
+	rollIntangible: number,
+	-- Attaque de remontée : durée de la remontée avant le coup du kit (`LedgeAttack`), ticks intangibles depuis le
+	-- début de la remontée
+	attackClimbTicks: number,
+	attackIntangible: number,
+}
+
 -- Réglages globaux que les préréglages de debug font varier (CombatConfig.TUNING par défaut)
 export type Tuning = {
 	knockbackScale: number,
@@ -182,6 +208,7 @@ export type Tuning = {
 	shield: ShieldStats,
 	grab: GrabStats,
 	dodge: DodgeStats,
+	ledge: LedgeStats,
 }
 
 return {}

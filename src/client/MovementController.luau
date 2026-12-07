@@ -33,6 +33,8 @@ export type TickHook = (Fighter.State, Fighter.State, Model) -> Fighter.State?
 local characterOverride: CharacterTypes.Character? = nil
 local tickListeners: { (Movement.State, Movement.State) -> () } = {}
 local tickHooks: { TickHook } = {}
+-- Rebords tenus par les autres combattants (Ledge.key -> vrai), donnés par le combat : on ne s'y accroche pas
+local ledgeBlocker: ((Model) -> { [string]: boolean })? = nil
 
 -- Personnage en cours de simulation : son modèle, ses pièces, les deux derniers états de la simulation (la
 -- position affichée est interpolée entre eux) et l'avancement du demi-tour affiché (0 : vers +X, 1 : vers -X).
@@ -136,6 +138,12 @@ function MovementController.onFighterTick(hook: TickHook)
 	table.insert(tickHooks, hook)
 end
 
+-- Cette méthode permet de brancher la liste des rebords tenus par les autres lorsque le combat démarre : `blocker`
+-- la donne à chaque tick (le combattant local ne s'y accroche pas).
+function MovementController.setLedgeBlocker(blocker: (Model) -> { [string]: boolean })
+	ledgeBlocker = blocker
+end
+
 -- Cette méthode permet de lire l'état du combattant local et son modèle lorsqu'un autre module l'affiche (poses,
 -- zones de debug) ; nil tant qu'aucun personnage n'est simulé.
 function MovementController.getState(): (Fighter.State?, Model?)
@@ -183,7 +191,11 @@ function MovementController.start(stage: StageTypes.Stage)
 		local tuning = if ticks > 0 then CombatTuning.current() else nil
 		for _ = 1, ticks do
 			local previous = active.current
-			local current = Fighter.step(previous, InputReader.read(), character, stage, tuning)
+			local input = InputReader.read() :: Fighter.Input
+			if ledgeBlocker then
+				input.blockedLedges = ledgeBlocker(model)
+			end
+			local current = Fighter.step(previous, input, character, stage, tuning)
 			for _, hook in tickHooks do
 				current = hook(previous, current, model) or current
 			end

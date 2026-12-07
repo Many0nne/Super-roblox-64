@@ -1,5 +1,5 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
--- roulade, saisie et projections (issue #30), sans coup spécial. Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
+-- roulade, saisie et projections (issue #30), attaque de remontée (issue #22), sans coup spécial. Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
 -- Dégâts alignés sur les ordres de grandeur du genre (issue #36) ; base et croissance de l'éjection recalculées
 -- pour le terme en dégâts de la formule, de sorte qu'un coup non chargé sorte au même pourcentage qu'avant.
@@ -424,6 +424,31 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { 140, 0, 0 },
 			LeftShoulder = { 140, 0, 0 },
 			Neck = { -15, 0, 0 },
+		},
+	},
+	-- Attaque de remontée (issue #22) : donnée à la fin de la remontée lancée par attaque depuis le rebord. Balayage
+	-- rasant devant soi, qui repousse vers le bord sans sortir (ordre de grandeur du genre : une dizaine de dégâts,
+	-- éjection faible) ; la remontée qui la précède est intangible (Shared.LedgeConfig).
+	LedgeAttack = {
+		id = "LedgeAttack",
+		label = "Attaque de remontée",
+		air = false,
+		startup = 4,
+		active = 4,
+		recovery = 22,
+		hit = { damage = 9, angle = 35, baseKnockback = 24, knockbackGrowth = 22, hitlag = 5 },
+		hitboxes = {
+			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1 },
+		},
+		pose = {
+			Root = { 0, 0, 0, 0, -0.6, 0 },
+			Waist = { -20, 0, 0 },
+			RightHip = { 95, 0, 0 },
+			RightKnee = { -10, 0, 0 },
+			LeftHip = { -15, 0, 0 },
+			LeftKnee = { -60, 0, 0 },
+			LeftShoulder = { -40, 0, 0 },
+			RightShoulder = { -40, 0, 0 },
 		},
 	},
 }

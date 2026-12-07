@@ -59,7 +59,7 @@ change en un tick, alors que la vitesse, elle, ne s'inverse jamais d'un coup (vo
 `Movement.States`, exposés par deux attributs du modèle du personnage, écrits par le client qui le simule :
 `MoveState` (chaîne) et `Facing` (1 vers +X, -1 vers -X). `state.ticksInState` compte les ticks passés dans l'état.
 `MoveState` porte aussi les états de combat (`Attack`, `AirAttack`, `AttackLand`, `Tumble`, `Stunned`,
-cf. `docs/combat.md`).
+cf. `docs/combat.md`) et ceux du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`).
 
 | État | Quand |
 |---|---|
@@ -100,6 +100,11 @@ réplique aux autres.
 - **Tampon de saut :** un appui fait jusqu'à `JUMP_BUFFER_TICKS` ticks avant d'atterrir part à l'atterrissage (utile
   quand le saut en l'air est déjà pris).
 - **Orientation :** le personnage se tourne vers la direction tenue, au sol comme en l'air (`AIR_TURN`).
+- **Accroche au rebord (issue #22) :** automatique en tombant près du bord d'un bloc plein, bas non tenu. Accroché :
+  direction du stage (ou stick vers le haut) remonte, saut saute, bas ou direction opposée lâche, attaque donne
+  l'attaque de remontée, bouclier la roulade de remontée. Tout est dans `Shared.Combat.Fighter` et
+  `Shared.Combat.Ledge` : `Movement.step` n'est pas appelé tant que le corps pend ou suit le trajet de la remontée,
+  et le déplacement libre est inchangé (détail et valeurs : `docs/combat.md`, « Accroche au rebord »).
 
 ## Rig
 

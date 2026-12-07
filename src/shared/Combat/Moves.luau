@@ -13,7 +13,8 @@ local Moves = {}
 -- Emplacements du moveset, communs à tous les personnages : mêmes catégories pour tout le monde, seules les valeurs
 -- changent d'un personnage à l'autre (animation, zones, dégâts, portée, timings, éjection, propriétés). Les
 -- emplacements sont tous réservés ici, mais tous ne sont pas encore implémentés : `Moves.REQUIRED` dit lesquels un
--- kit doit remplir aujourd'hui. Pas de spécial latéral, pas de projection haute ni basse. Voir docs/combat.md.
+-- kit doit remplir aujourd'hui. Pas de spécial latéral, pas de projection haute ni basse. L'attaque de remontée
+-- (issue #22) est le 22e : lancée depuis le rebord, pas par Moves.select. Voir docs/combat.md.
 Moves.Slots = table.freeze({
 	-- Attaques au sol
 	GroundNeutral = "GroundNeutral",
@@ -40,6 +41,8 @@ Moves.Slots = table.freeze({
 	Grab = "Grab",
 	ThrowForward = "ThrowForward",
 	ThrowBack = "ThrowBack",
+	-- Rebord : attaque de remontée (issue #22), donnée par le moteur à la fin de la remontée
+	LedgeAttack = "LedgeAttack",
 })
 local Slots = Moves.Slots
 
@@ -49,6 +52,7 @@ Moves.Categories = table.freeze({
 	Air = "Air",
 	Special = "Special",
 	Defense = "Defense",
+	Ledge = "Ledge",
 })
 
 -- Phases d'un coup. `Charge` précède la préparation des coups chargeables (smashes) : sa durée dépend du joueur
@@ -112,6 +116,9 @@ Moves.BY_CATEGORY = table.freeze({
 		Slots.ThrowForward,
 		Slots.ThrowBack,
 	}),
+	Ledge = table.freeze({
+		Slots.LedgeAttack,
+	}),
 })
 
 -- Ordre des catégories, puis tous les emplacements à plat dans cet ordre, et la catégorie de chacun
@@ -120,6 +127,7 @@ Moves.CATEGORY_ORDER = table.freeze({
 	Moves.Categories.Air,
 	Moves.Categories.Special,
 	Moves.Categories.Defense,
+	Moves.Categories.Ledge,
 })
 
 local order = {}
@@ -143,7 +151,8 @@ Moves.THROWS = table.freeze({
 -- et aériennes, la roulade, la saisie et les deux projections (issue #30), sans spécial. Les spéciaux sont réservés
 -- mais encore vides (issue #29). Le bouclier (`Shield`) n'est pas un coup du kit : c'est une action commune du
 -- moteur (Shared.Combat.Fighter, réglages dans Shared.ShieldConfig), comme l'esquive aérienne
--- (Shared.DefenseConfig), qui n'a pas d'emplacement.
+-- (Shared.DefenseConfig), qui n'a pas d'emplacement. L'attaque de remontée (issue #22) est exigée : chaque
+-- personnage peut s'accrocher au rebord.
 Moves.REQUIRED = table.freeze({
 	Slots.GroundNeutral,
 	Slots.TiltForward,
@@ -162,6 +171,7 @@ Moves.REQUIRED = table.freeze({
 	Slots.Grab,
 	Slots.ThrowForward,
 	Slots.ThrowBack,
+	Slots.LedgeAttack,
 })
 
 -- Cette méthode permet de savoir si un coup frappe avec ses zones lorsqu'on cherche des cibles ou qu'on le mesure :

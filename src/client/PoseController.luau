@@ -16,6 +16,8 @@ local CombatTuning = require(Shared.CombatTuning)
 local DefenseConfig = require(Shared.DefenseConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
+local Ledge = require(Shared.Combat.Ledge)
+local LedgeConfig = require(Shared.LedgeConfig)
 local MovementConfig = require(Shared.MovementConfig)
 local Moves = require(Shared.Combat.Moves)
 local ShieldConfig = require(Shared.ShieldConfig)
@@ -44,6 +46,10 @@ type Rig = {
 	stunTicks: number,
 	stunStamp: unknown,
 	stunStart: number,
+	-- Rebord annoncé par le serveur : sorte (LedgeConfig.Kinds) et heure locale de sa réception
+	ledgeStamp: unknown,
+	ledgeKind: string?,
+	ledgeStart: number,
 }
 
 local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
@@ -90,6 +96,9 @@ local function rigOf(model: Model): Rig
 		stunTicks = 0,
 		stunStamp = nil,
 		stunStart = 0,
+		ledgeStamp = nil,
+		ledgeKind = nil,
+		ledgeStart = 0,
 	}
 	-- Un modèle sans articulation (mannequin, ou rig pas encore arrivé chez le client) n'est pas retenu : il sera
 	-- relu à l'image suivante
@@ -168,10 +177,41 @@ local function announcedMove(character: CharacterTypes.Character, slot: string?)
 	return character.moves[slot]
 end
 
+-- État dont un combattant distant prend la pose pour chaque sorte d'annonce du rebord
+local LEDGE_STATES = {
+	[LedgeConfig.Kinds.Hang] = Fighter.States.LedgeHang,
+	[LedgeConfig.Kinds.Climb] = Fighter.States.LedgeClimb,
+	[LedgeConfig.Kinds.Attack] = Fighter.States.LedgeClimb,
+	[LedgeConfig.Kinds.Roll] = Fighter.States.LedgeRoll,
+	[LedgeConfig.Kinds.Jump] = Fighter.States.LedgeJump,
+}
+
+-- Cette méthode permet de choisir la pose d'un combattant distant au rebord lorsqu'une image est rendue, d'après
+-- l'annonce du serveur : accroché tant que l'annonce dure, puis la façon de le quitter pendant sa durée (réglages en
+-- vigueur). Nil sans rien au rebord.
+local function ledgePose(model: Model, rig: Rig, character: CharacterTypes.Character, now: number): Types.Pose?
+	local value = model:GetAttribute(LedgeConfig.ATTRIBUTE)
+	if value ~= rig.ledgeStamp then
+		rig.ledgeStamp = value
+		rig.ledgeKind = if typeof(value) == "string" then string.match(value, "^%d+:(%a+)") else nil
+		rig.ledgeStart = now
+	end
+	local kind = rig.ledgeKind
+	local state = if kind then LEDGE_STATES[kind] else nil
+	if not kind or not state then
+		return nil
+	end
+	local duration = Ledge.actionTicks(kind, CombatTuning.current().ledge)
+	if kind ~= LedgeConfig.Kinds.Hang and (now - rig.ledgeStart) * MovementConfig.TICK_RATE > duration then
+		return nil
+	end
+	return character.poses[state]
+end
+
 -- Cette méthode permet de choisir la pose d'un combattant distant et son poids lorsqu'une image est rendue,
--- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon coup en cours
--- (petit coup du maintien et esquive aérienne compris), sinon prise (il tient, il est tenu), minutés sur
--- l'horloge locale.
+-- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon rebord
+-- (accroché, ou la façon de le quitter), sinon coup en cours (petit coup du maintien et esquive aérienne compris),
+-- sinon prise (il tient, il est tenu), minutés sur l'horloge locale.
 local function remotePose(
 	model: Model,
 	rig: Rig,
@@ -194,6 +234,11 @@ local function remotePose(
 		return character.poses[Fighter.States.ShieldBreak], 1
 	elseif shield == ShieldConfig.KIND_UP then
 		return character.poses[Fighter.States.Shield], 1
+	end
+
+	local onLedge = ledgePose(model, rig, character, now)
+	if onLedge then
+		return onLedge, 1
 	end
 
 	local moveStamp = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)

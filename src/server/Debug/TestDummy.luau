@@ -113,6 +113,8 @@ function TestDummy.start(stage: Types.Stage)
 	-- Hors du jeu : en attente de réapparition, ou éliminé jusqu'à la partie suivante
 	local down = false
 	local eliminated = false
+	-- Combattant déclaré au combat (le rebord lui est annoncé comme pour un joueur)
+	local combatant: CombatService.Combatant? = nil
 
 	model:SetAttribute(DebugConfig.DUMMY_POSITION_ATTRIBUTE, Vector2.new(spawn.x, spawn.y + ROOT_HEIGHT))
 	model:SetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE, true)
@@ -190,7 +192,7 @@ function TestDummy.start(stage: Types.Stage)
 	local function join()
 		local participant = model:GetAttribute(DebugConfig.DUMMY_PARTICIPANT_ATTRIBUTE) == true
 		MatchService.join(COMBATANT_ID, DISPLAY_NAME, BODY_COLOR, participant, HUD_ORDER)
-		CombatService.register({
+		combatant = {
 			id = COMBATANT_ID,
 			name = DISPLAY_NAME,
 			character = character,
@@ -221,7 +223,11 @@ function TestDummy.start(stage: Types.Stage)
 			intangible = function()
 				return Fighter.isIntangible(state, character, CombatTuning.current())
 			end,
-		})
+			ledgeRefused = function(platform, side)
+				state = Fighter.applyLedgeRefused(state, platform, side)
+			end,
+		}
+		CombatService.register(combatant :: CombatService.Combatant)
 		eliminated = false
 		respawn(false)
 	end
@@ -344,9 +350,19 @@ function TestDummy.start(stage: Types.Stage)
 		ticks, accumulator =
 			FixedTimestep.advance(accumulator, dt, MovementConfig.TICK_DURATION, MovementConfig.MAX_TICKS_PER_FRAME)
 		local tuning = CombatTuning.current()
-		local input = if model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) == true then SHIELD_INPUT else NO_INPUT
+		local input = table.clone(
+			if model:GetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE) == true then SHIELD_INPUT else NO_INPUT
+		) :: any
+		-- Un rebord tenu par un joueur ne s'attrape pas (un seul combattant par rebord)
+		input.blockedLedges = CombatService.blockedLedges(COMBATANT_ID)
 		for _ = 1, ticks do
+			local previous = state
 			state = Fighter.step(state, input, character, stage, tuning)
+			-- Rebord : accroche et lâcher annoncés au combat, qui tient l'occupant de chaque rebord
+			local kind, platform, side = Fighter.ledgeEvent(previous, state)
+			if kind and combatant then
+				CombatService.ledge(combatant, kind, platform, side)
+			end
 			announceShield()
 			local outside = StageGeometry.isOutsideBlastZone(stage, state.body.x, state.body.y)
 			local record = EjectionMeter.push(meter, state, outside)

@@ -238,6 +238,9 @@ local function addPlayer(player: Player, stage: Types.Stage)
 			release = function(vx, lag)
 				CombatService.sendRelease(player, vx, lag)
 			end,
+			ledgeRefused = function(platform, side)
+				CombatService.sendLedgeRefused(player, platform, side)
+			end,
 		}, player)
 	end
 	FighterSpawner.spawn(player, stage)

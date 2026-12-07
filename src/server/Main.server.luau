@@ -17,7 +17,7 @@ local stage = Stages[GameConfig.DEFAULT_STAGE]
 StageBuilder.build(stage)
 -- La partie et le combat d'abord : l'apparition des combattants s'y inscrit
 MatchService.start()
-CombatService.start()
+CombatService.start(stage)
 FighterSpawner.start(stage)
 
 -- Outils de debug : jamais dans le jeu publié

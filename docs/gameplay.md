@@ -37,7 +37,7 @@ Décisions de l'utilisateur (2026-12-06) :
 - **Première passe de combat** (issue #17) : kit « coups de base », sans coup spécial ni coup chargé : au sol neutre,
   avant, haut, bas ; en l'air neutre, avant, arrière, haut, bas. 3 vies par joueur, le dernier en jeu gagne, puis la
   partie recommence. Puis le bouclier (issue #18, au sol seulement, `docs/combat.md`), puis roulade, esquive
-  aérienne, saisie et projections avant et arrière (issue #30) ; l'accroche au rebord vient ensuite.
+  aérienne, saisie et projections avant et arrière (issue #30) ; puis l'accroche au rebord (issue #22).
 - **Prises et esquives** (issue #30, décisions de l'utilisateur du 2026-12-07 ; référence de genre : Super Smash
   Bros, Ultimate pour le moderne, dont on reprend comportements et ordres de grandeur) : roulade depuis le bouclier
   + direction ; esquive aérienne directionnelle (bouton du bouclier en l'air), intangible un instant, une par passage
@@ -45,6 +45,15 @@ Décisions de l'utilisateur (2026-12-06) :
   + attaque, ratée = longue récupération ; maintien de 1,5 s à 0 % à 4,5 s à 100 %, écourté par le matraquage de la
   cible, petits coups ou projection avant/arrière pour le teneur ; un coup d'un tiers libère. Détail dans
   `docs/combat.md`.
+- **Accroche au rebord** (issue #22, décisions de l'utilisateur du 2026-12-07 ; référence : Ultimate) : accroche
+  automatique au bord d'un bloc plein en tombant, sans bouton ; depuis le rebord, remonter, sauter, lâcher, attaque
+  de remontée, roulade de remontée ; contre l'abus, intangibilité de plus en plus courte à chaque accroche sans
+  repasser par le sol (remise à zéro au sol ou touché), lâcher forcé au bout de 5 s. **Un seul combattant par rebord,
+  règle de Melee/Brawl et non d'Ultimate** : tant qu'un combattant pend, un autre ne peut pas s'accrocher au même
+  rebord ; il faut frapper l'occupant (après son intangibilité) pour qu'il lâche. Rester accroché devient une arme
+  pour empêcher l'adversaire de revenir. Valeurs du préréglage A « équilibré » (choisi le 2026-12-07 parmi trois
+  comparés en jeu) : portée 2,5 studs, intangible 1 s puis −0,33 s par accroche, remontée 0,5 s. Détail et mesures
+  dans `docs/combat.md`.
 
 Choix techniques qui en découlent :
 
@@ -101,7 +110,8 @@ Choix techniques qui en découlent :
 2. Mouvement du premier personnage.
 3. Animations provisoires branchées sur les états.
 4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; bouclier (fait, issue #18) ; esquives
-   et prises (issue #30) ; puis accroche au rebord.
+   et prises (fait, issue #30) ; accroche au rebord (fait, issue #22) ; puis
+   spéciaux (issue #29), dont le spécial haut qui sert de récupération.
 5. Personnages : format de kit en données, deuxième personnage.
 6. Partie : sélection du personnage, règles, HUD, fin de partie.
 7. Bots, puis partie avec des joueurs au hasard (matchmaking).

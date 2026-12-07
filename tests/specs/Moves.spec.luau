@@ -9,8 +9,8 @@ return function(T, Loader)
 	local Phases = Moves.Phases
 
 	T.describe("Moves", function()
-		T.it("tient une structure de moveset commune : 21 emplacements en 4 catégories", function()
-			local counts = { Ground = 8, Air = 5, Special = 3, Defense = 5 }
+		T.it("tient une structure de moveset commune : 22 emplacements en 5 catégories", function()
+			local counts = { Ground = 8, Air = 5, Special = 3, Defense = 5, Ledge = 1 }
 			local total = 0
 			for category, expected in counts do
 				T.expectEqual(#Moves.BY_CATEGORY[category], expected, "emplacements de " .. category)

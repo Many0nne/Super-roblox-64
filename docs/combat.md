@@ -7,11 +7,13 @@ Périmètre de cette première passe (issue #17) : un kit « coups de base » sa
 dernier en jeu gagne. Puis le bouclier (issue #18, section « Bouclier »), la dash attack et les smashes chargés
 (issue #28, section « Smashes et charge »), et le terme en dégâts de la formule d'éjection, avec les dégâts du kit
 alignés sur les ordres de grandeur du genre (issue #36, section « Dégâts et éjection »), puis la roulade, l'esquive
-aérienne, la saisie et les projections (issue #30, sections « Prises » et « Esquives »). Pas encore : spéciaux,
-accroche au rebord, bots, menus, autorité serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
+aérienne, la saisie et les projections (issue #30, sections « Prises » et « Esquives »), puis l'accroche au rebord
+(issue #22, section « Accroche au rebord »). Pas encore : spéciaux, bots, menus, autorité serveur du déplacement
+(issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
 
-La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code, 17
-sont remplis. La section suivante dit lesquels et ce qu'il reste.
+La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code ;
+l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu cette action parmi celles du rebord).
+18 sont remplis. La section suivante dit lesquels et ce qu'il reste.
 
 ## Architecture
 
@@ -27,6 +29,7 @@ sont remplis. La section suivante dit lesquels et ce qu'il reste.
 | `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client (coup, charge d'un smash, coup porté, bouclier, saisie, petit coup du maintien, esquive aérienne, intangibilité) |
 | `Shared.Combat.Shield`, `Shared.ShieldConfig` | Pur : coup bloqué, casse, taille de la bulle, réserve vue par le serveur ; réglages du bouclier |
 | `Shared.Combat.Defense`, `Shared.DefenseConfig` | Pur : portée de saisie, durée du maintien, place de la cible tenue, projection, fenêtres intangibles, maintien tenu par le serveur (matraquage compté) ; réglages des prises et des esquives |
+| `Shared.Combat.Ledge`, `Shared.LedgeConfig` | Pur : rebords d'un stage, détection de l'accroche, trajets pour quitter le rebord, intangibilité dégressive, contrôles du serveur ; réglages du rebord |
 | `Shared.Combat.Match` | Pur : vies, élimination, fin de partie, vainqueur |
 | `Shared.Combat.EjectionMeter` | Pur : relevé d'une éjection (sonde, outil de mesure) |
 | `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
@@ -64,6 +67,7 @@ Deux niveaux, donc : `Shared.Combat.Moves` tient la structure commune (`Slots`, 
 | Attaques spéciales | `SpecialNeutral`, `SpecialUp`, `SpecialDown` | réservés (issue #29) |
 | Actions défensives et prises | `Shield` | action commune du moteur, pas un coup du kit (section « Bouclier ») ; l'esquive aérienne aussi, sans emplacement (section « Esquives ») |
 | | `DodgeRoll`, `Grab`, `ThrowForward`, `ThrowBack` | implémentés (issue #30) |
+| Rebord | `LedgeAttack` | implémenté (issue #22) : lancé par le moteur à la fin de la remontée, pas par `Moves.select` |
 
 Deux absences volontaires : **pas de spécial latéral** (trois spéciaux, neutre, haut et bas) et **pas de projection
 haute ni basse** (deux projections, avant et arrière).
@@ -118,8 +122,9 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 
 ## Kit du premier personnage (`Characters.Novice`)
 
-Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le kit remplit 17 emplacements, dont la
-roulade, la saisie et les deux projections (tableau plus bas). Les 13 coups :
+Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le kit remplit 18 emplacements, dont la
+roulade, la saisie, les deux projections (tableau plus bas) et l'attaque de remontée (section « Accroche au rebord »).
+Les 13 coups :
 `GroundNeutral` (Direct), `TiltForward` (Coup d'élan), `TiltUp` (Montant), `TiltDown` (Balayage), `DashAttack` (Ruée),
 `SmashForward` (Frappe lourde), `SmashUp` (Coup de bélier), `SmashDown` (Grand balayage), `AirNeutral` (Toupie),
 `AirForward` (Fauchée), `AirBack` (Ruade), `AirUp` (Percée), `AirDown` (Talon plongeant).
@@ -139,6 +144,7 @@ roulade, la saisie et les deux projections (tableau plus bas). Les 13 coups :
 | Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 14 | 142° (derrière) | 18,1 + 39,6 | 6 |
 | Percée | en l'air + haut | Poursuit une cible soulevée, l'achève près du plafond | 5 / 5 / 14 | 11 | 84° | 21,8 + 46 | 4 |
 | Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | 282° (vers le bas) | 12,5 + 39,3 | 7 |
+| Attaque de remontée | depuis le rebord, attaque | Balayage rasant après la remontée : repousse vers le bord sans sortir | 4 / 4 / 22 | 9 | 35° | 24 + 22 | 5 |
 
 Récupération à l'atterrissage des coups aériens : Toupie 6, Percée 7, Fauchée 9, Ruade 10, Talon plongeant 14 ticks.
 
@@ -257,6 +263,8 @@ N ticks exactement).
 | `Held` | Il est tenu | Matraquage seulement ; figé là où le serveur l'a placé |
 | `GrabRelease` | Prise finie sans projection | Aucun ; glisse sur la poussée |
 | `AirDodge`, `DodgeLand` | Esquive aérienne (jusqu'au bout de sa fin), récupération si elle touche le sol | Aucun |
+| `LedgeHang` | Accroché à un rebord | Les façons de le quitter (section « Accroche au rebord ») |
+| `LedgeClimb`, `LedgeRoll`, `LedgeJump` | Remontée (aussi avant l'attaque de remontée), roulade de remontée, le temps de se hisser avant le saut | Aucun ; trajet imposé |
 
 Un tick (`Fighter.step`), dans l'ordre :
 
@@ -272,7 +280,9 @@ Un tick (`Fighter.step`), dans l'ordre :
    aérienne (bouclier pressé en l'air), sinon saisie, sinon départ d'un coup si le tampon est ouvert. Un coup au sol
    s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage.
 10. Sinon **déplacement libre** (`Movement.step`).
-11. **Réserve du bouclier** : usure s'il est levé (casse à zéro), recharge sinon.
+11. **Rebord** : après la prise (point 4), accroché (ou en train de le quitter) ; et en fin
+    de tick, un combattant libre (ou en esquive aérienne) qui passe à portée d'un rebord libre en tombant s'y accroche.
+12. **Réserve du bouclier** : usure s'il est levé (casse à zéro), recharge sinon.
 
 `Fighter.step` et `Fighter.newState` prennent en dernier argument les réglages en vigueur (`Types.Tuning`,
 `CombatConfig.TUNING` par défaut) : le client et le mannequin leur passent `CombatTuning.current()`, pour qu'un
@@ -538,6 +548,72 @@ s'arrête.
 - il écrit `CombatMove` = `numéro:DodgeRoll`, `numéro:AirDodge` ou `numéro:AirDodgeDirected` : les autres clients en déduisent la fenêtre et ne
   visent pas une cible intangible (sinon l'attaquant se figerait sur un coup refusé), et jouent la pose.
 
+## Accroche au rebord
+
+Issue #22. Référence de genre : Super Smash Bros Ultimate ; on en reprend comportements et ordres de grandeur, jamais
+les valeurs. Décisions de l'utilisateur (2026-12-07) : accroche automatique, cinq façons de quitter le rebord,
+intangibilité dégressive et lâcher forcé façon Ultimate, **mais un rebord tenu ne s'attrape pas** (règle de
+Melee/Brawl, voir plus bas), et les valeurs de ressenti du préréglage A « équilibré » (comparé en jeu à B et C,
+section « Comparer des réglages en jeu »).
+
+- **Rebords** (`Ledge.list`) : les deux coins du dessus de chaque bloc plein, sauf un coin qu'un autre bloc plein
+  recouvre (collé contre lui ou posé dessus). Les plateformes traversables n'en ont pas.
+- **Accroche automatique**, sans bouton : un combattant libre ou en esquive aérienne, **en descente**, bas non tenu,
+  sans coup ni prise en cours, dont les pieds passent à portée de la position d'accroche (2,5 studs vers l'extérieur,
+  2,5 au-dessus, 3,5 en dessous) s'y accroche, quel que soit son regard, si personne d'autre n'y pend. Il est placé
+  contre le bloc, la tête dépassant de `HANG_HEAD_ABOVE` (0,6 stud) au-dessus du dessus, tourné vers le stage ; son
+  saut en l'air et son esquive aérienne lui sont rendus. Bas tenu, on tombe le long du bord sans s'accrocher.
+- **Quitter le rebord**, passé `CATCH_TICKS` (6 ticks) :
+  - **remonter** : direction du stage (tenue depuis l'accroche comprise), ou haut sans saut (stick) ; monte le long
+    du bord puis avance de `STAND_INSET` (1,2 stud) sur le stage, debout : 0,50 s, intangible 0,40 s ;
+  - **sauter** : une touche de saut ; 0,10 s pour se hisser au niveau du dessus, puis le saut haut du personnage,
+    saut en l'air gardé ; intangible 0,20 s ;
+  - **lâcher** : bas, ou la direction opposée au stage ; il tombe de là où il pendait, saut en l'air gardé ;
+  - **attaque de remontée** : attaque ; 0,33 s de remontée, puis le coup `LedgeAttack` du kit (un balayage rasant :
+    9 dégâts, 35°, éjection faible, 0,50 s) ; intangible 0,40 s ;
+  - **roulade de remontée** : bouclier ; monte puis roule jusqu'à 8 studs du bord, debout sur le stage : 0,77 s,
+    intangible 0,60 s.
+- **Contre l'abus** :
+  - intangible à l'accroche 1 s, puis 0,67 s, 0,33 s, puis plus du tout à chaque nouvelle accroche sans être repassé
+    par le sol ; le compte repart de zéro au sol et quand le combattant est touché. Chaque façon de quitter le rebord
+    par le haut a sa propre intangibilité, comptée depuis son début ;
+  - lâcher forcé au bout de 5 s ;
+  - après un lâcher (ou un saut), pas de nouvelle accroche avant `REGRAB_TICKS` (30) ;
+  - **un seul combattant par rebord, règle de Melee/Brawl** : tant qu'un combattant pend à un rebord, un autre ne
+    peut pas s'y accrocher ; il passe à côté et continue de tomber. Le rebord se libère quand l'occupant le quitte
+    (une remontée commencée le libère aussitôt), lâche au bout du temps maximal, ou est touché : **un coup qui le
+    touche, une fois son intangibilité passée, le fait lâcher**. Si l'autre est encore à portée à ce moment, il s'y
+    accroche normalement.
+- **Coup reçu au rebord** : il lâche, sans délai pour se raccrocher (après son étourdissement). On ne saisit pas un
+  combattant accroché.
+
+**Le rebord occupé va contre Ultimate.** Dans Ultimate, celui qui arrive éjecte celui qui pend (première version de
+cette issue, remplacée le 2026-12-07 à la demande de l'utilisateur). Ici, rester accroché devient une arme : tant que
+l'on pend, l'adversaire hors du stage ne peut pas s'accrocher à ce rebord, et il faut le frapper (après son
+intangibilité, qui diminue à chaque accroche) pour reprendre la place. Le lâcher forcé (5 s) et l'intangibilité
+dégressive bornent cet usage.
+
+**Réseau.** Chacun reste simulé par son client ; c'est le serveur qui tient les rebords (`CombatService.ledge`). Le
+client annonce `ledge` (sorte, bloc, côté) à chaque accroche et à chaque façon de quitter le rebord
+(`Fighter.ledgeEvent`) ; le mannequin passe par la même fonction côté serveur.
+
+- Rebords tenus : la simulation reçoit dans ses entrées les rebords auxquels pend un autre combattant
+  (`blockedLedges`, Ledge.key -> vrai) et `Ledge.detect` les écarte. Le client les tire de l'attribut `CombatLedge`
+  des autres modèles (`MovementController.setLedgeBlocker`), le mannequin de l'occupation tenue par le serveur
+  (`CombatService.blockedLedges`).
+- Accroche : le serveur la juge plausible si les pieds qu'il voit sont à `GRAB_TOLERANCE` (6 studs) de la position
+  d'accroche (`Ledge.checkGrab`), hors d'une prise, et si le rebord est libre. Rebord déjà tenu (deux annonces
+  croisées) : il envoie `ledgeRefused` (bloc, côté) et le client lâche (`Fighter.applyLedgeRefused`). Acceptée : la
+  fenêtre intangible vient du compte d'accroches **du serveur**, remis à zéro quand il voit les pieds posés sur un
+  bloc (`Ledge.isGrounded`, à chaque image) ou quand il applique un coup. Refusée pour une autre raison : le client
+  reste accroché chez lui, sans intangibilité ni occupation pour le serveur.
+- Quitter : rebord libéré, fenêtre intangible de la façon choisie ; une attaque de remontée autorise le départ du coup
+  `LedgeAttack` dans les `attackClimbTicks + ATTACK_TOLERANCE_TICKS` ticks (sinon « attaque de remontée hors du
+  rebord »). Touché : le serveur libère le rebord et efface l'annonce.
+- Pour les autres clients, le serveur écrit `CombatLedge` = `numéro:sorte:ticks intangibles:bloc:côté` (vide quand il
+  n'y a plus rien) : pose (`Client.PoseController`), cible ignorée pendant l'intangibilité, non saisissable
+  accrochée, rebord bloqué tant que la sorte est `Hang`.
+
 ## Vies et partie
 
 Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
@@ -578,6 +654,8 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
 | serveur → client | `held` | à la cible : position x et y des pieds, regard, durée du maintien |
 | serveur → client | `release` | à l'un ou l'autre : prise finie sans projection (poussée x, ticks sans contrôle) |
+| client → serveur | `ledge` | accroche (`Hang`) ou façon de quitter le rebord (`Climb`, `Roll`, `Attack`, `Jump`, `Drop`), bloc, côté |
+| serveur → client | `ledgeRefused` | à celui qui s'est accroché à un rebord déjà tenu (annonces croisées) : bloc, côté |
 
 Déroulé : le client de l'attaquant simule son coup, cherche à chaque tick les cibles que recouvrent ses zones (là où
 il les voit), se fige tout de suite (arrêt sur image) et envoie `hit`. Le serveur valide, ajoute les dégâts, calcule
@@ -604,7 +682,8 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
 Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres clients : `CharacterId`,
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
-`CombatGrab` (`numéro:Hold` ou `numéro:Held`).
+`CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
+rebord »).
 
 **Limites restantes** (à lever avec l'autorité serveur du déplacement, issue #7) :
 
@@ -697,6 +776,20 @@ Prises et esquives (issue #30) : deux groupes comparés en jeu, touches `V` (pri
 
 Esquives A retenues ; la chute impuissante a été retirée le même jour (esquive façon Ultimate, section « Esquives »).
 
+Rebord (issue #22) : un groupe comparé en jeu, touche `V`, retiré le 2026-12-07 après le choix de l'utilisateur (A).
+`lune run tools/measure-ledge.luau` mesurait les trois (il mesure les préréglages d'un groupe `ledge` s'il en est
+redéclaré un).
+
+| Rebord | A : équilibré (retenu) | B : généreux | C : strict |
+|---|---|---|---|
+| Portée de détection (dehors / dessus / dessous, studs) | 2,5 / 2,5 / 3,5 | 3,5 / 3,5 / 5 | 1,5 / 1,5 / 2,5 |
+| Intangible aux accroches 1 à 4 (s) | 1,00 / 0,67 / 0,33 / 0 | 1,33 / 1,00 / 0,67 / 0,33 | 0,67 / 0,33 / 0 / 0 |
+| Lâcher forcé | 5 s | 7 s | 3 s |
+| Remontée (intangible) | 0,50 s (0,40) | 0,37 s (0,30) | 0,67 s (0,53) |
+| Roulade de remontée (intangible) | 0,77 s, finit à 8 studs du bord (0,60) | 0,60 s, 9 studs (0,47) | 0,93 s, 7 studs (0,73) |
+| Attaque de remontée : remontée + coup (intangible) | 0,33 + 0,50 s (0,40) | 0,23 + 0,50 s (0,30) | 0,47 + 0,50 s (0,50) |
+| Distance de retour, à hauteur du sol, saut seul (studs) | 22,7 | 24,4 | 21,3 |
+
 Choix retenus, à garder en tête :
 
 | Réglage | Retenu | Variantes comparées | Décision |
@@ -707,6 +800,7 @@ Choix retenus, à garder en tête :
 | Terme en dégâts | charge pleine = ~20 points de sortie plus tôt, sorties sans charge inchangées | aucune : objectif chiffré donné par l'utilisateur | 2026-12-07 |
 | Prises | portée, matraquage et projections de A ; maintien de B (1,5 s à 0 %, 4,5 s à 100 %) | B forte, C faible (tableau ci-dessus) | 2026-12-07 |
 | Esquives | A (roulade intangible 14 ticks, esquive aérienne 24 ticks sur 7 studs), sans chute impuissante | B généreuses, C strictes | 2026-12-07 |
+| Rebord | A « équilibré » (`Shared.LedgeConfig`) ; rebord tenu qui ne s'attrape pas (Melee/Brawl) | B généreux, C strict ; éjection de l'occupant (Ultimate) | 2026-12-07 |
 
 Terme en dégâts (issue #36) : pas de préréglages A/B/C. Les sorties sans charge étant figées, le poids du terme ne
 change que ce que gagne une charge, et l'utilisateur a fixé ce gain (~20 points) ; un préréglage de ce poids
@@ -754,6 +848,7 @@ Kit re-réglé par l'issue #36 : écarts de 0,1 stud au plus avec les valeurs d'
 | Ruade | 5,5 | 15,4 | 28,5 | sorti |
 | Percée | 4,2 | 12,5 | 25,0 | 41,7 |
 | Talon plongeant (cible au sol : rebond) | 1,4 | 4,4 | 9,1 | 15,4 |
+| Attaque de remontée | 5,1 | 9,7 | 15,8 | 22,3 |
 
 Vitesse d'éjection (studs/s) et étourdissement (ticks), réglage en place :
 
@@ -772,6 +867,7 @@ Vitesse d'éjection (studs/s) et étourdissement (ticks), réglage en place :
 | Ruade | 28, 20 | 45, 27 | 63, 34 | 81, 42 |
 | Percée | 28, 20 | 48, 28 | 68, 37 | 89, 45 |
 | Talon plongeant | 24, 18 | 42, 26 | 59, 33 | 77, 40 |
+| Attaque de remontée | 26, 19 | 36, 23 | 45, 27 | 55, 31 |
 
 Pourcentage, avant le coup, à partir duquel une cible **inerte** placée au centre du sol sort des limites (colonne A
 remesurée après l'issue #36 : identique ; B et C sont les variantes écartées le 2026-12-06, mesurées avant #36) :
@@ -784,9 +880,11 @@ remesurée après l'issue #36 : identique ; B et C sont les variantes écartées
 | Montant | 203 % | 148 % | 267 % |
 | Percée | 263 % | 197 % | au-delà de 300 % |
 | Toupie | au-delà de 300 % | 295 % | au-delà de 300 % |
+| Attaque de remontée (issue #22) | 252 % | | |
 
 Une cible inerte « sort » le plus souvent en glissant hors du sol puis en tombant : elle ne freine pas et ne saute
-pas. Un joueur qui tient la direction du stage et garde son saut en l'air survit plus longtemps.
+pas. Depuis l'issue #22, elle s'accroche au rebord en tombant, y pend jusqu'au lâcher forcé, puis tombe : les
+pourcentages de sortie sont inchangés (remesurés), seules les durées de sortie s'allongent. Un joueur qui tient la direction du stage et garde son saut en l'air survit plus longtemps.
 
 Dash attack et smashes, réglage en place (× 0,8), cible inerte au centre du sol, avec le terme en dégâts (issue #36) :
 
@@ -859,6 +957,7 @@ invalide »). Non vérifié en jeu : la manette (stick gauche donné d'un coup, 
 | Ruade | 14 %, 5,5 | 0 %, 1,57 | 9 | 16,8 |
 | Percée | 11 %, 4,2 | 0 %, 1,08 | 8 | 13,2 |
 | Talon plongeant | 15 %, 1,4 | 0 %, 1,75 | 10 | 18,0 |
+| Attaque de remontée | 9 %, 5,1 | 0 %, 0,81 | 7 | 10,8 |
 
 Le bouclier perd ses dégâts × 1,2 : avec les dégâts relevés par l'issue #36, la plupart des coups l'usent plus
 qu'avant (Montant 9,6 → 12, Toupie 6 → 10,8), le Coup d'élan un peu moins (16,8 → 15,6). Le tableau suivant n'a pas
@@ -957,6 +1056,43 @@ Non vérifié en jeu : le matraquage (le mannequin ne matraque pas et ne saisit 
 la libération par un tiers et l'intangibilité face à un coup réel (il faut un deuxième joueur), la manette (`R2`/`L2`,
 `L1`/`R1` en l'air), un vrai clavier pour `M` et `;`.
 
+### Accroche au rebord
+
+`lune run tools/measure-ledge.luau` (issue #22) : distance maximale au bord (studs, des pieds au coin du sol) depuis
+laquelle `Novice` revient sur le stage, parti au repos en l'air à la hauteur indiquée par rapport au dessus du sol,
+direction du stage tenue, au meilleur moment pour son saut en l'air (et pour une esquive aérienne en diagonale vers le
+haut et le stage). « Avant » : simulation sans accroche (portée impossible) ; la même recherche lancée sur le code de
+`main` donne les mêmes valeurs. Un combattant seul : le blocage par un occupant ne joue pas ici.
+
+| Réglage | +10 : saut | +10 : saut + esquive | 0 : saut | 0 : saut + esquive | −10 : saut | −10 : saut + esquive |
+|---|---|---|---|---|---|---|
+| Avant (sans accroche) | 21,1 | 31,6 | 16,6 | 27,2 | 9,4 | 20,9 |
+| Réglage retenu (A), remesuré après le passage au rebord tenu qui ne s'attrape pas | 26,7 | 37,5 | 22,7 | 33,1 | 18,1 | 28,6 |
+
+À hauteur du sol, avec le seul saut en l'air, on revient de 22,7 studs au lieu de 16,6 (+6) ; parti 10 studs sous le
+sol, de 18,1 au lieu de 9,4 (presque le double) : l'accroche dispense de remonter au-dessus du dessus du stage.
+
+En jeu (playtests Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, préréglage A ; les cinq
+dernières lignes après le passage au rebord tenu qui ne s'attrape pas) :
+
+| Vérification | Résultat |
+|---|---|
+| Tomber du bord droit en marchant, direction du stage tapée | accroché en x = 40,50, y = −4,60 (position calculée), accepté par le serveur, intangible 60 ticks |
+| Direction du stage tenue pendant l'accroche | remontée 0,13 s après l'accroche (temps de s'accrocher), debout en x = 38,80 0,47 s plus tard |
+| Saut (`Espace`) | sommet 13,4 studs au-dessus du sol, retombé sur le coin du bloc |
+| Attaque (`J`) | remontée puis attaque de remontée, acceptée par le serveur |
+| Bouclier (`L`) | roulade, debout en x = 32,00 (8 studs du bord) |
+| Lâcher (`S`), saut en l'air, retombée sur le rebord | seconde accroche comptée par le serveur : intangible 40 ticks |
+| Rien tenu | lâcher forcé 5,00 s après l'accroche |
+| Joueur accroché, mannequin lâché juste au-dessus du même rebord | le mannequin passe à côté et continue de tomber (y de 3,1 à −28,8 sans accroche) |
+| Mannequin accroché, joueur qui tombe du bord à portée (x de 41,4 à 42,0, y de −0,7 à −15) | le joueur passe à côté et continue de tomber |
+| Grand balayage sur le mannequin accroché, 1,5 à 2,6 s après son accroche | touche (0 → 16 %) : « Mannequin lâche le rebord 1:1 : touché » ; deux essais sur trois, le troisième n'a rien envoyé (cause non établie, position du joueur au clavier simulé non relevée au moment du coup) |
+| Joueur qui tombe du bord juste après ce coup | « manyonne accroché au rebord 1:1 » : place reprise |
+| Bandeau de préréglages, attribut `LedgePreset` | absents |
+
+Non vérifié en jeu : la manette (stick vers le haut pour remonter), deux joueurs réels (rebord bloqué par un joueur
+pour un autre, intangibilité vue d'un autre client).
+
 ## Ajouter un coup, un personnage
 
 - **Régler un coup** : changer ses valeurs dans `Characters/<id>/Moves.luau`, relancer `tools/measure-combat.luau` et
@@ -972,7 +1108,8 @@ la libération par un tiers et l'intangibilité face à un coup réel (il faut u
   décide avec l'utilisateur, pas en passant.
 - **Nouveau personnage** : `moves` (roulade, saisie et projections comprises), `hurtbox` et `poses` dans sa table
   (`Characters.Types.Character`), poses des états `Hold`, `Held`, `GrabRelease`, `AirDodge`, `Helpless`,
-  `DodgeLand` comprises. Le moteur ne change pas.
+  `DodgeLand` et celles du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`) comprises, et
+  l'attaque de remontée (`LedgeAttack`) dans son kit. Le moteur ne change pas.
 
 ## Pièges
 
@@ -1038,12 +1175,26 @@ la libération par un tiers et l'intangibilité face à un coup réel (il faut u
   Les attentes du clavier simulé varient de plusieurs dizaines de millisecondes : un coup qui ne touche que dans une
   fenêtre étroite manque une fois sur deux, ce qui a révélé les deux défauts ci-dessus.
 
+- **L'intangibilité d'un autre combattant se minute depuis la réception de l'annonce.** Première version : le client
+  ne lisait l'attribut (`CombatMove` pour les esquives, `CombatLedge` pour le rebord) qu'en cherchant des cibles,
+  donc pendant un coup du joueur, et minutait la fenêtre depuis cette lecture : un mannequin accroché depuis 2 s
+  paraissait encore intangible, le coup passait au travers sans rien envoyer (trouvé en jeu, issue #22 ; le défaut
+  existait déjà pour les esquives). Le client relève maintenant les annonces à chaque tick (`watchAnnouncements`).
+- **Sauter depuis le rebord sans dériver fait retomber sur le coin du bloc** : le corps, collé au côté, recouvre le
+  bord d'une demi-largeur et s'y pose. Il faut une pichenette vers l'extérieur pour se raccrocher (test
+  « intangibilité de plus en plus courte »).
+- **On ne s'accroche pas en courant hors du bord** : à 24 studs/s le corps dépasse la portée avant d'être descendu à
+  hauteur d'accroche, comme dans le genre. En marchant (10 studs/s) et en relâchant la direction, on s'accroche ; en
+  la tenant 0,2 s de trop, non (relevé en jeu). Le clavier simulé du MCP varie de cet ordre : pour tester une
+  accroche en jeu, enchaîner plutôt une remontée (direction du stage tenue), puis repartir du bord à pied.
+
 ## Limites connues
 
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
-- **Le retour vers le stage est court** : un saut en l'air, 19 studs/s en l'air, pas d'accroche au rebord. Une cible
-  envoyée à plus d'une quinzaine de studs du bord, à hauteur du sol, ne revient pas.
+- **Le retour vers le stage reste court** : un saut en l'air, 19 studs/s en l'air, l'esquive aérienne et l'accroche
+  au rebord. Parti au repos à hauteur du sol, on revient d'au plus 22,7 studs du bord (33,1 avec l'esquive) au
+  préréglage A, contre 16,6 (27,2) sans accroche. Le spécial haut (issue #29) reste le vrai moyen de récupération.
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
 - **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas de poussée pour l'attaquant qui frappe un
@@ -1052,6 +1203,6 @@ la libération par un tiers et l'intangibilité face à un coup réel (il faut u
   travers du teneur (pas de pivot de la cible avant le lancer) ; pas d'esquive sur place au sol (spot dodge).
 - **Ruée** : elle glisse sur l'élan de la course au freinage du sol (2 studs environ), sans poussée propre : le format
   d'un coup ne sait pas déplacer son auteur.
-- **4 emplacements du moveset sur 21 sont vides** (les trois spéciaux ; `Shield` reste vide, le bouclier venant du moteur) : voir
+- **4 emplacements du moveset sur 22 sont vides** (les trois spéciaux ; `Shield` reste vide, le bouclier venant du moteur) : voir
   « Structure du moveset ». Conséquence la plus lourde en jeu : sans spécial haut, un combattant éjecté n'a aucun
   moyen de récupération au-delà de son saut en l'air.

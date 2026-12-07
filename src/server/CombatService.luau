@@ -1,9 +1,11 @@
 -- Combat côté serveur : reçoit les coups, les boucliers, les saisies et les esquives annoncés par les clients, les
 -- valide (Shared.Combat.HitValidation), puis calcule les dégâts et l'éjection, ou le coup bloqué, qu'il fait
 -- appliquer à la cible. Il arbitre aussi les prises (Shared.Combat.Defense) : saisie acceptée, durée du maintien,
--- matraquage, petits coups, projection, libération, y compris quand un tiers frappe l'un des deux. Le serveur est
--- la référence des pourcentages, de la réserve des boucliers, des prises, des fenêtres intangibles et de
--- l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7). Voir docs/combat.md.
+-- matraquage, petits coups, projection, libération, y compris quand un tiers frappe l'un des deux. Il tient aussi
+-- les rebords (issue #22) : un seul combattant par rebord (tant qu'il est tenu, un autre ne peut pas s'y accrocher),
+-- intangibilité de l'accroche et des façons de le quitter. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
+-- des fenêtres intangibles et de l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7).
+-- Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,10 +21,13 @@ local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
+local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
+local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
+local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local MatchService = require(script.Parent.MatchService)
@@ -33,9 +38,9 @@ local CombatService = {}
 -- `launch` : applique une éjection (envoi au client du joueur, ou simulation du serveur pour le mannequin), avec
 -- une phrase qui dit quel coup pour la sonde ; `block` : applique un coup bloqué par son bouclier ; `grabbed` : le
 -- fait tenir (pieds en x, y, regard, durée maximale en ticks) ; `release` : finit sa prise sans projection
--- (poussée en studs/s, ticks sans contrôle). `guard` (combattant simulé par le serveur) : son bouclier est-il levé,
--- et sa réserve ; `intangible` (idem) : est-il intangible. Sans eux, le serveur suit bouclier et esquives d'après
--- les annonces du client.
+-- (poussée en studs/s, ticks sans contrôle) ; `ledgeRefused` : lui fait lâcher le rebord (bloc, côté) auquel il
+-- s'est accroché alors qu'un autre le tenait déjà. `guard` (combattant simulé par le serveur) : son bouclier est-il levé, et sa réserve ; `intangible`
+-- (idem) : est-il intangible. Sans eux, le serveur suit bouclier, esquives et rebord d'après les annonces du client.
 export type Combatant = {
 	id: string,
 	name: string,
@@ -46,6 +51,7 @@ export type Combatant = {
 	block: (Types.Block) -> (),
 	grabbed: (number, number, number, number) -> (),
 	release: (number, number) -> (),
+	ledgeRefused: (number, number) -> (),
 	guard: (() -> (boolean, number))?,
 	intangible: (() -> boolean)?,
 }
@@ -74,6 +80,15 @@ local heldBy: { [string]: string } = {}
 -- de chaque combattant tenu par un client
 local dodges: { [string]: HitValidation.Window } = {}
 local lastAirDodge: { [string]: number } = {}
+-- Rebords (issue #22) : occupant de chaque rebord (Ledge.key), rebord tenu par chaque combattant, accroches depuis
+-- son dernier passage au sol ou dernier coup reçu (vu par le serveur), fenêtre intangible de l'accroche ou de la
+-- façon de le quitter, et heure (ticks) de la dernière attaque de remontée annoncée
+local ledgeOccupants: { [string]: string } = {}
+local ledgeHeld: { [string]: string } = {}
+local ledgeGrabs: { [string]: number } = {}
+local ledgeWindows: { [string]: HitValidation.Window } = {}
+local ledgeAttackAt: { [string]: number } = {}
+local currentStage: StageTypes.Stage? = nil
 -- Numéro des annonces (coup, étourdissement) écrites sur les modèles : il change à chaque annonce
 local stamp = 0
 local remote: RemoteEvent? = nil
@@ -144,6 +159,33 @@ local function isIntangible(combatant: Combatant, now: number): boolean
 		return combatant.intangible()
 	end
 	return HitValidation.isIntangible(dodges[combatant.id], now)
+		or HitValidation.isIntangible(ledgeWindows[combatant.id], now)
+end
+
+-- Cette méthode permet d'annoncer sur le modèle d'un combattant ce qu'il fait au rebord lorsqu'il s'y accroche ou le
+-- quitte : la sorte (LedgeConfig.Kinds), ses ticks intangibles et le rebord (Ledge.key), ou rien (nil). Les autres
+-- clients jouent la pose, ne visent pas un combattant intangible et ne s'accrochent pas à un rebord tenu.
+local function announceLedge(model: Model?, kind: string?, ticks: number?, key: string?)
+	if not model then
+		return
+	end
+	if kind then
+		stamp += 1
+		model:SetAttribute(LedgeConfig.ATTRIBUTE, string.format("%d:%s:%d:%s", stamp, kind, ticks or 0, key or ""))
+	else
+		model:SetAttribute(LedgeConfig.ATTRIBUTE, "")
+	end
+end
+
+-- Cette méthode permet de libérer le rebord tenu par un combattant lorsqu'il le quitte, en est éjecté, est touché ou
+-- sort du jeu : le rebord redevient libre (s'il l'occupait encore) et son intangibilité d'accroche est oubliée.
+local function releaseLedge(id: string)
+	local key = ledgeHeld[id]
+	if key and ledgeOccupants[key] == id then
+		ledgeOccupants[key] = nil
+	end
+	ledgeHeld[id] = nil
+	ledgeWindows[id] = nil
 end
 
 -- Cette méthode permet d'annoncer sur le modèle d'un combattant sa part dans une prise lorsqu'elle commence ou
@@ -309,6 +351,14 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		ok, reason = false, Reasons.NoHold
 	elseif ok and moveId == Moves.Slots.DodgeRoll and not (entry and guardOf(attacker, CombatTuning.current()).up) then
 		ok, reason = false, Reasons.RollWithoutShield
+	elseif ok and moveId == Moves.Slots.LedgeAttack then
+		-- L'attaque de remontée suit une remontée annoncée depuis le rebord, au bout de sa durée
+		local at = ledgeAttackAt[attacker.id]
+		local limit = CombatTuning.current().ledge.attackClimbTicks + LedgeConfig.ATTACK_TOLERANCE_TICKS
+		if not at or nowTicks() - at > limit then
+			ok, reason = false, Reasons.LedgeAttackOffLedge
+		end
+		ledgeAttackAt[attacker.id] = nil
 	end
 	if not ok then
 		probe(string.format("coup refusé à %s : %s", attacker.name, reason or "?"))
@@ -481,8 +531,14 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
 	breakHoldOnHit(target.id)
-	-- Touché, il retrouve son esquive aérienne
+	-- Touché, il retrouve son esquive aérienne, lâche le rebord et le compte de ses accroches repart de zéro
 	lastAirDodge[target.id] = nil
+	if ledgeHeld[target.id] then
+		probe(string.format("%s lâche le rebord %s : touché", target.name, ledgeHeld[target.id]))
+		announceLedge(model, nil)
+	end
+	releaseLedge(target.id)
+	ledgeGrabs[target.id] = nil
 	target.launch(launch, label)
 end
 
@@ -520,7 +576,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	elseif heldBy[attacker.id] then
 		refuse(Reasons.Held)
 		return
-	elseif holds[target.id] or heldBy[target.id] then
+	elseif holds[target.id] or heldBy[target.id] or ledgeHeld[target.id] then
 		refuse(Reasons.NotGrabbable)
 		return
 	elseif isIntangible(target, now) then
@@ -684,7 +740,114 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	local label = string.format("%s de %s sur %s à %d %%", move.label, holder.name, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
 	lastAirDodge[target.id] = nil
+	ledgeGrabs[target.id] = nil
 	target.launch(launch, label)
+end
+
+-- Cette méthode permet de traiter ce qu'un combattant fait au rebord lorsque son client l'annonce (ou que le
+-- mannequin le simule) : accroche (`kind` Hang, avec le bloc et le côté du rebord), puis la façon de le quitter.
+-- L'accroche doit être plausible (Ledge.checkGrab), hors d'une prise, et le rebord libre : un seul combattant par
+-- rebord, un rebord tenu se refuse (le client, dont l'annonce a croisé celle de l'occupant, lâche). Acceptée, elle
+-- donne l'intangibilité du nombre d'accroches vu par le serveur. Le quitter libère le rebord et donne l'intangibilité
+-- de la façon choisie ; l'attaque de remontée est retenue pour autoriser son coup. Une accroche refusée ne donne
+-- rien.
+function CombatService.ledge(combatant: Combatant, kind: unknown, platform: unknown, side: unknown)
+	local model = modelInPlay(combatant)
+	local stage = currentStage
+	if not model or not stage or typeof(kind) ~= "string" then
+		return
+	end
+	local id = combatant.id
+	local now = nowTicks()
+	local stats = CombatTuning.current().ledge
+	local Kinds = LedgeConfig.Kinds
+	if kind == Kinds.Hang then
+		if holds[id] or heldBy[id] then
+			probe(string.format("accroche de %s refusée : %s", combatant.name, HitValidation.Reasons.Holding))
+			return
+		end
+		local x, y = combatant.position()
+		local ledge, reason = Ledge.checkGrab(stage, platform, side, x, y, combatant.character.movement)
+		if not ledge then
+			probe(string.format("accroche de %s refusée : %s", combatant.name, reason or "?"))
+			return
+		end
+		local key = Ledge.key(ledge)
+		local occupantId = ledgeOccupants[key]
+		local occupant = if occupantId and occupantId ~= id then combatants[occupantId] else nil
+		if occupant then
+			probe(string.format("accroche de %s refusée : rebord %s tenu par %s", combatant.name, key, occupant.name))
+			combatant.ledgeRefused(ledge.platform, ledge.side)
+			return
+		end
+		releaseLedge(id)
+		ledgeOccupants[key] = id
+		ledgeHeld[id] = key
+		local grabs = (ledgeGrabs[id] or 0) + 1
+		ledgeGrabs[id] = grabs
+		local ticks = Ledge.intangibleTicks(Kinds.Hang, stats, grabs)
+		ledgeWindows[id] = { from = now, to = now + ticks }
+		announceLedge(model, Kinds.Hang, ticks, key)
+		probe(
+			string.format(
+				"%s accroché au rebord %s : accroche %d, intangible %d ticks",
+				combatant.name,
+				key,
+				grabs,
+				ticks
+			)
+		)
+		return
+	end
+	-- Le quitter : seulement le rebord que le serveur lui connaît (accroche refusée, ou déjà éjecté : rien)
+	if not ledgeHeld[id] then
+		return
+	end
+	local key = ledgeHeld[id]
+	releaseLedge(id)
+	if kind == Kinds.Drop then
+		announceLedge(model, nil)
+		probe(string.format("%s lâche le rebord %s", combatant.name, key))
+		return
+	end
+	local ticks = Ledge.intangibleTicks(kind, stats)
+	if ticks > 0 then
+		ledgeWindows[id] = { from = now, to = now + ticks }
+	end
+	if kind == Kinds.Attack then
+		ledgeAttackAt[id] = now
+	end
+	announceLedge(model, kind, ticks, key)
+	probe(string.format("%s quitte le rebord %s : %s, intangible %d ticks", combatant.name, key, kind, ticks))
+end
+
+-- Cette méthode permet de suivre les rebords à chaque image serveur : un combattant vu posé sur un bloc repart de
+-- zéro accroche, et le rebord d'un combattant sorti du jeu redevient libre.
+local function updateLedges()
+	local stage = currentStage
+	if not stage then
+		return
+	end
+	for id in ledgeGrabs do
+		local combatant = combatants[id]
+		if not combatant then
+			ledgeGrabs[id] = nil
+		elseif not ledgeHeld[id] then
+			local x, y = combatant.position()
+			if Ledge.isGrounded(stage, x, y, combatant.character.movement) then
+				ledgeGrabs[id] = nil
+			end
+		end
+	end
+	for id in ledgeHeld do
+		local combatant = combatants[id]
+		if not combatant or not modelInPlay(combatant) then
+			if combatant then
+				announceLedge(combatant.model(), nil)
+			end
+			releaseLedge(id)
+		end
+	end
 end
 
 -- Cette méthode permet de surveiller les prises à chaque image serveur : projection dont la préparation est
@@ -724,6 +887,9 @@ function CombatService.unregister(id: string, player: Player?)
 	guards[id] = nil
 	dodges[id] = nil
 	lastAirDodge[id] = nil
+	releaseLedge(id)
+	ledgeGrabs[id] = nil
+	ledgeAttackAt[id] = nil
 	if player then
 		playerIds[player] = nil
 		attacks[player] = nil
@@ -773,13 +939,33 @@ function CombatService.sendRelease(player: Player, vx: number, lag: number)
 	event:FireClient(player, CombatConfig.ACTION_RELEASE, vx, lag)
 end
 
--- Cette méthode permet d'ouvrir le combat lorsque le serveur démarre : elle crée le RemoteEvent et traite les
--- annonces des clients, dont chaque argument est contrôlé.
-function CombatService.start()
+-- Cette méthode permet de faire lâcher au combattant d'un joueur un rebord que le serveur lui refuse (déjà tenu) :
+-- c'est sa simulation qui l'applique (bloc et côté du rebord, pour ne rien faire s'il l'a déjà quitté).
+function CombatService.sendLedgeRefused(player: Player, platform: number, side: number)
+	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
+	event:FireClient(player, CombatConfig.ACTION_LEDGE_REFUSED, platform, side)
+end
+
+-- Cette méthode permet de donner les rebords tenus par un autre que `exceptId` (Ledge.key -> vrai) lorsque le
+-- serveur simule un combattant (mannequin) : il ne peut pas s'y accrocher.
+function CombatService.blockedLedges(exceptId: string): { [string]: boolean }
+	local blocked = {}
+	for key, occupantId in ledgeOccupants do
+		if occupantId ~= exceptId then
+			blocked[key] = true
+		end
+	end
+	return blocked
+end
+
+-- Cette méthode permet d'ouvrir le combat lorsque le serveur démarre sur `stage` : elle crée le RemoteEvent et
+-- traite les annonces des clients, dont chaque argument est contrôlé.
+function CombatService.start(stage: StageTypes.Stage)
+	currentStage = stage
 	local event = Instance.new("RemoteEvent")
 	event.Name = CombatConfig.REMOTE
 	remote = event
-	event.OnServerEvent:Connect(function(player, action, first, second)
+	event.OnServerEvent:Connect(function(player, action, first, second, third)
 		local id = playerIds[player]
 		local attacker = if id then combatants[id] else nil
 		if not attacker then
@@ -801,6 +987,8 @@ function CombatService.start()
 			onPummel(attacker)
 		elseif action == CombatConfig.ACTION_AIR_DODGE then
 			onAirDodge(player, attacker, first)
+		elseif action == CombatConfig.ACTION_LEDGE then
+			CombatService.ledge(attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_END then
 			local model = attacker.model()
 			if model then
@@ -814,6 +1002,7 @@ function CombatService.start()
 		attacks[player] = nil
 	end)
 	RunService.Heartbeat:Connect(updateHolds)
+	RunService.Heartbeat:Connect(updateLedges)
 end
 
 return CombatService
