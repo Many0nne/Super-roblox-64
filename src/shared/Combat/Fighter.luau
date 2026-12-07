@@ -79,6 +79,9 @@ export type State = {
 	-- Vrai tant que le combattant vole sur l'élan d'une éjection, contrôle repris : l'élan se perd au rythme de
 	-- l'éjection jusqu'à retomber sous sa vitesse en l'air, ou jusqu'à l'atterrissage
 	launched: boolean,
+	-- Vrai tant qu'il tombe plus vite que sa chute maximale sur l'élan d'une éjection, contrôle repris : l'excès se
+	-- perd en douceur (Knockback.excessFallStats) au lieu d'être coupé, jusqu'à la chute maximale ou au sol
+	fallExcess: boolean,
 	-- Ticks restants de la récupération d'un coup aérien interrompu par l'atterrissage
 	landingLag: number,
 	-- Ticks pendant lesquels un appui sur attaque reste à servir
@@ -348,14 +351,19 @@ local function tumbleInput(input: Input, grounded: boolean): Movement.Input
 end
 
 -- Cette méthode permet de choisir les stats de mouvement d'un combattant qui a le contrôle lorsqu'un tick est
--- simulé : celles de la reprise de contrôle tant qu'il vole sur l'élan d'une éjection, les siennes sinon.
+-- simulé : celles de la reprise de contrôle tant qu'il vole sur l'élan d'une éjection, les siennes sinon ; tant
+-- qu'il tombe plus vite que sa chute maximale après une éjection, ce plafond ne descend que progressivement.
 local function controlStats(s: State, character: Character): CharacterTypes.MovementStats
 	local stats = character.movement
 	local body = s.body
 	if s.launched and (body.grounded or math.abs(body.vx) <= stats.airMaxSpeed) then
 		s.launched = false
 	end
-	return if s.launched then Knockback.recoveryStats(stats) else stats
+	if s.fallExcess and (body.grounded or body.fastFalling or body.vy >= -stats.maxFallSpeed) then
+		s.fallExcess = false
+	end
+	local control = if s.launched then Knockback.recoveryStats(stats) else stats
+	return if s.fallExcess then Knockback.excessFallStats(control, -body.vy) else control
 end
 
 -- Âge plafond d'une impulsion de direction : au-delà, elle ne compte plus pour rien
@@ -909,6 +917,7 @@ local function grabLedge(s: State, ledge: Ledge.Ledge, character: Character, led
 	s.ledgeIntangible = Ledge.hangIntangible(s.ledgeGrabs, ledgeStats)
 	s.ledgeSeq += 1
 	s.launched = false
+	s.fallExcess = false
 	s.airDodgeTick = 0
 	s.airDodgeUsed = false
 	s.dodgeLanding = false
@@ -1079,6 +1088,7 @@ function Fighter.newState(
 		pending = nil,
 		hitstun = 0,
 		launched = false,
+		fallExcess = false,
 		landingLag = 0,
 		attackBuffer = 0,
 		attackHeld = true,
@@ -1210,6 +1220,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				s.body = Movement.launch(s.body, s.pending.vx, s.pending.vy)
 				s.hitstun = s.pending.hitstun
 				s.launched = true
+				s.fallExcess = true
 				s.pending = nil
 			end
 		end
@@ -1423,6 +1434,7 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 		s.body = Movement.launch(s.body, pending.vx, pending.vy)
 		s.hitstun = pending.hitstun
 		s.launched = true
+		s.fallExcess = true
 	end
 	s.name = stunName(s)
 	s.ticksInState = 0
@@ -1639,6 +1651,7 @@ function Fighter.applyHeld(state: State, x: number, y: number, facing: number, l
 	s.hitlag = 0
 	s.pending = nil
 	s.launched = false
+	s.fallExcess = false
 	s.shieldStun = 0
 	s.shieldDrop = 0
 	s.shieldBreak = 0

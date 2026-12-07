@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Hit = Types.Hit
@@ -110,6 +111,21 @@ function Knockback.recoveryStats(stats: Stats): Stats
 	recovery.airAcceleration = stats.airAcceleration + CombatConfig.TUMBLE_DRAG
 	recoveryCache[stats] = recovery
 	return recovery
+end
+
+-- Cette méthode permet de donner les stats d'un combattant qui a repris le contrôle mais tombe encore à `fallSpeed`
+-- (studs/s), plus vite que sa chute maximale, sur l'élan d'une éjection : pour ce tick, la chute est plafonnée à
+-- cette vitesse moins FALL_EXCESS_DECAY × durée d'un tick, si bien que l'excès se perd en douceur.
+function Knockback.excessFallStats(stats: Stats, fallSpeed: number): Stats
+	local cap = math.max(stats.maxFallSpeed, fallSpeed - CombatConfig.FALL_EXCESS_DECAY * MovementConfig.TICK_DURATION)
+	if cap <= stats.maxFallSpeed then
+		return stats
+	end
+	local excess = table.clone(stats)
+	excess.maxFallSpeed = cap
+	-- La chute rapide ne ralentit pas un combattant qui tombe déjà plus vite qu'elle
+	excess.fastFallSpeed = math.max(stats.fastFallSpeed, cap)
+	return excess
 end
 
 return Knockback
