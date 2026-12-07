@@ -30,7 +30,7 @@ modification hors du dépôt) se confirme toujours avec lui.
 1. Créer le worktree et son serveur Rojo : `.\scripts\sr64-worktree.ps1 <feature|fix>/<n>-<slug>`. Travailler uniquement
    dans ce worktree. **Tâche déléguée par T3** (`delegate_task` avec `isolation: worktree`) : le worktree et la branche
    existent déjà, ne pas lancer le script pour les créer ; servir Rojo soi-même par `rojo serve --port 34973`, en
-   processus détaché (une tâche de fond de la session meurt à la fin du tour), et l'arrêter après le merge. Studio se
+   processus détaché (une tâche de fond de la session meurt à la fin du tour), et l'arrêter après le merge, en ciblant le processus qui écoute sur 34973 (`Get-NetTCPConnection -LocalPort 34973 -State Listen` → `OwningProcess`), jamais par `Get-Process rojo | Stop-Process`, qui coupe aussi les Rojo du checkout principal et des autres worktrees. Studio se
    réserve quand même par le script : `-AcquireStudio -Port 34973`, puis `-ReleaseStudio -Port 34973` (voir « Worktrees et Studio »).
 2. Implémenter, puis `bash tools/check.sh` dans le worktree. Vérifier en jeu via le MCP Studio si le changement le demande,
    en réservant Studio d'abord (`-AcquireStudio`, voir « Worktrees et Studio ») et en le libérant dès la vérification finie.

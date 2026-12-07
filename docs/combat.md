@@ -815,6 +815,11 @@ Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
   trouver finie).
 - HUD (`Client.HudController`) : un panneau par combattant (nom, pourcentage coloré du blanc au rouge, vies), et le
   bandeau « … gagne ! » ou « Partie terminée » avec le compte à rebours.
+- Pourcentage non entier (issue #41, petits coups à 1,5 %) : façon Smash Ultimate, partie entière en grand, puis
+  décimale et « % » en plus petit (RichText, `<font size>`) sur la même ligne de base, virgule française. Le chiffre
+  décimal est toujours affiché (« 12,0 % ») pour que la largeur ne saute pas. Arrondi au dixième le plus proche (la
+  moitié monte), avec une marge de 1e-6 qui absorbe les erreurs de flottant (0,1 + 0,2 → 0,3) :
+  `Shared.PercentFormat.split`, testé sous Lune. La couleur suit la valeur réelle, non arrondie.
 
 ## Réseau
 

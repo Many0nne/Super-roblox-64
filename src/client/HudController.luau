@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared.CombatConfig)
+local PercentFormat = require(Shared.PercentFormat)
 
 local HudController = {}
 
@@ -20,6 +21,7 @@ local PANEL_TRANSPARENCY = 0.25
 local ELIMINATED_TRANSPARENCY = 0.65
 local TEXT_COLOR = Color3.new(1, 1, 1)
 local MUTED_COLOR = Color3.fromRGB(150, 154, 165)
+local DECIMAL_TEXT_SIZE = 20 -- taille de la décimale et du « % », à côté des 32 de la partie entière
 local LIFE_SYMBOL = "●"
 local LOST_LIFE_SYMBOL = "○"
 
@@ -52,9 +54,24 @@ local function percentColor(percent: number): Color3
 	return PERCENT_COLORS[#PERCENT_COLORS].color
 end
 
+-- Cette méthode permet de mettre en forme un pourcentage lorsqu'il s'affiche : partie entière en grand, puis la
+-- décimale (toujours présente, virgule française) et le « % » en plus petit sur la même ligne de base (RichText).
+local function formatPercent(percent: number): string
+	local whole, decimal = PercentFormat.split(percent)
+	return string.format('%d<font size="%d">,%d %%</font>', whole, DECIMAL_TEXT_SIZE, decimal)
+end
+
 -- Cette méthode permet de créer un texte du HUD lorsqu'un panneau ou le bandeau de fin est assemblé.
-local function createLabel(parent: Instance, size: UDim2, position: UDim2, textSize: number, font: Enum.Font): TextLabel
+local function createLabel(
+	parent: Instance,
+	size: UDim2,
+	position: UDim2,
+	textSize: number,
+	font: Enum.Font,
+	richText: boolean?
+): TextLabel
 	local label = Instance.new("TextLabel")
+	label.RichText = richText == true
 	label.Size = size
 	label.Position = position
 	label.BackgroundTransparency = 1
@@ -90,7 +107,7 @@ local function createPanel(parent: Instance): Panel
 		frame = frame,
 		accent = accent,
 		name = createLabel(frame, UDim2.new(1, -16, 0, 16), UDim2.fromOffset(8, 13), 13, Enum.Font.GothamMedium),
-		percent = createLabel(frame, UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 28), 32, Enum.Font.GothamBold),
+		percent = createLabel(frame, UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 28), 32, Enum.Font.GothamBold, true),
 		lives = createLabel(frame, UDim2.new(1, -16, 0, 18), UDim2.fromOffset(8, 62), 15, Enum.Font.GothamMedium),
 	}
 end
@@ -116,7 +133,7 @@ local function updatePanel(panel: Panel, entry: Instance)
 	panel.name.TextColor3 = if eliminated then MUTED_COLOR else TEXT_COLOR
 
 	local value = if typeof(percent) == "number" then percent else 0
-	panel.percent.Text = if eliminated then "—" else string.format("%d %%", math.floor(value + 0.5))
+	panel.percent.Text = if eliminated then "—" else formatPercent(value)
 	panel.percent.TextColor3 = if eliminated then MUTED_COLOR else percentColor(value)
 
 	if eliminated then
