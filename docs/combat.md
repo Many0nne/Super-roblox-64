@@ -900,7 +900,10 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
-explose.
+explose. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
+(`helpless`, vrai/faux, refusée vraie accroché ou dans une prise), le serveur l'efface aussi à l'accroche d'un rebord,
+sur un coup reçu, à la réapparition et au retrait du combattant ; `Client.PoseController` pose alors `Helpless` aux
+autres combattants (après les poses de coup, de rebord et de prise).
 
 **Limites restantes** (à lever avec l'autorité serveur du déplacement, issue #7) :
 

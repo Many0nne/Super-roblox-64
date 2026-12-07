@@ -128,6 +128,11 @@ local CombatConfig = {
 	ACTION_LEDGE = "ledge",
 	ACTION_LEDGE_REFUSED = "ledgeRefused",
 	ACTION_EXPLODE = "explode",
+	-- Chute impuissante (issue #48) : le client annonce "helpless" (vrai à l'entrée, faux à la sortie : sol), le serveur
+	-- l'écrit dans l'attribut HELPLESS_ATTRIBUTE du modèle (booléen) et l'efface au rebord, sur un coup reçu, à la mort
+	-- et à la réapparition ; les autres clients en jouent la pose
+	ACTION_HELPLESS = "helpless",
+	HELPLESS_ATTRIBUTE = "CombatHelpless",
 	-- Ce qu'annonce "shield"
 	SHIELD_UP = "up",
 	SHIELD_DOWN = "down",

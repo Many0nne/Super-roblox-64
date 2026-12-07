@@ -353,6 +353,10 @@ function CombatController.start(stage: StageTypes.Stage)
 		if ledgeKind then
 			remote:FireServer(CombatConfig.ACTION_LEDGE, ledgeKind, ledgePlatform, ledgeSide)
 		end
+		-- Chute impuissante : entrée ou sortie, annoncée pour que les autres clients en jouent la pose
+		if state.helpless ~= previous.helpless then
+			remote:FireServer(CombatConfig.ACTION_HELPLESS, state.helpless)
+		end
 		-- Rebord refusé par le serveur : un autre le tenait déjà
 		for _, refusal in refusals do
 			state = Fighter.applyLedgeRefused(state, refusal[1], refusal[2])
