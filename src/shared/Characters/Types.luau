@@ -54,9 +54,29 @@ export type MovementStats = {
 	weight: number,
 }
 
+-- Apparence du rig (Server.FighterSpawner) : le corps en blocs et ses échelles sont communs, le personnage choisit
+-- ses accessoires, ses vêtements et ses couleurs. Couleurs en RVB (0-255).
+export type Appearance = {
+	-- Accessoire de cheveux du catalogue (HumanoidDescription.HairAccessory : ids séparés par des virgules)
+	hairAccessory: string?,
+	-- Pantalon classique du catalogue (HumanoidDescription.Pants), commun à tous les joueurs
+	pants: number?,
+	-- Peau : tête, bras, haut du torse sous la couleur du joueur
+	skinColor: { number },
+	-- Jambes et bas du torse, sous le pantalon
+	legColor: { number },
+	-- Pièces peintes à la couleur du joueur (GameConfig.PLAYER_COLORS) : seul ce qui distingue les joueurs
+	playerColorParts: { string },
+	-- Image d'un visage classique (décalque) : la tête est alors une tête classique arrondie portant ce visage, la
+	-- tête dynamique du rig, qui ignore les visages classiques, devient invisible
+	classicFace: string?,
+}
+
 export type Character = {
 	id: string,
 	movement: MovementStats,
+	-- Apparence du rig
+	appearance: Appearance,
 	-- Jeu d'animations du personnage (clé du registre `Shared.Animations`)
 	animationSet: string,
 	-- Boîte dans laquelle le personnage peut être touché

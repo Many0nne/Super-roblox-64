@@ -31,25 +31,48 @@ function AnimationPlayback.rate(
 ): number
 	local natural = clip.groundSpeed
 	if natural then
-		return math.clamp(math.abs(groundSpeed) / natural, set.minRate, set.maxRate)
+		return math.clamp(math.abs(groundSpeed) / natural, entry.minRate or set.minRate, set.maxRate)
 	end
 	return entry.rate or 1
 end
 
--- Cette méthode permet de décider ce que joue un combattant lorsque son état du mouvement est connu : la piste de
--- l'état (ou la piste en cours si l'état la laisse continuer), sa vitesse de lecture, et s'il faut changer de piste
--- ou la relancer. `entered` : l'état vient de commencer. Retourne nil pour un état sans animation.
+-- Cette méthode permet de donner le fondu vers la piste d'un état lorsqu'on y arrive depuis `from` : celui de
+-- l'origine s'il est donné, sinon celui de l'état, sinon celui du jeu.
+local function fadeInto(set: AnimationSet, entry: Types.StateAnimation, from: string?): number
+	local byOrigin = if from and entry.fadeFrom then entry.fadeFrom[from] else nil
+	return byOrigin or entry.fade or set.fade
+end
+
+-- Cette méthode permet de décider ce que joue un combattant lorsque son état du mouvement est connu : la piste
+-- d'entrée de l'état pendant ses premiers instants s'il en a une pour l'état d'origine, sinon la piste de l'état (ou
+-- la piste en cours si l'état la laisse continuer), sa vitesse de lecture, et s'il faut changer de piste ou la
+-- relancer. `entered` : l'état vient de commencer ; `from` : l'état précédent ; `elapsed` : secondes passées dans
+-- l'état. Retourne nil pour un état sans animation.
 function AnimationPlayback.next(
 	set: AnimationSet,
 	playing: string?,
 	stateName: string,
 	groundSpeed: number,
-	entered: boolean?
+	entered: boolean?,
+	from: string?,
+	elapsed: number?
 ): Step?
 	local entry = set.states[stateName]
 	local target = if entry then set.clips[entry.clip] else nil
 	if not entry or not target then
 		return nil
+	end
+	local lead = if from and entry.leads then entry.leads[from] else nil
+	if lead and set.clips[lead.clip] and (elapsed or 0) < lead.duration then
+		local switch = lead.clip ~= playing
+		return {
+			clip = lead.clip,
+			rate = 1,
+			fade = lead.fade or fadeInto(set, entry, from),
+			switch = switch,
+			syncPhase = false,
+			restart = not switch and entered == true,
+		}
 	end
 	local name, clip = entry.clip, target
 	local previous = if playing then set.clips[playing] else nil
@@ -61,7 +84,8 @@ function AnimationPlayback.next(
 	return {
 		clip = name,
 		rate = AnimationPlayback.rate(set, clip, entry, groundSpeed),
-		fade = entry.fade or set.fade,
+		-- Au bout de la piste d'entrée, le fondu de relâche
+		fade = if lead and lead.release then lead.release else fadeInto(set, entry, from),
 		switch = switch,
 		syncPhase = switch and previous ~= nil and clip.cycle ~= nil and previous.cycle == clip.cycle,
 		restart = not switch and entered == true and entry.restart == true,
@@ -96,13 +120,36 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 			table.insert(problems, "état " .. stateName .. " : keepCycle sur une piste sans famille de cycles")
 		end
 	end
-	for stateName in set.states do
-		local known = false
-		for _, name in stateNames do
-			known = known or name == stateName
-		end
-		if not known then
+	local known = {}
+	for _, name in stateNames do
+		known[name] = true
+	end
+	for stateName, entry in set.states do
+		if not known[stateName] then
 			table.insert(problems, "état inconnu du mouvement : " .. stateName)
+		end
+		for from, lead in entry.leads or {} do
+			local where = "état " .. stateName .. ", entrée depuis " .. from
+			if not known[from] then
+				table.insert(problems, where .. " : état d'origine inconnu")
+			end
+			if not set.clips[lead.clip] then
+				table.insert(problems, where .. " : piste inconnue " .. tostring(lead.clip))
+			end
+			if lead.duration <= 0 or (lead.fade or 0) < 0 or (lead.release or 0) < 0 then
+				table.insert(problems, where .. " : durée ou fondu invalide")
+			end
+		end
+		for from, fade in entry.fadeFrom or {} do
+			if not known[from] or fade < 0 then
+				table.insert(
+					problems,
+					"état " .. stateName .. ", fondu depuis " .. from .. " : origine inconnue ou fondu négatif"
+				)
+			end
+		end
+		if entry.minRate and (entry.minRate <= 0 or entry.minRate > set.maxRate) then
+			table.insert(problems, "état " .. stateName .. " : vitesse de lecture minimale invalide")
 		end
 	end
 	table.sort(problems)
