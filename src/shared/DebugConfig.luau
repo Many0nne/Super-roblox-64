@@ -28,6 +28,10 @@ local DebugConfig = {
 	-- Attribut booléen de Workspace : vrai, le serveur écrit dans la console chaque coup validé ou refusé et
 	-- l'éjection du mannequin, et le client l'éjection du joueur local (distance, durée)
 	COMBAT_PROBE_ATTRIBUTE = "CombatProbe",
+	-- Attribut booléen de Workspace, côté client : vrai, le client écrit dans la console, à chaque tick où un coup du
+	-- joueur local a une zone active, sa position et chaque combattant gardé ou écarté comme cible, avec la raison
+	-- (issue #45)
+	TARGET_PROBE_ATTRIBUTE = "TargetProbe",
 	-- Attribut booléen de Workspace, côté client : vrai, les boîtes des combattants et les zones des coups sont
 	-- dessinées (Client.Debug.HitboxDisplay)
 	HITBOX_DISPLAY_ATTRIBUTE = "HitboxDisplay",

@@ -625,12 +625,26 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local target = combatantOf(targetModel)
 	local attackerModel = modelInPlay(attacker)
 	if not attack or not target or not attackerModel or target == attacker or not MatchService.isPlaying() then
+		probe(
+			string.format(
+				"coup porté de %s ignoré : pas de coup en cours, cible inconnue ou partie finie",
+				attacker.name
+			)
+		)
 		return
 	end
 	local model = modelInPlay(target)
 	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
+		probe(
+			string.format(
+				"coup porté de %s sur %s ignoré : cible hors jeu ou invulnérable",
+				attacker.name,
+				target.name
+			)
+		)
 		return
 	end
+	probe(string.format("coup porté reçu de %s sur %s (zone %s)", attacker.name, target.name, tostring(hitboxIndex)))
 
 	local move = attacker.character.moves[attack.moveId]
 	if holds[attacker.id] or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
