@@ -211,7 +211,7 @@ end
 -- Cette méthode permet de choisir la pose d'un combattant distant et son poids lorsqu'une image est rendue,
 -- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon rebord
 -- (accroché, ou la façon de le quitter), sinon coup en cours (petit coup du maintien et esquive aérienne compris),
--- sinon prise (il tient, il est tenu), minutés sur l'horloge locale.
+-- sinon prise (il tient, il est tenu), sinon chute impuissante, minutés sur l'horloge locale.
 local function remotePose(
 	model: Model,
 	rig: Rig,
@@ -268,6 +268,9 @@ local function remotePose(
 		return character.poses[Fighter.States.Hold], 1
 	elseif grab == DefenseConfig.KIND_HELD then
 		return character.poses[Fighter.States.Held], 1
+	end
+	if model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE) == true then
+		return character.poses[Fighter.States.Helpless], 1
 	end
 	return nil, 0
 end

@@ -201,6 +201,14 @@ local function announceLedge(model: Model?, kind: string?, ticks: number?, key: 
 	end
 end
 
+-- Cette méthode permet d'annoncer sur le modèle d'un combattant sa chute impuissante lorsqu'elle commence ou finit :
+-- vrai à l'entrée, effacé à la sortie. Les autres clients jouent la pose.
+local function announceHelpless(model: Model?, helpless: boolean)
+	if model then
+		model:SetAttribute(CombatConfig.HELPLESS_ATTRIBUTE, if helpless then true else nil)
+	end
+end
+
 -- Cette méthode permet de libérer le rebord tenu par un combattant lorsqu'il le quitte, en est éjecté, est touché ou
 -- sort du jeu : le rebord redevient libre (s'il l'occupait encore) et son intangibilité d'accroche est oubliée.
 local function releaseLedge(id: string)
@@ -602,6 +610,8 @@ local function applyStrike(
 	local described = string.format("%s sur %s à %d %%", label, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", described, before, percent, launch.hitstun))
 	breakHoldOnHit(target.id)
+	-- Touché, il sort de la chute impuissante
+	announceHelpless(model, false)
 	-- Touché, il retrouve son esquive aérienne, lâche le rebord et le compte de ses accroches repart de zéro ; un
 	-- objet qu'il n'a pas encore lancé est perdu
 	lastAirDodge[target.id] = nil
@@ -1064,6 +1074,7 @@ function CombatService.ledge(combatant: Combatant, kind: unknown, platform: unkn
 			combatant.ledgeRefused(ledge.platform, ledge.side)
 			return
 		end
+		announceHelpless(model, false)
 		releaseLedge(id)
 		ledgeOccupants[key] = id
 		ledgeHeld[id] = key
@@ -1152,6 +1163,20 @@ local function updateHolds()
 	end
 end
 
+-- Cette méthode permet d'annoncer la chute impuissante d'un joueur lorsque son client l'entame (`flag` vrai) ou la
+-- finit (faux : sol) ; elle est refusée accroché à un rebord ou pris dans une prise, où il ne peut pas la subir.
+local function onHelpless(combatant: Combatant, flag: unknown)
+	if typeof(flag) ~= "boolean" then
+		return
+	end
+	local id = combatant.id
+	if flag and (ledgeHeld[id] or holds[id] or heldBy[id]) then
+		return
+	end
+	announceHelpless(combatant.model(), flag)
+	probe(string.format("%s : chute impuissante %s", combatant.name, if flag then "commencée" else "finie"))
+end
+
 -- Cette méthode permet de déclarer un combattant lorsqu'il rejoint le jeu : il peut dès lors être touché, et s'il
 -- est tenu par un joueur (`player`), porter des coups.
 function CombatService.register(combatant: Combatant, player: Player?)
@@ -1167,6 +1192,7 @@ function CombatService.unregister(id: string, player: Player?)
 	if holding then
 		releaseHold(holding, "combattant retiré")
 	end
+	announceHelpless(combatants[id] and combatants[id].model(), false)
 	combatants[id] = nil
 	guards[id] = nil
 	dodges[id] = nil
@@ -1188,6 +1214,7 @@ function CombatService.shield(model: Model)
 	if previous then
 		previous:Destroy()
 	end
+	announceHelpless(model, false)
 	local shield = Instance.new("ForceField")
 	shield.Name = CombatConfig.SPAWN_SHIELD_NAME
 	shield.Parent = model
@@ -1274,6 +1301,8 @@ function CombatService.start(stage: StageTypes.Stage)
 			onAirDodge(player, attacker, first)
 		elseif action == CombatConfig.ACTION_LEDGE then
 			CombatService.ledge(attacker, first, second, third)
+		elseif action == CombatConfig.ACTION_HELPLESS then
+			onHelpless(attacker, first)
 		elseif action == CombatConfig.ACTION_EXPLODE then
 			onExplode(attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_END then
