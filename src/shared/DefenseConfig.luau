@@ -27,19 +27,22 @@ local DefenseConfig = {
 
 	-- Réglages retenus (Types.DodgeStats) : préréglage A des esquives, choix de l'utilisateur du 2026-12-07. Esquive
 	-- aérienne façon Ultimate, même date : pas de chute impuissante, une par passage en l'air, fin plus longue
-	-- dirigée que sur place
+	-- dirigée que sur place, trajectoire maîtrisée (élan et dérive conservés, pas d'arrêt sec)
 	DODGE = {
 		-- Fenêtre intangible de la roulade telle que dans le kit
 		rollIntangibleScale = 1,
 		-- Esquive aérienne : intangible du 4e au 27e tick ; sur place 42 ticks en tout (0,7 s), dirigée 66 (1,1 s),
-		-- sans pouvoir agir jusqu'au bout, puis la main revient ; 7 studs parcourus en 12 ticks dans la direction
-		-- tenue ; 10 ticks de récupération si elle touche le sol
+		-- sans pouvoir agir jusqu'au bout (la dérive reste), puis la main revient ; dirigée, 7 studs parcourus en
+		-- 12 ticks (35 studs/s) dans la direction tenue, puis 35 % de cette vitesse gardée (12 studs/s, sous la
+		-- vitesse en l'air de 19 : la dérive prend le relais sans à-coup) ; 10 ticks de récupération si elle touche
+		-- le sol
 		airStartup = 3,
 		airIntangible = 24,
 		airDuration = 42,
 		airDirectedDuration = 66,
 		airDistance = 7,
 		airTravel = 12,
+		airCarry = 0.35,
 		airLandingLag = 10,
 	},
 

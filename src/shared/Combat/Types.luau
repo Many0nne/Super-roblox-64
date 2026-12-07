@@ -170,6 +170,8 @@ export type DodgeStats = {
 	airDirectedDuration: number,
 	airDistance: number,
 	airTravel: number,
+	-- Esquive dirigée : part de la vitesse du trajet gardée à sa fin (0 : arrêt net, 1 : tout l'élan)
+	airCarry: number,
 	airLandingLag: number,
 }
 

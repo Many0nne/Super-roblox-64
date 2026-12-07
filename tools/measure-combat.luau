@@ -465,7 +465,7 @@ local dodge = TUNING.dodge
 print("")
 print("Esquives : intangibilité, durée, distance :")
 print("")
-print("| Esquive | Intangible | Durée sans action | Distance |")
+print("| Esquive | Intangible | Durée sans action | Trajet imposé |")
 print("|---|---|---|---|")
 if rollMove then
 	local from, to = Defense.intangibleWindow(rollMove, dodge)
@@ -486,7 +486,7 @@ do
 	for _, kind in { { "Esquive aérienne sur place", 0 }, { "Esquive aérienne dirigée", 1 } } do
 		print(
 			string.format(
-				"| %s | %d ticks (%d à %d, %.2f s) | %s, puis la main revient (au sol : %d ticks de récupération) | %.1f studs |",
+				"| %s | %d ticks (%d à %d, %.2f s) | %s, dérive comprise, puis la main revient (au sol : %d ticks de récupération) | %.1f studs |",
 				kind[1],
 				to - from + 1,
 				from,
@@ -498,4 +498,57 @@ do
 			)
 		)
 	end
+end
+
+-- Cette méthode permet de mesurer le déplacement d'une esquive aérienne lorsqu'on la rejoue haut en l'air, au-delà du
+-- bord du stage (rien sur la trajectoire), à partir du repos : `press` direction de l'esquive (moveX, up, down),
+-- `hold` direction tenue pendant l'esquive. Retourne la distance horizontale du trajet imposé, celle de toute
+-- l'esquive et la chute (studs).
+local function airDodgeTravel(press: { [string]: any }, hold: number): (number, number, number)
+	local state = Fighter.newState(60, 80, 1, character, STAGE, TUNING)
+	state = Fighter.step(state, NEUTRAL, character, STAGE, TUNING)
+	local body = table.clone(state.body)
+	body.vy = 0
+	state.body = body
+	local x0, y0 = state.body.x, state.body.y
+	local first = table.clone(NEUTRAL)
+	for key, value in press do
+		first[key] = value
+	end
+	first.shield = true
+	state = Fighter.step(state, first, character, STAGE, TUNING)
+	local travelX = 0
+	local held = { moveX = hold, run = false, jump = false, down = false, attack = false, shield = true }
+	while state.airDodgeTick > 0 do
+		if state.airDodgeTick == dodge.airTravel then
+			travelX = state.body.x - x0
+		end
+		state = Fighter.step(state, held, character, STAGE, TUNING)
+	end
+	return travelX, state.body.x - x0, y0 - state.body.y
+end
+
+print("")
+print("Esquive aérienne, depuis le repos haut en l'air : déplacement horizontal (studs) et chute pendant l'esquive :")
+print("")
+print("| Esquive | Direction tenue pendant l'esquive | Trajet imposé | Toute l'esquive | Chute |")
+print("|---|---|---|---|---|")
+for _, case in {
+	{ "Sur place", {}, 0, "aucune" },
+	{ "Sur place", {}, 1, "vers l'avant" },
+	{ "Dirigée vers l'avant", { moveX = 1 }, 0, "aucune" },
+	{ "Dirigée vers l'avant", { moveX = 1 }, 1, "vers l'avant" },
+	{ "Dirigée vers l'avant", { moveX = 1 }, -1, "vers l'arrière" },
+} do
+	local travel, total, fall = airDodgeTravel(case[2], case[3])
+	print(
+		string.format(
+			"| %s | %s | %s | %.1f | %.1f |",
+			case[1],
+			case[4],
+			if next(case[2]) then string.format("%.1f", travel) else "sans objet",
+			total,
+			fall
+		)
+	)
 end

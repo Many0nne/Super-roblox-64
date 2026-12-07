@@ -147,7 +147,7 @@ Prises et roulade (issue #30), valeurs retenues le 2026-12-07 :
 | Emplacement | Nom | Entrée | Prép. / active / récup. | Ce qu'il fait |
 |---|---|---|---|---|
 | `DodgeRoll` | Roulade | bouclier levé + impulsion de côté | 4 / 14 / 12 | 9 studs dans la direction, intangible les 14 ticks actifs, finit tourné vers son point de départ |
-| `Grab` | Saisie | `I`, `R2`/`L2`, ou bouclier + attaque | 6 / 2 / 28 | Boîte de 1,7 ± 1 stud devant les pieds, 2,8 ± 1,8 en hauteur : attrape une cible dont le centre est à 3,6 studs au plus ; ratée, 36 ticks (0,6 s) punissables |
+| `Grab` | Saisie | `M` (ou `;` en QWERTY), `R2`/`L2`, ou bouclier + attaque | 6 / 2 / 28 | Boîte de 1,7 ± 1 stud devant les pieds, 2,8 ± 1,8 en hauteur : attrape une cible dont le centre est à 3,6 studs au plus ; ratée, 36 ticks (0,6 s) punissables |
 | (dans `Grab`) | Petit coup | attaque pendant le maintien | 4 / 1 / 10 | 1,5 point de dégâts, sans éjection, arrêt sur image de 3 ticks |
 | `ThrowForward` | Projection avant | direction du regard pendant le maintien | 10 / 1 / 18 | 9 dégâts, 42°, 30 + 30 : place la cible, sort à 178 % |
 | `ThrowBack` | Projection arrière | direction opposée pendant le maintien | 12 / 1 / 20 | 11 dégâts, 140° (derrière), 26 + 38 : la projection qui sort, à 134 % |
@@ -193,7 +193,8 @@ Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 1
 - **Tampon** : un appui reste valable `ATTACK_BUFFER_TICKS` (6 ticks) : fait en fin de récupération ou
   d'étourdissement, le coup part dès que possible, avec l'impulsion retenue au moment de l'appui. Pendant la
   préparation d'un saut sans haut tenu ni impulsion, il attend le décollage.
-- **Saisie** (issue #30) : touche `I`, gâchettes `R2`/`L2` (`InputConfig.*.grab`), au sol seulement ; même tampon que
+- **Saisie** (issue #30) : touche `M`, à droite de `L` en AZERTY (`;`, même place en QWERTY), gâchettes `R2`/`L2`
+  (`InputConfig.*.grab`), au sol seulement ; pas `I`, que la caméra par défaut capte (voir les pièges) ; même tampon que
   l'attaque, et elle passe avant un coup pressé au même moment ; elle annule un saut en préparation. Le bouclier tenu
   + attaque (`L` + `J`, `L1`/`R1` + `X`) donne aussi la saisie, qu'il soit déjà levé ou pressé au même tick ; le stick
   droit dans le bouclier ne saisit pas. En l'air, la saisie ne fait rien.
@@ -504,13 +505,22 @@ finit tourné vers son point de départ ; bouclier encore tenu, il se relève. V
 
 **Esquive aérienne** (moteur, sans emplacement du kit ; réglages `DefenseConfig.DODGE`), **façon Ultimate**
 (décision de l'utilisateur du 2026-12-07, qui remplace la chute impuissante d'abord retenue) : bouclier pressé en
-l'air. Déplacement de `airDistance` (7) studs en `airTravel` (12) ticks dans la direction tenue, sans gravité, puis
-arrêt net ; sans direction, sur place. Intangible de `airStartup + 1` à `airStartup + airIntangible` (ticks 4 à 27),
-sur place comme dirigée. Ensuite le combattant tombe sans pouvoir agir jusqu'à la fin de l'esquive, **nettement plus
-longue dirigée que sur place** (`airDirectedDuration` 66 ticks, 1,1 s, contre `airDuration` 42, 0,7 s : un
-rapport d'environ 1,5, de l'ordre de celui du genre), puis **reprend la main** : pas de chute impuissante. **Une seule par passage en
-l'air** (`airDodgeUsed`), rendue à l'atterrissage et par un coup reçu (ou une saisie). Si elle touche le sol,
-`airLandingLag` (10) ticks de récupération (`DodgeLand`), et l'intangibilité s'arrête.
+l'air. **On garde la maîtrise de sa trajectoire** (retour de l'utilisateur du 2026-12-07 : une première version
+arrêtait net le personnage) :
+
+- **sur place** (sans direction) : la vitesse acquise est conservée, la gravité s'applique normalement et la
+  direction tenue fait dériver comme d'habitude en l'air, pendant toute l'esquive ;
+- **dirigée** : déplacement imposé de `airDistance` (7) studs en `airTravel` (12) ticks dans la direction tenue (35
+  studs/s, sans gravité), puis `airCarry` (35 %) de cette vitesse reste (12 studs/s, sous la vitesse en l'air de 19 :
+  la dérive prend le relais sans à-coup), et la dérive normale reprend.
+
+Seules les actions sont bloquées jusqu'à la fin de l'esquive : coups, saut, bouclier, et la chute rapide. Intangible
+de `airStartup + 1` à `airStartup + airIntangible` (ticks 4 à 27), sur place comme dirigée. La fin est **nettement
+plus longue dirigée que sur place** (`airDirectedDuration` 66 ticks, 1,1 s, contre `airDuration` 42, 0,7 s : un
+rapport d'environ 1,5, de l'ordre de celui du genre), puis le combattant **reprend la main** : pas de chute
+impuissante. **Une seule par passage en l'air** (`airDodgeUsed`), rendue à l'atterrissage et par un coup reçu (ou
+une saisie). Si elle touche le sol, `airLandingLag` (10) ticks de récupération (`DodgeLand`), et l'intangibilité
+s'arrête.
 
 **Contrôle du serveur.** Une esquive n'est intangible pour le serveur que s'il l'a acceptée :
 
@@ -906,33 +916,46 @@ au plus vite (un appui compté tous les 4 ticks, 15 par seconde, au-delà de ce 
 | Avant (9 dégâts, 42°) | 6,8 | 13,9 | 23,0 | 33,5 | 178 % |
 | Arrière (11 dégâts, 140°) | 6,8 | 16,5 | 28,6 | sorti | 134 % |
 
-| Esquive | Intangible | Durée sans action | Distance |
+| Esquive | Intangible | Durée sans action | Trajet imposé |
 |---|---|---|---|
 | Roulade | 14 ticks (5 à 18), 0,23 s | 30 ticks, 0,50 s | 9 studs |
-| Esquive aérienne sur place | 24 ticks (4 à 27), 0,40 s | 42 ticks, 0,70 s, puis la main revient | 0 |
-| Esquive aérienne dirigée | 24 ticks (4 à 27), 0,40 s | 66 ticks, 1,10 s, puis la main revient | 7 studs |
+| Esquive aérienne sur place | 24 ticks (4 à 27), 0,40 s | 42 ticks, 0,70 s (dérive libre), puis la main revient | aucun |
+| Esquive aérienne dirigée | 24 ticks (4 à 27), 0,40 s | 66 ticks, 1,10 s (dérive après le trajet), puis la main revient | 7 studs en 12 ticks |
 
-Les deux esquives aériennes : 10 ticks de récupération si elles touchent le sol.
+Les deux esquives aériennes : 10 ticks de récupération si elles touchent le sol. Déplacement pendant toute
+l'esquive, depuis le repos haut en l'air (studs ; positif vers l'avant) :
+
+| Esquive | Direction tenue pendant l'esquive | Trajet imposé | Toute l'esquive | Chute |
+|---|---|---|---|---|
+| Sur place | aucune | | 0,0 | 23,4 |
+| Sur place | vers l'avant | | 9,4 | 23,4 |
+| Dirigée vers l'avant | aucune | 7,0 | 13,9 | 32,4 |
+| Dirigée vers l'avant | vers l'avant | 7,0 | 23,7 | 32,4 |
+| Dirigée vers l'avant | vers l'arrière | 7,0 | −0,2 | 32,4 |
 
 En jeu (playtests Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
 
 | Vérification | Résultat |
 |---|---|
-| Saisie (`I`) du mannequin à 3 studs | acceptée ; maintien des préréglages A (comparaison) : 1,00 s à 0 %, 3,02 s à 100 % |
+| Saisie (`I`, avant le passage à `M`) du mannequin à 3 studs | acceptée ; maintien des préréglages A (comparaison) : 1,00 s à 0 %, 3,02 s à 100 % |
 | Maintien retenu (90 + 1,8 / %) | 1,50 s à 0 % (90 ticks), 4,50 s à 100 % (270 ticks) |
 | Portée | prise à 3,50 et 3,55 studs, ratée à 3,8 (calcul : 3,60) ; portée × 1,3 (préréglage B) : prise à 4 studs vers la gauche |
 | Projection avant, 0 % / 100 % | 6,8 / 23,0 studs, comme la simulation |
 | Projection arrière, 0 % / 100 % | 6,8 / 28,6 studs vers l'arrière, partie 0,20 s (12 ticks) après l'appui |
 | Petits coups (`J` pendant le maintien) | 0 → 1,5 → 3 % |
 | Roulade (`L` tenu puis `D`) | 9,0 studs en 0,50 s, acceptée par le serveur, bouclier relevé à la fin |
-| Esquive aérienne sur place, au sommet d'un double saut | 0,70 s d'esquive, puis la main revient (`Fall`) : `J` donne un coup aérien avant le sol ; un second `L` en l'air ne lance rien |
-| Esquive aérienne dirigée (droite), même hauteur | 7,0 studs ; encore en esquive à l'atterrissage, 0,93 s plus tard (`J` sans effet), puis 10 ticks (0,17 s) de récupération |
+| Esquive aérienne sur place, au sommet d'un double saut (première version, arrêt net) | 0,70 s d'esquive, puis la main revient (`Fall`) : `J` donne un coup aérien avant le sol ; un second `L` en l'air ne lance rien |
+| Esquive aérienne dirigée (droite), même hauteur (première version, arrêt net) | 7,0 studs ; encore en esquive à l'atterrissage, 0,93 s plus tard (`J` sans effet), puis 10 ticks (0,17 s) de récupération |
+| Esquive sur place après un saut en course, direction tenue pendant l'esquive | 13,0 studs pendant l'esquive (0,67 s, jusqu'au sol), vitesse 21,8 → 19 studs/s, la gravité s'applique : aucun arrêt |
+| Même chose sans direction tenue | 12,1 studs, vitesse 21,8 → 15,2 studs/s (freinage de l'air seulement) |
+| Esquive dirigée vers l'avant au sommet d'un saut, direction tenue | trajet de 7 studs puis dérive : 13,9 studs jusqu'au sol (0,67 s), sans arrêt sec ; annoncée « dirigée » au serveur |
+| Saisie par `M`, puis par `;` | acceptées toutes les deux (maintien 1,50 s à 0 %) |
 | Bandeau de préréglages | absent (groupes retirés) |
 | Client modifié (annonces à la main) | roulade hors du bouclier, projection sans prise, saisie annoncée à 10 studs, seconde esquive aérienne 10 ticks après la première : refusées avec leur motif |
 
 Non vérifié en jeu : le matraquage (le mannequin ne matraque pas et ne saisit pas ; couvert par les tests Lune),
 la libération par un tiers et l'intangibilité face à un coup réel (il faut un deuxième joueur), la manette (`R2`/`L2`,
-`L1`/`R1` en l'air), un vrai clavier pour `I` (voir les pièges).
+`L1`/`R1` en l'air), un vrai clavier pour `M` et `;`.
 
 ## Ajouter un coup, un personnage
 
@@ -989,11 +1012,13 @@ la libération par un tiers et l'intangibilité face à un coup réel (il faut u
   aucune n'a été confirmée explicitement sur un vrai clavier avant le retrait des groupes (issue #18). Deux règles à
   garder : **vérifier une touche de debug en la pressant** (un attribut écrit par le MCP ne prouve
   rien sur la touche), et choisir des lettres qui ne se lisent pas comme un chiffre.
-  Piste ajoutée avec l'issue #30, **non confirmée** : la caméra par défaut de Roblox (PlayerModule) se sert de `I` et
-  `O` pour zoomer, et une touche prise ainsi arrive avec `gameProcessed` vrai, que `Client.InputReader` ignore. Le
-  playtest du MCP ne charge pas le PlayerModule, ce qui expliquerait que la touche y réponde. `I` étant la touche de
-  saisie choisie par l'utilisateur, `InputReader` la compte même marquée traitée (sauf pendant la saisie d'un
-  texte) ; à confirmer sur un vrai clavier.
+- **`I` et `O` sont pris par la caméra par défaut de Roblox (zoom) : ne jamais les donner au jeu.** Confirmé le
+  2026-12-07 sur le clavier de l'utilisateur, avec `I` comme touche de saisie : elle ne répondait pas, alors qu'elle
+  répondait au clavier simulé du MCP, dont le playtest ne charge pas le PlayerModule. C'est très probablement aussi
+  la cause du point précédent. Une exception dans `Client.InputReader` (compter `I` même marquée « traitée ») n'a
+  pas suffi chez l'utilisateur ; elle a été retirée et la saisie est passée à `M` (et `;` en QWERTY). Règle : une
+  touche qui marche au clavier simulé du MCP n'est pas pour autant libre sur un vrai clavier ; écarter d'office les
+  touches de la caméra (`I`, `O`, et `,` `.` qui la tournent) et la faire presser par l'utilisateur.
 - **Une session de jeu lancée juste après une modification peut porter l'ancien code** : la synchro de Rojo vers
   Studio n'avait pas fini (relevé du 2026-12-06 : les préréglages retirés répondaient encore au premier Play). Avant
   de conclure d'un playtest qui suit une modification, lire un marqueur du nouveau code dans la `Source` du module,

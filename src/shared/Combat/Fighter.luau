@@ -626,26 +626,31 @@ local function beginAirDodge(s: State, input: Input)
 	s.body = body
 end
 
--- Cette méthode permet d'avancer d'un tick une esquive aérienne : déplacement à vitesse constante dans sa direction
--- pendant `airTravel` ticks (sans gravité), arrêt net, puis chute sans contrôle jusqu'à la fin de l'esquive, plus
--- longue pour une esquive dirigée que sur place ; ensuite le combattant reprend la main (pas de chute impuissante,
--- comme dans les épisodes modernes du genre). L'atterrissage l'interrompt et donne la récupération d'atterrissage.
+-- Cette méthode permet d'avancer d'un tick une esquive aérienne, en gardant la maîtrise de la trajectoire comme
+-- dans Ultimate. Sur place : élan conservé, gravité normale, dérive avec la direction tenue tout du long. Dirigée :
+-- déplacement imposé à vitesse constante pendant `airTravel` ticks (sans gravité), dont une part (`airCarry`) reste
+-- à la fin du trajet, puis dérive normale. Aucune action (coup, saut, bouclier, chute rapide) jusqu'à la fin de
+-- l'esquive, plus longue dirigée que sur place ; ensuite le combattant reprend la main, sans chute impuissante.
+-- L'atterrissage l'interrompt et donne la récupération d'atterrissage.
 local function stepAirDodge(s: State, input: Input, character: Character, stage: Stage, stats: Types.DodgeStats)
 	s.airDodgeTick += 1
 	local before = s.body
+	local directed = s.airDodgeX ~= 0 or s.airDodgeY ~= 0
 	local body
-	if s.airDodgeTick <= stats.airTravel then
+	if directed and s.airDodgeTick <= stats.airTravel then
 		local moving = table.clone(before)
 		local speed = stats.airDistance / stats.airTravel * MovementConfig.TICK_RATE
 		moving.vx = s.airDodgeX * speed
 		moving.vy = s.airDodgeY * speed
 		body = Movement.step(moving, lockedInput(input), dodgeStats(character.movement), stage)
 		if s.airDodgeTick == stats.airTravel then
-			body.vx = 0
-			body.vy = 0
+			-- Fin du trajet : une part de la vitesse reste, sans arrêt sec
+			body.vx = moving.vx * stats.airCarry
+			body.vy = moving.vy * stats.airCarry
 		end
 	else
-		body = Movement.step(before, lockedInput(input), character.movement, stage)
+		-- Dérive : la direction tenue agit comme d'habitude en l'air ; ni saut ni chute rapide
+		body = Movement.step(before, driftInput(input, true), controlStats(s, character), stage)
 	end
 	body.facing = before.facing
 	s.body = body

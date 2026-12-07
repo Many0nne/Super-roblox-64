@@ -126,13 +126,6 @@ local function noteTap(keyCode: Enum.KeyCode, keyboard: boolean)
 	end
 end
 
--- Cette méthode permet de savoir si un appui pris par le jeu est quand même pour nous lorsqu'il arrive : la caméra
--- par défaut de Roblox capture `I` et `O` (zoom, inutile avec la caméra de combat), ce qui marque l'appui comme
--- traité ; la touche de saisie `I` compte quand même, sauf pendant la saisie d'un texte (chat).
-local function capturedByCamera(keyCode: Enum.KeyCode): boolean
-	return contains(KEYBOARD_KEYS.grab, keyCode) and UserInputService:GetFocusedTextBox() == nil
-end
-
 -- Cette méthode permet de retenir les appuis sur saut, bas, attaque, saisie et les impulsions de direction lorsque
 -- le client démarre, pour les servir au prochain tick de simulation même s'ils sont très courts ; les appuis pris
 -- par l'interface (chat) sont ignorés.
@@ -140,13 +133,10 @@ function InputReader.start()
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		-- Seuls le clavier et la manette lue par ce module comptent : pas une seconde manette
 		local source = input.UserInputType
+		if gameProcessed or (source ~= Enum.UserInputType.Keyboard and source ~= GAMEPAD) then
+			return
+		end
 		local keyCode = input.KeyCode
-		if gameProcessed and not capturedByCamera(keyCode) then
-			return
-		end
-		if source ~= Enum.UserInputType.Keyboard and source ~= GAMEPAD then
-			return
-		end
 		noteTap(keyCode, source == Enum.UserInputType.Keyboard)
 		if contains(KEYBOARD_KEYS.jump, keyCode) or contains(GAMEPAD_BUTTONS.jump, keyCode) then
 			pressed.jump = true

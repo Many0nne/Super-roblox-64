@@ -426,11 +426,16 @@ return function(T, Loader)
 	end)
 
 	T.describe("Fighter : esquive aérienne", function()
-		-- Cette méthode permet de lancer une esquive aérienne haut au-dessus du sol (hors des plateformes) lorsqu'un
-		-- test la déroule : `held` donne la direction tenue au moment de l'appui.
-		local function dodge(held: { [string]: any }?)
-			local state = Fighter.newState(0, 40, 1, NOVICE, STAGE)
+		-- Cette méthode permet de lancer une esquive aérienne haut en l'air, au-delà du bord du stage (aucune
+		-- plateforme sur la trajectoire) lorsqu'un test la déroule : `held` donne la direction tenue au moment de
+		-- l'appui, `vx` l'élan horizontal du combattant juste avant, `x` sa position (60 par défaut ; au-dessus du
+		-- centre du sol, 0, pour un test qui doit atterrir).
+		local function dodge(held: { [string]: any }?, vx: number?, x: number?)
+			local state = Fighter.newState(x or 60, 60, 1, NOVICE, STAGE)
 			state = run(state, NEUTRAL, 1)
+			local body = table.clone(state.body)
+			body.vx = vx or 0
+			state.body = body
 			local press = table.clone(held or {})
 			press.shield = true
 			return run(state, input(press), 1)
@@ -443,15 +448,31 @@ return function(T, Loader)
 			state = run(state, input({ shield = true }), DODGE.airTravel - 1)
 			T.expectNear(state.body.x - x, DODGE.airDistance * (DODGE.airTravel - 1) / DODGE.airTravel, 1e-6)
 			T.expectNear(state.body.y, y, 1e-6, "pas de gravité pendant le déplacement")
-			T.expectEqual(state.body.vx, 0, "arrêt net")
+			-- Fin du trajet : une part de la vitesse reste, pas d'arrêt sec ; puis la dérive prend le relais
+			local speed = DODGE.airDistance / DODGE.airTravel * 60
+			T.expectNear(state.body.vx, speed * DODGE.airCarry, 1e-6, "vitesse gardée")
+			T.expect(state.body.vx > 0 and state.body.vx < NOVICE.movement.airMaxSpeed, "sous la vitesse en l'air")
+			local after = run(state, NEUTRAL, 1)
+			T.expect(after.body.x > state.body.x, "il continue d'avancer")
+			T.expect(after.body.vy < 0, "la gravité reprend")
+			-- Direction tenue pendant la fin : la dérive agit comme d'habitude
+			local held = run(state, input({ moveX = 1 }), 20)
+			local free = run(state, NEUTRAL, 20)
+			T.expect(held.body.x > free.body.x, "la direction tenue fait dériver")
+			T.expectEqual(held.name, States.AirDodge, "toujours sans action")
 		end)
 
-		T.it("sans direction, reste sur place pendant le déplacement", function()
-			local state = dodge()
-			local x, y = state.body.x, state.body.y
-			state = run(state, NEUTRAL, DODGE.airTravel - 1)
-			T.expectNear(state.body.x, x, 1e-6)
-			T.expectNear(state.body.y, y, 1e-6)
+		T.it("sur place : élan conservé, gravité normale, dérive avec la direction tenue", function()
+			local state = dodge(nil, 15)
+			T.expectEqual(state.name, States.AirDodge)
+			T.expect(state.body.vx > 14, "l'élan n'est pas remis à zéro")
+			local y = state.body.y
+			local free = run(state, NEUTRAL, 20)
+			T.expect(free.body.y < y - 1, "la gravité s'applique")
+			T.expect(free.body.x > state.body.x + 4, "il continue sur son élan")
+			local back = run(state, input({ moveX = -1 }), 20)
+			T.expect(back.body.vx < free.body.vx - 5, "la direction tenue le freine, comme d'habitude en l'air")
+			T.expectEqual(back.name, States.AirDodge)
 		end)
 
 		T.it("sur place : intangible sa fenêtre, aucune action pendant l'esquive, puis la main revient", function()
@@ -487,7 +508,7 @@ return function(T, Loader)
 		end)
 
 		T.it("une seule par passage en l'air, rendue à l'atterrissage", function()
-			local state = dodge()
+			local state = dodge(nil, 0, 0)
 			state = run(state, NEUTRAL, DODGE.airDuration)
 			T.expect(not state.body.grounded)
 			state = run(state, input({ shield = true }), 1)

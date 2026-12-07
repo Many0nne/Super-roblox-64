@@ -14,8 +14,9 @@ local InputConfig = {
 		attack = { Enum.KeyCode.J },
 		-- Bouclier, tenu ; pressé en l'air : esquive aérienne
 		shield = { Enum.KeyCode.L },
-		-- Saisie (bouclier + attaque la donne aussi)
-		grab = { Enum.KeyCode.I },
+		-- Saisie (bouclier + attaque la donne aussi) : M, à droite de L en AZERTY, et ; à la même place en QWERTY.
+		-- Pas I ni O : la caméra par défaut de Roblox s'en sert pour zoomer et les capte (docs/combat.md, pièges)
+		grab = { Enum.KeyCode.M, Enum.KeyCode.Semicolon },
 		-- Réservée à la suite du combat : lue, sans effet pour l'instant
 		special = { Enum.KeyCode.K },
 	},
