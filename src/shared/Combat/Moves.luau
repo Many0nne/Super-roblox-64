@@ -177,7 +177,7 @@ Moves.REQUIRED = table.freeze({
 })
 
 -- Cette méthode permet de savoir si un coup frappe avec ses zones lorsqu'on cherche des cibles ou qu'on le mesure :
--- il a de quoi infliger et au moins une zone (pas la roulade, la saisie, une projection, un objet lancé ni un contre).
+-- il a de quoi infliger et au moins une zone (pas la roulade, la saisie, une projection ni un objet lancé).
 function Moves.strikes(move: Move): boolean
 	return move.hit ~= nil and #move.hitboxes > 0
 end
@@ -421,9 +421,9 @@ local function validatePose(problems: { string }, name: string, pose: Types.Pose
 	end
 end
 
--- Cette méthode permet de noter les incohérences des propriétés des spéciaux (déplacement imposé, objet lancé,
--- contre) lorsqu'un kit est contrôlé : segments dans la durée du coup, objet qui part pendant le coup et qui a de
--- quoi infliger, contre complet.
+-- Cette méthode permet de noter les incohérences des propriétés des spéciaux (déplacement imposé, redescente
+-- flottante, objet lancé et son explosion) lorsqu'un kit est contrôlé : segments dans la durée du coup, redescente
+-- qui flotte vraiment, objet qui part pendant le coup, explosion qui a une zone et de quoi infliger.
 local function validateSpecial(problems: { string }, name: string, move: Move)
 	local duration = Moves.duration(move)
 	local motion: { Types.Motion } = move.motion or {}
@@ -435,6 +435,10 @@ local function validateSpecial(problems: { string }, name: string, move: Move)
 			table.insert(problems, string.format("%s segment %d : dérive sans accélération", name, index))
 		end
 	end
+	local float = move.float
+	if float and (float.gravityScale <= 0 or float.maxFallSpeed <= 0 or float.driftScale < 0) then
+		table.insert(problems, name .. " : redescente flottante invalide")
+	end
 	local projectile = move.projectile
 	if projectile then
 		if projectile.spawnTick < 1 or projectile.spawnTick > duration then
@@ -443,18 +447,12 @@ local function validateSpecial(problems: { string }, name: string, move: Move)
 		if projectile.halfWidth <= 0 or projectile.halfHeight <= 0 or projectile.lifetime < 1 then
 			table.insert(problems, name .. " : objet sans taille ou sans durée de vie")
 		end
-		validateHit(problems, name .. " objet", projectile.hit)
-	end
-	local counter = move.counter
-	if counter then
-		if counter.startup < 1 or counter.active < 1 or counter.recovery < 0 then
-			table.insert(problems, name .. " : durées de la riposte invalides")
+		local explosion = projectile.explosion
+		if not explosion or explosion.radius <= 0 then
+			table.insert(problems, name .. " : objet sans explosion")
+		else
+			validateHit(problems, name .. " explosion", explosion.hit)
 		end
-		if counter.multiplier < 1 or counter.minDamage < 0 then
-			table.insert(problems, name .. " : la riposte doit être au moins aussi forte que le coup reçu")
-		end
-		validateHit(problems, name .. " riposte", counter.hit)
-		validatePose(problems, name .. " riposte", counter.pose)
 	end
 end
 
@@ -499,13 +497,10 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 		if zones > 0 then
 			table.insert(problems, name .. " : une projection n'a pas de zone")
 		end
-	elseif move.projectile or move.counter then
-		-- Objet lancé ou contre : ce sont eux qui infligent, pas le coup
+	elseif move.projectile then
+		-- Objet lancé : c'est son explosion qui inflige, pas le coup
 		if move.hit or zones > 0 then
-			table.insert(problems, name .. " : un coup qui lance un objet ou contre n'a ni coup ni zone")
-		end
-		if move.projectile and move.counter then
-			table.insert(problems, name .. " : objet lancé et contre à la fois")
+			table.insert(problems, name .. " : un coup qui lance un objet n'a ni coup ni zone")
 		end
 	else
 		if not move.hit then

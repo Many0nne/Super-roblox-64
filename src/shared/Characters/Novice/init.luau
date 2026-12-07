@@ -174,8 +174,8 @@ local Novice: Types.Character = {
 			LeftKnee = { -80, 0, 0 },
 			RightKnee = { -80, 0, 0 },
 		},
-		-- Chute impuissante après le Ressort (issue #29) : bras en l'air, corps relâché, jambes ballantes. La pose de
-		-- la riposte du contre est dans le kit (SpecialDown.counter.pose)
+		-- Chute impuissante après le gravity coil (issue #29) : bras en l'air (le coil reste dans la main droite),
+		-- corps relâché, jambes ballantes
 		Helpless = {
 			Waist = { -10, 0, 0 },
 			Neck = { -20, 0, 0 },

@@ -55,14 +55,16 @@ Décisions de l'utilisateur (2026-12-06) :
   comparés en jeu) : portée 2,5 studs, intangible 1 s puis −0,33 s par accroche, remontée 0,5 s. Détail et mesures
   dans `docs/combat.md`.
 - **Attaques spéciales** (issue #29, décisions de l'utilisateur du 2026-12-07 ; référence : Ultimate, comportements
-  et ordres de grandeur) : chaque personnage a un **thème** qui habille ses spéciaux ; celui du Novice est le
-  **débutant Roblox classique**. Spécial neutre : une **brique 2x4 à tenons** lancée en cloche, lente et faible, qui
-  disparaît au sol (premier objet de combat qui survit au coup, réutilisable par les autres personnages). Spécial
-  haut : **uppercut qui monte sur un ressort** (façon gravity coil), coups multiples, léger contrôle horizontal, un
-  peu plus haut qu'un saut en l'air, puis **chute impuissante** ; il est rendu au sol, à l'accroche d'un rebord ou
-  par un coup reçu. Spécial bas : **contre**, une bulle bleue d'apparition brève ; touché dedans, le combattant
-  riposte plus fort que le coup reçu. Pas de spécial latéral. Poses provisoires qui rappellent le thème. Hauteur du
-  Ressort et fenêtre de la Bulle en comparaison (préréglages A/B/C). Détail et mesures dans `docs/combat.md`.
+  et ordres de grandeur) : chaque personnage a un **thème** qui habille ses spéciaux ; celui du Novice est
+  **l'équipement des parties classiques de combat à coups de briques** (révision du kit le même jour : la brique et
+  le contre, pas assez « univers Roblox », ont été retirés). Spécial neutre : **lance-fusée**, une fusée lente en ligne
+  droite qui explose au contact d'un combattant ou du stage, ou en bout de portée, avec une petite zone d'éjection.
+  Spécial haut : **gravity coil** tenu en main, un saut très haut avec une frappe légère au départ, puis une
+  redescente flottante en **chute impuissante** ; il est rendu au sol, à l'accroche d'un rebord ou par un coup reçu.
+  Spécial bas : **bombe à retardement**, posée ou lâchée, qui clignote de plus en plus vite et explose au bout de 2 s,
+  poseur compris ; une seule à la fois. Fusée et bombe partagent la même explosion de zone, réutilisable par les
+  autres personnages. Pas de spécial latéral. Poses provisoires qui rappellent le thème. Hauteur et flottement du
+  coil, vitesse de la fusée en comparaison (préréglages A/B/C). Détail et mesures dans `docs/combat.md`.
 
 Choix techniques qui en découlent :
 

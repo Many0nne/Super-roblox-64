@@ -1,8 +1,8 @@
--- Mesure les attaques spéciales d'un personnage (issue #29) en rejouant la simulation de combat (Shared.Combat) sur le
--- stage de test : hauteur, contrôle horizontal et distance de récupération du spécial haut (pour chaque préréglage du
--- groupe « upHeight »), coups multiples du spécial haut sur une cible, portée et durée de vie de l'objet du spécial
--- neutre, fenêtre du contre (pour chaque préréglage du groupe « counterWindow ») et force de sa riposte. Usage, depuis
--- la racine du dépôt :
+-- Mesure les attaques spéciales d'un personnage (issue #29, révision du kit) en rejouant la simulation de combat
+-- (Shared.Combat) sur le stage de test : hauteur, flottement et distance de retour du spécial haut (préréglages des
+-- groupes « coilHeight » et « coilFloat »), sa frappe au départ, portée, vitesse et durée de vol de l'objet du spécial
+-- neutre (groupe « rocketSpeed »), minuterie de l'objet du spécial bas, et rayon et éjection de leurs explosions.
+-- Usage, depuis la racine du dépôt :
 --   lune run tools/measure-specials.luau [id]
 -- Les valeurs imprimées sont celles à reporter dans docs/combat.md et dans la PR.
 local process = require("@lune/process")
@@ -18,6 +18,8 @@ local Knockback = loader:require("src/shared/Combat/Knockback")
 local MovementConfig = loader:require("src/shared/MovementConfig")
 local Moves = loader:require("src/shared/Combat/Moves")
 local Projectile = loader:require("src/shared/Combat/Projectile")
+local Explosion = loader:require("src/shared/Combat/Explosion")
+local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 local Special = loader:require("src/shared/Combat/Special")
 local StageGeometry = loader:require("src/shared/StageGeometry")
 local Stages = loader:require("src/shared/Stages")
@@ -96,60 +98,101 @@ local function ejectionCell(record): string
 end
 
 -- Spécial haut ---------------------------------------------------------------------------------------------------
+local up = MOVES[Slots.SpecialUp]
 
 -- Cette méthode permet de rejouer le spécial haut depuis `start` (état), direction `moveX` tenue tout du long ;
--- retourne la hauteur gagnée au sommet, le tick du sommet, le déplacement horizontal jusqu'au sommet et le tick où
--- commence la chute impuissante.
+-- retourne la hauteur gagnée au sommet, le tick du sommet, le déplacement horizontal à la fin du saut imposé, le
+-- tick où commence la chute impuissante, la vitesse de chute la plus forte et la durée de la redescente du sommet
+-- jusqu'à la hauteur de départ (ticks, nil si elle n'est pas atteinte).
 local function upRun(start, moveX: number, tuning)
 	-- Un premier tick sans rien : à l'apparition, la touche spéciale compte pour déjà tenue. La hauteur et le
 	-- déplacement se comptent depuis le tick de l'appui
 	local state = Fighter.step(start, input({ moveX = moveX }), character, STAGE, tuning)
 	local startY, startX = state.body.y, state.body.x
 	state = Fighter.step(state, input({ up = true, special = true, moveX = moveX }), character, STAGE, tuning)
-	local apex, apexTick, apexX = state.body.y, 1, state.body.x
-	local helplessAt = nil
+	local apex, apexTick = state.body.y, 1
+	local motionEnd = up.motion[#up.motion].to
+	local drift = 0
+	local helplessAt, backAt = nil, nil
+	local fastest = 0
 	local airborne = not state.body.grounded
-	for tick = 2, 240 do
+	for tick = 2, 900 do
 		state = Fighter.step(state, input({ moveX = moveX }), character, STAGE, tuning)
 		if state.body.y > apex then
-			apex, apexTick, apexX = state.body.y, tick, state.body.x
+			apex, apexTick = state.body.y, tick
+		end
+		if tick == motionEnd then
+			drift = state.body.x - startX
 		end
 		if not helplessAt and state.name == States.Helpless then
 			helplessAt = tick
 		end
-		-- Fin de la mesure au retour au sol (un départ du sol attend d'avoir décollé)
-		if state.body.grounded and airborne then
+		fastest = math.min(fastest, state.body.vy)
+		if not backAt and helplessAt and tick > apexTick and state.body.y <= startY then
+			backAt = tick
+		end
+		-- Fin de la mesure au retour au sol, ou une fois revenu à la hauteur de départ
+		if (state.body.grounded and airborne) or backAt then
 			break
 		end
 		airborne = airborne or not state.body.grounded
 	end
-	return apex - startY, apexTick, apexX - startX, helplessAt
+	return apex - startY, apexTick, drift, helplessAt, fastest, if backAt then backAt - apexTick else nil
+end
+
+-- Cette méthode permet de lister les préréglages d'un groupe du coil, l'autre groupe à son réglage en place.
+local function coilConfigs(): { { name: string, tuning: any } }
+	local list = {}
+	for _, groupId in { "coilHeight", "coilFloat" } do
+		local group = CombatPresets.group(groupId)
+		if group then
+			for _, preset in group.presets do
+				if preset.id ~= group.default or groupId == "coilHeight" then
+					table.insert(list, {
+						name = string.format("%s %s", groupId, preset.id),
+						tuning = CombatPresets.tuning({ [groupId] = preset.id }),
+					})
+				end
+			end
+		end
+	end
+	if #list == 0 then
+		table.insert(list, { name = "Réglage en place", tuning = CombatPresets.tuning({}) })
+	end
+	return list
+end
+
+-- Cette méthode permet de créer un combattant au repos en l'air, loin du stage, lorsqu'une mesure part de là.
+local function inAir(tuning)
+	local air = Fighter.newState(0, 60, 1, character, STAGE, tuning)
+	air.body.grounded = false
+	air.body.platform = nil
+	return air
 end
 
 print(string.format("Spéciaux de %s", id))
 print("")
-print(string.format("Spécial haut (%s) : hauteur gagnée au sommet (saut en l'air : +11,44 studs) :", MOVES[Slots.SpecialUp].label))
+print(string.format("Spécial haut (%s) : saut en l'air pour comparer, +11,44 studs :", up.label))
 print("")
-print("| Préréglage | En l'air, au repos | Depuis le sol | Sommet | Direction tenue : déplacement au sommet | Chute impuissante à partir de |")
-print("|---|---|---|---|---|---|")
-for _, config in configs("upHeight") do
-	local air = Fighter.newState(0, 60, 1, character, STAGE, config.tuning)
-	air.body.grounded = false
-	air.body.platform = nil
-	local airHeight, airApex = upRun(air, 0, config.tuning)
-	local ground = Fighter.newState(0, 0, 1, character, STAGE, config.tuning)
-	local groundHeight = upRun(ground, 0, config.tuning)
-	local _, _, drift = upRun(air, 1, config.tuning)
-	local _, _, _, helplessAt = upRun(air, 0, config.tuning)
+print(
+	"| Préréglage | Hauteur en l'air | Depuis le sol | Sommet | Direction tenue : déplacement à la fin du saut imposé | Chute impuissante à partir de | Chute la plus rapide | Redescente du sommet à la hauteur de départ |"
+)
+print("|---|---|---|---|---|---|---|---|")
+for _, config in coilConfigs() do
+	local airHeight, airApex, _, helplessAt, fastest, back = upRun(inAir(config.tuning), 0, config.tuning)
+	local groundHeight = upRun(Fighter.newState(0, 0, 1, character, STAGE, config.tuning), 0, config.tuning)
+	local _, _, drift = upRun(inAir(config.tuning), 1, config.tuning)
 	print(
 		string.format(
-			"| %s | +%.2f studs | +%.2f studs | %.2f s | %.2f studs | %.2f s |",
+			"| %s | +%.2f studs | +%.2f studs | %.2f s | %.2f studs | %.2f s | %.1f studs/s | %s |",
 			config.name,
 			airHeight,
 			groundHeight,
 			airApex * DT,
 			drift,
-			(helplessAt or 0) * DT
+			(helplessAt or 0) * DT,
+			-fastest,
+			if back then string.format("%.2f s", back * DT) else "?"
 		)
 	)
 end
@@ -157,7 +200,7 @@ end
 -- Retour vers le stage : comme tools/measure-ledge.luau, parti au repos en l'air à `d` studs du bord droit, direction
 -- du stage tenue ; saut en l'air au tick `jumpAt` (nil : sans, saut en l'air déjà pris), spécial haut au tick `upAt`
 -- (nil : sans). Revient s'il se pose sur le stage ou s'accroche.
-local MAX_TICKS = 600
+local MAX_TICKS = 900
 local LOST_BELOW = TOP - 40
 local JUMP_TICKS = {}
 for tick = 0, 90, 6 do
@@ -248,12 +291,12 @@ print("")
 local header = { "Préréglage" }
 for _, height in HEIGHTS do
 	table.insert(header, string.format("%+d : saut seul", height))
-	table.insert(header, string.format("%+d : Ressort seul", height))
-	table.insert(header, string.format("%+d : saut + Ressort", height))
+	table.insert(header, string.format("%+d : coil seul", height))
+	table.insert(header, string.format("%+d : saut + coil", height))
 end
 print("| " .. table.concat(header, " | ") .. " |")
 print("|" .. string.rep("---|", #header))
-for _, config in configs("upHeight") do
+for _, config in coilConfigs() do
 	local cells = { config.name }
 	for _, height in HEIGHTS do
 		table.insert(cells, distanceCell(maxDistance(height, "jump", config.tuning)))
@@ -263,183 +306,174 @@ for _, config in configs("upHeight") do
 	print("| " .. table.concat(cells, " | ") .. " |")
 end
 
--- Coups multiples : l'attaquant lance le spécial haut depuis le sol, la cible debout devant lui ; chaque coup est
--- appliqué à la cible comme le ferait le serveur (arrêt sur image des deux, éjection à la fin).
-print("")
-print("Coups multiples du spécial haut, depuis le sol, cible debout à 1,5 stud devant :")
-print("")
-print("| Cible à | Coups portés | Dégâts | Éloignement de la cible après le dernier coup |")
-print("|---|---|---|---|")
+-- Frappe au départ : l'attaquant lance le spécial haut depuis le sol, la cible debout devant lui
 local baseTuning = CombatPresets.tuning({})
+print("")
+print("Frappe du spécial haut au départ, depuis le sol, cible debout à 1,2 stud devant :")
+print("")
+print("| Cible à | Frappes | Tick | Dégâts | Éloignement de la cible |")
+print("|---|---|---|---|---|")
 for _, percent in PERCENTS do
 	local attacker = Fighter.newState(0, 0, 1, character, STAGE, baseTuning)
-	local target = Fighter.newState(1.5, 0, -1, character, STAGE, baseTuning)
-	local current = percent
-	local hits, damage = 0, 0
-	local meter = EjectionMeter.new()
-	local finished = nil
-	for tick = 1, 90 do
+	local hits, at, damage, record = 0, 0, 0, nil
+	for tick = 1, Moves.duration(up) + 2 do
 		local held = if tick == 2 then input({ up = true, special = true }) else NEUTRAL
 		attacker = Fighter.step(attacker, held, character, STAGE, baseTuning)
-		target = Fighter.step(target, NEUTRAL, character, STAGE, baseTuning)
-		local body = target.body
-		local strikes = Fighter.detectHits(
-			attacker,
-			character,
-			{ { id = "cible", x = body.x, y = body.y, hurtbox = character.hurtbox } }
-		)
+		local strikes =
+			Fighter.detectHits(attacker, character, { { id = "cible", x = 1.2, y = 0, hurtbox = character.hurtbox } })
 		for _, strike in strikes do
-			current = Knockback.percentAfter(current, strike.hit)
-			local side = if body.x >= attacker.body.x then 1 else -1
-			local launch =
-				Knockback.launch(strike.hit, current, STATS.weight, attacker.body.facing, side, baseTuning)
-			attacker = Fighter.registerHit(attacker, strike.id, launch.hitlag, strike.group)
-			target = Fighter.applyHit(target, launch, baseTuning)
 			hits += 1
+			at = tick - 1
 			damage += strike.hit.damage
-			EjectionMeter.begin(meter, body.x, body.y, launch, "")
-		end
-		if meter.record then
-			local outside = StageGeometry.isOutsideBlastZone(STAGE, target.body.x, target.body.y)
-			finished = EjectionMeter.push(meter, target, outside) or finished
+			attacker = Fighter.registerHit(attacker, strike.id, 0, strike.group)
+			record = ejection(strike.hit, percent, baseTuning)
 		end
 	end
-	local record = meter.record
-	local distance = if finished then ejectionCell(finished) else "sans objet"
-	if record then
-		-- Relevé du dernier coup, prolongé jusqu'au repos
-		while true do
-			target = Fighter.step(target, NEUTRAL, character, STAGE, baseTuning)
-			local outside = StageGeometry.isOutsideBlastZone(STAGE, target.body.x, target.body.y)
-			local done = EjectionMeter.push(meter, target, outside)
-			if done then
-				distance = ejectionCell(done)
-				break
-			end
-		end
-	end
-	print(string.format("| %d %% | %d sur 4 | %g | %s |", percent, hits, damage, distance))
+	print(
+		string.format(
+			"| %d %% | %d | %d (%.2f s) | %g | %s |",
+			percent,
+			hits,
+			at,
+			at * DT,
+			damage,
+			if record then ejectionCell(record) else "sans objet"
+		)
+	)
 end
 
--- Spécial neutre : objet lancé --------------------------------------------------------------------------------------
-local neutral = MOVES[Slots.SpecialNeutral]
-local def = neutral and neutral.projectile
-if def then
-	print("")
-	print(string.format("Spécial neutre (%s) : objet lancé debout sur le sol, vers +X :", neutral.label))
-	print("")
-	local p = Projectile.spawn(def, 0, 0, 1)
-	local apex = p.y
-	while not p.ended do
-		p = Projectile.step(p, STAGE)
-		apex = math.max(apex, p.y)
-	end
+-- Objets lancés et explosions -----------------------------------------------------------------------------------
+
+-- Cette méthode permet de mesurer quand l'objet d'un coup part, compté depuis l'appui (lanceur debout sur le sol).
+local function launchDelay(slot: string, held): number?
 	local thrower = Fighter.newState(0, 0, 1, character, STAGE)
-	local launchedAt = nil
-	for tick = 1, Moves.duration(neutral) + 1 do
+	for tick = 1, Moves.duration(MOVES[slot]) + 1 do
 		local before = thrower
-		thrower = Fighter.step(thrower, input({ special = tick == 2 }), character, STAGE)
-		if not launchedAt and Fighter.projectileLaunch(before, thrower, character) then
-			-- Compté depuis l'appui (tick 2)
-			launchedAt = tick - 1
+		thrower = Fighter.step(thrower, if tick == 2 then held else NEUTRAL, character, STAGE)
+		if Fighter.projectileLaunch(before, thrower, character) then
+			return tick - 1
 		end
 	end
-	print("| Portée (pieds du lanceur -> point de chute) | Sommet (centre, au-dessus du sol) | Durée de vie | Vitesse | Part après | Durée du coup |")
+	return nil
+end
+
+-- Cette méthode permet d'écrire l'éjection d'une explosion sur une cible inerte à 0, 50 et 100 %.
+local function explosionCells(hit): string
+	local cells = {}
+	for _, percent in PERCENTS do
+		local record = ejection(hit, percent, baseTuning)
+		table.insert(cells, string.format("%s (%.0f studs/s)", ejectionCell(record), record.speed))
+	end
+	return table.concat(cells, " | ")
+end
+
+local neutral = MOVES[Slots.SpecialNeutral]
+local rocket = neutral and neutral.projectile
+if rocket then
+	print("")
+	print(
+		string.format("Spécial neutre (%s) : tiré debout sur le sol, vers +X, rien sur son chemin :", neutral.label)
+	)
+	print("")
+	print(
+		"| Préréglage | Vitesse | Portée (pieds du tireur -> explosion) | Durée de vol | Hauteur du vol | Part après | Durée du coup |"
+	)
+	print("|---|---|---|---|---|---|---|")
+	local delay = launchDelay(Slots.SpecialNeutral, input({ special = true }))
+	for _, config in configs("rocketSpeed") do
+		local def = Special.projectileDef(Slots.SpecialNeutral, rocket, config.tuning.special)
+		local p = Projectile.spawn(def, 0, 0, 1)
+		while not p.ended do
+			p = Projectile.step(p, STAGE)
+		end
+		print(
+			string.format(
+				"| %s | %.1f studs/s | %.1f studs (%s) | %.2f s | %.1f studs | %.2f s | %.2f s |",
+				config.name,
+				def.vx,
+				p.x,
+				p.ended,
+				p.age * DT,
+				def.y,
+				(delay or 0) * DT,
+				Moves.duration(neutral) * DT
+			)
+		)
+	end
+end
+
+local down = MOVES[Slots.SpecialDown]
+local bomb = down and down.projectile
+if bomb then
+	print("")
+	print(string.format("Spécial bas (%s) :", down.label))
+	print("")
+	local delay = launchDelay(Slots.SpecialDown, input({ down = true, special = true }))
+	local p = Projectile.spawn(bomb, 0, 0, 1)
+	while not p.ended do
+		p = Projectile.step(p, STAGE)
+	end
+	local dropped = Projectile.spawn(bomb, 0, 20, 1)
+	while not dropped.resting do
+		dropped = Projectile.step(dropped, STAGE)
+	end
+	print(
+		"| Posée à | Part après | Durée du coup | Minuterie | Lâchée à 20 studs du sol : posée après | Une seule à la fois |"
+	)
 	print("|---|---|---|---|---|---|")
 	print(
 		string.format(
-			"| %.1f studs | %.1f studs | %.2f s (%d ticks, %s) | %g studs/s vers l'avant, %g vers le haut | %.2f s | %.2f s |",
+			"| %.1f stud devant les pieds | %.2f s | %.2f s | %.2f s (%d ticks, %s) | %.2f s | %s |",
 			p.x,
-			apex,
+			(delay or 0) * DT,
+			Moves.duration(down) * DT,
 			p.age * DT,
 			p.age,
 			p.ended,
-			def.vx,
-			def.vy,
-			(launchedAt or 0) * DT,
-			Moves.duration(neutral) * DT
+			dropped.age * DT,
+			if bomb.single then "oui" else "non"
 		)
 	)
-	print("")
-	print("| Objet sur une cible à | " .. table.concat({ "0 %", "50 %", "100 %" }, " | ") .. " |")
-	print("|---|---|---|---|")
-	local cells = {}
-	for _, percent in PERCENTS do
-		local record = ejection(def.hit, percent, baseTuning)
-		table.insert(cells, string.format("%s, %.0f studs/s, étourdi %d ticks", ejectionCell(record), record.speed, record.hitstun))
-	end
-	print(string.format("| %g dégâts | %s |", def.hit.damage, table.concat(cells, " | ")))
 end
 
--- Spécial bas : contre ----------------------------------------------------------------------------------------------
-local down = MOVES[Slots.SpecialDown]
-local counter = down and down.counter
-if counter then
-	print("")
-	print(string.format("Spécial bas (%s) : fenêtre du contre et durée totale :", down.label))
-	print("")
-	print("| Préréglage | Fenêtre (ticks du coup) | Fenêtre | Durée du coup | Riposte : intangible, durée |")
-	print("|---|---|---|---|---|")
-	for _, config in configs("counterWindow") do
-		local from, to = Special.counterWindow(down, config.tuning.special)
-		-- Vérification par la simulation : premier et dernier tick où le combattant contre
-		local state = Fighter.newState(0, 0, 1, character, STAGE, config.tuning)
-		local first, last = nil, nil
-		for tick = 1, Moves.duration(down) do
-			state = Fighter.step(state, input({ down = true, special = tick == 2 }), character, STAGE, config.tuning)
-			if Fighter.isCountering(state, character, config.tuning) then
-				first = first or state.moveTick
-				last = state.moveTick
-			end
-		end
+print("")
+print("Explosions (cible inerte au centre du sol, éjectée loin du centre ; éloignement ou sortie) :")
+print("")
+print("| Objet | Rayon | Touche son lanceur | Dégâts | Angle | 0 % | 50 % | 100 % |")
+print("|---|---|---|---|---|---|---|---|")
+for _, def in { rocket, bomb } do
+	if def then
+		local explosion = def.explosion
 		print(
 			string.format(
-				"| %s | %d à %d (simulé %s à %s) | %.2f s | %.2f s | %.2f s, %.2f s |",
-				config.name,
-				from,
-				to,
-				tostring(first),
-				tostring(last),
-				(to - from + 1) * DT,
-				Moves.duration(down) * DT,
-				(counter.startup + counter.active) * DT,
-				Special.riposteDuration(counter) * DT
+				"| %s | %.1f studs | %s | %g | %d° | %s |",
+				def.label,
+				explosion.radius,
+				if explosion.hurtsOwner then "oui" else "non",
+				explosion.hit.damage,
+				explosion.hit.angle,
+				explosionCells(explosion.hit)
 			)
 		)
 	end
-	print("")
-	print("Riposte selon le coup reçu (cible inerte au centre, éloignement ou sortie) :")
-	print("")
-	print("| Coup reçu | Dégâts reçus | Dégâts de la riposte | 0 % | 50 % | 100 % |")
-	print("|---|---|---|---|---|---|")
-	for _, slot in { Slots.GroundNeutral, Slots.TiltForward, Slots.SmashForward } do
-		local move = MOVES[slot]
-		local received = (move.hit :: any).damage
-		local hit = Special.riposteHit(counter, received)
-		local cells = {}
-		for _, percent in PERCENTS do
-			table.insert(cells, ejectionCell(ejection(hit, percent, baseTuning)))
+end
+
+if bomb then
+	-- Portée de la bombe sur son poseur resté sur place : distance maximale (pieds) à laquelle il est encore touché
+	local reach = 0
+	for step = 0, 200 do
+		local x = step * 0.05
+		local candidates = { { id = "poseur", rect = Hitboxes.hurtRect(x, 0, character.hurtbox) } }
+		local bx, by = bomb.x, bomb.halfHeight
+		if #Explosion.targets(bomb.explosion, bx, by, candidates, "poseur") > 0 then
+			reach = x - bx
 		end
-		print(
-			string.format(
-				"| %s | %g | %.1f | %s |",
-				move.label,
-				received,
-				hit.damage,
-				table.concat(cells, " | ")
-			)
-		)
 	end
-	local zone = counter.hitbox
 	print("")
 	print(
 		string.format(
-			"Zone de la riposte : centre à %.1f stud devant et %.1f au-dessus des pieds, %s (jugée par le serveur avec sa marge de portée)",
-			zone.x,
-			zone.y,
-			if zone.shape == "box"
-				then string.format("boîte de %.1f × %.1f studs", (zone.halfWidth or 0) * 2, (zone.halfHeight or 0) * 2)
-				else string.format("cercle de %.1f studs de rayon", zone.radius or 0)
+			"Bombe posée au sol : touche un combattant dont les pieds sont à %.2f studs au plus de son centre (de chaque côté)",
+			reach
 		)
 	)
 end

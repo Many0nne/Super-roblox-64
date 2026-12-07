@@ -29,46 +29,65 @@ export type Group = {
 local CombatPresets = {
 	-- Choix déjà faits, reportés dans CombatConfig.TUNING (force d'éjection × 0,8 et arrêt sur image × 1, choix de
 	-- l'utilisateur du 2026-12-06), Shared.ShieldConfig (bouclier « équilibré », même date), Shared.DefenseConfig
-	-- (prises et esquives, 2026-12-07) et Shared.LedgeConfig (rebord, 2026-12-07). En comparaison : les spéciaux
-	-- (issue #29), deux groupes. Chaque groupe a une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un
-	-- préréglage remplace un nombre de Types.Tuning, ou des champs d'une table (`special = { upRiseScale = 1.2 }`).
-	-- Mesures de chaque lettre : `lune run tools/measure-specials.luau`.
+	-- (prises et esquives, 2026-12-07) et Shared.LedgeConfig (rebord, 2026-12-07). En comparaison : les spéciaux du
+	-- Novice (issue #29, révision du kit du 2026-12-07), trois groupes. Chaque groupe a une touche dans
+	-- Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de Types.Tuning, ou des champs d'une
+	-- table (`special = { upRiseScale = 1.1 }`). Mesures de chaque lettre : `lune run tools/measure-specials.luau`.
 	groups = {
 		{
-			id = "upHeight",
-			title = "Hauteur du Ressort",
-			attribute = "UpHeightPreset",
+			id = "coilHeight",
+			title = "Hauteur du gravity coil",
+			attribute = "CoilHeightPreset",
 			default = "A",
 			presets = {
-				{ id = "A", label = "un peu plus haut qu'un saut en l'air (14,2 studs)", overrides = {} },
+				{ id = "A", label = "très haut (+20,5 studs, saut en l'air : +11,4)", overrides = {} },
 				{
 					id = "B",
-					label = "à peine plus haut qu'un saut en l'air (12,7 studs)",
-					overrides = { special = { upRiseScale = 0.9 } },
+					label = "moins haut (+16,9 studs)",
+					overrides = { special = { upRiseScale = 0.88 } },
 				},
 				{
 					id = "C",
-					label = "nettement plus haut (17,2 studs)",
-					overrides = { special = { upRiseScale = 1.2 } },
+					label = "encore plus haut (+24,4 studs)",
+					overrides = { special = { upRiseScale = 1.12 } },
 				},
 			},
 		},
 		{
-			id = "counterWindow",
-			title = "Fenêtre de la Bulle (contre)",
-			attribute = "CounterPreset",
+			id = "coilFloat",
+			title = "Flottement du gravity coil",
+			attribute = "CoilFloatPreset",
 			default = "A",
 			presets = {
-				{ id = "A", label = "0,33 s (20 ticks)", overrides = {} },
+				{ id = "A", label = "flotte (chute plafonnée à 13 studs/s)", overrides = {} },
 				{
 					id = "B",
-					label = "généreuse, 0,47 s (28 ticks)",
-					overrides = { special = { counterWindowScale = 1.4 } },
+					label = "flotte peu (chute plafonnée à 18,2 studs/s)",
+					overrides = { special = { floatFallScale = 1.4 } },
 				},
 				{
 					id = "C",
-					label = "stricte, 0,20 s (12 ticks)",
-					overrides = { special = { counterWindowScale = 0.6 } },
+					label = "plane (chute plafonnée à 9,8 studs/s)",
+					overrides = { special = { floatFallScale = 0.75 } },
+				},
+			},
+		},
+		{
+			id = "rocketSpeed",
+			title = "Vitesse de la fusée",
+			attribute = "RocketSpeedPreset",
+			default = "A",
+			presets = {
+				{ id = "A", label = "lente (22 studs/s, course : 24)", overrides = {} },
+				{
+					id = "B",
+					label = "très lente (15,4 studs/s)",
+					overrides = { special = { neutralSpeedScale = 0.7 } },
+				},
+				{
+					id = "C",
+					label = "rapide (30,8 studs/s)",
+					overrides = { special = { neutralSpeedScale = 1.4 } },
 				},
 			},
 		},

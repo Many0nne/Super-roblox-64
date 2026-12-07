@@ -60,9 +60,23 @@ export type Motion = {
 	carry: number?,
 }
 
--- Objet de combat lancé par un coup et qui lui survit (issue #29 : la brique du Novice). Il vole seul, en fonctions
--- pures (Shared.Combat.Projectile), et disparaît en touchant le stage, une cible, ou au bout de sa durée de vie.
--- Positions en studs par rapport aux pieds du lanceur (x vers son regard), vitesses en studs/s.
+-- Explosion de zone (issue #29, révision du kit : fusée et bombe du Novice ; réutilisable par tout personnage) :
+-- cercle de rayon `radius` (studs) centré sur l'objet qui explose. Tout combattant dont la boîte touchée recoupe le
+-- cercle prend `hit`, éjecté loin du centre (côté où il se trouve, angle de `hit`) ; le lanceur aussi si
+-- `hurtsOwner`. Règles en fonctions pures dans Shared.Combat.Explosion.
+export type ExplosionDef = {
+	radius: number,
+	hit: Hit,
+	hurtsOwner: boolean?,
+	-- Rendu provisoire : couleur de la sphère (RVB 0-255) et durée de l'effet (secondes)
+	visual: { color: { number }, duration: number },
+}
+
+-- Objet de combat lancé par un coup et qui lui survit (issue #29 : la fusée et la bombe du Novice). Il vole seul, en
+-- fonctions pures (Shared.Combat.Projectile), et finit en touchant le stage, un combattant (`contact`), en sortant des
+-- limites ou au bout de sa durée de vie ; il explose alors (`explosion`), sauf hors des limites. Un objet qui se pose
+-- (`rests`) reste au sol jusqu'au bout de sa durée de vie (minuterie). Positions en studs par rapport aux pieds du
+-- lanceur (x vers son regard), vitesses en studs/s.
 export type ProjectileDef = {
 	label: string,
 	-- Tick du coup où l'objet part, et position de son centre à ce moment
@@ -74,35 +88,34 @@ export type ProjectileDef = {
 	vy: number,
 	gravity: number,
 	maxFallSpeed: number,
-	-- Boîte de l'objet (de part et d'autre de son centre) : collisions avec le stage et cibles touchées
+	-- Boîte de l'objet (de part et d'autre de son centre) : collisions avec le stage et combattants touchés
 	halfWidth: number,
 	halfHeight: number,
-	-- Durée de vie maximale (ticks)
+	-- Durée de vie maximale (ticks) : portée d'un objet qui vole, minuterie d'un objet qui se pose
 	lifetime: number,
-	hit: Hit,
-	-- Rendu provisoire : sorte d'objet (le client sait la dessiner), taille (studs, x vers l'avant), couleur (RVB
-	-- 0-255), rotation dans le plan (degrés par seconde)
+	-- Vrai : il finit en touchant un combattant (autre que son lanceur)
+	contact: boolean?,
+	-- Vrai : posé sur le dessus d'un bloc, il y reste (immobile) au lieu de finir
+	rests: boolean?,
+	-- Vrai : au plus un objet de ce coup en jeu par combattant ; le coup ne part pas tant qu'il y est
+	single: boolean?,
+	explosion: ExplosionDef,
+	-- Rendu provisoire : sorte d'objet (le client sait la dessiner : "Rocket", "Bomb"), taille (studs, x vers l'avant),
+	-- couleur principale (RVB 0-255)
 	visual: {
 		kind: string,
 		size: { number },
 		color: { number },
-		spin: number,
 	},
 }
 
--- Contre (issue #29) : pendant la fenêtre active du coup, un coup reçu ne fait rien et déclenche une riposte plus
--- forte : dégâts du coup reçu × `multiplier`, au moins `minDamage`. La riposte a son propre déroulé (préparation,
--- fenêtre active, récupération), une zone (portée, jugée par le serveur), une éjection (`hit`, dont les dégâts sont
--- remplacés) et une pose ; le combattant est intangible jusqu'à la fin de sa fenêtre active.
-export type Counter = {
-	multiplier: number,
-	minDamage: number,
-	startup: number,
-	active: number,
-	recovery: number,
-	hit: Hit,
-	hitbox: Hitbox,
-	pose: Pose,
+-- Redescente d'un spécial haut (issue #29 : gravity coil) : après son déplacement imposé et pendant la chute
+-- impuissante qui suit, gravité et vitesse de chute maximale multipliées (flottement), contrôle horizontal en l'air
+-- multiplié (vitesse maximale et accélération).
+export type Float = {
+	gravityScale: number,
+	maxFallSpeed: number,
+	driftScale: number,
 }
 
 -- Pose provisoire : rotation de chaque articulation du rig, en degrés autour de x, y, z, suivie pour certaines d'un
@@ -162,8 +175,8 @@ export type Move = {
 	grabsLedge: boolean?,
 	-- Objet lancé par le coup (le coup lui-même n'a ni `hit` ni zone)
 	projectile: ProjectileDef?,
-	-- Contre (le coup lui-même n'a ni `hit` ni zone : sa fenêtre active est celle du contre)
-	counter: Counter?,
+	-- Redescente flottante après le déplacement imposé et pendant la chute impuissante (spécial haut)
+	float: Float?,
 }
 
 -- Impulsion de direction (touche fraîchement pressée, stick donné d'un coup) : de côté (`sign` : 1 vers +X, -1
@@ -284,10 +297,12 @@ export type LedgeStats = {
 -- Réglages des spéciaux (Shared.SpecialConfig.SPECIAL par défaut, issue #29) : facteurs appliqués aux valeurs du kit
 -- de chaque personnage, que les préréglages font varier sans recopier le kit.
 export type SpecialStats = {
-	-- Spécial haut : vitesse des segments de montée multipliée (la hauteur gagnée suit à peu près)
+	-- Spécial haut : vitesse des segments de montée multipliée (la hauteur gagnée suit à peu près son carré)
 	upRiseScale: number,
-	-- Contre : fenêtre multipliée (arrondie au tick, bornée par la durée du coup, qui ne change pas)
-	counterWindowScale: number,
+	-- Spécial haut : gravité et vitesse de chute maximale de la redescente flottante multipliées
+	floatFallScale: number,
+	-- Spécial neutre : vitesse de l'objet lancé multipliée, sa durée de vie divisée d'autant (portée inchangée)
+	neutralSpeedScale: number,
 }
 
 -- Réglages globaux que les préréglages de debug font varier (CombatConfig.TUNING par défaut)

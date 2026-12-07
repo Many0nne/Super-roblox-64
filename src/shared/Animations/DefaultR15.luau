@@ -69,9 +69,8 @@ local DefaultR15: Types.AnimationSet = {
 		LedgeClimb = { clip = "Idle", fade = 0.05 },
 		LedgeRoll = { clip = "Idle", fade = 0.05 },
 		LedgeJump = { clip = "Jump", fade = 0.05, restart = true },
-		-- Spéciaux (issue #29) : chute impuissante sur la chute, riposte d'un contre sur le repos
+		-- Spéciaux (issue #29) : chute impuissante sur la chute
 		Helpless = { clip = "Fall", fade = 0.1 },
-		Riposte = { clip = "Idle", fade = 0.05 },
 	},
 }
 

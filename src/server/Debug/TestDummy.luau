@@ -1,8 +1,8 @@
 -- Mannequin de test (Studio seulement) : un deuxième combattant sans entrées, simulé par le serveur avec la même
 -- machine à états que les joueurs (Shared.Combat.Fighter). Il encaisse les coups, est éjecté, sort des limites et
 -- réapparaît ; la caméra le cadre. On le pilote par ses attributs (PlanePosition, Enabled, DebugPercent,
--- Participant, DebugShield, DebugBehavior) ou par les touches de debug du client. Il peut aussi attaquer ou contrer
--- de lui-même (DebugBehavior, issue #29) : ses coups sont détectés et appliqués par le serveur. Voir
+-- Participant, DebugShield, DebugBehavior) ou par les touches de debug du client. Il peut aussi attaquer de
+-- lui-même (DebugBehavior, issue #29) : ses coups sont détectés et appliqués par le serveur. Voir
 -- docs/stage-camera.md et docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -232,12 +232,6 @@ function TestDummy.start(stage: Types.Stage)
 			ledgeRefused = function(platform, side)
 				state = Fighter.applyLedgeRefused(state, platform, side)
 			end,
-			countering = function()
-				return Fighter.isCountering(state, character, CombatTuning.current())
-			end,
-			countered = function(facing)
-				state = Fighter.applyCounter(state, character, facing)
-			end,
 		}
 		CombatService.register(combatant :: CombatService.Combatant)
 		eliminated = false
@@ -292,7 +286,7 @@ function TestDummy.start(stage: Types.Stage)
 
 	-- Cette méthode permet d'ajouter aux entrées du mannequin l'action de son comportement de debug lorsque son
 	-- intervalle est écoulé (`tick` : ticks simulés depuis le départ) : un Coup d'élan vers le joueur le plus proche
-	-- (direction tenue le tick de l'appui seulement), ou son spécial bas (contre).
+	-- (direction tenue le tick de l'appui seulement).
 	local function addBehavior(input: any, tick: number)
 		local behavior = model:GetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE)
 		if tick % DebugConfig.DUMMY_ACTION_PERIOD_TICKS ~= 0 then
@@ -310,15 +304,11 @@ function TestDummy.start(stage: Types.Stage)
 			if nearest then
 				input.moveX = if nearest.x >= state.body.x then 1 else -1
 			end
-		elseif behavior == "counter" then
-			input.down = true
-			input.special = true
-			input.specialPressed = true
 		end
 	end
 
 	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est
-	-- simulé : il se fige (arrêt sur image), le serveur applique le coup à la cible (contre et bouclier compris).
+	-- simulé : il se fige (arrêt sur image), le serveur applique le coup à la cible (bouclier compris).
 	local function strike(tuning)
 		local slot = state.moveId
 		if not slot or not combatant then
@@ -419,7 +409,7 @@ function TestDummy.start(stage: Types.Stage)
 			input.blockedLedges = blocked
 			addBehavior(input, simulated)
 			state = Fighter.step(state, input, character, stage, tuning)
-			-- Coup lancé : annoncé aux clients (poses, bulle du contre), puis ses coups portés
+			-- Coup lancé : annoncé aux clients (poses), puis ses coups portés
 			if state.moveId and state.moveSeq ~= previous.moveSeq then
 				CombatService.announceMove(model, state.moveId)
 			end

@@ -16,10 +16,9 @@ local DebugConfig = {
 	-- Attribut booléen du mannequin : vrai, il tient son bouclier (levé dès qu'il le peut)
 	DUMMY_SHIELD_ATTRIBUTE = "DebugShield",
 	-- Attribut chaîne du mannequin (issue #29) : ce qu'il fait de lui-même, que la touche de debug fait défiler.
-	-- Vide : rien ; "attack" : un Coup d'élan vers le joueur le plus proche à intervalle régulier (pour essayer le
-	-- contre du joueur) ; "counter" : son spécial bas (contre) à intervalle régulier (pour essayer de le frapper)
+	-- Vide : rien ; "attack" : un Coup d'élan vers le joueur le plus proche à intervalle régulier
 	DUMMY_BEHAVIOR_ATTRIBUTE = "DebugBehavior",
-	DUMMY_BEHAVIORS = { "", "attack", "counter" },
+	DUMMY_BEHAVIORS = { "", "attack" },
 	-- Intervalle (ticks) entre deux actions du mannequin
 	DUMMY_ACTION_PERIOD_TICKS = 90,
 	-- Attribut booléen du mannequin : vrai, il compte dans la partie (3 vies, peut gagner ou être éliminé) ; faux,

@@ -335,103 +335,81 @@ local Moves: Types.MoveSet = {
 		},
 	},
 
-	-- Spéciaux (issue #29), thème du Novice : le débutant Roblox et son équipement de départ. Touche K, bouton B ;
-	-- direction tenue pour choisir. Valeurs du genre (Smash Ultimate pour les comportements et les ordres de
-	-- grandeur), conçues pour ce jeu. Mesures : `lune run tools/measure-specials.luau`.
-	-- Brique : une brique 2x4 à tenons lancée en cloche devant soi, lente et faible ; elle disparaît en touchant le
-	-- sol (une dizaine de studs plus loin sur le plat) ou une cible. Le sommet de la cloche reste à hauteur de tête :
-	-- elle touche un adversaire debout tout le long du trajet. Le coup de zonage du kit.
+	-- Spéciaux (issue #29), thème du Novice : l'équipement des parties classiques de combat à coups de briques
+	-- (révision du kit du 2026-12-07 : lance-fusée, gravity coil, bombe à retardement). Touche K, bouton B ; direction
+	-- tenue pour choisir. Valeurs du genre (Smash Ultimate pour les comportements et les ordres de grandeur), conçues
+	-- pour ce jeu. Mesures : `lune run tools/measure-specials.luau`.
+	-- Fusée : tirée à l'épaule, elle file droit devant, lentement (moins vite que la course), et explose au contact
+	-- d'un combattant ou du stage, ou en bout de portée (33 studs). Petite zone d'éjection qui ne touche pas le
+	-- tireur. Le coup de zonage du kit.
 	SpecialNeutral = {
 		id = "SpecialNeutral",
-		label = "Brique",
+		label = "Fusée",
 		air = false,
 		anywhere = true,
-		startup = 12,
+		startup = 14,
 		active = 2,
-		recovery = 22,
+		recovery = 20,
 		hitboxes = {},
 		projectile = {
-			label = "Brique",
-			spawnTick = 13,
-			x = 1.2,
-			y = 3.6,
-			vx = 14,
-			vy = 18,
-			gravity = 70,
-			maxFallSpeed = 45,
-			halfWidth = 1.5,
-			halfHeight = 0.8,
-			lifetime = 150,
-			hit = { damage = 5, angle = 45, baseKnockback = 14, knockbackGrowth = 18, hitlag = 3 },
-			-- Brique rouge de 4 × 1,2 × 2 studs (une 2x4 classique), tenons sur le dessus, qui tourne en l'air
-			visual = { kind = "Brick", size = { 4, 1.2, 2 }, color = { 196, 40, 28 }, spin = 360 },
+			label = "Fusée",
+			spawnTick = 15,
+			x = 1.8,
+			y = 3.4,
+			vx = 22,
+			vy = 0,
+			gravity = 0,
+			maxFallSpeed = 0,
+			halfWidth = 1,
+			halfHeight = 0.35,
+			lifetime = 90,
+			contact = true,
+			explosion = {
+				radius = 3.5,
+				hit = { damage = 9, angle = 50, baseKnockback = 20, knockbackGrowth = 38, hitlag = 6, away = true },
+				visual = { color = { 255, 150, 40 }, duration = 0.35 },
+			},
+			-- Corps blanc de 2 studs, nez et ailerons bleus, flamme et fumée derrière
+			visual = { kind = "Rocket", size = { 2, 0.7, 0.7 }, color = { 240, 240, 240 } },
 		},
 		pose = {
-			RightShoulder = { 150, 0, 0 },
-			RightElbow = { 20, 0, 0 },
-			LeftShoulder = { 30, 0, 0 },
-			Waist = { -15, 0, 0 },
-			LeftHip = { 25, 0, 0 },
-			RightHip = { -20, 0, 0 },
+			RightShoulder = { 90, 0, 0 },
+			RightElbow = { 10, 0, 0 },
+			LeftShoulder = { 75, 0, 20 },
+			LeftElbow = { 35, 0, 0 },
+			Waist = { -10, 0, 0 },
+			LeftHip = { 20, 0, 0 },
+			RightHip = { -15, 0, 0 },
 		},
 	},
-	-- Ressort : uppercut qui monte sur un ressort (façon gravity coil). Le corps se ramasse (le ressort se
-	-- comprime), puis monte tout droit à vitesse constante, poing levé, avec un léger contrôle horizontal : un peu
-	-- plus haut qu'un saut en l'air. Trois petits coups à éjection fixe gardent la cible devant le poing, le
-	-- quatrième l'éjecte. Ensuite, chute impuissante jusqu'au sol, au rebord (il s'accroche dès la descente) ou à un
-	-- coup reçu. Le coup de récupération du kit.
+	-- Gravity coil : le ressort tenu à bout de bras, il fait sauter très haut (presque deux sauts en l'air) avec une
+	-- frappe légère au départ, puis redescendre en flottant (gravité réduite) jusqu'au sol, au rebord (il s'accroche
+	-- dès la descente) ou à un coup reçu, en chute impuissante. Le coup de récupération du kit.
 	SpecialUp = {
 		id = "SpecialUp",
-		label = "Ressort",
+		label = "Gravity coil",
 		air = false,
 		anywhere = true,
-		startup = 5,
-		active = 18,
-		recovery = 18,
+		startup = 4,
+		active = 4,
+		recovery = 26,
 		landingLag = 12,
 		helpless = true,
 		grabsLedge = true,
 		motion = {
-			-- Ramassé sur le ressort : en l'air la chute s'arrête, l'élan horizontal se perd vers le contrôle léger
-			{ from = 1, to = 5, vy = 0, drift = 8, driftAcceleration = 60 },
-			-- Montée : 45 studs/s pendant 18 ticks, puis un tiers de cette vitesse reste
-			{ from = 6, to = 23, vy = 45, drift = 8, driftAcceleration = 60, carry = 0.3 },
+			-- Ramassé : en l'air la chute s'arrête, l'élan horizontal se perd vers le contrôle léger
+			{ from = 1, to = 4, vy = 0, drift = 10, driftAcceleration = 80 },
+			-- Saut : 60 studs/s pendant 10 ticks, puis la moitié de cette vitesse reste sous la gravité réduite
+			{ from = 5, to = 14, vy = 60, drift = 10, driftAcceleration = 80, carry = 0.5 },
 		},
-		-- Dernier coup, celui qui éjecte : 4 dégâts ; les trois premiers (3 + 2 + 2) ont leur propre coup. 11 en tout
-		hit = { damage = 4, angle = 82, baseKnockback = 26, knockbackGrowth = 52, hitlag = 5 },
+		-- Frappe légère au départ, autour du corps : soulève sans sortir
+		hit = { damage = 6, angle = 80, baseKnockback = 34, knockbackGrowth = 30, hitlag = 4 },
 		hitboxes = {
-			{
-				shape = "circle",
-				x = 1.0,
-				y = 4.4,
-				radius = 1.5,
-				from = 6,
-				to = 10,
-				group = 1,
-				hit = { damage = 3, angle = 88, baseKnockback = 0, knockbackGrowth = 0, setKnockback = 50, hitlag = 2 },
-			},
-			{
-				shape = "circle",
-				x = 0.6,
-				y = 5.8,
-				radius = 1.7,
-				from = 11,
-				to = 15,
-				group = 2,
-				hit = { damage = 2, angle = 90, baseKnockback = 0, knockbackGrowth = 0, setKnockback = 50, hitlag = 2 },
-			},
-			{
-				shape = "circle",
-				x = 0.6,
-				y = 5.8,
-				radius = 1.7,
-				from = 16,
-				to = 20,
-				group = 3,
-				hit = { damage = 2, angle = 90, baseKnockback = 0, knockbackGrowth = 0, setKnockback = 50, hitlag = 2 },
-			},
-			{ shape = "circle", x = 0.6, y = 6.2, radius = 1.9, from = 21, to = 23, group = 4 },
+			{ shape = "circle", x = 0.4, y = 2.8, radius = 2.3 },
 		},
+		-- Redescente : gravité × 0,35, chute plafonnée à 13 studs/s, contrôle en l'air × 0,4 (retour long, sans excès :
+		-- saut + coil ramènent de 45 studs du bord, contre 22,8 au saut seul)
+		float = { gravityScale = 0.35, maxFallSpeed = 13, driftScale = 0.4 },
 		pose = {
 			RightShoulder = { 175, 0, -5 },
 			RightElbow = { 5, 0, 0 },
@@ -442,46 +420,51 @@ local Moves: Types.MoveSet = {
 			RightHip = { 10, 0, 0 },
 		},
 	},
-	-- Bulle : contre. Une bulle bleue d'apparition entoure le combattant le temps de la fenêtre ; un coup reçu
-	-- pendant ce temps ne fait rien et déclenche une riposte (coup de poing des deux bras devant soi) plus forte que
-	-- lui : ses dégâts × 1,3, au moins 8. Raté, la récupération est longue (punissable).
+	-- Bombe à retardement : posée devant soi au sol, ou lâchée en l'air (elle tombe et se pose), elle clignote de plus
+	-- en plus vite et explose au bout de 2 s, en touchant tout le monde dans sa zone, celui qui l'a posée compris. Une
+	-- seule à la fois : tant qu'elle est en jeu, le spécial bas ne part pas.
 	SpecialDown = {
 		id = "SpecialDown",
-		label = "Bulle",
+		label = "Bombe",
 		air = false,
 		anywhere = true,
-		startup = 4,
-		active = 20,
-		recovery = 26,
+		startup = 8,
+		active = 2,
+		recovery = 16,
 		hitboxes = {},
-		counter = {
-			multiplier = 1.3,
-			minDamage = 8,
-			startup = 5,
-			active = 3,
-			recovery = 18,
-			hit = { damage = 0, angle = 40, baseKnockback = 34, knockbackGrowth = 52, hitlag = 8 },
-			hitbox = { shape = "box", x = 2.2, y = 2.8, halfWidth = 2.4, halfHeight = 2.6 },
-			pose = {
-				RightShoulder = { 95, 0, 0 },
-				LeftShoulder = { 95, 0, 0 },
-				Waist = { -20, 0, 0 },
-				LeftHip = { 35, 0, 0 },
-				LeftKnee = { -30, 0, 0 },
-				RightHip = { -25, 0, 0 },
+		projectile = {
+			label = "Bombe",
+			spawnTick = 9,
+			x = 1.4,
+			y = 0.8,
+			vx = 0,
+			vy = 0,
+			gravity = 90,
+			maxFallSpeed = 50,
+			halfWidth = 0.8,
+			halfHeight = 0.8,
+			lifetime = 120,
+			rests = true,
+			single = true,
+			explosion = {
+				radius = 4.5,
+				hit = { damage = 12, angle = 60, baseKnockback = 24, knockbackGrowth = 44, hitlag = 8, away = true },
+				hurtsOwner = true,
+				visual = { color = { 255, 120, 30 }, duration = 0.45 },
 			},
+			-- Boule noire de 1,6 stud, mèche et étincelle sur le dessus, qui clignote en rouge
+			visual = { kind = "Bomb", size = { 1.6, 1.6, 1.6 }, color = { 27, 27, 30 } },
 		},
 		pose = {
-			Waist = { 12, 0, 0 },
-			Neck = { -8, 0, 0 },
-			LeftShoulder = { 60, 0, 35 },
-			RightShoulder = { 60, 0, -35 },
-			LeftElbow = { 60, 0, 0 },
-			RightElbow = { 60, 0, 0 },
-			LeftHip = { 20, 0, 0 },
-			RightHip = { 20, 0, 0 },
-			LeftKnee = { -30, 0, 0 },
-			RightKnee = { -30, 0, 0 },
+			Waist = { 30, 0, 0 },
+			Neck = { -15, 0, 0 },
+			RightShoulder = { 55, 0, 0 },
+			RightElbow = { 20, 0, 0 },
+			LeftShoulder = { 15, 0, 15 },
+			LeftHip = { 45, 0, 0 },
+			RightHip = { 35, 0, 0 },
+			LeftKnee = { -60, 0, 0 },
+			RightKnee = { -70, 0, 0 },
 		},
 	},
 	-- Prises et esquive (issue #30). Roulade : depuis le bouclier + direction, 9 studs ; intangible pendant la

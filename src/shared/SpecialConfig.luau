@@ -1,42 +1,42 @@
 -- Réglages des attaques spéciales communs à tous les personnages (issue #29). Ce qui est propre à un personnage (le
--- contenu de chaque spécial : déplacement, objet lancé, contre) est dans son kit (Characters.<id>.Moves). Référence de
--- genre : Super Smash Bros Ultimate ; on en reprend les comportements et les ordres de grandeur, jamais les valeurs.
--- Durées en ticks de simulation (1/60 s), distances en studs. Voir docs/combat.md, « Attaques spéciales ».
+-- contenu de chaque spécial : déplacement, redescente, objet lancé, explosion) est dans son kit
+-- (Characters.<id>.Moves). Référence de genre : Super Smash Bros Ultimate ; on en reprend les comportements et les
+-- ordres de grandeur, jamais les valeurs. Durées en ticks de simulation (1/60 s), distances en studs. Voir
+-- docs/combat.md, « Attaques spéciales ».
 local SpecialConfig = {
 	-- Facteurs de ressenti (Types.SpecialStats), appliqués aux valeurs du kit ; les préréglages de debug les font
 	-- varier (Shared.CombatPresets)
 	SPECIAL = {
 		upRiseScale = 1,
-		counterWindowScale = 1,
+		floatFallScale = 1,
+		neutralSpeedScale = 1,
 	},
 
 	-- Chute impuissante (après le spécial haut) : récupération à l'atterrissage, comme celle d'un coup aérien
 	HELPLESS_LANDING_TICKS = 10,
 
-	-- Serveur : retard toléré (ticks) entre la fin de la fenêtre du contre qu'il a calculée et un coup qui l'atteint,
-	-- pour la latence (l'annonce du contre et celle du coup arrivent toutes deux en retard)
-	COUNTER_TOLERANCE_TICKS = 6,
+	-- Attribut du modèle d'un lanceur, écrit par le serveur quand l'un de ses objets explose
+	-- ("numéro:emplacement:x:y") : les autres clients retirent le plus ancien de ce coup qu'ils dessinent et montrent
+	-- l'explosion à cet endroit
+	EXPLOSION_ATTRIBUTE = "CombatExplosion",
+	-- Combattants qu'une explosion annoncée par un client peut toucher au plus (contrôle du serveur)
+	EXPLOSION_MAX_TARGETS = 8,
 
-	-- Ce qu'écrit le serveur dans l'attribut du coup en cours (CombatConfig.MOVE_ATTRIBUTE) quand un contre riposte :
-	-- les autres clients jouent la pose de la riposte et ne visent pas un combattant intangible
-	RIPOSTE_MOVE = "Riposte",
-	-- Attribut du modèle d'un lanceur, écrit par le serveur ("numéro") quand l'un de ses objets touche : les autres
-	-- clients retirent le plus ancien qu'ils dessinent
-	PROJECTILE_HIT_ATTRIBUTE = "CombatProjectileHit",
-
-	-- Rendu provisoire (client) : bulle du contre, façon bulle d'apparition de Roblox (matière ForceField)
-	COUNTER_BUBBLE_COLOR = Color3.fromRGB(80, 160, 255),
-	COUNTER_BUBBLE_RADIUS = 3.4,
-	-- Voile bleu à l'intérieur de la bulle (transparence à pleine bulle) : vue de profil, la matière ForceField seule
-	-- ne montre qu'un contour à peine visible (relevé en jeu)
-	COUNTER_GLOW_TRANSPARENCY = 0.7,
-	-- Ressort du spécial haut, sous les pieds : spires (nombre, rayon, épaisseur), hauteur comprimée et détendue
-	SPRING_COLOR = Color3.fromRGB(150, 156, 168),
-	SPRING_COILS = 5,
-	SPRING_RADIUS = 0.8,
-	SPRING_THICKNESS = 0.18,
-	SPRING_COMPRESSED = 0.9,
-	SPRING_EXTENDED = 2.6,
+	-- Rendu provisoire (client), gravity coil tenu en main : couleur, nombre de spires, rayon, épaisseur du fil,
+	-- longueur (studs, le long de la main)
+	COIL_COLOR = Color3.fromRGB(120, 80, 255),
+	COIL_TURNS = 8,
+	COIL_RADIUS = 0.42,
+	COIL_THICKNESS = 0.1,
+	COIL_LENGTH = 2.2,
+	-- Fusée : nez et ailerons, flamme, fumée
+	ROCKET_TRIM_COLOR = Color3.fromRGB(13, 105, 172),
+	ROCKET_FLAME_COLOR = Color3.fromRGB(255, 150, 40),
+	ROCKET_SMOKE_COLOR = Color3.fromRGB(200, 200, 200),
+	-- Bombe : couleur du clignotement, période au début et à la fin de la minuterie (secondes)
+	BOMB_FLASH_COLOR = Color3.fromRGB(255, 40, 40),
+	BOMB_BLINK_SLOW = 0.5,
+	BOMB_BLINK_FAST = 0.07,
 }
 
 return SpecialConfig

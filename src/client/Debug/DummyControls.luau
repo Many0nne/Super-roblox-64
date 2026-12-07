@@ -1,6 +1,6 @@
 -- Touches de debug du mannequin de test (Studio seulement) : T le téléporte sous la souris, Y le retire ou le
 -- remet en jeu, U fait défiler son pourcentage de dégâts (0, 50, 100, 150 %), G lui fait tenir ou relâcher son
--- bouclier, F fait défiler ce qu'il fait de lui-même (rien, attaque, contre). Le serveur applique la demande
+-- bouclier, F fait défiler ce qu'il fait de lui-même (rien, attaque). Le serveur applique la demande
 -- (Server.Debug.TestDummy).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")

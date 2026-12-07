@@ -142,13 +142,14 @@ export type State = {
 	ledgeCooldown: number,
 	ledgeSeq: number,
 	-- Spéciaux (issue #29) : touche tenue au tick précédent, ticks pendant lesquels un appui reste à servir ; chute
-	-- impuissante après le spécial haut (rendue au sol, au rebord ou par un coup reçu) ; riposte d'un contre en cours
-	-- (emplacement du contre, nil sinon) et ses ticks faits
+	-- impuissante après le spécial haut (rendue au sol, au rebord ou par un coup reçu) et le coup qui l'a laissée (sa
+	-- redescente flottante) ; objets lancés « un seul à la fois » encore en jeu : emplacement -> ticks avant la fin de
+	-- leur durée de vie
 	specialHeld: boolean,
 	specialBuffer: number,
 	helpless: boolean,
-	riposteSlot: string?,
-	riposteTick: number,
+	helplessSlot: string?,
+	objectTicks: { [string]: number },
 }
 
 -- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte. `grabbable` faux : une
@@ -177,7 +178,7 @@ local Fighter = {}
 -- #30) : roulade, saisie (préparation et récupération), il tient, petit coup du maintien, projection, il est tenu,
 -- libéré, esquive aérienne, récupération à l'atterrissage d'une esquive. Rebord (issue #22) : accroché, remontée
 -- (aussi avant l'attaque de remontée), roulade de remontée, saut depuis le rebord (le temps de se hisser). Spéciaux
--- (issue #29) : chute impuissante, riposte d'un contre.
+-- (issue #29) : chute impuissante.
 local states = table.clone(Movement.States) :: { [string]: string }
 states.Attack = "Attack"
 states.AirAttack = "AirAttack"
@@ -202,7 +203,6 @@ states.LedgeClimb = "LedgeClimb"
 states.LedgeRoll = "LedgeRoll"
 states.LedgeJump = "LedgeJump"
 states.Helpless = "Helpless"
-states.Riposte = "Riposte"
 Fighter.States = table.freeze(states)
 local States = Fighter.States
 local Slots = Moves.Slots
@@ -412,10 +412,10 @@ end
 
 -- Cette méthode permet de lancer le spécial demandé lorsqu'un appui sur la touche spéciale est à servir (issue #29) :
 -- haut, bas ou neutre selon les directions tenues, au sol comme en l'air ; pendant la préparation d'un saut, il
--- annule le saut (spécial au sol).
+-- annule le saut (spécial au sol). Un spécial dont l'objet « un seul à la fois » est encore en jeu ne part pas.
 local function tryStartSpecial(s: State, input: Input, character: Character)
 	local slot, facing = Moves.selectSpecial(input.moveX, input.up == true, input.down == true, s.body.facing)
-	if character.moves[slot] then
+	if character.moves[slot] and Fighter.canSpecial(s, character, slot) then
 		beginMove(s, input, character, slot, facing)
 	end
 end
@@ -432,6 +432,7 @@ local function tryUpgradeSpecial(s: State, input: Input, character: Character, t
 		not slot
 		or not Moves.canUpgrade(s.moveId :: string, slot)
 		or not character.moves[slot]
+		or not Fighter.canSpecial(s, character, slot)
 		or s.moveTick > CombatConfig.SPECIAL_LATE_TICKS
 	then
 		return
@@ -545,7 +546,12 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 	if segment and (airborne or (vy or 0) > 0) then
 		s.body = stepMotion(before, input, character, stage, segment, ownTick, vy)
 	elseif move.air or (move.anywhere and airborne) then
-		local body = Movement.step(before, driftInput(input, s.downLock), controlStats(s, character), stage)
+		local stats = controlStats(s, character)
+		if move.float and move.motion and ownTick > move.motion[#move.motion].to then
+			-- Après le déplacement imposé : la redescente flotte déjà
+			stats = Special.floatStats(character.movement, move.float, specialStats)
+		end
+		local body = Movement.step(before, driftInput(input, s.downLock), stats, stage)
 		body.facing = before.facing
 		s.body = body
 		if body.grounded and (move.air or move.landingLag) then
@@ -581,23 +587,34 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 			return
 		end
 	end
+	local def = move.projectile
+	if def and def.single and not s.charging and ownTick == def.spawnTick then
+		s.objectTicks = table.clone(s.objectTicks)
+		s.objectTicks[slot] = Special.projectileDef(slot, def, specialStats).lifetime
+	end
 	if s.moveTick >= Moves.duration(move, s.charge) then
 		endMove(s)
 		if move.helpless and not s.body.grounded then
 			s.helpless = true
+			s.helplessSlot = slot
 		end
 	end
 end
 
 -- Cette méthode permet d'avancer d'un tick un combattant en chute impuissante (après le spécial haut) : il dérive
 -- avec la direction tenue mais ne fait rien d'autre (ni saut, ni coup, ni spécial, ni esquive, ni chute rapide)
--- jusqu'au sol, où une courte récupération l'attend. Le rebord et un coup reçu l'en sortent aussi. Retourne le nom
--- de l'état.
-local function stepHelpless(s: State, input: Input, character: Character, stage: Stage): string
-	local body = Movement.step(s.body, driftInput(input, true), controlStats(s, character), stage)
+-- jusqu'au sol, où une courte récupération l'attend ; il flotte si le coup qui l'y a laissé a une redescente
+-- flottante. Le rebord et un coup reçu l'en sortent aussi. Retourne le nom de l'état.
+local function stepHelpless(s: State, input: Input, character: Character, stage: Stage, tuned: Types.Tuning): string
+	local move = if s.helplessSlot then character.moves[s.helplessSlot] else nil
+	local stats = if move and move.float
+		then Special.floatStats(character.movement, move.float, tuned.special)
+		else controlStats(s, character)
+	local body = Movement.step(s.body, driftInput(input, true), stats, stage)
 	s.body = body
 	if body.grounded then
 		s.helpless = false
+		s.helplessSlot = nil
 		s.landingLag = SpecialConfig.HELPLESS_LANDING_TICKS
 		s.dodgeLanding = false
 		return States.AttackLand
@@ -652,28 +669,6 @@ end
 -- bouclier qui se baisse, étourdi après une casse) : il glisse sur son élan, freiné par le sol.
 local function stepLocked(s: State, input: Input, character: Character, stage: Stage)
 	s.body = Movement.step(s.body, lockedInput(input), character.movement, stage)
-end
-
--- Cette méthode permet d'avancer d'un tick la riposte d'un contre (issue #29) : le combattant reste sur place (au
--- sol il glisse sur son élan, en l'air il ne tombe pas) le temps de la riposte, que le serveur applique à
--- l'attaquant. Retourne le nom de l'état.
-local function stepRiposte(s: State, input: Input, character: Character, stage: Stage): string
-	local move = character.moves[s.riposteSlot :: string]
-	local counter = move and move.counter
-	s.riposteTick += 1
-	if s.body.grounded then
-		stepLocked(s, input, character, stage)
-	else
-		local body = table.clone(s.body)
-		body.vx = 0
-		body.vy = 0
-		s.body = body
-	end
-	if not counter or s.riposteTick >= Special.riposteDuration(counter) then
-		s.riposteSlot = nil
-		s.riposteTick = 0
-	end
-	return States.Riposte
 end
 
 -- Cette méthode permet de faire évoluer la réserve du bouclier à la fin d'un tick, selon l'état qu'il a simulé :
@@ -885,7 +880,6 @@ local function canCatch(s: State, input: Input, name: string, character: Charact
 		and s.hitstun == 0
 		and not s.held
 		and s.holding == nil
-		and s.riposteSlot == nil
 		and (name == body.name or name == States.AirDodge or name == States.Helpless or moveCatches)
 end
 
@@ -897,6 +891,7 @@ local function grabLedge(s: State, ledge: Ledge.Ledge, character: Character, led
 	local stats = character.movement
 	endMove(s)
 	s.helpless = false
+	s.helplessSlot = nil
 	s.specialBuffer = 0
 	local x, y = Ledge.hangPosition(ledge, stats)
 	local body = Movement.launch(s.body, 0, 0)
@@ -1126,8 +1121,8 @@ function Fighter.newState(
 		specialHeld = true,
 		specialBuffer = 0,
 		helpless = false,
-		riposteSlot = nil,
-		riposteTick = 0,
+		helplessSlot = nil,
+		objectTicks = {},
 	}
 end
 
@@ -1195,6 +1190,16 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	if s.downLock and not input.down then
 		s.downLock = false
 	end
+	-- Objets « un seul à la fois » : leur durée de vie s'écoule, même pendant un arrêt sur image du lanceur
+	if next(s.objectTicks) ~= nil then
+		local remaining = {}
+		for objectSlot, ticks in s.objectTicks do
+			if ticks > 1 then
+				remaining[objectSlot] = ticks - 1
+			end
+		end
+		s.objectTicks = remaining
+	end
 
 	if s.hitlag > 0 then
 		-- Arrêt sur image : tout est figé (l'attaquant garde le nom de son coup), et l'éjection reçue part à la fin
@@ -1258,10 +1263,8 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		elseif s.airDodgeTick > 0 then
 			stepAirDodge(s, input, character, stage, dodgeTuning)
 			name = States.AirDodge
-		elseif s.riposteSlot ~= nil then
-			name = stepRiposte(s, input, character, stage)
 		elseif s.helpless then
-			name = stepHelpless(s, input, character, stage)
+			name = stepHelpless(s, input, character, stage, tuned)
 		else
 			-- Bouclier relâché (sans saut) : il se baisse, sans protection ni action
 			if wasShielding and not wantsShield(s, input) and not jumpPressed and s.body.grounded then
@@ -1379,10 +1382,9 @@ local function interrupt(s: State)
 	clearLedge(s)
 	s.ledgeIntangible = 0
 	s.ledgeCooldown = 0
-	-- Spéciaux : la chute impuissante s'arrête (le spécial haut est rendu), une riposte en cours aussi
+	-- Spéciaux : la chute impuissante s'arrête (le spécial haut est rendu)
 	s.helpless = false
-	s.riposteSlot = nil
-	s.riposteTick = 0
+	s.helplessSlot = nil
 	s.specialBuffer = 0
 end
 
@@ -1494,7 +1496,7 @@ end
 -- Cette méthode permet de trouver les cibles que touche le coup en cours à ce tick : pour chaque cible, la première
 -- zone active (ordre de priorité) qui recouvre sa boîte et dont le groupe ne l'a pas encore touchée (un coup ne
 -- touche qu'une fois chaque cible par groupe). Rien pour un coup qui ne frappe pas (roulade, saisie, projection,
--- objet lancé, contre).
+-- objet lancé).
 function Fighter.detectHits(state: State, character: Character, targets: { Target }): { Strike }
 	local strikes = {}
 	local move = if state.moveId then character.moves[state.moveId] else nil
@@ -1676,11 +1678,6 @@ function Fighter.isIntangible(state: State, character: Character, tuning: Types.
 	local stats = (tuning or CombatConfig.TUNING).dodge
 	if state.ledgeIntangible > 0 then
 		return true
-	elseif state.riposteSlot ~= nil then
-		-- Riposte d'un contre : intangible jusqu'à la fin de sa fenêtre active
-		local move = character.moves[state.riposteSlot]
-		local counter = move and move.counter
-		return counter ~= nil and state.riposteTick <= counter.startup + counter.active
 	elseif state.moveId == Slots.DodgeRoll then
 		local from, to = Defense.intangibleWindow(character.moves[Slots.DodgeRoll], stats)
 		return state.moveTick >= from and state.moveTick <= to
@@ -1699,48 +1696,44 @@ function Fighter.pummelLands(previous: State, current: State, character: Charact
 	return pummel ~= nil and current.pummelTick ~= previous.pummelTick and current.pummelTick == pummel.startup + 1
 end
 
--- Cette méthode permet de savoir si un combattant contre à ce tick lorsqu'un coup l'atteint (issue #29) : son coup
--- en cours a un contre, et il est dans sa fenêtre (réglage en vigueur, `tuning`).
-function Fighter.isCountering(state: State, character: Character, tuning: Types.Tuning?): boolean
-	local move = if state.moveId then character.moves[state.moveId] else nil
-	if not move or not move.counter then
-		return false
-	end
-	local from, to = Special.counterWindow(move, (tuning or CombatConfig.TUNING).special)
-	return state.moveTick >= from and state.moveTick <= to
-end
-
--- Cette méthode permet de lancer la riposte d'un contre lorsque le serveur annonce qu'il a pris un coup : le
--- combattant se tourne vers l'attaquant (`facing`), quitte son contre et riposte (le serveur applique le coup à
--- l'attaquant). Sans effet s'il ne contre plus (coup reçu entre-temps, contre fini).
-function Fighter.applyCounter(state: State, character: Character, facing: number): State
-	local slot = state.moveId
-	local move = if slot then character.moves[slot] else nil
-	if not move or not move.counter then
-		return state
-	end
-	local s = table.clone(state)
-	endMove(s)
-	s.riposteSlot = slot
-	s.riposteTick = 0
-	local body = table.clone(s.body)
-	body.facing = if facing < 0 then -1 else 1
-	s.body = body
-	s.name = States.Riposte
-	s.ticksInState = 0
-	return s
-end
-
 -- Cette méthode permet de savoir si un objet part à ce tick lorsque le client suit sa simulation (issue #29) :
--- retourne la définition de l'objet du coup en cours au tick où il part, une seule fois même figé ; nil sinon.
-function Fighter.projectileLaunch(previous: State, current: State, character: Character): Types.ProjectileDef?
+-- retourne l'emplacement du coup et la définition de son objet au réglage en vigueur (`tuning`) au tick où il part,
+-- une seule fois même figé ; nil sinon.
+function Fighter.projectileLaunch(
+	previous: State,
+	current: State,
+	character: Character,
+	tuning: Types.Tuning?
+): (string?, Types.ProjectileDef?)
 	local slot = current.moveId
 	local move = if slot then character.moves[slot] else nil
 	local def = move and move.projectile
-	if not def or (current.moveTick == previous.moveTick and current.moveSeq == previous.moveSeq) then
-		return nil
+	if not slot or not def or (current.moveTick == previous.moveTick and current.moveSeq == previous.moveSeq) then
+		return nil, nil
+	elseif current.moveTick - current.charge ~= def.spawnTick then
+		return nil, nil
 	end
-	return if current.moveTick - current.charge == def.spawnTick then def else nil
+	return slot, Special.projectileDef(slot, def, (tuning or CombatConfig.TUNING).special)
+end
+
+-- Cette méthode permet de savoir si un combattant peut lancer un spécial lorsqu'il le demande : non si l'objet « un
+-- seul à la fois » de ce coup est encore en jeu (bombe posée), oui sinon.
+function Fighter.canSpecial(state: State, character: Character, slot: string): boolean
+	local move = character.moves[slot]
+	local def = move and move.projectile
+	return not (def and def.single and state.objectTicks[slot] ~= nil)
+end
+
+-- Cette méthode permet d'oublier un objet « un seul à la fois » lorsqu'il finit avant le bout de sa durée de vie
+-- (sorti des limites) : le spécial qui le lance redevient disponible. Retourne un nouvel état.
+function Fighter.objectGone(state: State, slot: string): State
+	if state.objectTicks[slot] == nil then
+		return state
+	end
+	local s = table.clone(state)
+	s.objectTicks = table.clone(state.objectTicks)
+	s.objectTicks[slot] = nil
+	return s
 end
 
 -- Cette méthode permet de savoir si une projection part à ce tick lorsque le client suit sa simulation : premier

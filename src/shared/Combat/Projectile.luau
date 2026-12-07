@@ -1,7 +1,8 @@
--- Objets de combat qui survivent au coup qui les lance (issue #29 : la brique du Novice), en fonctions pures : départ,
--- vol tick par tick (gravité, collisions avec le stage), cible touchée, et trajet rejoué par le serveur pour juger un
--- coup annoncé. Un objet se décrit en données dans le kit (Types.ProjectileDef) : un nouveau personnage en lance un
--- sans toucher à ce module. Aucun accès à workspace. Voir docs/combat.md, « Attaques spéciales ».
+-- Objets de combat qui survivent au coup qui les lance (issue #29 : la fusée et la bombe du Novice), en fonctions
+-- pures : départ, vol tick par tick (gravité, collisions avec le stage, pose au sol), combattant touché au contact, fin
+-- et explosion, et trajet rejoué par le serveur pour juger une explosion annoncée. Un objet se décrit en données dans
+-- le kit (Types.ProjectileDef) : un nouveau personnage en lance un sans toucher à ce module. Aucun accès à workspace.
+-- Voir docs/combat.md, « Attaques spéciales ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
@@ -13,7 +14,7 @@ type Stage = StageTypes.Stage
 
 local Projectile = {}
 
--- Raisons de la disparition d'un objet
+-- Raisons de la fin d'un objet
 Projectile.Ends = table.freeze({
 	Ground = "ground",
 	Wall = "wall",
@@ -25,8 +26,8 @@ Projectile.Ends = table.freeze({
 -- Tolérance de contact avec le dessus d'un bloc (studs), comme pour le déplacement
 local EPSILON = 1e-6
 
--- Objet en vol : sa définition, son centre, sa vitesse (studs/s), le regard du lanceur au départ, son âge (ticks,
--- 0 au départ) ; `ended` : raison de sa disparition (nil tant qu'il vole).
+-- Objet en jeu : sa définition, son centre, sa vitesse (studs/s), le regard du lanceur au départ, son âge (ticks,
+-- 0 au départ) ; `resting` : posé sur un bloc ; `ended` : raison de sa fin (nil tant qu'il est en jeu).
 export type State = {
 	def: Types.ProjectileDef,
 	x: number,
@@ -35,6 +36,7 @@ export type State = {
 	vy: number,
 	facing: number,
 	age: number,
+	resting: boolean,
 	ended: string?,
 }
 
@@ -50,12 +52,13 @@ function Projectile.spawn(def: Types.ProjectileDef, feetX: number, feetY: number
 		vy = def.vy,
 		facing = sign,
 		age = 0,
+		resting = false,
 		ended = nil,
 	}
 end
 
 -- Cette méthode permet de donner la boîte d'un objet dans le plan lorsqu'on cherche ce qu'il touche ; `margin`
--- l'agrandit (marge de portée du serveur).
+-- l'agrandit.
 function Projectile.rect(p: State, margin: number?): Rect
 	local extra = margin or 0
 	local def = p.def
@@ -67,29 +70,34 @@ function Projectile.rect(p: State, margin: number?): Rect
 	}
 end
 
--- Cette méthode permet de savoir si deux rectangles du plan se recouvrent lorsqu'un objet rencontre un bloc ou une
--- cible.
+-- Cette méthode permet de savoir si deux rectangles du plan se recouvrent lorsqu'un objet rencontre un bloc ou un
+-- combattant.
 local function overlaps(a: Rect, b: Rect): boolean
 	return a.left < b.right and a.right > b.left and a.bottom < b.top and a.top > b.bottom
 end
 
--- Cette méthode permet de savoir si un objet touche une cible (boîte `rect`) lorsqu'il vole ; jamais une fois
--- disparu.
-function Projectile.touches(p: State, rect: Rect, margin: number?): boolean
-	return p.ended == nil and overlaps(Projectile.rect(p, margin), rect)
+-- Cette méthode permet de savoir si un objet finit au contact d'un combattant (boîte `rect`) lorsqu'il est en jeu :
+-- seulement un objet de contact, jamais une fois fini.
+function Projectile.touches(p: State, rect: Rect): boolean
+	return p.ended == nil and p.def.contact == true and overlaps(Projectile.rect(p), rect)
 end
 
--- Cette méthode permet de faire disparaître un objet lorsqu'il touche une cible (ou qu'un bouclier l'arrête) :
--- retourne un nouvel état.
+-- Cette méthode permet de finir un objet lorsqu'il touche un combattant : retourne un nouvel état.
 function Projectile.finish(p: State, reason: string): State
 	local s = table.clone(p)
 	s.ended = reason
 	return s
 end
 
--- Cette méthode permet d'avancer un objet d'un tick lorsqu'il vole : gravité, déplacement, puis disparition s'il
--- touche le stage (dessus d'un bloc, plateforme traversable comprise : « au sol » ; côté ou dessous d'un bloc plein :
--- « mur »), sort des limites d'éjection ou atteint sa durée de vie. Retourne un nouvel état.
+-- Cette méthode permet de savoir si un objet fini explose lorsqu'on le retire : toujours, sauf sorti des limites.
+function Projectile.explodes(p: State): boolean
+	return p.ended ~= nil and p.ended ~= Projectile.Ends.BlastZone
+end
+
+-- Cette méthode permet d'avancer un objet d'un tick lorsqu'il est en jeu : gravité, déplacement, puis le stage. Sur
+-- le dessus d'un bloc (plateforme traversable comprise), un objet qui se pose s'y arrête et attend, un autre finit
+-- (« au sol ») ; contre le côté ou le dessous d'un bloc plein, un objet qui se pose s'arrête de glisser, un autre
+-- finit (« mur »). Il finit aussi hors des limites d'éjection ou au bout de sa durée de vie. Retourne un nouvel état.
 function Projectile.step(p: State, stage: Stage): State
 	if p.ended then
 		return p
@@ -100,20 +108,32 @@ function Projectile.step(p: State, stage: Stage): State
 	s.age += 1
 	s.vy = math.max(s.vy - def.gravity * dt, -def.maxFallSpeed)
 	local bottomBefore = s.y - def.halfHeight
+	local xBefore = s.x
 	s.x += s.vx * dt
 	s.y += s.vy * dt
-	local box = Projectile.rect(s)
+	s.resting = false
 	for _, platform in stage.platforms do
+		local box = Projectile.rect(s)
 		local rect = platform.rect
 		local across = box.right > rect.left and box.left < rect.right
 		if across and s.vy <= 0 and bottomBefore >= rect.top - EPSILON and box.bottom <= rect.top then
-			-- Posé sur le dessus : il s'arrête au contact
 			s.y = rect.top + def.halfHeight
-			s.ended = Projectile.Ends.Ground
-			return s
+			if not def.rests then
+				s.ended = Projectile.Ends.Ground
+				return s
+			end
+			-- Posé : immobile sur le dessus
+			s.vx = 0
+			s.vy = 0
+			s.resting = true
 		elseif not platform.passThrough and overlaps(box, rect) then
-			s.ended = Projectile.Ends.Wall
-			return s
+			if not def.rests then
+				s.ended = Projectile.Ends.Wall
+				return s
+			end
+			-- Contre un mur : il ne glisse plus, il continue de tomber
+			s.x = xBefore
+			s.vx = 0
 		end
 	end
 	local zone = stage.blastZone
@@ -125,31 +145,23 @@ function Projectile.step(p: State, stage: Stage): State
 	return s
 end
 
--- Cette méthode permet de savoir si un objet parti des pieds `feetX`, `feetY` (regard `facing`) a pu toucher une
--- cible (`rect`) à un âge compris entre `fromAge` et `toAge` (ticks) lorsque le serveur juge un coup annoncé par le
--- lanceur : le trajet est rejoué depuis le départ, la boîte agrandie de `margin`.
-function Projectile.reaches(
+-- Cette méthode permet de rejouer le trajet d'un objet parti des pieds `feetX`, `feetY` (regard `facing`) jusqu'à
+-- l'âge `age` lorsque le serveur juge une explosion annoncée par le lanceur : retourne l'objet à cet âge, ou à sa fin
+-- s'il a fini avant (stage, limites, durée de vie). Les combattants n'y sont pas : un objet de contact a pu finir plus
+-- tôt sur l'un d'eux, jamais plus tard que ce trajet.
+function Projectile.replay(
 	def: Types.ProjectileDef,
 	feetX: number,
 	feetY: number,
 	facing: number,
 	stage: Stage,
-	fromAge: number,
-	toAge: number,
-	rect: Rect,
-	margin: number
-): boolean
+	age: number
+): State
 	local p = Projectile.spawn(def, feetX, feetY, facing)
-	while p.age <= toAge do
-		if p.age >= fromAge and Projectile.touches(p, rect, margin) then
-			return true
-		end
-		if p.ended then
-			return false
-		end
+	while p.age < age and not p.ended do
 		p = Projectile.step(p, stage)
 	end
-	return false
+	return p
 end
 
 return Projectile

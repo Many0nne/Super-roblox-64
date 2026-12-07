@@ -3,8 +3,8 @@
 -- quitter) ; cherche les cibles touchées à chaque tick de la simulation et les lui signale ; applique au combattant
 -- local les éjections, les coups bloqués, les prises (confirmée, refusée, tenu, libéré) et le rebord refusé que le
 -- serveur lui envoie ; donne à la simulation les rebords tenus par les autres (on ne s'y accroche pas). Spéciaux
--- (issue #29) : il fait voler les objets que lance le joueur local et signale ceux qui touchent, et joue la riposte
--- quand le serveur annonce que son contre a pris un coup. Le serveur reste la référence des
+-- (issue #29) : il fait voler les objets que lance le joueur local, les fait exploser et signale au serveur les
+-- combattants pris dans l'explosion (lui compris si elle touche aussi son lanceur). Le serveur reste la référence des
 -- pourcentages, des vies, de la réserve du bouclier, des prises et de l'éjection appliquée. Voir docs/combat.md,
 -- « Réseau ».
 local CollectionService = game:GetService("CollectionService")
@@ -20,6 +20,7 @@ local DebugConfig = require(Shared.DebugConfig)
 local Defense = require(Shared.Combat.Defense)
 local DefenseConfig = require(Shared.DefenseConfig)
 local EjectionMeter = require(Shared.Combat.EjectionMeter)
+local Explosion = require(Shared.Combat.Explosion)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local Hitboxes = require(Shared.Combat.Hitboxes)
@@ -28,7 +29,6 @@ local LedgeConfig = require(Shared.LedgeConfig)
 local MovementConfig = require(Shared.MovementConfig)
 local Moves = require(Shared.Combat.Moves)
 local Projectile = require(Shared.Combat.Projectile)
-local SpecialConfig = require(Shared.SpecialConfig)
 local StageGeometry = require(Shared.StageGeometry)
 local StageTypes = require(Shared.Stages.Types)
 local Types = require(Shared.Combat.Types)
@@ -37,12 +37,31 @@ local MovementController = require(script.Parent.MovementController)
 
 local CombatController = {}
 
--- Objets lancés par le joueur local et encore en vol (issue #29), simulés tick par tick par ce client
-local projectiles: { Projectile.State } = {}
+-- Explosion vue par ce client : centre, définition, heure locale (os.clock) où elle a eu lieu
+export type Blast = {
+	x: number,
+	y: number,
+	def: Types.ExplosionDef,
+	at: number,
+}
 
--- Cette méthode permet de lister les objets en vol du joueur local lorsqu'on les dessine (Client.SpecialDisplay).
+-- Objets lancés par le joueur local et encore en jeu (issue #29), simulés tick par tick par ce client, avec
+-- l'emplacement du coup qui les a lancés ; explosions récentes à dessiner
+local projectiles: { Projectile.State } = {}
+local projectileSlots: { string } = {}
+local blasts: { Blast } = {}
+
+-- Cette méthode permet de lister les objets en jeu du joueur local lorsqu'on les dessine (Client.SpecialDisplay).
 function CombatController.projectiles(): { Projectile.State }
 	return projectiles
+end
+
+-- Cette méthode permet de récupérer les explosions du joueur local survenues depuis le dernier appel lorsqu'on les
+-- dessine (Client.SpecialDisplay) : la liste est vidée.
+function CombatController.takeBlasts(): { Blast }
+	local taken = table.clone(blasts)
+	table.clear(blasts)
+	return taken
 end
 
 -- Cette méthode permet de retrouver le personnage joué par un modèle de combattant lorsqu'on a besoin de sa boîte
@@ -76,17 +95,6 @@ local function seemsIntangible(model: Model, now: number): boolean
 	end
 	local slot = seen.slot
 	local character = characterOf(model)
-	if slot == SpecialConfig.RIPOSTE_MOVE then
-		-- Riposte d'un contre : intangible jusqu'à la fin de sa fenêtre active
-		for _, move in character.moves do
-			local counter = move.counter
-			if counter then
-				local tick = (now - seen.at) * MovementConfig.TICK_RATE + 1
-				return tick <= counter.startup + counter.active
-			end
-		end
-		return false
-	end
 	local airDodge = slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
 	if slot ~= Moves.Slots.DodgeRoll and not airDodge then
 		return false
@@ -199,8 +207,6 @@ function CombatController.start(stage: StageTypes.Stage)
 	local grabEvents: { { any } } = {}
 	-- Rebords refusés par le serveur (bloc, côté) : déjà tenus, appliqués au tick suivant
 	local refusals: { { number } } = {}
-	-- Contres qui ont pris un coup (regard de la riposte), appliqués au tick suivant
-	local counters: { number } = {}
 	MovementController.setLedgeBlocker(blockedLedges)
 	-- Dernier coup annoncé, et modèle pour lequel il l'a été (un nouveau personnage repart de zéro)
 	local announcedSeq = 0
@@ -246,8 +252,6 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(second) == "number"
 		then
 			table.insert(refusals, { first, second })
-		elseif action == CombatConfig.ACTION_COUNTER and typeof(first) == "number" then
-			table.insert(counters, first)
 		end
 	end)
 
@@ -263,8 +267,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			table.clear(blocks)
 			table.clear(grabEvents)
 			table.clear(refusals)
-			table.clear(counters)
 			table.clear(projectiles)
+			table.clear(projectileSlots)
 			meter.record = nil
 		end
 
@@ -295,12 +299,6 @@ function CombatController.start(stage: StageTypes.Stage)
 			end
 		end
 		table.clear(grabEvents)
-
-		-- Contre qui a pris un coup : riposte tournée vers l'attaquant (le serveur applique le coup)
-		for _, facing in counters do
-			state = Fighter.applyCounter(state, character, facing)
-		end
-		table.clear(counters)
 
 		-- Coups reçus, bloqués puis non bloqués : le dernier l'emporte s'il y en a plusieurs dans le même tick
 		local tuning = CombatTuning.current()
@@ -335,8 +333,7 @@ function CombatController.start(stage: StageTypes.Stage)
 		if state.moveId and state.moveSeq ~= announcedSeq then
 			announcedSeq = state.moveSeq
 			remote:FireServer(CombatConfig.ACTION_START, state.moveId, state.body.facing)
-		elseif previous.moveId and not state.moveId and state.riposteSlot == nil then
-			-- (Un contre qui riposte n'est pas interrompu : le serveur a déjà annoncé la riposte)
+		elseif previous.moveId and not state.moveId then
 			local move = character.moves[previous.moveId]
 			if move and previous.moveTick + 1 < Moves.duration(move, previous.charge) then
 				remote:FireServer(CombatConfig.ACTION_END)
@@ -372,27 +369,47 @@ function CombatController.start(stage: StageTypes.Stage)
 			end
 		end
 
-		-- Objets lancés (issue #29) : le nouveau part devant le joueur ; chacun vole, disparaît au sol, et le premier
-		-- qu'il touche est signalé au serveur, qui juge et applique le coup (le lanceur n'est pas figé)
-		local def = Fighter.projectileLaunch(previous, state, character)
-		if def then
+		-- Objets lancés (issue #29) : le nouveau part devant le joueur ; chacun avance, un objet de contact finit sur le
+		-- premier combattant qu'il touche, et à sa fin (sauf hors des limites) il explose : le client signale au
+		-- serveur l'explosion et les combattants pris dedans, le serveur juge et applique (le lanceur n'est pas figé)
+		local launchedSlot, def = Fighter.projectileLaunch(previous, state, character, tuning)
+		if launchedSlot and def then
 			table.insert(projectiles, Projectile.spawn(def, state.body.x, state.body.y, state.body.facing))
+			table.insert(projectileSlots, launchedSlot)
 		end
 		if #projectiles > 0 then
 			local targets = collectTargets(model)
 			for index = #projectiles, 1, -1 do
-				local flying = Projectile.step(projectiles[index], stage)
+				local p = Projectile.step(projectiles[index], stage)
 				for _, target in targets do
-					if Projectile.touches(flying, Hitboxes.hurtRect(target.x, target.y, target.hurtbox)) then
-						remote:FireServer(CombatConfig.ACTION_PROJECTILE_HIT, target.id)
-						flying = Projectile.finish(flying, Projectile.Ends.Hit)
+					if Projectile.touches(p, Hitboxes.hurtRect(target.x, target.y, target.hurtbox)) then
+						p = Projectile.finish(p, Projectile.Ends.Hit)
 						break
 					end
 				end
-				if flying.ended then
-					table.remove(projectiles, index)
+				local slot = projectileSlots[index]
+				if not p.ended then
+					projectiles[index] = p
 				else
-					projectiles[index] = flying
+					table.remove(projectiles, index)
+					table.remove(projectileSlots, index)
+					if Projectile.explodes(p) then
+						local candidates: { Explosion.Candidate } = {
+							{ id = model, rect = Hitboxes.hurtRect(state.body.x, state.body.y, character.hurtbox) },
+						}
+						for _, target in targets do
+							table.insert(
+								candidates,
+								{ id = target.id, rect = Hitboxes.hurtRect(target.x, target.y, target.hurtbox) }
+							)
+						end
+						local explosion = p.def.explosion
+						local hit = Explosion.targets(explosion, p.x, p.y, candidates, model)
+						remote:FireServer(CombatConfig.ACTION_EXPLODE, slot, p.age, hit)
+						table.insert(blasts, { x = p.x, y = p.y, def = explosion, at = os.clock() })
+					end
+					-- Fini (même avant sa durée de vie, sorti des limites) : le spécial qui le lance redevient disponible
+					state = Fighter.objectGone(state, slot)
 				end
 			end
 		end

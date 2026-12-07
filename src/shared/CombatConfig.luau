@@ -104,8 +104,8 @@ local CombatConfig = {
 	-- "release" (prise finie sans projection : poussée, ticks sans contrôle) aux deux. Rebord (issue #22) : le client
 	-- annonce "ledge" (accroche, puis la façon dont il le quitte, avec le bloc et le côté), le serveur envoie
 	-- "ledgeRefused" à celui qui s'est accroché à un rebord déjà tenu (les deux annonces s'étant croisées). Spéciaux
-	-- (issue #29) : le client annonce "projectileHit" (cible touchée par l'un de ses objets), le serveur envoie
-	-- "counter" (regard de la riposte) à celui dont le contre a pris un coup
+	-- (issue #29) : le client annonce "explode" (l'un de ses objets explose : emplacement du coup, âge de l'objet,
+	-- combattants touchés)
 	REMOTE = "Combat",
 	ACTION_START = "start",
 	ACTION_CHARGE = "charge",
@@ -124,8 +124,7 @@ local CombatConfig = {
 	ACTION_RELEASE = "release",
 	ACTION_LEDGE = "ledge",
 	ACTION_LEDGE_REFUSED = "ledgeRefused",
-	ACTION_PROJECTILE_HIT = "projectileHit",
-	ACTION_COUNTER = "counter",
+	ACTION_EXPLODE = "explode",
 	-- Ce qu'annonce "shield"
 	SHIELD_UP = "up",
 	SHIELD_DOWN = "down",
