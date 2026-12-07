@@ -97,6 +97,53 @@ local Novice: Types.Character = {
 			LeftKnee = { -25, 0, 0 },
 			RightKnee = { -25, 0, 0 },
 		},
+		-- Prises (issue #30) : il tient (bras tendus devant lui), il est tenu (recroquevillé, bras ballants), libéré
+		-- (recule, bras ouverts)
+		Hold = {
+			RightShoulder = { 80, 0, 0 },
+			LeftShoulder = { 80, 0, 0 },
+			RightElbow = { 20, 0, 0 },
+			LeftElbow = { 20, 0, 0 },
+			Waist = { -8, 0, 0 },
+		},
+		Held = {
+			Waist = { 25, 0, 0 },
+			Neck = { 25, 0, 0 },
+			LeftShoulder = { 20, 0, -30 },
+			RightShoulder = { 20, 0, 30 },
+			LeftKnee = { -20, 0, 0 },
+			RightKnee = { -20, 0, 0 },
+		},
+		GrabRelease = {
+			Waist = { -15, 0, 0 },
+			LeftShoulder = { 40, 0, -40 },
+			RightShoulder = { 40, 0, 40 },
+		},
+		-- Esquive aérienne (groupé, bras croisés), chute impuissante (bras levés, jambes pendantes), récupération à
+		-- l'atterrissage (accroupi)
+		AirDodge = {
+			Waist = { 30, 0, 0 },
+			LeftShoulder = { 70, 0, 30 },
+			RightShoulder = { 70, 0, -30 },
+			LeftHip = { 70, 0, 0 },
+			RightHip = { 70, 0, 0 },
+			LeftKnee = { -90, 0, 0 },
+			RightKnee = { -90, 0, 0 },
+		},
+		Helpless = {
+			LeftShoulder = { 160, 0, 0 },
+			RightShoulder = { 160, 0, 0 },
+			Neck = { -15, 0, 0 },
+			LeftHip = { 10, 0, 0 },
+			RightHip = { -10, 0, 0 },
+		},
+		DodgeLand = {
+			Waist = { 20, 0, 0 },
+			LeftHip = { 40, 0, 0 },
+			RightHip = { 40, 0, 0 },
+			LeftKnee = { -50, 0, 0 },
+			RightKnee = { -50, 0, 0 },
+		},
 	},
 }
 

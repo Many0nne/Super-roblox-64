@@ -1,7 +1,9 @@
--- Combat côté serveur : reçoit les coups et les boucliers annoncés par les clients, les valide
--- (Shared.Combat.HitValidation), puis calcule les dégâts et l'éjection, ou le coup bloqué, qu'il fait appliquer à
--- la cible. Le serveur est la référence des pourcentages, de la réserve des boucliers et de l'éjection appliquée ;
--- le déplacement reste simulé par chaque client (issue #7). Voir docs/combat.md.
+-- Combat côté serveur : reçoit les coups, les boucliers, les saisies et les esquives annoncés par les clients, les
+-- valide (Shared.Combat.HitValidation), puis calcule les dégâts et l'éjection, ou le coup bloqué, qu'il fait
+-- appliquer à la cible. Il arbitre aussi les prises (Shared.Combat.Defense) : saisie acceptée, durée du maintien,
+-- matraquage, petits coups, projection, libération, y compris quand un tiers frappe l'un des deux. Le serveur est
+-- la référence des pourcentages, de la réserve des boucliers, des prises, des fenêtres intangibles et de
+-- l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7). Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +14,8 @@ local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local CombatTuning = require(ReplicatedStorage.Shared.CombatTuning)
 local DebugConfig = require(ReplicatedStorage.Shared.DebugConfig)
+local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
+local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
@@ -27,9 +31,11 @@ local CombatService = {}
 
 -- Combattant connu du combat. `model` : son modèle s'il est en jeu ; `position` : ses pieds vus par le serveur ;
 -- `launch` : applique une éjection (envoi au client du joueur, ou simulation du serveur pour le mannequin), avec
--- une phrase qui dit quel coup pour la sonde ; `block` : applique un coup bloqué par son bouclier ; `guard` (combattant
--- simulé par le serveur) : son bouclier est-il levé, et sa réserve. Sans `guard`, le serveur suit le bouclier
--- d'après les annonces du client.
+-- une phrase qui dit quel coup pour la sonde ; `block` : applique un coup bloqué par son bouclier ; `grabbed` : le
+-- fait tenir (pieds en x, y, regard, durée maximale en ticks) ; `release` : finit sa prise sans projection
+-- (poussée en studs/s, ticks sans contrôle). `guard` (combattant simulé par le serveur) : son bouclier est-il levé,
+-- et sa réserve ; `intangible` (idem) : est-il intangible. Sans eux, le serveur suit bouclier et esquives d'après
+-- les annonces du client.
 export type Combatant = {
 	id: string,
 	name: string,
@@ -38,7 +44,10 @@ export type Combatant = {
 	position: () -> (number, number),
 	launch: (Types.Launch, string) -> (),
 	block: (Types.Block) -> (),
+	grabbed: (number, number, number, number) -> (),
+	release: (number, number) -> (),
 	guard: (() -> (boolean, number))?,
+	intangible: (() -> boolean)?,
 }
 
 -- Coup en cours ou dernier coup d'un joueur : emplacement, regard annoncé, heure de départ, arrêts sur image
@@ -58,8 +67,16 @@ local attacks: { [Player]: Attack } = {}
 -- nouveau personnage repart d'une réserve pleine)
 local guards: { [string]: { guard: Shield.Guard, model: Model? } } = {}
 local playerIds: { [Player]: string } = {}
+-- Prises en cours, par teneur, et teneur de chaque combattant tenu
+local holds: { [string]: Defense.Hold } = {}
+local heldBy: { [string]: string } = {}
+-- Dernière fenêtre intangible acceptée (roulade, esquive aérienne) et heure de la dernière esquive aérienne (ticks)
+-- de chaque combattant tenu par un client
+local dodges: { [string]: HitValidation.Window } = {}
+local lastAirDodge: { [string]: number } = {}
 -- Numéro des annonces (coup, étourdissement) écrites sur les modèles : il change à chaque annonce
 local stamp = 0
+local remote: RemoteEvent? = nil
 
 -- Cette méthode permet d'écrire une ligne dans la console du serveur lorsque la sonde de combat est active (debug
 -- Studio) : coups validés et refusés.
@@ -120,6 +137,77 @@ local function guardOf(combatant: Combatant, tuning: Types.Tuning): Shield.Guard
 	return entry.guard
 end
 
+-- Cette méthode permet de savoir si un combattant est intangible maintenant (`now`, ticks) lorsqu'un coup ou une
+-- saisie le vise : d'après sa simulation s'il est simulé par le serveur, sinon d'après sa dernière esquive acceptée.
+local function isIntangible(combatant: Combatant, now: number): boolean
+	if combatant.intangible then
+		return combatant.intangible()
+	end
+	return HitValidation.isIntangible(dodges[combatant.id], now)
+end
+
+-- Cette méthode permet d'annoncer sur le modèle d'un combattant sa part dans une prise lorsqu'elle commence ou
+-- finit : il tient, il est tenu, ou rien (nil). Les autres clients jouent la pose.
+local function announceGrab(model: Model?, kind: string?)
+	if not model then
+		return
+	end
+	if kind then
+		stamp += 1
+		model:SetAttribute(DefenseConfig.GRAB_ATTRIBUTE, stamp .. ":" .. kind)
+	else
+		model:SetAttribute(DefenseConfig.GRAB_ATTRIBUTE, "")
+	end
+end
+
+-- Cette méthode permet de finir une prise lorsqu'elle s'arrête (projection, maintien écoulé, tiers, sortie du
+-- jeu) : elle est oubliée, les annonces effacées, et chacun des deux reçoit sa libération s'il en faut une
+-- (`holderRelease`, `targetRelease` : poussée et ticks sans contrôle ; nil : rien à envoyer).
+local function endHold(hold: Defense.Hold, holderRelease: { number }?, targetRelease: { number }?)
+	holds[hold.holderId] = nil
+	heldBy[hold.targetId] = nil
+	local holder, target = combatants[hold.holderId], combatants[hold.targetId]
+	if holder then
+		announceGrab(holder.model(), nil)
+		if holderRelease then
+			holder.release(holderRelease[1], holderRelease[2])
+		end
+	end
+	if target then
+		announceGrab(target.model(), nil)
+		if targetRelease then
+			target.release(targetRelease[1], targetRelease[2])
+		end
+	end
+end
+
+-- Cette méthode permet de lâcher une prise sans projection lorsqu'elle se termine d'elle-même ou que l'un sort du
+-- jeu : les deux s'écartent (le teneur recule, la cible part devant lui) et restent un instant sans contrôle.
+local function releaseHold(hold: Defense.Hold, reason: string)
+	local stats = CombatTuning.current().grab
+	local push = stats.releaseSpeed * hold.facing
+	probe(string.format("prise de %s sur %s finie : %s", hold.holderId, hold.targetId, reason))
+	endHold(hold, { -push, stats.releaseLag }, { push, stats.releaseLag })
+end
+
+-- Cette méthode permet de mettre fin à la prise d'un combattant touché par un coup lorsque le serveur applique ce
+-- coup : touché, le tenu est libéré par l'éjection et son teneur reprend la main aussitôt ; touché, le teneur
+-- lâche sa cible, qui s'écarte comme à une libération.
+local function breakHoldOnHit(id: string)
+	local holderId = heldBy[id]
+	local held = if holderId then holds[holderId] else nil
+	if held then
+		probe(string.format("prise de %s libérée : %s touché", held.holderId, id))
+		endHold(held, { 0, 0 }, nil)
+	end
+	local holding = holds[id]
+	if holding then
+		local stats = CombatTuning.current().grab
+		probe(string.format("prise de %s libérée : teneur touché", id))
+		endHold(holding, nil, { stats.releaseSpeed * holding.facing, stats.releaseLag })
+	end
+end
+
 -- Cette méthode permet d'annoncer sur le modèle d'un combattant l'état de son bouclier lorsqu'il change : levé
 -- (avec la réserve), cassé (avec la durée de l'étourdissement), ou baissé (nil). Les autres clients dessinent la
 -- bulle et jouent la pose.
@@ -146,7 +234,10 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 	local tuning = CombatTuning.current()
 	local guard = guardOf(defender, tuning)
 	local now = guard.at
-	if kind == CombatConfig.SHIELD_UP then
+	if kind == CombatConfig.SHIELD_UP and (holds[defender.id] or heldBy[defender.id]) then
+		probe(string.format("bouclier refusé à %s : %s", defender.name, HitValidation.Reasons.Holding))
+		return
+	elseif kind == CombatConfig.SHIELD_UP then
 		local attack = attacks[player]
 		local elapsed = if attack then (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE else 0
 		local ok, reason = HitValidation.checkShield(
@@ -197,15 +288,45 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		if previous then previous.charge else nil,
 		if previous then next(previous.struck) ~= nil else nil
 	)
-	if not ok or (facing ~= 1 and facing ~= -1) then
-		probe(string.format("coup refusé à %s : %s", attacker.name, reason or "regard invalide"))
+	-- Prises : le teneur ne peut que projeter, le tenu rien du tout, une projection demande une prise ; roulade :
+	-- depuis le bouclier levé seulement. Une saisie réussie s'arrête dès qu'elle attrape : c'est la prise en cours,
+	-- pas la durée de la saisie, qui autorise la projection
+	local hold = holds[attacker.id]
+	local isThrow = typeof(moveId) == "string" and Moves.THROWS[moveId] == true
+	local entry = guards[attacker.id]
+	local Reasons = HitValidation.Reasons
+	if not ok and reason == Reasons.TooEarly and hold and isThrow and not hold.throwAt then
+		ok, reason = true, nil
+	end
+	if ok and (facing ~= 1 and facing ~= -1) then
+		ok, reason = false, "regard invalide"
+	end
+	if ok and heldBy[attacker.id] then
+		ok, reason = false, Reasons.Held
+	elseif ok and hold and (not isThrow or hold.throwAt) then
+		ok, reason = false, Reasons.Holding
+	elseif ok and isThrow and not hold then
+		ok, reason = false, Reasons.NoHold
+	elseif ok and moveId == Moves.Slots.DodgeRoll and not (entry and guardOf(attacker, CombatTuning.current()).up) then
+		ok, reason = false, Reasons.RollWithoutShield
+	end
+	if not ok then
+		probe(string.format("coup refusé à %s : %s", attacker.name, reason or "?"))
 		return
 	end
+	local tuning = CombatTuning.current()
 	-- Un coup lancé baisse le bouclier : un client ne peut pas attaquer derrière lui
-	local entry = guards[attacker.id]
 	if entry and entry.guard.up then
-		guardOf(attacker, CombatTuning.current()).up = false
+		guardOf(attacker, tuning).up = false
 		CombatService.announceShield(model, nil)
+	end
+	local move = attacker.character.moves[moveId :: string]
+	if hold and isThrow then
+		-- La projection part quand sa préparation est écoulée, vue par le serveur (Heartbeat)
+		hold.throwSlot = moveId :: string
+		hold.throwAt = nowTicks() + move.startup
+	elseif moveId == Moves.Slots.DodgeRoll then
+		dodges[attacker.id] = HitValidation.dodgeWindow(nowTicks(), move, tuning.dodge)
 	end
 	attacks[player] = {
 		moveId = moveId :: string,
@@ -215,7 +336,6 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		struck = {},
 		charge = nil,
 	}
-	local move = attacker.character.moves[moveId :: string]
 	announce(
 		model,
 		CombatConfig.MOVE_ATTRIBUTE,
@@ -269,6 +389,15 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 
 	local move = attacker.character.moves[attack.moveId]
+	if holds[attacker.id] or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
+		local Reasons = HitValidation.Reasons
+		local reason = if holds[attacker.id]
+			then Reasons.Holding
+			elseif heldBy[attacker.id] then Reasons.Held
+			else Reasons.Intangible
+		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason))
+		return
+	end
 	local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE - attack.hitlag
 	local attackerX, attackerY = attacker.position()
 	local targetX, targetY = target.position()
@@ -351,7 +480,220 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		label ..= string.format(" (charge %d ticks, dégâts %.1f)", attack.charge, hit.damage)
 	end
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
+	breakHoldOnHit(target.id)
 	target.launch(launch, label)
+end
+
+-- Cette méthode permet de traiter une saisie annoncée lorsqu'un client dit avoir attrapé une cible : la saisie
+-- doit être en cours, dans sa fenêtre, la cible à portée (marges serrées), en jeu, ni invulnérable, ni intangible,
+-- ni déjà prise dans une prise. Acceptée, la prise commence : durée du maintien selon le pourcentage de la cible,
+-- confirmée au teneur, et la cible est placée devant lui. Refusée, le teneur lâche (récupération de sa saisie).
+local function onGrab(player: Player, attacker: Combatant, targetModel: unknown, hitboxIndex: unknown)
+	local Reasons = HitValidation.Reasons
+	-- Cette méthode permet de refuser la saisie lorsqu'un contrôle échoue : le teneur la lâche.
+	local function refuse(reason: string)
+		probe(string.format("saisie de %s refusée : %s", attacker.name, reason))
+		if remote then
+			remote:FireClient(player, CombatConfig.ACTION_GRAB_REFUSED)
+		end
+	end
+	local attack = attacks[player]
+	local target = combatantOf(targetModel)
+	local attackerModel = modelInPlay(attacker)
+	if not attack or not attackerModel then
+		refuse(Reasons.NoMove)
+		return
+	elseif not target or target == attacker or not MatchService.isPlaying() then
+		refuse(Reasons.OutOfRange)
+		return
+	end
+	local model = modelInPlay(target)
+	local now = nowTicks()
+	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or attack.struck[target.id] then
+		refuse(Reasons.OutOfRange)
+		return
+	elseif holds[attacker.id] then
+		refuse(Reasons.Holding)
+		return
+	elseif heldBy[attacker.id] then
+		refuse(Reasons.Held)
+		return
+	elseif holds[target.id] or heldBy[target.id] then
+		refuse(Reasons.NotGrabbable)
+		return
+	elseif isIntangible(target, now) then
+		refuse(Reasons.Intangible)
+		return
+	end
+	local tuning = CombatTuning.current()
+	local move = attacker.character.moves[attack.moveId]
+	local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE - attack.hitlag
+	local attackerX, attackerY = attacker.position()
+	local targetX, targetY = target.position()
+	local ok, reason = HitValidation.checkGrab(
+		move,
+		hitboxIndex,
+		elapsed,
+		attack.facing,
+		attackerX,
+		attackerY,
+		targetX,
+		targetY,
+		target.character.hurtbox,
+		tuning.grab.rangeScale
+	)
+	if not ok then
+		refuse(reason or "?")
+		return
+	end
+
+	local percent = MatchService.percent(target.id)
+	local limit = Defense.holdLimit(percent, tuning.grab)
+	local hold = Defense.newHold(attacker.id, target.id, attack.facing, now, limit)
+	holds[attacker.id] = hold
+	heldBy[target.id] = attacker.id
+	attack.struck[target.id] = true
+	-- Saisi, le bouclier tombe
+	local entry = guards[target.id]
+	if entry and entry.guard.up then
+		guardOf(target, tuning).up = false
+		CombatService.announceShield(model, nil)
+	end
+	local x, y = Defense.anchor(attackerX, attackerY, attack.facing, move.holdDistance or 0)
+	announceGrab(attackerModel, DefenseConfig.KIND_HOLD)
+	announceGrab(model, DefenseConfig.KIND_HELD)
+	probe(
+		string.format(
+			"saisie de %s sur %s à %d %% : maintien %d ticks (%.2f s), écart %.2f studs",
+			attacker.name,
+			target.name,
+			percent,
+			limit,
+			limit / MovementConfig.TICK_RATE,
+			math.abs(targetX - attackerX)
+		)
+	)
+	if remote then
+		remote:FireClient(player, CombatConfig.ACTION_HOLD, limit)
+	end
+	target.grabbed(x, y, -attack.facing, limit)
+end
+
+-- Cette méthode permet de compter un appui de matraquage lorsque le client du combattant tenu l'annonce : il
+-- écourte le maintien, au rythme maximal permis (Defense.mash).
+local function onMash(defender: Combatant)
+	local holderId = heldBy[defender.id]
+	local hold = if holderId then holds[holderId] else nil
+	if hold and Defense.mash(hold, nowTicks(), CombatTuning.current().grab) then
+		probe(
+			string.format(
+				"matraquage de %s : fin du maintien dans %.0f ticks",
+				defender.name,
+				Defense.releaseAt(hold) - nowTicks()
+			)
+		)
+	end
+end
+
+-- Cette méthode permet de traiter un petit coup du maintien lorsque le teneur l'annonce : une prise est en cours et
+-- le précédent a pu finir ; la cible prend ses dégâts, sans éjection.
+local function onPummel(attacker: Combatant)
+	local hold = holds[attacker.id]
+	local grab = attacker.character.moves[Moves.Slots.Grab]
+	local pummel = grab and grab.pummel
+	local now = nowTicks()
+	local ok, reason = HitValidation.checkPummel(hold, now, pummel)
+	if not ok or not hold or not pummel then
+		probe(string.format("petit coup de %s refusé : %s", attacker.name, reason or "?"))
+		return
+	end
+	hold.lastPummel = now
+	local target = combatants[hold.targetId]
+	if target then
+		local before = MatchService.percent(target.id)
+		local percent = math.min(before + pummel.damage, CombatConfig.MAX_PERCENT)
+		MatchService.setPercent(target.id, percent)
+		probe(
+			string.format("petit coup de %s sur %s : %.1f %% -> %.1f %%", attacker.name, target.name, before, percent)
+		)
+	end
+	announce(attacker.model(), CombatConfig.MOVE_ATTRIBUTE, DefenseConfig.PUMMEL_MOVE)
+end
+
+-- Cette méthode permet de traiter une esquive aérienne lorsqu'un client l'annonce : hors d'une éjection reçue, d'un
+-- coup en cours et d'une prise, pas plus souvent que permis ; acceptée, le serveur retient sa fenêtre intangible.
+local function onAirDodge(player: Player, combatant: Combatant)
+	local model = modelInPlay(combatant)
+	if not model then
+		return
+	end
+	local tuning = CombatTuning.current()
+	local guard = guardOf(combatant, tuning)
+	local now = nowTicks()
+	local attack = attacks[player]
+	local elapsed = if attack then (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE else 0
+	local ok, reason = HitValidation.checkAirDodge(
+		now,
+		guard.stunnedUntil,
+		lastAirDodge[combatant.id] or -math.huge,
+		tuning.dodge,
+		combatant.character.moves,
+		if attack then attack.moveId else nil,
+		elapsed,
+		if attack then attack.charge else nil
+	)
+	if ok and (holds[combatant.id] or heldBy[combatant.id]) then
+		ok, reason = false, HitValidation.Reasons.Holding
+	end
+	if not ok then
+		probe(string.format("esquive aérienne refusée à %s : %s", combatant.name, reason or "?"))
+		return
+	end
+	lastAirDodge[combatant.id] = now
+	dodges[combatant.id] = HitValidation.dodgeWindow(now, nil, tuning.dodge)
+	announce(model, CombatConfig.MOVE_ATTRIBUTE, DefenseConfig.AIR_DODGE_MOVE)
+end
+
+-- Cette méthode permet de faire partir une projection lorsque sa préparation est écoulée sur l'horloge du
+-- serveur : la cible tenue prend les dégâts et l'éjection de la projection (réglage en vigueur), la prise finit.
+local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Combatant)
+	local tuning = CombatTuning.current()
+	local move = holder.character.moves[hold.throwSlot :: string]
+	local hit = Defense.throwHit(move.hit :: Types.Hit, tuning.grab)
+	local holderX = holder.position()
+	local targetX = target.position()
+	local side = if targetX > holderX then 1 elseif targetX < holderX then -1 else hold.facing
+	local before = MatchService.percent(target.id)
+	local percent = Knockback.percentAfter(before, hit)
+	local launch = Knockback.launch(hit, percent, target.character.movement.weight, hold.facing, side, tuning)
+	endHold(hold, nil, nil)
+	local entry = guards[target.id]
+	if entry then
+		entry.guard.stunnedUntil = nowTicks() + launch.hitlag + launch.hitstun
+	end
+	MatchService.setPercent(target.id, percent)
+	announce(target.model(), CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
+	local label = string.format("%s de %s sur %s à %d %%", move.label, holder.name, target.name, before)
+	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
+	target.launch(launch, label)
+end
+
+-- Cette méthode permet de surveiller les prises à chaque image serveur : projection dont la préparation est
+-- écoulée, maintien arrivé à son terme, partie finie, ou l'un des deux sorti du jeu (l'autre est libéré).
+local function updateHolds()
+	local now = nowTicks()
+	for _, hold in holds do
+		local holder, target = combatants[hold.holderId], combatants[hold.targetId]
+		local holderIn = holder ~= nil and modelInPlay(holder) ~= nil
+		local targetIn = target ~= nil and modelInPlay(target) ~= nil
+		if not holderIn or not targetIn or not MatchService.isPlaying() then
+			releaseHold(hold, "sortie du jeu ou fin de partie")
+		elseif hold.throwAt and now >= hold.throwAt then
+			resolveThrow(hold, holder :: Combatant, target :: Combatant)
+		elseif Defense.isOver(hold, now) then
+			releaseHold(hold, string.format("maintien écoulé (%d ticks, %d retirés)", hold.limit, hold.mashed))
+		end
+	end
 end
 
 -- Cette méthode permet de déclarer un combattant lorsqu'il rejoint le jeu : il peut dès lors être touché, et s'il
@@ -365,8 +707,14 @@ end
 
 -- Cette méthode permet de retirer un combattant du combat lorsqu'il quitte le jeu.
 function CombatService.unregister(id: string, player: Player?)
+	local holding = holds[id] or (if heldBy[id] then holds[heldBy[id]] else nil)
+	if holding then
+		releaseHold(holding, "combattant retiré")
+	end
 	combatants[id] = nil
 	guards[id] = nil
+	dodges[id] = nil
+	lastAirDodge[id] = nil
 	if player then
 		playerIds[player] = nil
 		attacks[player] = nil
@@ -391,23 +739,38 @@ end
 -- Cette méthode permet d'envoyer une éjection au client d'un joueur lorsqu'un coup l'a touché : c'est sa
 -- simulation qui l'applique.
 function CombatService.sendLaunch(player: Player, launch: Types.Launch)
-	local remote = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
-	remote:FireClient(player, CombatConfig.ACTION_LAUNCH, launch.vx, launch.vy, launch.hitstun, launch.hitlag)
+	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
+	event:FireClient(player, CombatConfig.ACTION_LAUNCH, launch.vx, launch.vy, launch.hitstun, launch.hitlag)
 end
 
 -- Cette méthode permet d'envoyer un coup bloqué au client d'un joueur lorsque son bouclier l'a encaissé : c'est sa
 -- simulation qui l'applique.
 function CombatService.sendBlock(player: Player, block: Types.Block)
-	local remote = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
-	remote:FireClient(player, CombatConfig.ACTION_BLOCK, block.vx, block.stun, block.hitlag, block.shield, block.broken)
+	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
+	event:FireClient(player, CombatConfig.ACTION_BLOCK, block.vx, block.stun, block.hitlag, block.shield, block.broken)
+end
+
+-- Cette méthode permet d'annoncer au client d'un joueur qu'il est saisi lorsque le serveur accepte la saisie :
+-- c'est sa simulation qui le place devant son teneur et le tient.
+function CombatService.sendHeld(player: Player, x: number, y: number, facing: number, limit: number)
+	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
+	event:FireClient(player, CombatConfig.ACTION_HELD, x, y, facing, limit)
+end
+
+-- Cette méthode permet d'annoncer au client d'un joueur la fin de sa prise sans projection lorsque le serveur la
+-- décide (poussée, ticks sans contrôle).
+function CombatService.sendRelease(player: Player, vx: number, lag: number)
+	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
+	event:FireClient(player, CombatConfig.ACTION_RELEASE, vx, lag)
 end
 
 -- Cette méthode permet d'ouvrir le combat lorsque le serveur démarre : elle crée le RemoteEvent et traite les
 -- annonces des clients, dont chaque argument est contrôlé.
 function CombatService.start()
-	local remote = Instance.new("RemoteEvent")
-	remote.Name = CombatConfig.REMOTE
-	remote.OnServerEvent:Connect(function(player, action, first, second)
+	local event = Instance.new("RemoteEvent")
+	event.Name = CombatConfig.REMOTE
+	remote = event
+	event.OnServerEvent:Connect(function(player, action, first, second)
 		local id = playerIds[player]
 		local attacker = if id then combatants[id] else nil
 		if not attacker then
@@ -421,6 +784,14 @@ function CombatService.start()
 			onCharge(player, attacker, first)
 		elseif action == CombatConfig.ACTION_SHIELD then
 			onShield(player, attacker, first)
+		elseif action == CombatConfig.ACTION_GRAB then
+			onGrab(player, attacker, first, second)
+		elseif action == CombatConfig.ACTION_MASH then
+			onMash(attacker)
+		elseif action == CombatConfig.ACTION_PUMMEL then
+			onPummel(attacker)
+		elseif action == CombatConfig.ACTION_AIR_DODGE then
+			onAirDodge(player, attacker)
 		elseif action == CombatConfig.ACTION_END then
 			local model = attacker.model()
 			if model then
@@ -428,11 +799,12 @@ function CombatService.start()
 			end
 		end
 	end)
-	remote.Parent = ReplicatedStorage
+	event.Parent = ReplicatedStorage
 
 	Players.PlayerRemoving:Connect(function(player)
 		attacks[player] = nil
 	end)
+	RunService.Heartbeat:Connect(updateHolds)
 end
 
 return CombatService

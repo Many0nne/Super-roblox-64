@@ -43,6 +43,17 @@ export type Hitbox = {
 -- décalage en studs (x, y, z). Les articulations absentes gardent l'animation en cours.
 export type Pose = { [string]: { number } }
 
+-- Petit coup porté par le teneur d'une prise à celui qu'il tient (pummel) : dégâts sans éjection, arrêt sur image
+-- pour les deux. Même déroulé qu'un coup : préparation, tick actif (les dégâts), récupération.
+export type Pummel = {
+	startup: number,
+	active: number,
+	recovery: number,
+	damage: number,
+	hitlag: number,
+	pose: Pose,
+}
+
 export type Move = {
 	-- Emplacement du kit (Moves.Slots) : c'est aussi la clé du coup dans le kit
 	id: string,
@@ -50,16 +61,24 @@ export type Move = {
 	label: string,
 	-- Vrai : coup aérien (élan gardé, interrompu par l'atterrissage)
 	air: boolean,
-	-- Préparation (rien ne touche), fenêtre active, récupération
+	-- Préparation (rien ne touche), fenêtre active, récupération. Roulade : la fenêtre active est celle où le
+	-- combattant est intangible. Projection : le tick qui suit la préparation projette la cible.
 	startup: number,
 	active: number,
 	recovery: number,
 	-- Coups aériens : ticks sans contrôle après un atterrissage pendant le coup
 	landingLag: number?,
-	hit: Hit,
-	-- Dans l'ordre de priorité : la première zone qui recouvre la cible décide du coup reçu
+	-- Ce que le coup inflige ; absent pour la roulade et la saisie, qui ne frappent pas
+	hit: Hit?,
+	-- Dans l'ordre de priorité : la première zone qui recouvre la cible décide du coup reçu. Saisie : la zone qui
+	-- attrape. Vide pour la roulade et les projections (la cible tenue est projetée sans zone).
 	hitboxes: { Hitbox },
 	pose: Pose,
+	-- Roulade : distance parcourue (studs) pendant la préparation et la fenêtre intangible
+	travel: number?,
+	-- Saisie : distance (studs) entre les pieds du teneur et ceux de la cible tenue, et le petit coup du maintien
+	holdDistance: number?,
+	pummel: Pummel?,
 	-- Vrai : coup chargeable (smash). Une phase de charge, tenue par l'attaque, précède la préparation ; elle
 	-- multiplie les dégâts (CombatConfig.SMASH_CHARGE_*). Les ticks des zones (`from`, `to`) se comptent sans elle.
 	chargeable: boolean?,
@@ -119,11 +138,46 @@ export type Block = {
 	broken: boolean,
 }
 
+-- Réglages des prises (Shared.DefenseConfig.GRAB par défaut). Durées en ticks, vitesses en studs/s.
+export type GrabStats = {
+	-- Portée de la zone de saisie de chaque personnage, multipliée (vers l'avant et en largeur)
+	rangeScale: number,
+	-- Durée maximale du maintien : base, ticks ajoutés par point de pourcentage de la cible, plafond
+	holdBase: number,
+	holdPerPercent: number,
+	holdMax: number,
+	-- Matraquage de la cible : ticks retirés au maintien par appui compté, écart minimal entre deux appuis comptés
+	mashTicks: number,
+	mashInterval: number,
+	-- Éjection des projections (part fixe et croissance) multipliée
+	throwScale: number,
+	-- Libération sans projection : poussée qui écarte les deux combattants, ticks sans contrôle
+	releaseSpeed: number,
+	releaseLag: number,
+}
+
+-- Réglages des esquives (Shared.DefenseConfig.DODGE par défaut). Durées en ticks, distances en studs.
+export type DodgeStats = {
+	-- Fenêtre intangible de la roulade de chaque personnage, multipliée (la récupération compense : durée totale
+	-- inchangée)
+	rollIntangibleScale: number,
+	-- Esquive aérienne : ticks avant l'intangibilité, ticks intangibles, durée totale (puis chute impuissante),
+	-- distance parcourue dans la direction tenue et en combien de ticks, récupération à l'atterrissage
+	airStartup: number,
+	airIntangible: number,
+	airDuration: number,
+	airDistance: number,
+	airTravel: number,
+	airLandingLag: number,
+}
+
 -- Réglages globaux que les préréglages de debug font varier (CombatConfig.TUNING par défaut)
 export type Tuning = {
 	knockbackScale: number,
 	hitlagScale: number,
 	shield: ShieldStats,
+	grab: GrabStats,
+	dodge: DodgeStats,
 }
 
 return {}

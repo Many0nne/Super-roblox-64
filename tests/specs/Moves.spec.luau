@@ -91,8 +91,8 @@ return function(T, Loader)
 						T.expect(tick >= from and tick <= to, slot .. " : zone active hors de sa fenêtre")
 					end
 				end
-				-- Au moins une zone touche à chaque tick de la fenêtre active
-				for tick = move.startup + 1, move.startup + move.active do
+				-- Au moins une zone touche à chaque tick de la fenêtre active (sauf roulade et projections, sans zone)
+				for tick = move.startup + 1, if #move.hitboxes > 0 then move.startup + move.active else 0 do
 					T.expect(
 						#Moves.activeHitboxes(move, tick) > 0,
 						string.format("%s tick %d : rien ne touche", slot, tick)

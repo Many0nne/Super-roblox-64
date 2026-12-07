@@ -6,10 +6,11 @@ de test, mesures et pièges. Les valeurs vivent dans `src/shared` ; ce document 
 Périmètre de cette première passe (issue #17) : un kit « coups de base » sans coup spécial ni coup chargé, 3 vies, le
 dernier en jeu gagne. Puis le bouclier (issue #18, section « Bouclier »), la dash attack et les smashes chargés
 (issue #28, section « Smashes et charge »), et le terme en dégâts de la formule d'éjection, avec les dégâts du kit
-alignés sur les ordres de grandeur du genre (issue #36, section « Dégâts et éjection »). Pas encore : spéciaux, esquive, saisie, accroche au rebord, bots, menus,
-autorité serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
+alignés sur les ordres de grandeur du genre (issue #36, section « Dégâts et éjection »), puis la roulade, l'esquive
+aérienne, la saisie et les projections (issue #30, sections « Prises » et « Esquives »). Pas encore : spéciaux,
+accroche au rebord, bots, menus, autorité serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
 
-La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code, 13
+La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code, 17
 sont remplis. La section suivante dit lesquels et ce qu'il reste.
 
 ## Architecture
@@ -23,8 +24,9 @@ sont remplis. La section suivante dit lesquels et ce qu'il reste.
 | `Shared.Combat.Hitboxes` | Pur : zone placée dans le plan, boîte d'un combattant, recouvrement |
 | `Shared.Combat.Knockback` | Pur : pourcentage, vitesse et direction d'éjection, étourdissement, arrêt sur image, stats du vol |
 | `Shared.Combat.Fighter` | Pur : machine à états du combattant, au-dessus de `Shared.Movement` ; coups portés et reçus |
-| `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client (coup, charge d'un smash, coup porté, bouclier) |
+| `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client (coup, charge d'un smash, coup porté, bouclier, saisie, petit coup du maintien, esquive aérienne, intangibilité) |
 | `Shared.Combat.Shield`, `Shared.ShieldConfig` | Pur : coup bloqué, casse, taille de la bulle, réserve vue par le serveur ; réglages du bouclier |
+| `Shared.Combat.Defense`, `Shared.DefenseConfig` | Pur : portée de saisie, durée du maintien, place de la cible tenue, projection, fenêtres intangibles, maintien tenu par le serveur (matraquage compté) ; réglages des prises et des esquives |
 | `Shared.Combat.Match` | Pur : vies, élimination, fin de partie, vainqueur |
 | `Shared.Combat.EjectionMeter` | Pur : relevé d'une éjection (sonde, outil de mesure) |
 | `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
@@ -60,8 +62,8 @@ Deux niveaux, donc : `Shared.Combat.Moves` tient la structure commune (`Slots`, 
 | | `DashAttack`, `SmashForward`, `SmashUp`, `SmashDown` | implémentés (issue #28), smashes chargeables |
 | Attaques aériennes | `AirNeutral`, `AirForward`, `AirBack`, `AirUp`, `AirDown` | implémentés |
 | Attaques spéciales | `SpecialNeutral`, `SpecialUp`, `SpecialDown` | réservés (issue #29) |
-| Actions défensives et prises | `Shield` | action commune du moteur, pas un coup du kit (section « Bouclier ») |
-| | `DodgeRoll`, `Grab`, `ThrowForward`, `ThrowBack` | réservés (issue #30) |
+| Actions défensives et prises | `Shield` | action commune du moteur, pas un coup du kit (section « Bouclier ») ; l'esquive aérienne aussi, sans emplacement (section « Esquives ») |
+| | `DodgeRoll`, `Grab`, `ThrowForward`, `ThrowBack` | implémentés (issue #30) |
 
 Deux absences volontaires : **pas de spécial latéral** (trois spéciaux, neutre, haut et bas) et **pas de projection
 haute ni basse** (deux projections, avant et arrière).
@@ -74,11 +76,9 @@ refuse toujours un emplacement inconnu. Un emplacement réservé mais vide se tr
 Ce que la structure réserve mais que le moteur ne sait pas encore faire — à traiter avec l'issue de chaque catégorie,
 pas avant :
 
-- **Entrées** : les spéciaux demandent un bouton à eux (`K`, `B`, réservés), les prises aussi.
+- **Entrées** : les spéciaux demandent un bouton à eux (`K`, `B`, réservés).
 - **Coup qui déplace son auteur** : `Types.Move` décrit des zones, pas un déplacement imposé. Le spécial haut, qui sert
   de récupération, en a besoin — et touche donc `Shared.Movement`.
-- **État partagé entre deux combattants** : la simulation fait avancer un combattant à la fois. Une saisie lie le
-  preneur et le pris ; c'est la question ouverte de l'issue #30.
 - **`air`** : `validate` exige que `air` soit vrai pour les seuls emplacements préfixés `Air`. Un spécial utilisable au
   sol comme en l'air ne rentrera pas dans cette règle telle quelle.
 
@@ -94,9 +94,15 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `startup`, `active`, `recovery` | Préparation (rien ne touche), fenêtre active, récupération |
 | `chargeable`, `chargePose` | Smashes seulement : une phase de charge précède la préparation (section « Smashes et charge »), avec sa pose |
 | `landingLag` | Coups aériens : ticks sans contrôle si le coup est interrompu par l'atterrissage |
-| `hit` | Ce que le coup inflige : `damage`, `angle`, `baseKnockback`, `knockbackGrowth`, `hitlag`, `stun`, `away` |
-| `hitboxes` | Zones, dans l'ordre de priorité : `shape` (`circle` + `radius`, ou `box` + `halfWidth`, `halfHeight`), `x`, `y` |
+| `hit` | Ce que le coup inflige : `damage`, `angle`, `baseKnockback`, `knockbackGrowth`, `hitlag`, `stun`, `away`. Absent pour la roulade et la saisie |
+| `hitboxes` | Zones, dans l'ordre de priorité : `shape` (`circle` + `radius`, ou `box` + `halfWidth`, `halfHeight`), `x`, `y`. Saisie : la zone qui attrape ; vide pour la roulade et les projections |
 | `pose` | Pose provisoire : rotation de chaque articulation en degrés |
+| `travel` | Roulade seulement : distance (studs) parcourue pendant la préparation et la fenêtre active (intangible) |
+| `holdDistance`, `pummel` | Saisie seulement : écart (studs) entre les pieds du teneur et ceux de la cible tenue ; petit coup du maintien (`startup`, `active`, `recovery`, `damage`, `hitlag`, `pose`) |
+
+`Moves.validate` contrôle la forme de chaque emplacement : un coup frappe (`hit` et au moins une zone), la roulade a
+`travel` et ni `hit` ni zone, la saisie a sa zone, `holdDistance` et `pummel` mais pas de `hit`, une projection a
+`hit` et aucune zone. `Moves.strikes(move)` dit si un coup frappe avec ses zones (`detectHits`, outil de mesure).
 
 - `angle` : 0 droit devant l'attaquant, 90 vers le haut, 180 derrière lui, 270 vers le bas.
 - `baseKnockback` : part fixe de la vitesse d'éjection (studs/s), à laquelle s'ajoute le terme en dégâts ;
@@ -112,7 +118,8 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 
 ## Kit du premier personnage (`Characters.Novice`)
 
-Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le kit remplit 13 emplacements :
+Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le kit remplit 17 emplacements, dont la
+roulade, la saisie et les deux projections (tableau plus bas). Les 13 coups :
 `GroundNeutral` (Direct), `TiltForward` (Coup d'élan), `TiltUp` (Montant), `TiltDown` (Balayage), `DashAttack` (Ruée),
 `SmashForward` (Frappe lourde), `SmashUp` (Coup de bélier), `SmashDown` (Grand balayage), `AirNeutral` (Toupie),
 `AirForward` (Fauchée), `AirBack` (Ruade), `AirUp` (Percée), `AirDown` (Talon plongeant).
@@ -134,6 +141,17 @@ Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le ki
 | Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | 282° (vers le bas) | 12,5 + 39,3 | 7 |
 
 Récupération à l'atterrissage des coups aériens : Toupie 6, Percée 7, Fauchée 9, Ruade 10, Talon plongeant 14 ticks.
+
+Prises et roulade (issue #30), valeurs du réglage en place (préréglages A) ; les facteurs des préréglages B et C
+s'appliquent par-dessus (section « Comparer des réglages en jeu ») :
+
+| Emplacement | Nom | Entrée | Prép. / active / récup. | Ce qu'il fait |
+|---|---|---|---|---|
+| `DodgeRoll` | Roulade | bouclier levé + impulsion de côté | 4 / 14 / 12 | 9 studs dans la direction, intangible les 14 ticks actifs, finit tourné vers son point de départ |
+| `Grab` | Saisie | `I`, `R2`/`L2`, ou bouclier + attaque | 6 / 2 / 28 | Boîte de 1,7 ± 1 stud devant les pieds, 2,8 ± 1,8 en hauteur : attrape une cible dont le centre est à 3,6 studs au plus ; ratée, 36 ticks (0,6 s) punissables |
+| (dans `Grab`) | Petit coup | attaque pendant le maintien | 4 / 1 / 10 | 1,5 point de dégâts, sans éjection, arrêt sur image de 3 ticks |
+| `ThrowForward` | Projection avant | direction du regard pendant le maintien | 10 / 1 / 18 | 9 dégâts, 42°, 30 + 30 : place la cible, sort à 178 % |
+| `ThrowBack` | Projection arrière | direction opposée pendant le maintien | 12 / 1 / 20 | 11 dégâts, 140° (derrière), 26 + 38 : la projection qui sort, à 134 % |
 
 **Dégâts (issue #36, décision de l'utilisateur du 2026-12-07)** : alignés sur les ordres de grandeur du genre, sans
 copier de kit : tilts 10 à 14, dash attack 12 (9 en fin de fenêtre), smashes 16 à 18, coups aériens 9 à 15. Avant :
@@ -176,6 +194,19 @@ Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 1
 - **Tampon** : un appui reste valable `ATTACK_BUFFER_TICKS` (6 ticks) : fait en fin de récupération ou
   d'étourdissement, le coup part dès que possible, avec l'impulsion retenue au moment de l'appui. Pendant la
   préparation d'un saut sans haut tenu ni impulsion, il attend le décollage.
+- **Saisie** (issue #30) : touche `I`, gâchettes `R2`/`L2` (`InputConfig.*.grab`), au sol seulement ; même tampon que
+  l'attaque, et elle passe avant un coup pressé au même moment ; elle annule un saut en préparation. Le bouclier tenu
+  + attaque (`L` + `J`, `L1`/`R1` + `X`) donne aussi la saisie, qu'il soit déjà levé ou pressé au même tick ; le stick
+  droit dans le bouclier ne saisit pas. En l'air, la saisie ne fait rien.
+- **Roulade** : bouclier levé (état `Shield`, pas pendant un figement) + impulsion de côté (touche de direction
+  fraîchement pressée, croix, stick gauche donné d'un coup, stick droit de côté). Une direction déjà tenue en levant
+  le bouclier ne roule pas.
+- **Esquive aérienne** : bouclier **pressé** en l'air (un bouclier tenu depuis le sol ne la déclenche pas en sautant),
+  dans la direction tenue au moment de l'appui (huit directions, haut = touches de saut qui sont aussi haut).
+- **Pendant le maintien** : attaque = petit coup ; direction (tenue ou impulsion) vers le regard = projection avant,
+  à l'opposé = projection arrière. La direction tenue au moment où la saisie attrape ne compte qu'une fois relâchée
+  (sinon une saisie en marchant projetterait aussitôt). Tenu, chaque appui (attaque, saut, bouclier, saisie,
+  impulsion, bas) matraque.
 
 ### Tilt, smash, dash attack
 
@@ -218,19 +249,29 @@ N ticks exactement).
 | `Tumble` | Éjecté et étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu | Influence légère de la direction |
 | `Stunned` | Étourdi, posé au sol | Aucun ; glisse sur son élan |
 | `Shield`, `ShieldStun`, `ShieldDrop`, `ShieldBreak` | Bouclier : voir « Bouclier » | |
+| `Roll` | Roulade en cours | Aucun ; se déplace seul, s'arrête au bord |
+| `Grab` | Saisie en cours (préparation, fenêtre, récupération d'une saisie ratée) | Aucun |
+| `Hold`, `Pummel` | Il tient quelqu'un ; petit coup du maintien | Petit coup, projection |
+| `Throw` | Projection en cours | Aucun |
+| `Held` | Il est tenu | Matraquage seulement ; figé là où le serveur l'a placé |
+| `GrabRelease` | Prise finie sans projection | Aucun ; glisse sur la poussée |
+| `AirDodge`, `Helpless`, `DodgeLand` | Esquive aérienne, chute impuissante, récupération à l'atterrissage | Aucun ; dérive seulement en chute impuissante |
 
 Un tick (`Fighter.step`), dans l'ordre :
 
-1. **Appui** sur attaque : il ouvre le tampon.
+1. **Appuis** sur attaque et saisie : ils ouvrent leur tampon.
 2. **Arrêt sur image** (`hitlag`) : rien ne bouge, ni le coup ni le corps ; à la fin, l'éjection reçue part.
 3. **Étourdissement** (`hitstun`) : vol d'éjection, ou glisse au sol.
-4. **Étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
-5. **Récupération d'atterrissage** (`landingLag`).
-6. **Baisse du bouclier** (relâché sans saut).
-7. **Coup** en cours, sinon **bouclier** tenu (saut excepté), sinon départ d'un coup si le tampon est ouvert. Un coup
-   au sol s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage.
-8. Sinon **déplacement libre** (`Movement.step`).
-9. **Réserve du bouclier** : usure s'il est levé (casse à zéro), recharge sinon.
+4. **Tenu**, puis **libéré** (`releaseLag`), puis **il tient** (petit coup, projection).
+5. **Étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
+6. **Récupération d'atterrissage** (`landingLag`, après un coup aérien ou une esquive).
+7. **Esquive aérienne** en cours, puis **chute impuissante**.
+8. **Baisse du bouclier** (relâché sans saut).
+9. **Coup** en cours, sinon **bouclier** tenu (saut excepté ; roulade ou saisie depuis le bouclier), sinon esquive
+   aérienne (bouclier pressé en l'air), sinon saisie, sinon départ d'un coup si le tampon est ouvert. Un coup au sol
+   s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage.
+10. Sinon **déplacement libre** (`Movement.step`).
+11. **Réserve du bouclier** : usure s'il est levé (casse à zéro), recharge sinon.
 
 `Fighter.step` et `Fighter.newState` prennent en dernier argument les réglages en vigueur (`Types.Tuning`,
 `CombatConfig.TUNING` par défaut) : le client et le mannequin leur passent `CombatTuning.current()`, pour qu'un
@@ -395,6 +436,87 @@ levé, le serveur calcule le coup bloqué (`Shield.block`) et l'envoie au client
 `numéro:up:réserve` (levé, à l'annonce ; chaque client en déduit l'usure), `numéro:break:ticks`, vide sinon. Le
 mannequin, simulé par le serveur, donne directement son état (`Combatant.guard`).
 
+## Prises
+
+Issue #30. Décisions de l'utilisateur du 2026-12-07 : saisie par touche dédiée et par bouclier + attaque ; maintien
+plafonné selon le pourcentage de la cible, écourté par son matraquage, petits coups ou projection pour le teneur ;
+pas de projection haute ni basse ; un coup d'un tiers libère.
+
+**Représentation : chacun reste simulé seul.** La simulation ne fait avancer qu'un combattant à la fois, et chaque
+client simule le sien (issue #7). Une prise ne crée donc pas d'état commun : le teneur passe dans l'état `Hold`
+(champ `holding` : identifiant de sa cible), la cible dans l'état `Held` (`held`), et **c'est le serveur qui les
+lie** (`Shared.Combat.Defense.Hold`, tenu par `Server.CombatService`). Le teneur ne bouge pas pendant le maintien ; la
+cible est placée une fois pour toutes par le serveur, devant les pieds du teneur à `holdDistance` (`Defense.anchor`),
+tournée vers lui, et ne bouge plus jusqu'à la fin de la prise. Personne ne pilote la position de l'autre : le
+client de la cible place lui-même son personnage au point reçu, les autres le voient par la réplication. Fonctions
+pures : `Fighter.beginHold`, `confirmHold`, `cancelHold`, `applyHeld`, `applyRelease`, `detectGrab`,
+`pummelLands`, `throwLands` ; le mannequin les rejoue sur le serveur à l'identique.
+
+Déroulé :
+
+1. Le client du teneur simule sa saisie ; pendant la fenêtre active, `Fighter.detectGrab` cherche la cible la plus
+   proche que recouvre la zone (portée du réglage en vigueur), hors cibles invulnérables, intangibles (esquive
+   annoncée, vue par ce client) ou déjà dans une prise (attribut `CombatGrab`). Trouvée : il passe aussitôt en
+   `Hold` (sans attendre le serveur) et annonce `grab` (cible, zone).
+2. Le serveur valide (`HitValidation.checkGrab` et `onGrab`) : la saisie est le coup en cours, dans sa fenêtre à
+   `GRAB_WINDOW_TOLERANCE_TICKS` (8) près, la cible à portée à `GRAB_RANGE_TOLERANCE` (3 studs) près — des marges
+   plus serrées que pour un coup (12 ticks, 8 studs) : une saisie abusive coûte un maintien plus une projection —,
+   cible en jeu, ni invulnérable, ni intangible, ni déjà dans une prise, teneur libre. Accepté : durée maximale du
+   maintien `Defense.holdLimit` (pourcentage de la cible au moment de la saisie), confirmée au teneur (`hold`),
+   annoncée à la cible (`held` : position, regard, durée), bouclier de la cible baissé. Refusé : `grabRefused`, le
+   teneur lâche et finit la récupération de sa saisie (`Fighter.cancelHold`).
+3. Maintien : le serveur libère à `Defense.releaseAt` (début + durée − matraquage) et envoie `release` aux deux :
+   le teneur recule, la cible part devant lui (`releaseSpeed`), chacun `releaseLag` ticks sans contrôle
+   (`GrabRelease`). Sans confirmation au bout de `HOLD_CONFIRM_TICKS` (30), ou au-delà de la durée plus
+   `HOLD_SAFETY_TICKS` (60) sans message, chacun se libère seul : la marge ne sert qu'à ne jamais rester bloqué.
+4. Matraquage : chaque appui de la cible compte au plus une fois tous les `mashInterval` ticks côté client
+   (`mashSeq`), qui l'annonce (`mash`) ; le serveur retire `mashTicks` par appui, tant que les appuis comptés ne
+   dépassent pas la cadence permise depuis le début du maintien plus `MASH_BURST` (2) d'avance
+   (`Defense.mash`). Juger la cadence moyenne et non l'écart entre deux messages absorbe l'irrégularité du réseau.
+5. Petit coup : le client annonce `pummel` au tick où il porte et se fige (arrêt sur image) ; le serveur contrôle la
+   prise et la cadence (`HitValidation.checkPummel`) et ajoute les dégâts, sans éjection. Il n'allonge pas le
+   maintien.
+6. Projection : annoncée comme un coup (`start`), acceptée seulement pendant une prise (et elle seule : le teneur ne
+   peut lancer aucun autre coup). Le serveur la fait partir lui-même quand sa préparation est écoulée sur son horloge
+   (`throwAt`, surveillé à chaque image) : dégâts, éjection du coup (réglage `throwScale` appliqué), pourcentage, fin
+   de la prise. Le client du teneur se fige au premier tick actif. Rien n'est demandé au client du teneur pour
+   toucher : un client modifié ne peut projeter qu'une cible qu'il tient.
+7. Un tiers frappe la cible : le coup touche et éjecte normalement, la prise s'arrête, le teneur reprend la main
+   aussitôt (`release` sans poussée ni délai). Un tiers frappe le teneur : il est éjecté, la cible est libérée comme
+   au point 3. Un des deux sort du jeu, ou la partie finit : la prise s'arrête, l'autre est libéré.
+
+Pendant une prise, le serveur refuse au teneur tout coup sauf une projection, au tenu tout coup, bouclier ou esquive
+aérienne, et refuse de saisir un combattant qui tient ou est tenu. Pour les autres clients il écrit `CombatGrab`
+(`numéro:Hold` / `numéro:Held`, vide à la fin) et `CombatMove` = `numéro:Pummel` à chaque petit coup.
+
+## Esquives
+
+**Roulade** (`DodgeRoll`, kit du personnage) : depuis le bouclier levé + impulsion de côté. Vitesse constante pendant
+la préparation et la fenêtre active (`travel` studs), arrêt net pour la récupération ; elle ne tombe pas du bord
+(elle s'y arrête). Intangible pendant la fenêtre active ; le préréglage multiplie cette fenêtre
+(`rollIntangibleScale`), la récupération compense pour garder la durée totale (`Defense.rollPhases`). Le combattant
+finit tourné vers son point de départ ; bouclier encore tenu, il se relève.
+
+**Esquive aérienne** (moteur, sans emplacement du kit ; réglages `DefenseConfig.DODGE`) : bouclier pressé en l'air.
+Déplacement de `airDistance` studs en `airTravel` ticks dans la direction tenue, sans gravité, puis arrêt net ; sans
+direction, sur place. Intangible de `airStartup + 1` à `airStartup + airIntangible`. Au bout de `airDuration` ticks :
+**chute impuissante** (dérive avec la direction, ni coup, ni saut, ni esquive, ni chute rapide) jusqu'au sol.
+L'atterrissage, pendant l'esquive ou la chute, donne `airLandingLag` ticks de récupération (`DodgeLand`) et met fin à
+l'intangibilité.
+
+**Contrôle du serveur.** Une esquive n'est intangible pour le serveur que s'il l'a acceptée :
+
+- roulade : annoncée par `start` ; refusée si le bouclier n'est pas levé pour le serveur. Le client n'annonce donc
+  pas la baisse du bouclier quand il le quitte pour rouler ou saisir : c'est l'annonce du coup qui la baisse ;
+- esquive aérienne : annoncée par `airdodge` ; refusée pendant l'éjection d'un coup reçu, avant la fin possible du
+  dernier coup, pendant une prise, ou moins de `HitValidation.airDodgeInterval` (fin de l'intangibilité +
+  récupération d'atterrissage, 37 ticks en A) après la précédente, à `START_TOLERANCE_TICKS` près. Sans savoir si le
+  client est au sol, c'est ce qui empêche un client modifié de rester intangible presque sans arrêt ;
+- le serveur retient la fenêtre (`HitValidation.dodgeWindow`, heure de l'annonce) et refuse coups et saisies sur une
+  cible intangible (`HitValidation.isIntangible`) ;
+- il écrit `CombatMove` = `numéro:DodgeRoll` ou `numéro:AirDodge` : les autres clients en déduisent la fenêtre et ne
+  visent pas une cible intangible (sinon l'attaquant se figerait sur un coup refusé), et jouent la pose.
+
 ## Vies et partie
 
 Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
@@ -426,8 +548,15 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `end` | rien : coup interrompu avant son terme (atterrissage, coup reçu) |
 | client → serveur | `hit` | modèle de la cible, index de la zone |
 | client → serveur | `shield` | `up`, `down` ou `break` (réserve vidée en le tenant) |
+| client → serveur | `grab` | modèle de la cible attrapée, index de la zone |
+| client → serveur | `pummel` | rien : petit coup du maintien, au tick où il porte |
+| client → serveur | `mash` | rien : appui de matraquage compté par le client tenu |
+| client → serveur | `airdodge` | rien : esquive aérienne lancée |
 | serveur → client | `launch` | vitesse x et y, ticks d'étourdissement, ticks d'arrêt sur image |
 | serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |
+| serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
+| serveur → client | `held` | à la cible : position x et y des pieds, regard, durée du maintien |
+| serveur → client | `release` | à l'un ou l'autre : prise finie sans projection (poussée x, ticks sans contrôle) |
 
 Déroulé : le client de l'attaquant simule son coup, cherche à chaque tick les cibles que recouvrent ses zones (là où
 il les voit), se fige tout de suite (arrêt sur image) et envoie `hit`. Le serveur valide, ajoute les dégâts, calcule
@@ -448,11 +577,13 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
   n'est pas finie.
 - `shield` levé : voir « Bouclier » (`HitValidation.checkShield`) ; sur une cible au bouclier levé, `hit` donne un coup
   bloqué au lieu de dégâts et d'éjection.
+- `grab`, `pummel`, `mash`, projections, roulade, `airdodge`, cible intangible : voir « Prises » et « Esquives ».
 - Chaque argument est contrôlé en type ; une annonce refusée est ignorée (et écrite dans la console par la sonde).
 
 Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres clients : `CharacterId`,
-`CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash), `CombatStun` (`numéro:ticks`) et `CombatShield` (`numéro:up:réserve` ou
-`numéro:break:ticks`).
+`CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
+`numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
+`CombatGrab` (`numéro:Hold` ou `numéro:Held`).
 
 **Limites restantes** (à lever avec l'autorité serveur du déplacement, issue #7) :
 
@@ -468,6 +599,14 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 - L'attaquant se fige avant la réponse du serveur : un coup refusé laisse quelques ticks d'arrêt sur image sans effet.
 - La détection se fait sur les positions vues par l'attaquant : avec de la latence, un coup peut toucher une cible
   qui, de son point de vue, était déjà partie.
+- Le serveur ne sait pas si la cible d'une saisie est au sol : une cible en l'air, basse, peut être saisie ; ni si un
+  client est en l'air quand il annonce une esquive aérienne (d'où l'écart minimal entre deux esquives). Un client
+  modifié peut rester intangible au plus 24 ticks sur 37 en enchaînant des esquives aériennes annoncées.
+- La fenêtre intangible commence à l'arrivée de l'annonce : avec de la latence, le serveur la voit un peu après le
+  client qui esquive ; un coup arrivé juste au début de l'esquive peut toucher.
+- La cible tenue est placée d'après la position du teneur vue par le serveur au moment de la saisie : une saisie
+  en glissant (depuis une course) peut placer la cible à une fraction de stud de là où le teneur s'est arrêté chez
+  lui.
 
 ## Poses provisoires
 
@@ -487,12 +626,13 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 
 | Outil | Usage |
 |---|---|
-| Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît |
+| Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît ; saisi, il reste tenu toute la durée du maintien (il ne matraque pas) |
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
-| `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable) et les zones actives du coup local (rouges) |
+| `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
+| `V`, `N` | Préréglage suivant des prises, des esquives (section « Comparer des réglages en jeu ») |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
-| Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés, coups bloqués, boucliers refusés et relevé d'éjection dans la console |
+| Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés, coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
 
 - `Participant` vrai (par défaut) : le mannequin compte dans la partie, avec 3 vies. Faux : il réapparaît sans fin et
   la partie se joue sans lui, pour enchaîner des mesures.
@@ -510,11 +650,30 @@ réglages du bouclier). Le bandeau du haut de l'écran les affiche avec leur tou
 `Client.Debug.PresetSwitcher`). `A` est le réglage en place ; une fois le choix fait, reporter la valeur dans
 `CombatConfig.TUNING` ou `Shared.ShieldConfig` (ou dans les coups) et **retirer le groupe et sa touche**.
 
-**Aucun groupe en ce moment** : tous les choix sont faits, le bandeau ne montre rien (sauf un groupe de mouvement
-actif, `docs/movement.md`). La mécanique reste en place pour la prochaine question de ressenti
-(`Server.Debug.PresetService` crée toujours le RemoteEvent `DebugPreset`, `Shared.CombatTuning` résout une liste vide en
-`CombatConfig.TUNING`) ; un test la vérifie avec un groupe d'essai. Touches libres déjà utilisées et sans conflit :
-`V`, `B`, `N`. `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage avant de le retenir.
+**En cours de comparaison : prises (touche `V`, attribut `GrabPreset`) et esquives (touche `N`, attribut
+`DodgePreset`)**, issue #30. Deux groupes pour juger l'un sans l'autre. Les valeurs propres au personnage (zone de
+saisie, projections, roulade) restent dans le kit ; les préréglages les modulent par des facteurs (`rangeScale`,
+`throwScale`, `rollIntangibleScale`) et remplacent les règles du moteur. Une fois la lettre choisie : reporter ses
+valeurs dans `Shared.DefenseConfig` (et, si un facteur n'est plus 1, multiplier les valeurs du kit et remettre le
+facteur à 1), puis retirer le groupe et sa touche. Touche libre : `B`. `lune run tools/measure-combat.luau Novice
+grab=B dodge=C` mesure une combinaison.
+
+| Prises | A : équilibrée (en place) | B : forte | C : faible |
+|---|---|---|---|
+| Portée de saisie (centre de la cible au plus loin) | × 1 (3,60 studs) | × 1,3 (4,41) | × 0,75 (2,92) |
+| Maintien : base + par point de pourcentage, plafond | 60 + 1,2 / %, 300 | 90 + 1,8 / %, 420 | 40 + 0,8 / %, 200 |
+| Maintien à 0 % / 100 % | 1,00 s / 3,00 s | 1,50 s / 4,50 s | 0,67 s / 2,00 s |
+| Matraquage : ticks retirés par appui (au plus un tous les 4 ticks) | 6 | 4 | 8 |
+| Éjection des projections | × 1 | × 1,25 | × 0,8 |
+
+| Esquives | A : équilibrées (en place) | B : généreuses | C : strictes |
+|---|---|---|---|
+| Roulade : ticks intangibles (sur 30) | 14 | 19 | 9 |
+| Esquive aérienne : ticks intangibles, durée avant chute impuissante | 24, 42 | 30, 48 | 16, 36 |
+| Esquive aérienne : distance | 7 studs | 10 studs | 4,5 studs |
+
+Communs aux trois : libération à 14 studs/s et 14 ticks sans contrôle, esquive aérienne en 12 ticks de déplacement,
+intangible à partir du 4e tick, 10 ticks de récupération à l'atterrissage.
 
 Choix retenus, à garder en tête :
 
@@ -717,6 +876,55 @@ avec la cible en x = -6,5 ; la simulation donne 2,87 s avec `x=-6.5` et 2,65 s a
 Non vérifié en jeu : un deuxième joueur réel (coup d'un joueur sur un autre, poses d'un joueur vues par un autre,
 latence), et la manette.
 
+### Prises et esquives
+
+`lune run tools/measure-combat.luau` (issue #30), pour chaque préréglage. « Matraquage » : la cible matraque au plus
+vite (un appui compté tous les 4 ticks, 15 par seconde, au-delà de ce qu'un joueur tient longtemps).
+
+| Préréglage | Portée (studs) | Maintien à 0 % | à 50 % | à 100 % | à 100 %, matraquage | Plafond |
+|---|---|---|---|---|---|---|
+| A | 3,60 | 1,00 s | 2,00 s | 3,00 s | 1,20 s | 5,00 s |
+| B | 4,41 | 1,50 s | 3,00 s | 4,50 s | 2,23 s | 7,00 s |
+| C | 2,92 | 0,67 s | 1,33 s | 2,00 s | 0,67 s | 3,33 s |
+
+Éloignement maximal (studs) d'une cible inerte au centre, pourcentage avant la projection, et sortie des limites :
+
+| Projection | Préréglage | 0 % | 50 % | 100 % | 150 % | Sortie |
+|---|---|---|---|---|---|---|
+| Avant (9 dégâts, 42°) | A | 6,8 | 13,9 | 23,0 | 33,5 | 178 % |
+| | B | 10,2 | 20,7 | 33,4 | sorti | 122 % |
+| | C | 4,7 | 9,4 | 15,6 | 22,9 | 249 % |
+| Arrière (11 dégâts, 140°) | A | 6,8 | 16,5 | 28,6 | sorti | 134 % |
+| | B | 9,9 | 23,7 | sorti | sorti | 92 % |
+| | C | 4,7 | 11,2 | 20,0 | 30,2 | 185 % |
+
+| Préréglage | Roulade intangible | Roulade | Esquive aérienne intangible | Avant la chute impuissante | Distance |
+|---|---|---|---|---|---|
+| A | 14 ticks (5 à 18), 0,23 s | 30 ticks, 9 studs | 24 ticks (4 à 27), 0,40 s | 42 ticks, 0,70 s | 7 studs |
+| B | 19 ticks (5 à 23), 0,32 s | 30 ticks, 9 studs | 30 ticks (4 à 33), 0,50 s | 48 ticks, 0,80 s | 10 studs |
+| C | 9 ticks (5 à 13), 0,15 s | 30 ticks, 9 studs | 16 ticks (4 à 19), 0,27 s | 36 ticks, 0,60 s | 4,5 studs |
+
+En jeu (playtest Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
+
+| Vérification | Résultat |
+|---|---|
+| Saisie (`I`) du mannequin à 3 studs, 0 % | acceptée, maintien 60 ticks : libéré 1,00 s plus tard, les deux s'écartent |
+| Même saisie à 100 % | maintien 180 ticks, libéré 3,02 s plus tard |
+| Portée, préréglage A | prise à 3,50 et 3,55 studs, ratée à 3,8 (calcul : 3,60) |
+| Portée et maintien, préréglage B, vers la gauche | prise à 4 studs, libéré 1,50 s plus tard à 0 % |
+| Projection avant, 0 % / 100 % | 6,8 / 23,0 studs, comme la simulation |
+| Projection arrière, 0 % / 100 % | 6,8 / 28,6 studs vers l'arrière, partie 0,20 s (12 ticks) après l'appui |
+| Petits coups (`J` pendant le maintien) | 0 → 1,5 → 3 % |
+| Roulade (`L` tenu puis `D`) | 9,0 studs en 0,50 s, acceptée par le serveur, bouclier relevé à la fin |
+| Esquive aérienne vers la droite après un saut | acceptée ; `J` et `Espace` pendant l'esquive sans effet |
+| Esquive aérienne sur place après un double saut | 0,70 s d'esquive, chute impuissante, 10 ticks (0,17 s) de récupération au sol |
+| Touches `V` et `N` pressées | préréglages et bandeau changent (`Prises : B`, `Esquives : C`) |
+| Client modifié (annonces à la main) | roulade hors du bouclier, projection sans prise, saisie annoncée à 10 studs, seconde esquive aérienne 10 ticks après la première : refusées avec leur motif |
+
+Non vérifié en jeu : le matraquage (le mannequin ne matraque pas et ne saisit pas ; couvert par les tests Lune),
+la libération par un tiers et l'intangibilité face à un coup réel (il faut un deuxième joueur), la manette (`R2`/`L2`,
+`L1`/`R1` en l'air), un vrai clavier pour `I` (voir les pièges).
+
 ## Ajouter un coup, un personnage
 
 - **Régler un coup** : changer ses valeurs dans `Characters/<id>/Moves.luau`, relancer `tools/measure-combat.luau` et
@@ -724,14 +932,15 @@ latence), et la manette.
   dégâts d'un coup change aussi sa puissance ; pour garder sa sortie, recalculer base et croissance (« Dégâts et
   éjection »). Ordres de grandeur des dégâts : ceux du kit `Novice` (tilts 10 à 14, smashes 16 à 18, aériens 9 à 15).
 - **Ajouter une zone** à un coup : une ligne dans `hitboxes`, placée dans la liste selon sa priorité.
-- **Remplir un emplacement réservé** (spécial, esquive, prise) : l'ajouter à `Moves.REQUIRED`, dire dans
+- **Remplir un emplacement réservé** (spécial) : l'ajouter à `Moves.REQUIRED`, dire dans
   `Moves.select` quelles entrées le donnent, puis l'écrire dans le kit de chaque personnage — un emplacement exigé
   mais absent fait échouer le test du registre. L'emplacement lui-même est déjà dans `Moves.Slots` et
   `Moves.BY_CATEGORY` : voir « Structure du moveset » pour ce qui manque au moteur avant de pouvoir le remplir.
 - **Nouvelle catégorie ou nouvel emplacement hors structure** : la structure est arrêtée (issue #27). En sortir se
   décide avec l'utilisateur, pas en passant.
-- **Nouveau personnage** : `moves`, `hurtbox` et `poses` dans sa table (`Characters.Types.Character`). Le moteur ne
-  change pas.
+- **Nouveau personnage** : `moves` (roulade, saisie et projections comprises), `hurtbox` et `poses` dans sa table
+  (`Characters.Types.Character`), poses des états `Hold`, `Held`, `GrabRelease`, `AirDodge`, `Helpless`,
+  `DodgeLand` comprises. Le moteur ne change pas.
 
 ## Pièges
 
@@ -758,6 +967,11 @@ latence), et la manette.
 - **Sans plafond propre, un coup vers le bas n'envoie pas plus vite qu'une chute** : la simulation borne la vitesse
   de chute à `maxFallSpeed`. D'où `TUMBLE_MAX_FALL_SPEED`. À la fin de l'étourdissement, la chute revient d'un coup
   à 45 studs/s.
+- **Une saisie réussie s'arrête avant sa durée** : le serveur, qui attend la fin possible du coup précédent avant
+  d'accepter le suivant, refusait la projection (« coup précédent pas terminé ») tant que les 36 ticks de la saisie
+  n'étaient pas écoulés. Pendant une prise, c'est la prise qui autorise la projection (trouvé en jeu, issue #30).
+- **Téléporter le mannequin pendant qu'il est tenu** (attribut `PlanePosition`) le recrée libre alors que le serveur
+  le tient encore : la prise finit à son heure, sans effet. Ne pas le déplacer pendant une prise.
 - **Touches de l'outil de préréglages : `O` et `I` n'ont pas répondu chez l'utilisateur**, qui n'a donc pas pu
   comparer les variantes. Cause **non établie** : au clavier simulé du MCP, `O` et `I` changent bien le préréglage
   (appui reçu avec `gameProcessed` faux, aucune action liée à ces touches, pas de `PlayerModule` chargé). Deux
@@ -766,6 +980,11 @@ latence), et la manette.
   aucune n'a été confirmée explicitement sur un vrai clavier avant le retrait des groupes (issue #18). Deux règles à
   garder : **vérifier une touche de debug en la pressant** (un attribut écrit par le MCP ne prouve
   rien sur la touche), et choisir des lettres qui ne se lisent pas comme un chiffre.
+  Piste ajoutée avec l'issue #30, **non confirmée** : la caméra par défaut de Roblox (PlayerModule) se sert de `I` et
+  `O` pour zoomer, et une touche prise ainsi arrive avec `gameProcessed` vrai, que `Client.InputReader` ignore. Le
+  playtest du MCP ne charge pas le PlayerModule, ce qui expliquerait que la touche y réponde. `I` étant la touche de
+  saisie choisie par l'utilisateur, `InputReader` la compte même marquée traitée (sauf pendant la saisie d'un
+  texte) ; à confirmer sur un vrai clavier.
 - **Une session de jeu lancée juste après une modification peut porter l'ancien code** : la synchro de Rojo vers
   Studio n'avait pas fini (relevé du 2026-12-06 : les préréglages retirés répondaient encore au premier Play). Avant
   de conclure d'un playtest qui suit une modification, lire un marqueur du nouveau code dans la `Source` du module,
@@ -793,11 +1012,12 @@ latence), et la manette.
   envoyée à plus d'une quinzaine de studs du bord, à hauteur du sol, ne revient pas.
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
-- **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas d'esquive aérienne (le bouton ne fait rien en
-  l'air, issue #30), pas de saisie pour punir un bouclier (issue #30), pas de poussée pour l'attaquant qui frappe un
+- **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas de poussée pour l'attaquant qui frappe un
   bouclier.
+- **Prises** : pas de saisie en course (dash grab) ni en l'air ; la projection arrière fait passer la cible au
+  travers du teneur (pas de pivot de la cible avant le lancer) ; pas d'esquive sur place au sol (spot dodge).
 - **Ruée** : elle glisse sur l'élan de la course au freinage du sol (2 studs environ), sans poussée propre : le format
   d'un coup ne sait pas déplacer son auteur.
-- **8 emplacements du moveset sur 21 sont vides** (spéciaux, esquive, prises ; `Shield` reste vide, le bouclier venant du moteur) : voir
+- **4 emplacements du moveset sur 21 sont vides** (les trois spéciaux ; `Shield` reste vide, le bouclier venant du moteur) : voir
   « Structure du moveset ». Conséquence la plus lourde en jeu : sans spécial haut, un combattant éjecté n'a aucun
   moyen de récupération au-delà de son saut en l'air.

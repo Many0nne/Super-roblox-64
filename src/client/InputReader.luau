@@ -9,7 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fighter = require(Shared.Combat.Fighter)
 local InputConfig = require(Shared.InputConfig)
 
--- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, bouclier, impulsions), plus la touche
+-- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, bouclier, saisie, impulsions), plus la touche
 -- réservée à la suite du combat (spécial : lue, sans effet pour l'instant).
 export type Input = Fighter.Input & {
 	special: boolean,
@@ -24,7 +24,7 @@ local GAMEPAD_BUTTONS = InputConfig.GAMEPAD
 -- Appuis survenus depuis la dernière lecture : un appui plus court qu'un tick, ou fait sur une seconde touche de
 -- saut alors que la première est tenue, n'est ainsi jamais perdu. `tapX`, `tapUp`, `tapDown` : impulsions de
 -- direction faites au clavier ou à la croix
-local pressed = { jump = false, down = false, attack = false, tapX = 0, tapUp = false, tapDown = false }
+local pressed = { jump = false, down = false, attack = false, grab = false, tapX = 0, tapUp = false, tapDown = false }
 local stickWasDown = false
 
 -- Stick gauche : numéro de la lecture en cours, dernière lecture où chaque axe était dans la zone morte, et axe déjà
@@ -104,7 +104,7 @@ end
 -- Cette méthode permet d'oublier les appuis retenus lorsqu'aucun personnage n'est en jeu : un appui fait pendant
 -- la réapparition ne doit pas faire sauter le personnage dès qu'il apparaît.
 function InputReader.clear()
-	pressed.jump, pressed.down, pressed.attack = false, false, false
+	pressed.jump, pressed.down, pressed.attack, pressed.grab = false, false, false, false
 	pressed.tapX, pressed.tapUp, pressed.tapDown = 0, false, false
 end
 
@@ -126,17 +126,27 @@ local function noteTap(keyCode: Enum.KeyCode, keyboard: boolean)
 	end
 end
 
--- Cette méthode permet de retenir les appuis sur saut, bas, attaque et les impulsions de direction lorsque le client
--- démarre, pour les servir au prochain tick de simulation même s'ils sont très courts ; les appuis pris par
--- l'interface (chat) sont ignorés.
+-- Cette méthode permet de savoir si un appui pris par le jeu est quand même pour nous lorsqu'il arrive : la caméra
+-- par défaut de Roblox capture `I` et `O` (zoom, inutile avec la caméra de combat), ce qui marque l'appui comme
+-- traité ; la touche de saisie `I` compte quand même, sauf pendant la saisie d'un texte (chat).
+local function capturedByCamera(keyCode: Enum.KeyCode): boolean
+	return contains(KEYBOARD_KEYS.grab, keyCode) and UserInputService:GetFocusedTextBox() == nil
+end
+
+-- Cette méthode permet de retenir les appuis sur saut, bas, attaque, saisie et les impulsions de direction lorsque
+-- le client démarre, pour les servir au prochain tick de simulation même s'ils sont très courts ; les appuis pris
+-- par l'interface (chat) sont ignorés.
 function InputReader.start()
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		-- Seuls le clavier et la manette lue par ce module comptent : pas une seconde manette
 		local source = input.UserInputType
-		if gameProcessed or (source ~= Enum.UserInputType.Keyboard and source ~= GAMEPAD) then
+		local keyCode = input.KeyCode
+		if gameProcessed and not capturedByCamera(keyCode) then
 			return
 		end
-		local keyCode = input.KeyCode
+		if source ~= Enum.UserInputType.Keyboard and source ~= GAMEPAD then
+			return
+		end
 		noteTap(keyCode, source == Enum.UserInputType.Keyboard)
 		if contains(KEYBOARD_KEYS.jump, keyCode) or contains(GAMEPAD_BUTTONS.jump, keyCode) then
 			pressed.jump = true
@@ -144,6 +154,8 @@ function InputReader.start()
 			pressed.down = true
 		elseif contains(KEYBOARD_KEYS.attack, keyCode) or contains(GAMEPAD_BUTTONS.attack, keyCode) then
 			pressed.attack = true
+		elseif contains(KEYBOARD_KEYS.grab, keyCode) or contains(GAMEPAD_BUTTONS.grab, keyCode) then
+			pressed.grab = true
 		end
 	end)
 end
@@ -151,7 +163,8 @@ end
 -- Cette méthode permet de lire les entrées du joueur lorsqu'un tick de simulation va être calculé ; les appuis
 -- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat).
 function InputReader.read(): Input
-	local jumpPressed, downPressed, attackPressed = pressed.jump, pressed.down, pressed.attack
+	local jumpPressed, downPressed, attackPressed, grabPressed =
+		pressed.jump, pressed.down, pressed.attack, pressed.grab
 	local tapX, tapUp, tapDown = pressed.tapX, pressed.tapUp, pressed.tapDown
 	InputReader.clear()
 	readCount += 1
@@ -167,6 +180,8 @@ function InputReader.read(): Input
 			attackPressed = false,
 			special = false,
 			shield = false,
+			grab = false,
+			grabPressed = false,
 		}
 	end
 
@@ -226,6 +241,8 @@ function InputReader.read(): Input
 		attackPressed = attackPressed,
 		special = anyKeyDown(KEYBOARD_KEYS.special) or anyButtonDown(GAMEPAD_BUTTONS.special),
 		shield = anyKeyDown(KEYBOARD_KEYS.shield) or anyButtonDown(GAMEPAD_BUTTONS.shield),
+		grab = anyKeyDown(KEYBOARD_KEYS.grab) or anyButtonDown(GAMEPAD_BUTTONS.grab),
+		grabPressed = grabPressed,
 		tapX = tapX,
 		tapUp = tapUp,
 		tapDown = tapDown,
