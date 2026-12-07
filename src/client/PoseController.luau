@@ -21,6 +21,7 @@ local LedgeConfig = require(Shared.LedgeConfig)
 local MovementConfig = require(Shared.MovementConfig)
 local Moves = require(Shared.Combat.Moves)
 local ShieldConfig = require(Shared.ShieldConfig)
+local SpecialConfig = require(Shared.SpecialConfig)
 local Types = require(Shared.Combat.Types)
 
 local MovementController = require(script.Parent.MovementController)
@@ -142,30 +143,46 @@ local function pummelOf(character: CharacterTypes.Character): Types.Pummel?
 	return grab and grab.pummel
 end
 
+-- Cette méthode permet de donner la riposte du contre d'un personnage lorsqu'on la pose (issue #29) ; nil s'il n'a
+-- pas de contre.
+local function riposteOf(character: CharacterTypes.Character): Types.Counter?
+	for _, move in character.moves do
+		if move.counter then
+			return move.counter
+		end
+	end
+	return nil
+end
+
 -- Cette méthode permet de choisir la pose du joueur local et son poids lorsqu'une image est rendue, d'après l'état
--- de sa simulation : coup en cours, petit coup du maintien, sinon état de combat (il tient, il est tenu, esquive
--- aérienne...).
+-- de sa simulation : coup en cours, petit coup du maintien, riposte d'un contre, sinon état de combat (il tient, il
+-- est tenu, esquive aérienne, chute impuissante...).
 local function localPose(state: Fighter.State, character: CharacterTypes.Character): (Types.Pose?, number)
 	local move = if state.moveId then character.moves[state.moveId] else nil
 	local pummel = pummelOf(character)
+	local riposte = if state.riposteSlot then riposteOf(character) else nil
 	if move and state.charging then
 		return move.chargePose or move.pose, 1
 	elseif move then
 		return move.pose, moveWeight(move, state.moveTick - state.charge)
 	elseif state.pummelTick > 0 and pummel then
 		return pummel.pose, moveWeight(pummel, state.pummelTick)
+	elseif riposte then
+		return riposte.pose, moveWeight(riposte, state.riposteTick)
 	end
 	return character.poses[state.name], 1
 end
 
 -- Cette méthode permet de retrouver le déroulé d'un coup annoncé par le serveur pour un autre combattant lorsqu'on
--- le pose : un emplacement du kit, le petit coup du maintien, ou l'esquive aérienne (sa pose, sur sa durée, plus
--- longue dirigée que sur place).
+-- le pose : un emplacement du kit, le petit coup du maintien, la riposte d'un contre, ou l'esquive aérienne (sa
+-- pose, sur sa durée, plus longue dirigée que sur place).
 local function announcedMove(character: CharacterTypes.Character, slot: string?): Timed?
 	if not slot then
 		return nil
 	elseif slot == DefenseConfig.PUMMEL_MOVE then
 		return pummelOf(character)
+	elseif slot == SpecialConfig.RIPOSTE_MOVE then
+		return riposteOf(character)
 	elseif slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE then
 		local pose = character.poses[Fighter.States.AirDodge]
 		local stats = CombatTuning.current().dodge

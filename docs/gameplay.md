@@ -21,9 +21,9 @@ Décisions de l'utilisateur (2026-12-06) :
   à l'écran, sans sortir des limites du stage.
 - **Contrôles :** clavier et manette pour la première version jouable, tactile plus tard. Clavier : Q/D (et A/D en
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
-  J attaque ; L bouclier (tenu ; pressé en l'air : esquive aérienne) ; M saisie (; en QWERTY, L + J aussi) ; K spécial réservé à
-  la suite du combat. Manette : stick gauche ou croix déplacer, A ou Y sauter, stick ou croix vers le bas descendre ;
-  X attaque ; L1/R1 bouclier et esquive aérienne ; R2/L2 saisie (L1/R1 + X aussi) ; B spécial réservé.
+  J attaque ; L bouclier (tenu ; pressé en l'air : esquive aérienne) ; M saisie (; en QWERTY, L + J aussi) ; K spécial (haut, bas ou
+  rien tenu). Manette : stick gauche ou croix déplacer, A ou Y sauter, stick ou croix vers le bas descendre ;
+  X attaque ; L1/R1 bouclier et esquive aérienne ; R2/L2 saisie (L1/R1 + X aussi) ; B spécial.
 - **Smash (issue #28, 2026-12-06) :** pas de bouton d'attaque forte. Direction tapée et attaque dans la même courte
   fenêtre (quelques images) donnent le smash, tenu il se charge ; sinon c'est un tilt. Manette : stick gauche donné
   d'un coup, ou stick droit. Attaque en pleine course : dash attack. Détail dans `docs/combat.md`, « Entrées ».
@@ -54,6 +54,15 @@ Décisions de l'utilisateur (2026-12-06) :
   pour empêcher l'adversaire de revenir. Valeurs du préréglage A « équilibré » (choisi le 2026-12-07 parmi trois
   comparés en jeu) : portée 2,5 studs, intangible 1 s puis −0,33 s par accroche, remontée 0,5 s. Détail et mesures
   dans `docs/combat.md`.
+- **Attaques spéciales** (issue #29, décisions de l'utilisateur du 2026-12-07 ; référence : Ultimate, comportements
+  et ordres de grandeur) : chaque personnage a un **thème** qui habille ses spéciaux ; celui du Novice est le
+  **débutant Roblox classique**. Spécial neutre : une **brique 2x4 à tenons** lancée en cloche, lente et faible, qui
+  disparaît au sol (premier objet de combat qui survit au coup, réutilisable par les autres personnages). Spécial
+  haut : **uppercut qui monte sur un ressort** (façon gravity coil), coups multiples, léger contrôle horizontal, un
+  peu plus haut qu'un saut en l'air, puis **chute impuissante** ; il est rendu au sol, à l'accroche d'un rebord ou
+  par un coup reçu. Spécial bas : **contre**, une bulle bleue d'apparition brève ; touché dedans, le combattant
+  riposte plus fort que le coup reçu. Pas de spécial latéral. Poses provisoires qui rappellent le thème. Hauteur du
+  Ressort et fenêtre de la Bulle en comparaison (préréglages A/B/C). Détail et mesures dans `docs/combat.md`.
 
 Choix techniques qui en découlent :
 
@@ -110,8 +119,8 @@ Choix techniques qui en découlent :
 2. Mouvement du premier personnage.
 3. Animations provisoires branchées sur les états.
 4. Combat : coups de base, pourcentages, éjection, vies (fait, issue #17) ; bouclier (fait, issue #18) ; esquives
-   et prises (fait, issue #30) ; accroche au rebord (fait, issue #22) ; puis
-   spéciaux (issue #29), dont le spécial haut qui sert de récupération.
+   et prises (fait, issue #30) ; accroche au rebord (fait, issue #22) ; spéciaux (fait, issue #29), dont le
+   spécial haut qui sert de récupération.
 5. Personnages : format de kit en données, deuxième personnage.
 6. Partie : sélection du personnage, règles, HUD, fin de partie.
 7. Bots, puis partie avec des joueurs au hasard (matchmaking).

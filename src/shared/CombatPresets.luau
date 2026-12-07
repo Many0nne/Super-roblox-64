@@ -27,22 +27,52 @@ export type Group = {
 }
 
 local CombatPresets = {
-	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig.TUNING (force d'éjection
-	-- × 0,8 et arrêt sur image × 1, choix de l'utilisateur du 2026-12-06), dans Shared.ShieldConfig (bouclier
-	-- « équilibré », même date) et dans Shared.DefenseConfig (prises et esquives, 2026-12-07). Pour la prochaine question de ressenti, déclarer ici un groupe, par exemple :
-	-- {
-	-- 	id = "knockback",
-	-- 	title = "Force d'éjection",
-	-- 	attribute = "KnockbackPreset",
-	-- 	default = "A",
-	-- 	presets = {
-	-- 		{ id = "A", label = "réglage retenu", overrides = {} },
-	-- 		{ id = "B", label = "éjection plus forte", overrides = { knockbackScale = 1 } },
-	-- 	},
-	-- },
-	-- puis lui donner une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de
-	-- Types.Tuning, ou une table entière (`shield`, partir d'une copie de ShieldConfig.STATS).
-	groups = {} :: { Group },
+	-- Choix déjà faits, reportés dans CombatConfig.TUNING (force d'éjection × 0,8 et arrêt sur image × 1, choix de
+	-- l'utilisateur du 2026-12-06), Shared.ShieldConfig (bouclier « équilibré », même date), Shared.DefenseConfig
+	-- (prises et esquives, 2026-12-07) et Shared.LedgeConfig (rebord, 2026-12-07). En comparaison : les spéciaux
+	-- (issue #29), deux groupes. Chaque groupe a une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un
+	-- préréglage remplace un nombre de Types.Tuning, ou des champs d'une table (`special = { upRiseScale = 1.2 }`).
+	-- Mesures de chaque lettre : `lune run tools/measure-specials.luau`.
+	groups = {
+		{
+			id = "upHeight",
+			title = "Hauteur du Ressort",
+			attribute = "UpHeightPreset",
+			default = "A",
+			presets = {
+				{ id = "A", label = "un peu plus haut qu'un saut en l'air (14,2 studs)", overrides = {} },
+				{
+					id = "B",
+					label = "à peine plus haut qu'un saut en l'air (12,7 studs)",
+					overrides = { special = { upRiseScale = 0.9 } },
+				},
+				{
+					id = "C",
+					label = "nettement plus haut (17,2 studs)",
+					overrides = { special = { upRiseScale = 1.2 } },
+				},
+			},
+		},
+		{
+			id = "counterWindow",
+			title = "Fenêtre de la Bulle (contre)",
+			attribute = "CounterPreset",
+			default = "A",
+			presets = {
+				{ id = "A", label = "0,33 s (20 ticks)", overrides = {} },
+				{
+					id = "B",
+					label = "généreuse, 0,47 s (28 ticks)",
+					overrides = { special = { counterWindowScale = 1.4 } },
+				},
+				{
+					id = "C",
+					label = "stricte, 0,20 s (12 ticks)",
+					overrides = { special = { counterWindowScale = 0.6 } },
+				},
+			},
+		},
+	} :: { Group },
 }
 
 -- Cette méthode permet de retrouver un groupe par son identifiant lorsqu'un outil le demande ; nil s'il n'existe pas.
@@ -80,14 +110,23 @@ end
 
 -- Cette méthode permet de calculer les réglages globaux en vigueur lorsqu'un coup est résolu : ceux de
 -- CombatConfig, où chaque groupe applique le préréglage désigné par `selection` (identifiant de groupe -> lettre).
--- Une lettre absente ou inconnue laisse le réglage en place.
+-- Une lettre absente ou inconnue laisse le réglage en place. Un remplacement par une table ne change que les champs
+-- qu'elle donne : deux groupes peuvent régler chacun un champ de la même table (`special`).
 function CombatPresets.tuning(selection: { [string]: unknown }): Types.Tuning
 	local tuning = table.clone(CombatConfig.TUNING) :: any
 	for _, group in CombatPresets.groups do
 		local preset = CombatPresets.find(group, selection[group.id])
 		if preset then
 			for key, value in preset.overrides do
-				tuning[key] = value
+				if type(value) == "table" and type(tuning[key]) == "table" then
+					local merged = table.clone(tuning[key])
+					for field, fieldValue in value do
+						merged[field] = fieldValue
+					end
+					tuning[key] = merged
+				else
+					tuning[key] = value
+				end
 			end
 		end
 	end

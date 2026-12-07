@@ -17,7 +17,7 @@ local InputConfig = {
 		-- Saisie (bouclier + attaque la donne aussi) : M, à droite de L en AZERTY, et ; à la même place en QWERTY.
 		-- Pas I ni O : la caméra par défaut de Roblox s'en sert pour zoomer et les capte (docs/combat.md, pièges)
 		grab = { Enum.KeyCode.M, Enum.KeyCode.Semicolon },
-		-- Réservée à la suite du combat : lue, sans effet pour l'instant
+		-- Spécial (issue #29) : direction tenue pour choisir (haut, bas, sinon neutre)
 		special = { Enum.KeyCode.K },
 	},
 

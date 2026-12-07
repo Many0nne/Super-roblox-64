@@ -1,5 +1,5 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
--- roulade, saisie et projections (issue #30), attaque de remontée (issue #22), sans coup spécial. Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
+-- spéciaux (issue #29), roulade, saisie et projections (issue #30), attaque de remontée (issue #22). Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
 -- Dégâts alignés sur les ordres de grandeur du genre (issue #36) ; base et croissance de l'éjection recalculées
 -- pour le terme en dégâts de la formule, de sorte qu'un coup non chargé sorte au même pourcentage qu'avant.
@@ -335,6 +335,155 @@ local Moves: Types.MoveSet = {
 		},
 	},
 
+	-- Spéciaux (issue #29), thème du Novice : le débutant Roblox et son équipement de départ. Touche K, bouton B ;
+	-- direction tenue pour choisir. Valeurs du genre (Smash Ultimate pour les comportements et les ordres de
+	-- grandeur), conçues pour ce jeu. Mesures : `lune run tools/measure-specials.luau`.
+	-- Brique : une brique 2x4 à tenons lancée en cloche devant soi, lente et faible ; elle disparaît en touchant le
+	-- sol (une dizaine de studs plus loin sur le plat) ou une cible. Le sommet de la cloche reste à hauteur de tête :
+	-- elle touche un adversaire debout tout le long du trajet. Le coup de zonage du kit.
+	SpecialNeutral = {
+		id = "SpecialNeutral",
+		label = "Brique",
+		air = false,
+		anywhere = true,
+		startup = 12,
+		active = 2,
+		recovery = 22,
+		hitboxes = {},
+		projectile = {
+			label = "Brique",
+			spawnTick = 13,
+			x = 1.2,
+			y = 3.6,
+			vx = 14,
+			vy = 18,
+			gravity = 70,
+			maxFallSpeed = 45,
+			halfWidth = 1.5,
+			halfHeight = 0.8,
+			lifetime = 150,
+			hit = { damage = 5, angle = 45, baseKnockback = 14, knockbackGrowth = 18, hitlag = 3 },
+			-- Brique rouge de 4 × 1,2 × 2 studs (une 2x4 classique), tenons sur le dessus, qui tourne en l'air
+			visual = { kind = "Brick", size = { 4, 1.2, 2 }, color = { 196, 40, 28 }, spin = 360 },
+		},
+		pose = {
+			RightShoulder = { 150, 0, 0 },
+			RightElbow = { 20, 0, 0 },
+			LeftShoulder = { 30, 0, 0 },
+			Waist = { -15, 0, 0 },
+			LeftHip = { 25, 0, 0 },
+			RightHip = { -20, 0, 0 },
+		},
+	},
+	-- Ressort : uppercut qui monte sur un ressort (façon gravity coil). Le corps se ramasse (le ressort se
+	-- comprime), puis monte tout droit à vitesse constante, poing levé, avec un léger contrôle horizontal : un peu
+	-- plus haut qu'un saut en l'air. Trois petits coups à éjection fixe gardent la cible devant le poing, le
+	-- quatrième l'éjecte. Ensuite, chute impuissante jusqu'au sol, au rebord (il s'accroche dès la descente) ou à un
+	-- coup reçu. Le coup de récupération du kit.
+	SpecialUp = {
+		id = "SpecialUp",
+		label = "Ressort",
+		air = false,
+		anywhere = true,
+		startup = 5,
+		active = 18,
+		recovery = 18,
+		landingLag = 12,
+		helpless = true,
+		grabsLedge = true,
+		motion = {
+			-- Ramassé sur le ressort : en l'air la chute s'arrête, l'élan horizontal se perd vers le contrôle léger
+			{ from = 1, to = 5, vy = 0, drift = 8, driftAcceleration = 60 },
+			-- Montée : 45 studs/s pendant 18 ticks, puis un tiers de cette vitesse reste
+			{ from = 6, to = 23, vy = 45, drift = 8, driftAcceleration = 60, carry = 0.3 },
+		},
+		-- Dernier coup, celui qui éjecte : 4 dégâts ; les trois premiers (3 + 2 + 2) ont leur propre coup. 11 en tout
+		hit = { damage = 4, angle = 82, baseKnockback = 26, knockbackGrowth = 52, hitlag = 5 },
+		hitboxes = {
+			{
+				shape = "circle",
+				x = 1.0,
+				y = 4.4,
+				radius = 1.5,
+				from = 6,
+				to = 10,
+				group = 1,
+				hit = { damage = 3, angle = 88, baseKnockback = 0, knockbackGrowth = 0, setKnockback = 50, hitlag = 2 },
+			},
+			{
+				shape = "circle",
+				x = 0.6,
+				y = 5.8,
+				radius = 1.7,
+				from = 11,
+				to = 15,
+				group = 2,
+				hit = { damage = 2, angle = 90, baseKnockback = 0, knockbackGrowth = 0, setKnockback = 50, hitlag = 2 },
+			},
+			{
+				shape = "circle",
+				x = 0.6,
+				y = 5.8,
+				radius = 1.7,
+				from = 16,
+				to = 20,
+				group = 3,
+				hit = { damage = 2, angle = 90, baseKnockback = 0, knockbackGrowth = 0, setKnockback = 50, hitlag = 2 },
+			},
+			{ shape = "circle", x = 0.6, y = 6.2, radius = 1.9, from = 21, to = 23, group = 4 },
+		},
+		pose = {
+			RightShoulder = { 175, 0, -5 },
+			RightElbow = { 5, 0, 0 },
+			LeftShoulder = { -25, 0, 10 },
+			Waist = { -8, 0, 0 },
+			Neck = { 15, 0, 0 },
+			LeftHip = { 10, 0, 0 },
+			RightHip = { 10, 0, 0 },
+		},
+	},
+	-- Bulle : contre. Une bulle bleue d'apparition entoure le combattant le temps de la fenêtre ; un coup reçu
+	-- pendant ce temps ne fait rien et déclenche une riposte (coup de poing des deux bras devant soi) plus forte que
+	-- lui : ses dégâts × 1,3, au moins 8. Raté, la récupération est longue (punissable).
+	SpecialDown = {
+		id = "SpecialDown",
+		label = "Bulle",
+		air = false,
+		anywhere = true,
+		startup = 4,
+		active = 20,
+		recovery = 26,
+		hitboxes = {},
+		counter = {
+			multiplier = 1.3,
+			minDamage = 8,
+			startup = 5,
+			active = 3,
+			recovery = 18,
+			hit = { damage = 0, angle = 40, baseKnockback = 34, knockbackGrowth = 52, hitlag = 8 },
+			hitbox = { shape = "box", x = 2.2, y = 2.8, halfWidth = 2.4, halfHeight = 2.6 },
+			pose = {
+				RightShoulder = { 95, 0, 0 },
+				LeftShoulder = { 95, 0, 0 },
+				Waist = { -20, 0, 0 },
+				LeftHip = { 35, 0, 0 },
+				LeftKnee = { -30, 0, 0 },
+				RightHip = { -25, 0, 0 },
+			},
+		},
+		pose = {
+			Waist = { 12, 0, 0 },
+			Neck = { -8, 0, 0 },
+			LeftShoulder = { 60, 0, 35 },
+			RightShoulder = { 60, 0, -35 },
+			LeftElbow = { 60, 0, 0 },
+			RightElbow = { 60, 0, 0 },
+			LeftHip = { 20, 0, 0 },
+			RightHip = { 20, 0, 0 },
+			LeftKnee = { -30, 0, 0 },
+			RightKnee = { -30, 0, 0 },
+		},
+	},
 	-- Prises et esquive (issue #30). Roulade : depuis le bouclier + direction, 9 studs ; intangible pendant la
 	-- fenêtre active (la récupération, vulnérable, se punit). Le réglage en vigueur (Shared.DefenseConfig.DODGE)
 	-- peut allonger ou raccourcir la fenêtre intangible, la récupération compense.

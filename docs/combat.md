@@ -8,12 +8,13 @@ dernier en jeu gagne. Puis le bouclier (issue #18, section « Bouclier »), la d
 (issue #28, section « Smashes et charge »), et le terme en dégâts de la formule d'éjection, avec les dégâts du kit
 alignés sur les ordres de grandeur du genre (issue #36, section « Dégâts et éjection »), puis la roulade, l'esquive
 aérienne, la saisie et les projections (issue #30, sections « Prises » et « Esquives »), puis l'accroche au rebord
-(issue #22, section « Accroche au rebord »). Pas encore : spéciaux, bots, menus, autorité serveur du déplacement
-(issue #7). Coups, valeurs et formule d'éjection sont conçus pour ce jeu.
+(issue #22, section « Accroche au rebord »), puis les trois spéciaux (issue #29, section « Attaques spéciales »).
+Pas encore : bots, menus, autorité serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont
+conçus pour ce jeu.
 
 La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code ;
 l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu cette action parmi celles du rebord).
-18 sont remplis. La section suivante dit lesquels et ce qu'il reste.
+21 sont remplis (tous sauf `Shield`, action du moteur). La section suivante dit lesquels.
 
 ## Architecture
 
@@ -30,6 +31,8 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Shared.Combat.Shield`, `Shared.ShieldConfig` | Pur : coup bloqué, casse, taille de la bulle, réserve vue par le serveur ; réglages du bouclier |
 | `Shared.Combat.Defense`, `Shared.DefenseConfig` | Pur : portée de saisie, durée du maintien, place de la cible tenue, projection, fenêtres intangibles, maintien tenu par le serveur (matraquage compté) ; réglages des prises et des esquives |
 | `Shared.Combat.Ledge`, `Shared.LedgeConfig` | Pur : rebords d'un stage, détection de l'accroche, trajets pour quitter le rebord, intangibilité dégressive, contrôles du serveur ; réglages du rebord |
+| `Shared.Combat.Projectile` | Pur : objet lancé qui survit au coup (départ, vol, chute au sol, cible touchée, trajet rejoué par le serveur) |
+| `Shared.Combat.Special`, `Shared.SpecialConfig` | Pur : fenêtre du contre, force de la riposte, vitesse de montée du spécial haut ; réglages communs des spéciaux |
 | `Shared.Combat.Match` | Pur : vies, élimination, fin de partie, vainqueur |
 | `Shared.Combat.EjectionMeter` | Pur : relevé d'une éjection (sonde, outil de mesure) |
 | `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
@@ -38,6 +41,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Client.PoseController` | Joue les poses provisoires de tous les combattants |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
+| `Client.SpecialDisplay` | Effets des spéciaux : brique à tenons en vol, bulle bleue du contre, ressort sous les pieds |
 | `Server.CombatService` | Reçoit les annonces, les valide, calcule dégâts et éjection |
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
 | `Server.FighterSpawner` | Vie perdue hors limites, réapparition invulnérable, spectateur une fois éliminé |
@@ -64,7 +68,7 @@ Deux niveaux, donc : `Shared.Combat.Moves` tient la structure commune (`Slots`, 
 | Attaques au sol | `GroundNeutral`, `TiltForward`, `TiltUp`, `TiltDown` | implémentés |
 | | `DashAttack`, `SmashForward`, `SmashUp`, `SmashDown` | implémentés (issue #28), smashes chargeables |
 | Attaques aériennes | `AirNeutral`, `AirForward`, `AirBack`, `AirUp`, `AirDown` | implémentés |
-| Attaques spéciales | `SpecialNeutral`, `SpecialUp`, `SpecialDown` | réservés (issue #29) |
+| Attaques spéciales | `SpecialNeutral`, `SpecialUp`, `SpecialDown` | implémentés (issue #29), section « Attaques spéciales » |
 | Actions défensives et prises | `Shield` | action commune du moteur, pas un coup du kit (section « Bouclier ») ; l'esquive aérienne aussi, sans emplacement (section « Esquives ») |
 | | `DodgeRoll`, `Grab`, `ThrowForward`, `ThrowBack` | implémentés (issue #30) |
 | Rebord | `LedgeAttack` | implémenté (issue #22) : lancé par le moteur à la fin de la remontée, pas par `Moves.select` |
@@ -77,14 +81,13 @@ refuse toujours un emplacement inconnu. Un emplacement réservé mais vide se tr
 `Moves.filledSlots(kit)` donne, dans l'ordre du moveset, ceux que le kit remplit (c'est ce que parcourt
 `tools/measure-combat.luau`).
 
-Ce que la structure réserve mais que le moteur ne sait pas encore faire — à traiter avec l'issue de chaque catégorie,
-pas avant :
+Ce que les spéciaux ont ajouté au moteur (issue #29), réutilisable par les autres emplacements :
 
-- **Entrées** : les spéciaux demandent un bouton à eux (`K`, `B`, réservés).
-- **Coup qui déplace son auteur** : `Types.Move` décrit des zones, pas un déplacement imposé. Le spécial haut, qui sert
-  de récupération, en a besoin — et touche donc `Shared.Movement`.
-- **`air`** : `validate` exige que `air` soit vrai pour les seuls emplacements préfixés `Air`. Un spécial utilisable au
-  sol comme en l'air ne rentrera pas dans cette règle telle quelle.
+- **Entrées** : la touche spéciale (`K`, bouton `B`) et son tampon (`SPECIAL_BUFFER_TICKS`).
+- **Coup qui déplace son auteur** : `Types.Move.motion`, des segments de déplacement imposé (section « Attaques
+  spéciales »). La Ruée pourrait s'en servir pour une poussée propre ; elle n'a pas été touchée (ressenti validé).
+- **Au sol comme en l'air** : `air` reste réservé aux emplacements préfixés `Air` ; un spécial porte `anywhere`
+  (`Moves.validate` le réserve aux spéciaux).
 
 ## Format d'un coup
 
@@ -103,6 +106,8 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `pose` | Pose provisoire : rotation de chaque articulation en degrés |
 | `travel` | Roulade seulement : distance (studs) parcourue pendant la préparation et la fenêtre active (intangible) |
 | `holdDistance`, `pummel` | Saisie seulement : écart (studs) entre les pieds du teneur et ceux de la cible tenue ; petit coup du maintien (`startup`, `active`, `recovery`, `damage`, `hitlag`, `pose`) |
+| `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
+| `projectile`, `counter` | Spéciaux : objet lancé (`Types.ProjectileDef`), contre (`Types.Counter`) ; le coup lui-même n'a alors ni `hit` ni zone |
 
 `Moves.validate` contrôle la forme de chaque emplacement : un coup frappe (`hit` et au moins une zone), la roulade a
 `travel` et ni `hit` ni zone, la saisie a sa zone, `holdDistance` et `pummel` mais pas de `hit`, une projection a
@@ -117,13 +122,17 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 - Une zone peut porter `from` et `to` (ticks du coup pendant lesquels elle touche, par défaut toute la fenêtre active ;
   comptés sans la charge, qui les décale) et son propre `hit` (zone plus forte ou plus faible). La première zone de la
   liste qui recouvre la cible décide.
+- **Coups multiples** (issue #29) : une zone porte un `group` (1 par défaut) ; un coup touche chaque cible une fois
+  **par groupe** (`Fighter.State.struck` et le serveur retiennent les groupes). `setKnockback` donne une éjection fixe
+  (ni pourcentage, ni dégâts, ni poids, ni force globale) : elle garde la cible devant l'attaquant entre deux coups.
 
 `Moves.validate(kit)` liste les incohérences ; un test valide le kit de chaque personnage du registre.
 
 ## Kit du premier personnage (`Characters.Novice`)
 
-Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le kit remplit 18 emplacements, dont la
-roulade, la saisie, les deux projections (tableau plus bas) et l'attaque de remontée (section « Accroche au rebord »).
+Attaque : touche `J`, bouton `X` (et stick droit). Chaque coup a un rôle. Le kit remplit 21 emplacements, dont la
+roulade, la saisie, les deux projections (tableau plus bas), l'attaque de remontée (section « Accroche au rebord ») et
+les trois spéciaux, Brique, Ressort et Bulle (section « Attaques spéciales »).
 Les 13 coups :
 `GroundNeutral` (Direct), `TiltForward` (Coup d'élan), `TiltUp` (Montant), `TiltDown` (Balayage), `DashAttack` (Ruée),
 `SmashForward` (Frappe lourde), `SmashUp` (Coup de bélier), `SmashDown` (Grand balayage), `AirNeutral` (Toupie),
@@ -210,6 +219,13 @@ Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 1
 - **Esquive aérienne** : bouclier **pressé** en l'air (un bouclier tenu depuis le sol ne la déclenche pas en sautant),
   dans la direction tenue au moment de l'appui (huit directions, haut = touches de saut qui sont aussi haut). Une
   seule par passage en l'air.
+- **Spécial** (issue #29) : touche `K`, bouton `B`, au sol comme en l'air ; haut tenu le spécial haut, bas tenu le
+  spécial bas, sinon le spécial neutre (une direction de côté tourne le combattant vers elle : pas de spécial latéral).
+  Même tampon que l'attaque, passe avant un coup pressé au même moment, annule un saut en préparation (`Z` puis `K`
+  donne le Ressort depuis le sol). Haut ou bas pressé au plus `SPECIAL_LATE_TICKS` (2) ticks **après** `K` change le
+  spécial neutre lancé en spécial haut ou bas (`Moves.canUpgrade`, accepté par le serveur) : au clavier, `Z` et `K`
+  presque ensemble donnent le Ressort dans les deux ordres, sans consommer le saut en l'air. Ni depuis le bouclier, ni
+  depuis le rebord, ni pendant la chute impuissante.
 - **Pendant le maintien** : attaque = petit coup ; direction (tenue ou impulsion) vers le regard = projection avant,
   à l'opposé = projection arrière. La direction tenue au moment où la saisie attrape ne compte qu'une fois relâchée
   (sinon une saisie en marchant projetterait aussitôt). Tenu, chaque appui (attaque, saut, bouclier, saisie,
@@ -265,6 +281,10 @@ N ticks exactement).
 | `AirDodge`, `DodgeLand` | Esquive aérienne (jusqu'au bout de sa fin), récupération si elle touche le sol | Aucun |
 | `LedgeHang` | Accroché à un rebord | Les façons de le quitter (section « Accroche au rebord ») |
 | `LedgeClimb`, `LedgeRoll`, `LedgeJump` | Remontée (aussi avant l'attaque de remontée), roulade de remontée, le temps de se hisser avant le saut | Aucun ; trajet imposé |
+| `Helpless` | Chute impuissante après le spécial haut, jusqu'au sol, au rebord ou à un coup reçu | Dérive seulement |
+| `Riposte` | Riposte d'un contre qui a pris un coup | Aucun ; immobile (en l'air, ne tombe pas) |
+
+Un spécial en cours porte le nom `Attack` au sol et `AirAttack` en l'air, selon l'endroit où il se trouve à ce tick.
 
 Un tick (`Fighter.step`), dans l'ordre :
 
@@ -274,11 +294,12 @@ Un tick (`Fighter.step`), dans l'ordre :
 4. **Tenu**, puis **libéré** (`releaseLag`), puis **il tient** (petit coup, projection).
 5. **Étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
 6. **Récupération d'atterrissage** (`landingLag`, après un coup aérien ou une esquive).
-7. **Esquive aérienne** en cours.
+7. **Esquive aérienne** en cours, puis **riposte** d'un contre, puis **chute impuissante**.
 8. **Baisse du bouclier** (relâché sans saut).
 9. **Coup** en cours, sinon **bouclier** tenu (saut excepté ; roulade ou saisie depuis le bouclier), sinon esquive
-   aérienne (bouclier pressé en l'air), sinon saisie, sinon départ d'un coup si le tampon est ouvert. Un coup au sol
-   s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage.
+   aérienne (bouclier pressé en l'air), sinon saisie, sinon spécial, sinon départ d'un coup si le tampon est ouvert.
+   Un coup au sol s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage ;
+   un spécial continue (sauf le Ressort, qui s'arrête à l'atterrissage).
 10. Sinon **déplacement libre** (`Movement.step`).
 11. **Rebord** : après la prise (point 4), accroché (ou en train de le quitter) ; et en fin
     de tick, un combattant libre (ou en esquive aérienne) qui passe à portée d'un rebord libre en tombant s'y accroche.
@@ -614,6 +635,143 @@ client annonce `ledge` (sorte, bloc, côté) à chaque accroche et à chaque fa�
   n'y a plus rien) : pose (`Client.PoseController`), cible ignorée pendant l'intangibilité, non saisissable
   accrochée, rebord bloqué tant que la sorte est `Hang`.
 
+## Attaques spéciales
+
+Issue #29. Référence de genre : Super Smash Bros Ultimate ; on en reprend les comportements et les ordres de
+grandeur, jamais les valeurs ni le kit d'un personnage. Décisions de l'utilisateur (2026-12-07) : chaque personnage a
+un **thème** qui habille ses spéciaux ; celui du Novice est le **débutant Roblox classique** (son équipement de
+départ). Poses provisoires, mais qui rappellent le thème (#12 pour les animations). Touche `K`, bouton `B`, direction
+tenue pour choisir (section « Entrées »).
+
+| Emplacement | Nom | Entrée | Prép. / active / récup. | Ce qu'il fait |
+|---|---|---|---|---|
+| `SpecialNeutral` | Brique | `K` | 12 / 2 / 22 (0,60 s) | Lance au tick 13 une brique 2x4 à tenons, en cloche, lente (14 studs/s) et faible (5 dégâts, 45°) |
+| `SpecialUp` | Ressort | haut + `K` | 5 / 18 / 18 | Uppercut qui monte sur un ressort : 4 coups (3 + 2 + 2 + 4 = 11 dégâts), +14,2 studs, puis chute impuissante |
+| `SpecialDown` | Bulle | bas + `K` | 4 / 20 / 26 (0,83 s) | Contre : bulle bleue d'apparition ticks 5 à 24 ; touché dedans, riposte de dégâts reçus × 1,3 (au moins 8) |
+
+### Ressort (spécial haut) : déplacement imposé et chute impuissante
+
+- **Déplacement imposé** (`Types.Motion`, générique) : pendant les ticks `from` à `to` d'un segment, la gravité ne
+  s'applique pas, `vy` est tenue (un vy positif fait décoller), la vitesse horizontale est imposée (`vx`) ou menée
+  par la direction tenue vers ±`drift` (contrôle léger) ; au dernier tick, `carry` × vy reste, puis la gravité
+  reprend (`Fighter` : `stepMotion`). Ressort : ticks 1 à 5 ramassé sur le ressort (en l'air la chute s'arrête),
+  ticks 6 à 23 montée à 45 studs/s (× `upRiseScale` du réglage en vigueur), dérive ±8 studs/s (accélération 60),
+  un tiers de la vitesse gardé à la fin.
+- **Coups multiples** : zones des groupes 1 à 4, fenêtres contiguës (ticks 6-10, 11-15, 16-20, 21-23). Les trois
+  premiers ont une éjection fixe (`setKnockback` 50 studs/s vers le haut) : la cible monte avec l'attaquant ; le
+  quatrième (4 dégâts, 82°, 26 + 52) l'éjecte.
+- **Chute impuissante** (`helpless`) : fini en l'air, le combattant passe en `Helpless` : il dérive avec la direction
+  tenue, mais ni saut, ni coup, ni spécial, ni esquive, ni chute rapide. Elle s'arrête **au sol** (récupération de
+  `HELPLESS_LANDING_TICKS`, 10 ticks), **à l'accroche d'un rebord**, ou **quand il subit un coup** : c'est la
+  recharge du spécial haut (décision de l'utilisateur). Atterri pendant le Ressort lui-même (sur une plateforme), il
+  s'arrête avec `landingLag` (12 ticks).
+- **Rebord** (`grabsLedge`) : pendant la récupération du Ressort (en redescente) comme pendant la chute impuissante,
+  il s'accroche au rebord. Ressort lancé sous le bloc du stage : il bute contre le dessous et tombe (retour raté,
+  comme dans le genre ; relevé en jeu au bord gauche).
+
+### Brique (spécial neutre) : objet de combat qui survit au coup
+
+`Shared.Combat.Projectile`, en fonctions pures, réutilisable par tout personnage (définition en données,
+`Types.ProjectileDef`, sous `projectile` dans le coup) : départ devant le lanceur au tick `spawnTick`, vol tick par
+tick (gravité, chute maximale), disparition en touchant le dessus d'un bloc (plateforme traversable comprise : « au
+sol »), le côté ou le dessous d'un bloc plein, une cible, les limites d'éjection, ou au bout de `lifetime`. Brique :
+part à 1,2 stud devant et 3,6 au-dessus des pieds, 14 studs/s vers l'avant et 18 vers le haut, gravité 70 ; le sommet
+de la cloche reste à hauteur de tête (test « vole en cloche… ») : elle touche un adversaire debout tout le long du
+trajet. Une première version (départ à 4,2 studs, 22 vers le haut) passait au-dessus d'une cible à 6 studs.
+
+- Le client du lanceur fait voler ses objets (`Client.CombatController`) et signale le premier qu'un objet touche
+  (`projectileHit`) ; le lanceur n'est pas figé (l'objet vole seul), la cible subit l'arrêt sur image.
+- Le serveur retient chaque objet à l'annonce du coup (pieds du lanceur, regard, heure de départ) et **rejoue son
+  trajet** (`Projectile.reaches`) : il accepte un coup si l'objet a pu toucher la cible là où il la voit, à
+  `WINDOW_TOLERANCE_TICKS` (12) et `RANGE_TOLERANCE` (8 studs) près ; un objet ne touche qu'une fois. Un coup remplacé
+  ou interrompu avant le départ de l'objet ne lance rien.
+- Les autres clients rejouent l'objet depuis l'annonce du coup (`CombatMove`) et le retirent quand le serveur écrit
+  `CombatProjectileHit` sur le lanceur.
+- Bouclier levé : la brique est bloquée (coup bloqué ordinaire) et disparaît.
+
+### Bulle (spécial bas) : contre
+
+- **Fenêtre** : la fenêtre active du coup (ticks 5 à 24, 0,33 s), × `counterWindowScale` du réglage en vigueur
+  (bornée par la durée du coup, qui ne change pas : `Special.counterWindow`).
+- **Contré** : un coup reçu dans la fenêtre ne fait rien (ni dégâts, ni éjection, ni arrêt sur image pour le
+  contreur ; l'attaquant, lui, s'est figé). Le contreur se tourne vers l'attaquant et **riposte**
+  (`Types.Counter`) : 5 ticks de préparation, 3 actifs, 18 de récupération, intangible jusqu'à la fin de la fenêtre
+  active ; dégâts = dégâts reçus × 1,3, au moins 8 (`Special.riposteHit`), éjection 40°, 34 + 52.
+- **C'est le serveur qui riposte** : il juge le contre (fenêtre annoncée au départ du coup, `COUNTER_TOLERANCE_TICKS`
+  de retard toléré, ou la simulation du mannequin), envoie `counter` au contreur (sa simulation joue la riposte,
+  `Fighter.applyCounter`), écrit `CombatMove` = `numéro:Riposte`, puis applique lui-même la riposte `startup` ticks
+  plus tard si l'attaquant est encore dans la zone de la riposte (boîte de 4,8 × 5,2 studs devant, marge de portée
+  comprise). Une brique contrée déclenche la riposte, qui ne touche son lanceur que s'il est à portée.
+- Une saisie n'est pas contrée. Un coup d'un tiers pendant la riposte l'annule.
+
+### Rendu provisoire (`Client.SpecialDisplay`, thème du débutant Roblox)
+
+- **Brique** : bloc rouge de 4 × 1,2 × 2 studs avec ses 8 tenons, qui tourne dans le plan (360°/s).
+- **Bulle** : boule de matière `ForceField` bleue (la bulle d'apparition de Roblox) de 3,4 studs de rayon, avec un
+  voile bleu translucide à l'intérieur : vue de profil, la matière `ForceField` seule ne montrait qu'un contour à
+  peine visible (relevé en jeu). Plus claire pendant la riposte.
+- **Ressort** : cinq spires métalliques sous les pieds, comprimées pendant la préparation, détendues pendant la
+  montée.
+- Poses : Brique (bras lancé par-dessus l'épaule), Ressort (poing levé), Bulle (garde, bras croisés), riposte (coup
+  des deux bras), `Helpless` (bras en l'air, corps relâché).
+
+### Comparer des réglages en jeu (issue #29)
+
+Deux groupes de `Shared.CombatPresets`, sur `Types.Tuning.special` (facteurs appliqués au kit), touches `V` et `N` ;
+`lune run tools/measure-specials.luau` mesure chaque lettre.
+
+| Groupe (touche) | A (en place) | B | C |
+|---|---|---|---|
+| Hauteur du Ressort (`V`) | × 1 : +14,2 studs | × 0,9 : +12,7 studs | × 1,2 : +17,2 studs |
+| Fenêtre de la Bulle (`N`) | × 1 : 20 ticks (0,33 s) | × 1,4 : 28 ticks (0,47 s) | × 0,6 : 12 ticks (0,20 s) |
+
+Une fois le choix fait, reporter le facteur dans le kit (vitesse de montée du Ressort, fenêtre active de la Bulle),
+laisser `SpecialConfig.SPECIAL` à 1 et retirer les groupes et leurs touches.
+
+### Mesures
+
+`lune run tools/measure-specials.luau` (simulation) :
+
+| Mesure | Valeur |
+|---|---|
+| Ressort, hauteur gagnée (en l'air au repos comme depuis le sol) | +14,15 studs (A), +12,67 (B), +17,16 (C) ; saut en l'air : +11,44 |
+| Ressort, sommet / chute impuissante | sommet 0,48 s après l'appui, chute impuissante à 0,70 s |
+| Ressort, direction tenue tout du long | 3,8 studs parcourus jusqu'au sommet (4,2 en C) |
+| Ressort, coups multiples sur une cible debout à 1,5 stud | 4 coups sur 4, 11 dégâts ; éloignement 11,4 / 12,9 / 26,6 studs à 0 / 50 / 100 % |
+| Brique, debout sur le sol | part 0,22 s après l'appui ; tombe à 10,1 studs des pieds du lanceur après 0,63 s ; sommet du centre à 5,8 studs |
+| Brique sur une cible inerte | 0 % : 1,3 stud ; 50 % : 3,0 ; 100 % : 5,6 (15, 22, 30 studs/s ; étourdi 14, 17, 21 ticks) |
+| Bulle | fenêtre ticks 5 à 24 (A, 0,33 s), 5 à 32 (B), 5 à 16 (C) ; coup de 0,83 s ; riposte 0,43 s, intangible 0,13 s |
+| Riposte, cible inerte au centre | Direct reçu (riposte 8) : 8,9 / 23,6 studs / sortie à 100 % ; Coup d'élan (16,9) : 14,9 / 32,9 / sortie ; Frappe lourde (22,1) : 19,1 / 39,5 / sortie |
+
+Distance maximale au bord (studs, pieds → bord) depuis laquelle on revient, parti au repos en l'air, direction du
+stage tenue, au meilleur moment (même méthode que `tools/measure-ledge.luau`) :
+
+| Préréglage | +10 : saut | +10 : Ressort seul | +10 : saut + Ressort | 0 : saut | 0 : Ressort seul | 0 : saut + Ressort | −10 : saut | −10 : Ressort seul | −10 : saut + Ressort |
+|---|---|---|---|---|---|---|---|---|---|
+| A | 26,9 | 24,7 | 40,8 | 22,8 | 20,2 | 36,7 | 18,0 | 15,6 | 32,2 |
+| B | 26,9 | 23,6 | 39,8 | 22,8 | 19,5 | 35,6 | 18,0 | 14,7 | 31,6 |
+| C | 26,9 | 26,3 | 42,3 | 22,8 | 22,0 | 38,3 | 18,0 | 17,7 | 34,1 |
+
+À hauteur du sol, le saut en l'air puis le Ressort ramènent de 36,7 studs du bord, contre 22,8 au saut seul et 33,1
+au saut + esquive aérienne (section « Accroche au rebord »).
+
+En jeu (playtest Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
+
+| Vérification | Résultat |
+|---|---|
+| `Z` puis `K` (20 ms) depuis la plateforme basse | Ressort parti du sol : +14,31 studs (A), +13,00 (B), +17,44 (C), `Helpless` puis `AttackLand` à l'atterrissage |
+| Bord droit : sorti à 11,4 studs du bord et 12 sous le sol, saut en l'air puis Ressort | revenu sur le stage, posé à x = 32,9 |
+| Bord gauche : sorti à 15,8 studs et 22 sous le sol, saut en l'air puis Ressort | accroché au rebord pendant la redescente du Ressort (avant la chute impuissante), puis remontée |
+| Bord gauche, Ressort lancé 16 studs sous le sol, sous le bloc | bute contre le dessous du stage, chute impuissante, vie perdue (retour raté attendu) |
+| Brique sur le mannequin à 8,3 studs | « Brique de manyonne sur Mannequin à 0 % : 0 % -> 5 % », 14,9 studs/s à 45°, 1,3 stud : comme la simulation |
+| Mannequin en contre (`F`), Direct du joueur dans la fenêtre | « coup de 3.0 dégâts annulé, riposte de 8.0 dégâts », joueur 13 → 21 %, éjecté de 12,3 studs |
+| Mannequin en attaque (`F`), Bulle du joueur | Coup d'élan annulé, riposte de 16,9 : mannequin 0 → 16,9 %, 45,3 studs/s, 14,9 studs (simulation : 14,9) ; état `Riposte` côté client |
+| Touches `V`, `N`, `F` pressées au clavier simulé | changent le préréglage (bandeau) et le comportement du mannequin |
+
+Non vérifié en jeu : la manette (`B`), deux joueurs réels (brique et Ressort vus d'un autre client, latence), les coups
+multiples du Ressort sur une cible réelle (le mannequin, simulé par le serveur, n'a pas été pris dans le Ressort
+pendant ces essais ; couvert par les tests Lune et l'outil de mesure).
+
 ## Vies et partie
 
 Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
@@ -656,6 +814,8 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | serveur → client | `release` | à l'un ou l'autre : prise finie sans projection (poussée x, ticks sans contrôle) |
 | client → serveur | `ledge` | accroche (`Hang`) ou façon de quitter le rebord (`Climb`, `Roll`, `Attack`, `Jump`, `Drop`), bloc, côté |
 | serveur → client | `ledgeRefused` | à celui qui s'est accroché à un rebord déjà tenu (annonces croisées) : bloc, côté |
+| client → serveur | `projectileHit` | modèle de la cible touchée par l'un de ses objets (issue #29) |
+| serveur → client | `counter` | à celui dont le contre a pris un coup : regard de la riposte (issue #29) |
 
 Déroulé : le client de l'attaquant simule son coup, cherche à chaque tick les cibles que recouvrent ses zones (là où
 il les voit), se fige tout de suite (arrêt sur image) et envoie `hit`. Le serveur valide, ajoute les dégâts, calcule
@@ -683,7 +843,8 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
-rebord »).
+rebord »). Spéciaux (issue #29) : `CombatMove` = `numéro:Riposte` quand un contre riposte, et `CombatProjectileHit`
+(`numéro`) sur le lanceur quand l'un de ses objets touche.
 
 **Limites restantes** (à lever avec l'autorité serveur du déplacement, issue #7) :
 
@@ -707,6 +868,13 @@ rebord »).
 - La cible tenue est placée d'après la position du teneur vue par le serveur au moment de la saisie : une saisie
   en glissant (depuis une course) peut placer la cible à une fraction de stud de là où le teneur s'est arrêté chez
   lui.
+- Le serveur ne sait pas qui est au sol ni en chute impuissante (issue #7) : il n'empêche pas un client modifié de
+  relancer le Ressort sans attendre le sol (seul l'écart minimal entre deux coups compte). Le déplacement restant
+  simulé par le client, cela ne lui donne rien qu'il n'ait déjà.
+- Coups multiples du Ressort entre deux joueurs : l'attaquant voit la cible là où la réplication la montre ; avec de
+  la latence, la cible montée par un petit coup peut paraître en retard et les coups suivants la manquer.
+- La riposte d'un contre part à l'arrivée du coup au serveur : le contreur la voit commencer un aller-retour réseau
+  après le coup reçu.
 
 ## Poses provisoires
 
@@ -729,6 +897,7 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît ; saisi, il reste tenu toute la durée du maintien (il ne matraque pas) |
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
+| `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien, `attack` (un Coup d'élan vers le joueur le plus proche toutes les 1,5 s, ses coups jugés par le serveur), `counter` (sa Bulle toutes les 1,5 s) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups validés ou refusés, coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
@@ -749,11 +918,12 @@ réglages du bouclier). Le bandeau du haut de l'écran les affiche avec leur tou
 `Client.Debug.PresetSwitcher`). `A` est le réglage en place ; une fois le choix fait, reporter la valeur dans
 `CombatConfig.TUNING` ou `Shared.ShieldConfig` (ou dans les coups) et **retirer le groupe et sa touche**.
 
-**Aucun groupe en ce moment** : tous les choix sont faits, le bandeau ne montre rien (sauf un groupe de mouvement
-actif, `docs/movement.md`). La mécanique reste en place pour la prochaine question de ressenti
-(`Server.Debug.PresetService` crée toujours le RemoteEvent `DebugPreset`, `Shared.CombatTuning` résout une liste vide en
-`CombatConfig.TUNING`) ; un test la vérifie avec un groupe d'essai. Touches libres déjà utilisées et sans conflit :
-`V`, `B`, `N`. `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage avant de le retenir. Les
+**En comparaison : les spéciaux** (issue #29), touches `V` (hauteur du Ressort) et `N` (fenêtre de la Bulle),
+section « Attaques spéciales ». Un préréglage peut ne remplacer que des champs d'une table (`special = {
+upRiseScale = 1.2 }`) : deux groupes règlent ainsi chacun un champ de la même table. Sans groupe, le bandeau ne
+montre rien (sauf un groupe de mouvement actif, `docs/movement.md`) ; `Shared.CombatTuning` résout une liste vide en
+`CombatConfig.TUNING`, un test le vérifie avec un groupe d'essai. Touche libre déjà utilisée et sans conflit : `B`
+(au clavier ; le bouton `B` de la manette est le spécial, un autre `KeyCode`). `lune run tools/measure-combat.luau Novice groupe=B` mesure un préréglage avant de le retenir. Les
 facteurs de `Shared.DefenseConfig` (`rangeScale`, `throwScale`, `rollIntangibleScale`, à 1) permettent à un futur
 préréglage de moduler les valeurs du kit sans le recopier.
 
@@ -1100,16 +1270,17 @@ pour un autre, intangibilité vue d'un autre client).
   dégâts d'un coup change aussi sa puissance ; pour garder sa sortie, recalculer base et croissance (« Dégâts et
   éjection »). Ordres de grandeur des dégâts : ceux du kit `Novice` (tilts 10 à 14, smashes 16 à 18, aériens 9 à 15).
 - **Ajouter une zone** à un coup : une ligne dans `hitboxes`, placée dans la liste selon sa priorité.
-- **Remplir un emplacement réservé** (spécial) : l'ajouter à `Moves.REQUIRED`, dire dans
-  `Moves.select` quelles entrées le donnent, puis l'écrire dans le kit de chaque personnage — un emplacement exigé
-  mais absent fait échouer le test du registre. L'emplacement lui-même est déjà dans `Moves.Slots` et
-  `Moves.BY_CATEGORY` : voir « Structure du moveset » pour ce qui manque au moteur avant de pouvoir le remplir.
+- **Spéciaux d'un nouveau personnage** : les trois emplacements sont exigés. Le moteur sait faire un déplacement
+  imposé (`motion`), une chute impuissante (`helpless`), l'accroche pendant la récupération (`grabsLedge`), des coups
+  multiples (`group`, `setKnockback`), un objet lancé (`projectile`, rendu par sa `visual.kind` dans
+  `Client.SpecialDisplay` : une nouvelle sorte d'objet y demande son dessin) et un contre (`counter`). Un comportement
+  hors de ces briques demande d'étendre le moteur, de façon générique.
 - **Nouvelle catégorie ou nouvel emplacement hors structure** : la structure est arrêtée (issue #27). En sortir se
   décide avec l'utilisateur, pas en passant.
 - **Nouveau personnage** : `moves` (roulade, saisie et projections comprises), `hurtbox` et `poses` dans sa table
   (`Characters.Types.Character`), poses des états `Hold`, `Held`, `GrabRelease`, `AirDodge`, `Helpless`,
   `DodgeLand` et celles du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`) comprises, et
-  l'attaque de remontée (`LedgeAttack`) dans son kit. Le moteur ne change pas.
+  l'attaque de remontée (`LedgeAttack`) et les trois spéciaux dans son kit. Le moteur ne change pas.
 
 ## Pièges
 
@@ -1192,9 +1363,9 @@ pour un autre, intangibilité vue d'un autre client).
 
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
-- **Le retour vers le stage reste court** : un saut en l'air, 19 studs/s en l'air, l'esquive aérienne et l'accroche
-  au rebord. Parti au repos à hauteur du sol, on revient d'au plus 22,7 studs du bord (33,1 avec l'esquive) au
-  préréglage A, contre 16,6 (27,2) sans accroche. Le spécial haut (issue #29) reste le vrai moyen de récupération.
+- **Retour vers le stage** : un saut en l'air, 19 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le
+  Ressort (issue #29). Parti au repos à hauteur du sol, on revient d'au plus 22,7 studs du bord au saut seul, 33,1
+  avec l'esquive, 36,7 avec le Ressort (section « Attaques spéciales »).
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
 - **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas de poussée pour l'attaquant qui frappe un
@@ -1203,6 +1374,7 @@ pour un autre, intangibilité vue d'un autre client).
   travers du teneur (pas de pivot de la cible avant le lancer) ; pas d'esquive sur place au sol (spot dodge).
 - **Ruée** : elle glisse sur l'élan de la course au freinage du sol (2 studs environ), sans poussée propre : le format
   d'un coup ne sait pas déplacer son auteur.
-- **4 emplacements du moveset sur 22 sont vides** (les trois spéciaux ; `Shield` reste vide, le bouclier venant du moteur) : voir
-  « Structure du moveset ». Conséquence la plus lourde en jeu : sans spécial haut, un combattant éjecté n'a aucun
-  moyen de récupération au-delà de son saut en l'air.
+- **`Shield` reste le seul emplacement vide du moveset** : le bouclier vient du moteur.
+- **Spéciaux** : pas de limite au nombre de briques en vol (la durée du coup, 0,60 s, et le vol d'une brique sur le
+  plat, 0,63 s, en laissent au plus deux à la fois) ; la riposte du contre ne se déclenche pas sur une saisie ; les
+  autres clients ne voient pas la pose de la chute impuissante (elle n'est pas annoncée par le serveur).

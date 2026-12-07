@@ -148,8 +148,7 @@ Moves.THROWS = table.freeze({
 })
 
 -- Emplacements qu'un kit doit remplir aujourd'hui : les attaques au sol (dash attack et smashes compris, issue #28)
--- et aériennes, la roulade, la saisie et les deux projections (issue #30), sans spécial. Les spéciaux sont réservés
--- mais encore vides (issue #29). Le bouclier (`Shield`) n'est pas un coup du kit : c'est une action commune du
+-- et aériennes, les trois spéciaux (issue #29), la roulade, la saisie et les deux projections (issue #30). Le bouclier (`Shield`) n'est pas un coup du kit : c'est une action commune du
 -- moteur (Shared.Combat.Fighter, réglages dans Shared.ShieldConfig), comme l'esquive aérienne
 -- (Shared.DefenseConfig), qui n'a pas d'emplacement. L'attaque de remontée (issue #22) est exigée : chaque
 -- personnage peut s'accrocher au rebord.
@@ -167,6 +166,9 @@ Moves.REQUIRED = table.freeze({
 	Slots.AirBack,
 	Slots.AirUp,
 	Slots.AirDown,
+	Slots.SpecialNeutral,
+	Slots.SpecialUp,
+	Slots.SpecialDown,
 	Slots.DodgeRoll,
 	Slots.Grab,
 	Slots.ThrowForward,
@@ -175,7 +177,7 @@ Moves.REQUIRED = table.freeze({
 })
 
 -- Cette méthode permet de savoir si un coup frappe avec ses zones lorsqu'on cherche des cibles ou qu'on le mesure :
--- il a de quoi infliger et au moins une zone (pas la roulade, la saisie ni une projection).
+-- il a de quoi infliger et au moins une zone (pas la roulade, la saisie, une projection, un objet lancé ni un contre).
 function Moves.strikes(move: Move): boolean
 	return move.hit ~= nil and #move.hitboxes > 0
 end
@@ -252,8 +254,12 @@ function Moves.chargedHit(hit: Types.Hit, charge: number?): Types.Hit
 end
 
 -- Cette méthode permet de savoir si un coup déjà lancé peut être remplacé par un autre lorsqu'une impulsion de
--- direction arrive juste après l'attaque : le Direct, encore en préparation, devient le smash de cette direction.
+-- direction arrive juste après l'attaque : le Direct, encore en préparation, devient le smash de cette direction ;
+-- le spécial neutre devient le spécial haut ou bas (issue #29 : au clavier, haut est aussi le saut).
 function Moves.canUpgrade(fromSlot: string, toSlot: string): boolean
+	if fromSlot == Slots.SpecialNeutral then
+		return toSlot == Slots.SpecialUp or toSlot == Slots.SpecialDown
+	end
 	return fromSlot == Slots.GroundNeutral and Moves.CHARGEABLE[toSlot] == true
 end
 
@@ -264,8 +270,47 @@ function Moves.minimumInterval(move: Move, charge: number?): number
 	local duration = Moves.duration(move, charge)
 	if move.air then
 		return math.min(duration, move.landingLag or 0)
+	elseif move.anywhere and move.landingLag then
+		-- Spécial arrêté par l'atterrissage (spécial haut sur une plateforme) : sa récupération au sol
+		return math.min(duration, move.landingLag)
 	end
 	return duration
+end
+
+-- Cette méthode permet de donner le groupe d'une zone lorsqu'on retient les cibles déjà touchées : une cible n'est
+-- touchée qu'une fois par groupe (coups multiples), 1 par défaut.
+function Moves.groupOf(hitbox: Hitbox): number
+	return hitbox.group or 1
+end
+
+-- Cette méthode permet de trouver le segment de déplacement imposé d'un coup à un tick donné (charge non comprise)
+-- lorsque son auteur avance d'un tick ; nil s'il n'y en a pas.
+function Moves.motionAt(move: Move, tick: number): Types.Motion?
+	local motion = move.motion
+	if not motion then
+		return nil
+	end
+	for _, segment in motion do
+		if tick >= segment.from and tick <= segment.to then
+			return segment
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de choisir le spécial et le sens du regard lorsque la touche spéciale est pressée, au sol
+-- comme en l'air : haut tenu le spécial haut, bas tenu le spécial bas, sinon le spécial neutre. Il n'y a pas de
+-- spécial latéral : une direction de côté tourne le combattant vers elle (neutre et haut), le spécial neutre part
+-- donc dans la direction tenue.
+function Moves.selectSpecial(moveX: number, up: boolean, down: boolean, facing: number): (string, number)
+	local direction = if moveX > 0 then 1 elseif moveX < 0 then -1 else 0
+	local turned = if direction ~= 0 then direction else facing
+	if up then
+		return Slots.SpecialUp, turned
+	elseif down then
+		return Slots.SpecialDown, facing
+	end
+	return Slots.SpecialNeutral, turned
 end
 
 -- Cette méthode permet de choisir le coup et le sens du regard lorsque l'attaque est pressée : au sol ou en l'air,
@@ -274,7 +319,7 @@ end
 -- `running` : il courait au tick précédent ; avec la direction de sa course tenue, c'est la dash attack. `tap` :
 -- impulsion de direction faite avec l'attaque (dans la fenêtre du smash) ; au sol elle donne le smash de sa
 -- direction, quelles que soient les directions tenues ; en l'air, celle du stick d'attaque dirige le coup aérien.
--- Les spéciaux demandent un bouton à eux (issue #29).
+-- Les spéciaux ont leur bouton (Moves.selectSpecial).
 function Moves.select(
 	grounded: boolean,
 	moveX: number,
@@ -359,6 +404,9 @@ local function validateHitbox(problems: { string }, name: string, move: Move, hi
 	if hitbox.hit then
 		validateHit(problems, name, hitbox.hit)
 	end
+	if hitbox.group and (hitbox.group < 1 or hitbox.group ~= math.floor(hitbox.group)) then
+		table.insert(problems, name .. " : groupe de coups multiples invalide")
+	end
 end
 
 -- Cette méthode permet de noter les incohérences d'une pose (articulation inconnue, nombre de valeurs) lorsqu'un
@@ -370,6 +418,43 @@ local function validatePose(problems: { string }, name: string, pose: Types.Pose
 		elseif #values ~= 3 and #values ~= 6 then
 			table.insert(problems, name .. " : la pose de " .. joint .. " attend 3 ou 6 nombres")
 		end
+	end
+end
+
+-- Cette méthode permet de noter les incohérences des propriétés des spéciaux (déplacement imposé, objet lancé,
+-- contre) lorsqu'un kit est contrôlé : segments dans la durée du coup, objet qui part pendant le coup et qui a de
+-- quoi infliger, contre complet.
+local function validateSpecial(problems: { string }, name: string, move: Move)
+	local duration = Moves.duration(move)
+	local motion: { Types.Motion } = move.motion or {}
+	for index, segment in motion do
+		if segment.from < 1 or segment.from > segment.to or segment.to > duration then
+			table.insert(problems, string.format("%s segment %d : hors de la durée du coup", name, index))
+		end
+		if segment.drift and (segment.drift < 0 or (segment.driftAcceleration or 0) <= 0) then
+			table.insert(problems, string.format("%s segment %d : dérive sans accélération", name, index))
+		end
+	end
+	local projectile = move.projectile
+	if projectile then
+		if projectile.spawnTick < 1 or projectile.spawnTick > duration then
+			table.insert(problems, name .. " : l'objet part hors de la durée du coup")
+		end
+		if projectile.halfWidth <= 0 or projectile.halfHeight <= 0 or projectile.lifetime < 1 then
+			table.insert(problems, name .. " : objet sans taille ou sans durée de vie")
+		end
+		validateHit(problems, name .. " objet", projectile.hit)
+	end
+	local counter = move.counter
+	if counter then
+		if counter.startup < 1 or counter.active < 1 or counter.recovery < 0 then
+			table.insert(problems, name .. " : durées de la riposte invalides")
+		end
+		if counter.multiplier < 1 or counter.minDamage < 0 then
+			table.insert(problems, name .. " : la riposte doit être au moins aussi forte que le coup reçu")
+		end
+		validateHit(problems, name .. " riposte", counter.hit)
+		validatePose(problems, name .. " riposte", counter.pose)
 	end
 end
 
@@ -414,6 +499,14 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 		if zones > 0 then
 			table.insert(problems, name .. " : une projection n'a pas de zone")
 		end
+	elseif move.projectile or move.counter then
+		-- Objet lancé ou contre : ce sont eux qui infligent, pas le coup
+		if move.hit or zones > 0 then
+			table.insert(problems, name .. " : un coup qui lance un objet ou contre n'a ni coup ni zone")
+		end
+		if move.projectile and move.counter then
+			table.insert(problems, name .. " : objet lancé et contre à la fois")
+		end
 	else
 		if not move.hit then
 			table.insert(problems, name .. " : le coup n'inflige rien")
@@ -427,6 +520,10 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 	end
 	if slot ~= Slots.DodgeRoll and move.travel then
 		table.insert(problems, name .. " : distance réservée à la roulade")
+	end
+	-- Au sol comme en l'air : réservé aux spéciaux (les autres emplacements disent par leur nom où ils servent)
+	if move.anywhere and Moves.CATEGORY_OF[slot] ~= Moves.Categories.Special then
+		table.insert(problems, name .. " : au sol comme en l'air réservé aux spéciaux")
 	end
 end
 
@@ -478,6 +575,7 @@ function Moves.validate(moves: Types.MoveSet): { string }
 			table.insert(problems, name .. " : récupération d'atterrissage négative")
 		end
 		validateShape(problems, name, key, move)
+		validateSpecial(problems, name, move)
 		if move.hit then
 			validateHit(problems, name, move.hit)
 		end

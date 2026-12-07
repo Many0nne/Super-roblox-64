@@ -265,13 +265,12 @@ return function(T, Loader)
 						local current = CombatConfig.TUNING[key]
 						T.expect(current ~= nil, key .. " n'est pas un réglage")
 						T.expectEqual(type(value), type(current), key)
-						-- Table de réglages (bouclier) : remplacée entière, avec les mêmes clés et des nombres
+						-- Table de réglages (bouclier, spéciaux) : seuls les champs donnés sont remplacés, des champs
+						-- connus et du même type
 						if type(current) == "table" then
-							for name, number in current do
-								T.expectEqual(type(value[name]), type(number), key .. "." .. name)
-							end
-							for name in value do
+							for name, field in value do
 								T.expect(current[name] ~= nil, key .. "." .. name .. " inconnu")
+								T.expectEqual(type(field), type(current[name]), key .. "." .. name)
 							end
 						end
 					end

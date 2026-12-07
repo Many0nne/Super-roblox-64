@@ -241,6 +241,9 @@ local function addPlayer(player: Player, stage: Types.Stage)
 			ledgeRefused = function(platform, side)
 				CombatService.sendLedgeRefused(player, platform, side)
 			end,
+			countered = function(facing)
+				CombatService.sendCounter(player, facing)
+			end,
 		}, player)
 	end
 	FighterSpawner.spawn(player, stage)
