@@ -92,9 +92,13 @@ Rubrique « Trouvé » du compte rendu : chaque point qui mérite une tâche à 
     l'utilisateur par une question et attendre sa réponse.
   - La connexion applique le patch de Rojo sans confirmation : une instance ajoutée à la main dans Studio y est supprimée.
 - Nettoyage : `.\scripts\sr64-worktree-cleanup.ps1 -DryRun` liste ce qui serait supprimé ; sans `-DryRun` il confirme
-  chaque suppression (`-Confirm:$false` pour automatiser). PR mergée → Rojo arrêté, Studio libéré, worktree et branche
-  locale supprimés ; PR fermée → idem sauf la branche ; PR ouverte ou absente → rien. Refus (jamais de force) si
-  modifications non commitées ou commits postérieurs au merge. Les worktrees de T3 ne sont pas concernés.
+  chaque suppression (`-Confirm:$false` pour automatiser). Il couvre les worktrees du script (`worktrees/sr64-*`) **et**
+  ceux de T3 (`~\.t3\worktrees\SuperRoblox64\t3-*`), découverts par `git worktree list`. PR mergée → Rojo arrêté,
+  Studio libéré, worktree et branche locale supprimés ; PR fermée → idem sauf la branche ; PR ouverte ou absente → rien
+  (un worktree sans PR peut être une tâche en cours : jamais touché). Refus (jamais de force) si modifications non
+  commitées ou commits postérieurs à la PR ; HEAD détaché, worktree courant et checkout principal ignorés.
+  Tâche planifiée (toutes les 10 min et à l'ouverture de session, sans fenêtre) : `.\scripts\install-cleanup-task.ps1`
+  depuis le checkout principal, une fois par poste (`-Uninstall` pour la retirer).
 - Blender : la session avec interface (MCP `blender`) sert une tâche à la fois ; les traitements par script passent par
   `"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup`.
 
