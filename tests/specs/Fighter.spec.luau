@@ -601,6 +601,70 @@ return function(T, Loader)
 			T.expectNear(before - state.body.vx, STATS.airDeceleration * DT, 1e-6, "retour au frottement de l'air")
 		end)
 
+		-- Hors du sol du stage de test (x de -40 à 40) : rien n'arrête la chute pendant plus de 130 studs
+		local CLEAR_X, CLEAR_Y = 60, 80
+
+		T.it("ne change pas de vitesse verticale d'un coup à la fin de l'étourdissement (issue #24)", function()
+			-- N = 3 studs/s : pendant le vol, la gravité d'éjection change la vitesse de 90 × 1/60 = 1,5 studs/s par
+			-- tick ; contrôle repris, l'excès de chute se perd de FALL_EXCESS_DECAY × 1/60 = 3 studs/s par tick. Avant
+			-- l'issue #24, la chute passait de -107,7 à -45 studs/s en un tick (Talon plongeant à 100 %).
+			local N = 3
+			local hit = MOVES.AirDown.hit
+			for percent = 0, 150, 10 do
+				local launch = Knockback.launch(hit, Knockback.percentAfter(percent, hit), STATS.weight, 1, 1, TUNING)
+				local state = Fighter.applyHit(Fighter.newState(CLEAR_X, CLEAR_Y, 1, NOVICE, STAGE), launch)
+				state = run(state, NEUTRAL, launch.hitlag)
+				local afterStun = 0
+				while afterStun < 40 do
+					local before = state
+					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+					T.expect(not state.body.grounded, "pas de sol sous la chute")
+					local jump = math.abs(state.body.vy - before.body.vy)
+					T.expect(jump <= N + 1e-6, string.format("%d %% : %.2f studs/s en un tick", percent, jump))
+					-- Le tick où l'étourdissement tombe à zéro est encore un tick de vol étourdi
+					if before.hitstun == 0 then
+						afterStun += 1
+						-- Contrôle repris plus vite que la chute maximale : l'excès ne fait que décroître
+						if before.body.vy < -STATS.maxFallSpeed then
+							T.expect(state.body.vy >= before.body.vy - 1e-6, "l'excès de chute ne grandit plus")
+						end
+					end
+				end
+				T.expectNear(state.body.vy, -STATS.maxFallSpeed, 1e-6, "revenu à la chute maximale")
+			end
+		end)
+
+		T.it(
+			"perd l'excès de chute d'une éjection au rythme réglé, sans que la chute rapide le ralentisse",
+			function()
+				-- Cette méthode permet de laisser finir l'étourdissement d'une cible éjectée vers le bas en l'air, encore
+				-- bien plus rapide que sa chute maximale, lorsqu'un test regarde la reprise de contrôle.
+				local function released()
+					local launch = { vx = 0, vy = -100, hitstun = 6, hitlag = 0 }
+					return run(
+						Fighter.applyHit(Fighter.newState(CLEAR_X, CLEAR_Y, 1, NOVICE, STAGE), launch),
+						NEUTRAL,
+						6
+					)
+				end
+				local state = released()
+				T.expectEqual(state.hitstun, 0)
+				local before = state.body.vy
+				T.expect(-before > STATS.fastFallSpeed, "plus rapide que la chute rapide")
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				T.expectNear(state.body.vy, before + CombatConfig.FALL_EXCESS_DECAY * DT, 1e-6)
+				-- Bas pressé : la chute rapide part, sans freiner d'un coup
+				local down = Fighter.step(released(), input({ down = true }), NOVICE, STAGE)
+				T.expect(
+					down.body.vy <= before + CombatConfig.FALL_EXCESS_DECAY * DT + 1e-6,
+					"pas freinée par la chute rapide"
+				)
+				-- Saut en l'air : il part vers le haut comme d'habitude
+				local jumped = Fighter.step(released(), JUMP, NOVICE, STAGE)
+				T.expectNear(jumped.body.vy, STATS.airJumpSpeed - STATS.gravity * DT, 1e-6)
+			end
+		)
+
 		T.it("fait repartir vers le haut une cible au sol frappée vers le bas", function()
 			local down = { vx = 5, vy = -50, hitstun = 20, hitlag = 0 }
 			local grounded = Fighter.applyHit(standing(0, 0), down)

@@ -416,6 +416,31 @@ plateformes traversables).
   perdre à 40 studs/s² au lieu des 10 du déplacement, et tenir la direction opposée le freine à 88 studs/s²
   (`Knockback.recoveryStats`). Le saut en l'air, lui, annule l'élan contraire à la direction tenue : c'est l'outil de
   retour vers le stage.
+- **Excès de chute après l'étourdissement** (issue #24) : éjecté vers le bas, un combattant peut tomber jusqu'à
+  110 studs/s pendant l'étourdissement. Contrôle repris, tant qu'il tombe plus vite que sa chute maximale
+  (`fallExcess`), ce plafond ne descend que de `FALL_EXCESS_DECAY` (180 studs/s², soit 3 studs/s par tick) au lieu
+  de couper la chute d'un coup (`Knockback.excessFallStats`) : de 107,7 à 45 studs/s en 21 ticks (0,35 s) pour un
+  Talon plongeant reçu à 100 %. La chute rapide ne le ralentit pas ; un saut en l'air part comme d'habitude. Le vol
+  pendant l'étourdissement, et donc toutes les éjections et sorties des limites, sont inchangés.
+
+Vitesse verticale (studs/s) d'un Talon plongeant reçu en l'air, ticks autour de la reprise de contrôle (`|`),
+`lune run tools/measure-tumble.luau` :
+
+| % | Avant l'issue #24 | Après | Plus grand écart en un tick (avant → après) |
+|---|---|---|---|
+| 0 | -49,3 -50,8 \| -45,0 -45,0 | -49,3 -50,8 \| -47,8 -45,0 | 5,8 → 3,0 |
+| 50 | -78,5 -80,0 \| -45,0 -45,0 | -78,5 -80,0 \| -77,0 -74,0 … -45,0 au 12e tick | 35,0 → 3,0 |
+| 100 | -106,2 -107,7 \| -45,0 -45,0 | -106,2 -107,7 \| -104,7 -101,7 … -45,0 au 21e tick | 62,7 → 3,0 |
+| 150 | -110,0 -110,0 \| -45,0 -45,0 | -110,0 -110,0 \| -107,0 -104,0 … -45,0 au 22e tick | 65,0 → 3,0 |
+
+Piste écartée le 2026-12-07 (issue #24) : tomber étourdi à la vitesse de chute ordinaire, comme dans le genre, en
+séparant une poussée d'éjection qui décroît de la gravité du personnage (pleine, plafonnée à 45). Simulée avec une
+décroissance de 44 studs/s² (celle qui garde les sorties vers le haut : Montant 203 %, Coup de bélier 126 %) : les
+petites éjections montent environ deux fois moins haut (Montant à 0 % : 3,6 studs contre 6,8), le vol est plus
+court et les sorties sur le côté reculent de 12 à 39 points (Coup d'élan 133 % contre 117, Frappe lourde 93 contre
+81, Grand balayage 119 contre 96). Aucune décroissance (20 à 80), ni frottement horizontal (20 à 40), ni gravité
+allégée ne garde les deux familles de sorties à la fois : il faudrait re-régler le kit. Choix de l'utilisateur :
+correction minimale ci-dessus.
 
 ## Bouclier
 
@@ -1333,8 +1358,10 @@ pour un autre, intangibilité vue d'un autre client).
 - **Les stats d'éjection sont dérivées, pas copiées à chaque tick** : `tumbleStats` et `recoveryStats` gardent une
   table par table de stats (clé faible). Un préréglage de mouvement, qui crée une nouvelle table, a donc la sienne.
 - **Sans plafond propre, un coup vers le bas n'envoie pas plus vite qu'une chute** : la simulation borne la vitesse
-  de chute à `maxFallSpeed`. D'où `TUMBLE_MAX_FALL_SPEED`. À la fin de l'étourdissement, la chute revient d'un coup
-  à 45 studs/s.
+  de chute à `maxFallSpeed`. D'où `TUMBLE_MAX_FALL_SPEED`, et, à la reprise de contrôle, `fallExcess` qui fait
+  redescendre ce plafond progressivement (issue #24 : la chute passait de -107,7 à -45 studs/s en un tick).
+- **Le tick où l'étourdissement tombe à zéro est encore un tick de vol étourdi** : le contrôle revient au tick
+  suivant. Une mesure ou un test de la reprise de contrôle regarde `hitstun` de l'état d'avant le tick.
 - **Une saisie réussie s'arrête avant sa durée** : le serveur, qui attend la fin possible du coup précédent avant
   d'accepter le suivant, refusait la projection (« coup précédent pas terminé ») tant que les 36 ticks de la saisie
   n'étaient pas écoulés. Pendant une prise, c'est la prise qui autorise la projection (trouvé en jeu, issue #30).

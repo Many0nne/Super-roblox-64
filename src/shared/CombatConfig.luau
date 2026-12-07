@@ -62,6 +62,9 @@ local CombatConfig = {
 	-- Vitesse de chute maximale pendant l'étourdissement : au-dessus de celle du personnage, sinon un coup vers le
 	-- bas n'enverrait pas plus vite qu'une chute ordinaire
 	TUMBLE_MAX_FALL_SPEED = 110,
+	-- Contrôle repris en tombant plus vite que sa chute maximale (éjection vers le bas, issue #24) : l'excès se perd
+	-- à ce rythme (studs/s²) au lieu d'être coupé en un tick
+	FALL_EXCESS_DECAY = 180,
 	TUMBLE_DRAG = 40,
 	TUMBLE_CONTROL = 14,
 	TUMBLE_DRIFT_SPEED = 8,
