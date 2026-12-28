@@ -1,0 +1,359 @@
+{
+	"comment": "Fabriqué par tools/blender/build_courier.py. Studs, repère du HumanoidRootPart de Roblox (x droite, y haut, -z avant), pose au repos, bras le long du corps.",
+	"groundY": -3.0,
+	"thigh": 0.66,
+	"shin": 0.66,
+	"ankleToSole": 0.42,
+	"sole": [
+		{
+			"forward": -0.6,
+			"height": 0.1
+		},
+		{
+			"forward": -0.44,
+			"height": 0.0
+		},
+		{
+			"forward": 0.48,
+			"height": 0.0
+		},
+		{
+			"forward": 0.82,
+			"height": 0.07
+		},
+		{
+			"forward": 1.02,
+			"height": 0.2
+		}
+	],
+	"fistCenterFromWrist": [
+		0,
+		-0.46,
+		0
+	],
+	"joints": {
+		"Root": {
+			"part": "LowerTorso",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				-1.26,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-1.26,
+				-0.0
+			],
+			"size": [
+				1.283,
+				0.74,
+				1.159
+			]
+		},
+		"Waist": {
+			"part": "UpperTorso",
+			"parent": "LowerTorso",
+			"pivot": [
+				0.0,
+				-1.04,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.22,
+				-0.0
+			],
+			"size": [
+				1.302,
+				1.34,
+				1.246
+			]
+		},
+		"Neck": {
+			"part": "Head",
+			"parent": "UpperTorso",
+			"pivot": [
+				0.0,
+				-0.12,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.92,
+				-0.0
+			],
+			"size": [
+				2.547,
+				2.12,
+				2.92
+			]
+		},
+		"RightShoulder": {
+			"part": "RightUpperArm",
+			"parent": "UpperTorso",
+			"pivot": [
+				0.76,
+				-0.4,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.76,
+				0.64,
+				-0.0
+			],
+			"size": [
+				0.606,
+				0.87,
+				0.7
+			]
+		},
+		"RightElbow": {
+			"part": "RightLowerArm",
+			"parent": "RightUpperArm",
+			"pivot": [
+				0.76,
+				-0.97,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.57,
+				-0.0
+			],
+			"size": [
+				0.572,
+				0.8,
+				0.66
+			]
+		},
+		"RightWrist": {
+			"part": "RightHand",
+			"parent": "RightLowerArm",
+			"pivot": [
+				0.76,
+				-1.51,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.54,
+				-0.0
+			],
+			"size": [
+				1.04,
+				1.07,
+				1.229
+			]
+		},
+		"LeftShoulder": {
+			"part": "LeftUpperArm",
+			"parent": "UpperTorso",
+			"pivot": [
+				-0.76,
+				-0.4,
+				-0.0
+			],
+			"fromParentPivot": [
+				-0.76,
+				0.64,
+				-0.0
+			],
+			"size": [
+				0.606,
+				0.87,
+				0.7
+			]
+		},
+		"LeftElbow": {
+			"part": "LeftLowerArm",
+			"parent": "LeftUpperArm",
+			"pivot": [
+				-0.76,
+				-0.97,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.57,
+				-0.0
+			],
+			"size": [
+				0.572,
+				0.8,
+				0.66
+			]
+		},
+		"LeftWrist": {
+			"part": "LeftHand",
+			"parent": "LeftLowerArm",
+			"pivot": [
+				-0.76,
+				-1.51,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.54,
+				-0.0
+			],
+			"size": [
+				1.04,
+				1.07,
+				1.229
+			]
+		},
+		"RightHip": {
+			"part": "RightUpperLeg",
+			"parent": "LowerTorso",
+			"pivot": [
+				0.42,
+				-1.26,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.42,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.745,
+				0.96,
+				0.894
+			]
+		},
+		"RightKnee": {
+			"part": "RightLowerLeg",
+			"parent": "RightUpperLeg",
+			"pivot": [
+				0.42,
+				-1.92,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.66,
+				-0.0
+			],
+			"size": [
+				0.502,
+				0.97,
+				0.58
+			]
+		},
+		"RightAnkle": {
+			"part": "RightFoot",
+			"parent": "RightLowerLeg",
+			"pivot": [
+				0.42,
+				-2.58,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.66,
+				-0.0
+			],
+			"size": [
+				0.86,
+				0.875,
+				1.7
+			]
+		},
+		"LeftHip": {
+			"part": "LeftUpperLeg",
+			"parent": "LowerTorso",
+			"pivot": [
+				-0.42,
+				-1.26,
+				-0.0
+			],
+			"fromParentPivot": [
+				-0.42,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.745,
+				0.96,
+				0.894
+			]
+		},
+		"LeftKnee": {
+			"part": "LeftLowerLeg",
+			"parent": "LeftUpperLeg",
+			"pivot": [
+				-0.42,
+				-1.92,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.66,
+				-0.0
+			],
+			"size": [
+				0.502,
+				0.97,
+				0.58
+			]
+		},
+		"LeftAnkle": {
+			"part": "LeftFoot",
+			"parent": "LeftLowerLeg",
+			"pivot": [
+				-0.42,
+				-2.58,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.66,
+				-0.0
+			],
+			"size": [
+				0.86,
+				0.875,
+				1.7
+			]
+		},
+		"CapJoint": {
+			"part": "Cap",
+			"parent": "Head",
+			"pivot": [
+				0.0,
+				1.25,
+				0.05
+			],
+			"fromParentPivot": [
+				0.0,
+				1.37,
+				0.05
+			],
+			"size": [
+				2.429,
+				1.432,
+				3.272
+			]
+		},
+		"BagJoint": {
+			"part": "Bag",
+			"parent": "UpperTorso",
+			"pivot": [
+				0.0,
+				-0.44,
+				0.52
+			],
+			"fromParentPivot": [
+				0.0,
+				0.6,
+				0.52
+			],
+			"size": [
+				1.52,
+				1.505,
+				1.248
+			]
+		}
+	}
+}
