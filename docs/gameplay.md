@@ -33,7 +33,8 @@ Décisions de l'utilisateur (2026-12-06) :
 - **Animations :** pistes R15 par défaut de Roblox branchées sur les états du mouvement, le temps de valider le
   ressenti ; les animations originales (Blender) font l'objet d'un chantier à part, validé sur vidéo.
 - **Rig basique identique pour tous :** le personnage du joueur est remplacé par un rig commun, pas son avatar (ni
-  ses vêtements, ni ses proportions). Plus simple pour les animations et les hitbox.
+  ses vêtements, ni ses proportions). Plus simple pour les animations et les hitbox. Remplacé le 2026-12-28 par des
+  modèles propres à chaque personnage (voir plus bas) ; reste en place tant que ces modèles sont des prototypes.
 - **Première passe de combat** (issue #17) : kit « coups de base », sans coup spécial ni coup chargé : au sol neutre,
   avant, haut, bas ; en l'air neutre, avant, arrière, haut, bas. 3 vies par joueur, le dernier en jeu gagne, puis la
   partie recommence. Puis le bouclier (issue #18, au sol seulement, `docs/combat.md`), puis roulade, esquive
@@ -66,6 +67,11 @@ Décisions de l'utilisateur (2026-12-06) :
   autres personnages. Pas de spécial latéral. Poses provisoires qui rappellent le thème. Hauteur du coil, flottement
   du coil et vitesse de la fusée : préréglage A de chaque groupe retenu par l'utilisateur le 2026-12-07 (les groupes de
   comparaison et leurs touches ont été retirés). Détail et mesures dans `docs/combat.md`.
+- **Deuxième personnage et modèles 3D** (issue #59, décision de l'utilisateur du 2026-12-28) : le deuxième personnage
+  est le **Livreur de pizza**, jeune, sûr de lui et frimeur, en modèle low-poly dans l'esprit de la Nintendo 64. Le rig
+  identique pour tous est abandonné : chaque personnage garde les mêmes articulations, avec des proportions propres.
+  Encore à l'état de **prototype**, hors du jeu : un modèle et trois animations (repos, course, smash avant) à juger
+  sur images. Détail dans `docs/characters.md`.
 
 Choix techniques qui en découlent :
 
