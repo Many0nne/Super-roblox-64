@@ -6,7 +6,7 @@
 #   buste    clean (penché vers l'avant), cyaw (positif : tourne vers sa gauche, l'épaule droite avance), croll
 #   tête     hnod (menton vers le bas), hyaw, hroll
 #   bras     ra_sw (levé vers l'avant), ra_sp (écarté), ra_tw (vrille vers l'intérieur), ra_el (coude), ra_wr (poignet),
-#            idem la_* ; follow : part de la torsion du buste que suivent les bras
+#            ra_st (étirement), idem la_* ; follow : part de la torsion du buste que suivent les bras
 #   jambes   rf_f, rf_x (point posé à plat, à l'aplomb de la cheville), rf_h (hauteur du point le plus bas), rf_p (pointe
 #            vers le haut positive), rf_yaw, rk (genou ouvert), idem lf_*, lk ; le pied déroule sur sa semelle sans glisser
 import math
@@ -15,6 +15,8 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 FORWARD = Vector((0, 1, 0))
+# Pièces dont l'articulation se déplace aussi (bassin, accessoires, bras étiré à l'impact)
+SLIDING = ("LowerTorso", "Cap", "Bag", "RightLowerArm", "RightHand", "LeftLowerArm", "LeftHand")
 
 
 # Cette méthode permet d'obtenir une rotation autour d'un axe lorsqu'on compose une orientation (degrés).
@@ -75,7 +77,7 @@ class Rig:
             parent = self.joints[part][1]
             base = world[parent]
             offset = self.pivot[part] - self.pivot[parent]
-            if shift:
+            if shift is not None:
                 offset = offset + shift
             position = base @ offset
             world[part] = Matrix.Translation(position) @ rotation.to_4x4()
@@ -91,8 +93,11 @@ class Rig:
             upper = rot("Z", g("cyaw") * g("follow")) @ rot("X", g(tag + "_sw")) @ rot("Y", -sign * g(tag + "_sp")) @ rot("Z", sign * g(tag + "_tw"))
             lower = upper @ rot("X", g(tag + "_el"))
             attach(side + "UpperArm", upper)
-            attach(side + "LowerArm", lower)
-            attach(side + "Hand", lower @ rot("X", g(tag + "_wr")) @ rot("Z", sign * g(tag + "_ht")))
+            # Étirement (ra_st, studs) : avant-bras et main glissent le long du bras. Le coude en prend 58 %,
+            # le poignet 42 % : rester sous 0,18 et 0,13 stud, sinon les pièces du Livreur ne se chevauchent plus assez
+            slide = Vector((0, 0, -g(tag + "_st")))
+            attach(side + "LowerArm", lower, slide * 0.58)
+            attach(side + "Hand", lower @ rot("X", g(tag + "_wr")) @ rot("Z", sign * g(tag + "_ht")), slide * 0.42)
         for side, sign, tag, knee_tag in (("Right", 1, "rf", "rk"), ("Left", -1, "lf", "lk")):
             foot_yaw = g(tag + "_yaw")
             pitch = g(tag + "_p")
@@ -182,7 +187,7 @@ class Rig:
             bone.location, bone.rotation_quaternion = offset, quaternion
             if frame is not None:
                 bone.keyframe_insert("rotation_quaternion", frame=frame)
-                if part in ("LowerTorso", "Cap", "Bag"):
+                if part in SLIDING:
                     bone.keyframe_insert("location", frame=frame)
 
 

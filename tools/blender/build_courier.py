@@ -2,6 +2,7 @@
 # blender -b --factory-startup -P tools/blender/build_courier.py -- [dossier de sortie] [--mesures]
 # `--mesures` : mesure sans écrire les fichiers. Échoue si une mesure sort des limites du cahier des charges.
 import json
+import math
 import os
 import sys
 
@@ -105,39 +106,115 @@ measures["clips"]["Run"].update(
     slipWorst=max(s["slip"] for s in stance if s["contact"] >= 0.5),
 )
 
-# Repos : les semelles ne bougent pas
+# Cette méthode permet de mesurer la part du buste cachée par le sac, vue de profil (côté droit), sur une grille.
+def torso_hidden(step=0.05):
+    # Cette méthode permet de projeter une pièce sur la grille lorsqu'on compare ce qui est le plus près de la caméra.
+    def raster(name):
+        depth = {}
+        points = vertices(name)
+        for face in objects[name].data.polygons:
+            a, b, c = (points[i] for i in face.vertices)
+            area = (b.y - a.y) * (c.z - a.z) - (c.y - a.y) * (b.z - a.z)
+            if abs(area) < 1e-9:
+                continue
+            for row in range(math.floor(min(a.z, b.z, c.z) / step), math.ceil(max(a.z, b.z, c.z) / step) + 1):
+                for col in range(math.floor(min(a.y, b.y, c.y) / step), math.ceil(max(a.y, b.y, c.y) / step) + 1):
+                    y, z = col * step, row * step
+                    u = ((y - a.y) * (c.z - a.z) - (c.y - a.y) * (z - a.z)) / area
+                    v = ((b.y - a.y) * (z - a.z) - (y - a.y) * (b.z - a.z)) / area
+                    if u >= 0 and v >= 0 and u + v <= 1:
+                        x = a.x + u * (b.x - a.x) + v * (c.x - a.x)
+                        depth[(col, row)] = max(depth.get((col, row), -99), x)
+        return depth
+
+    torso, bag = raster("UpperTorso"), raster("Bag")
+    return sum(1 for cell, x in torso.items() if bag.get(cell, -99) > x) / len(torso)
+
+
+# Cette méthode permet de lire le centre d'un poing lorsqu'une image est affichée.
+def fist_center(side):
+    return (rig.pose.bones[side + "Hand"].matrix @ Vector(model.FIST_CENTER)).copy()
+
+
+# Repos : semelles immobiles, garde resserrée, rebond du bassin
 show("Idle")
-start, drift = None, 0
+start, drift, guard, hips = None, 0, [], []
 for frame in range(anims.IDLE_FRAMES + 1):
     scene.frame_set(frame)
     now = vertices("LeftFoot") + vertices("RightFoot")
     start = start or now
     drift = max(drift, max((a - b).length for a, b in zip(start, now)))
-measures["clips"]["Idle"]["footDrift"] = round(drift, 5)
+    left, right = fist_center("Left"), fist_center("Right")
+    guard.append((left.y, left.z, right.y, right.z, max(v.y for v in vertices("LeftHand"))))
+    hips.append(rig.pose.bones["LowerTorso"].matrix.translation.z)
+measures["clips"]["Idle"].update(
+    footDrift=round(drift, 5),
+    hipBounce=round(max(hips) - min(hips), 3),
+    leftFist=[[round(f(g[i] for g in guard), 2) for f in (min, max)] for i in (0, 1)],
+    rightFist=[[round(f(g[i] for g in guard), 2) for f in (min, max)] for i in (2, 3)],
+    leftFistFront=round(max(g[4] for g in guard), 2),
+)
 
-# Smash : centre du poing droit pendant les images actives, et trajet du poing image par image
+# Smash : poing droit, silhouette vers l'avant, écart des pieds, torsion et sac, image par image
 show("SmashForward")
-path = []
-lowest = 0
+rows, path, lowest, hidden, overlap = [], [], 0, {}, {"RightLowerArm": 9, "RightHand": 9}
 for frame in range(anims.SMASH_FRAMES + 1):
     scene.frame_set(frame)
-    bone = rig.pose.bones["RightHand"]
-    fist = bone.matrix @ Vector(model.FIST_CENTER)
-    path.append(fist.copy())
+    fist = fist_center("Right")
+    path.append(fist)
+    front = {name: max(v.y for v in vertices(name)) for name in objects}
     lowest = min(lowest, min(v.z for part in ("LeftFoot", "RightFoot") for v in vertices(part)))
-fists = []
-for frame in range(anims.STARTUP, anims.STARTUP + anims.ACTIVE):
-    p = path[frame]
-    distance = ((p.y - HIT[0]) ** 2 + (p.z - HIT[1]) ** 2) ** 0.5
-    fists.append({"frame": frame, "forward": round(p.y, 2), "height": round(p.z, 2), "lateral": round(p.x, 2), "distanceToCenter": round(distance, 2), "inside": distance <= HIT[2]})
+    ankles = [rig.pose.bones[part].matrix.translation.copy() for part in ("LeftFoot", "RightFoot")]
+    turns = [math.degrees(math.atan2(-m[0][1], m[1][1])) for m in (rig.pose.bones[p].matrix.to_3x3() for p in ("LowerTorso", "UpperTorso"))]
+    rows.append({
+        "frame": frame,
+        "fist": [round(fist.y, 2), round(fist.z, 2)],
+        "front": round(max(v for name, v in front.items() if name != "Cap"), 2),
+        "frontPart": max((n for n in front if n != "Cap"), key=front.get),
+        "beyondVisor": round(front["RightHand"] - front["Cap"], 2),
+        "ankles": [round(ankles[0].y - ankles[1].y, 2), round((ankles[0] - ankles[1]).length, 2)],
+        "yaw": [round(t) for t in turns],
+    })
+    # Chevauchement au coude et au poignet, le long de la pièce qui porte l'autre (négatif : trou)
+    for parent, part in (("RightUpperArm", "RightLowerArm"), ("RightLowerArm", "RightHand")):
+        inverse = rig.pose.bones[parent].matrix.inverted()
+        gap = max((inverse @ v).z for v in vertices(part)) - min((inverse @ v).z for v in vertices(parent))
+        overlap[part] = min(overlap[part], gap)
+    if frame in (15, 16, 17, 20, 23):
+        hidden[frame] = round(torso_hidden(), 2)
+hit = [rows[f] for f in range(anims.STARTUP, anims.STARTUP + anims.ACTIVE)]
+for row in hit:
+    row["distanceToCenter"] = round(math.hypot(row["fist"][0] - HIT[0], row["fist"][1] - HIT[1]), 2)
 travel = [(b - a).length for a, b in zip(path, path[1:])]
-before = sum(travel[: anims.STARTUP])
-measures["clips"]["SmashForward"].update(
-    fist=fists,
+smash = measures["clips"]["SmashForward"]
+smash.update(
+    frontBeforeStrike=max(r["front"] for r in rows[:12]),
+    frontBeforeStrikeAt=max((r["front"], r["frontPart"], r["frame"]) for r in rows[:12]),
+    cocked=rows[10]["fist"],
+    impact=hit,
+    hold=[rows[f] for f in (20, 23)],
+    torsoHidden=hidden,
+    armOverlap={part: round(value, 3) for part, value in overlap.items()},
+    stretch=round(max(p.get("ra_st", 0) for p in anims.clip("SmashForward")), 2),
     lowestFoot=round(lowest, 4),
-    fistTravelLast5=round(sum(travel[anims.STARTUP - 5 : anims.STARTUP]) / before, 3),
-    fistTravelPerFrame=[round(d, 2) for d in travel[:22]],
+    fistTravelLast5=round(sum(travel[anims.STARTUP - 5 : anims.STARTUP]) / sum(travel[: anims.STARTUP]), 3),
 )
+hold = rows[anims.STARTUP : 24]
+CHECKS = {
+    "rien devant 1,6 stud avant l'image 12": smash["frontBeforeStrike"] <= 1.6,
+    "poing armé haut et loin derrière": rows[10]["fist"][0] <= -1.8 and rows[10]["fist"][1] >= 3.0,
+    "poing entre 3,8 et 4,4 devant à l'impact": all(3.8 <= r["fist"][0] <= 4.4 for r in hit),
+    "poing entre 2,7 et 3,3 de haut à l'impact": all(2.7 <= r["fist"][1] <= 3.3 for r in hit),
+    "poing dans la zone du coup": all(r["distanceToCenter"] <= HIT[2] for r in hit),
+    "poing 1 stud devant la visière": all(r["beyondVisor"] >= 1 for r in hit),
+    "bras sans trou à l'étirement": min(overlap.values()) >= 0.03,
+    "étirement de 0,45 au plus": smash["stretch"] <= 0.45,
+    # 2,9 studs visés, hors d'atteinte : deux jambes de 1,32 stud, bassin assez haut pour frapper à 2,7 studs
+    "2,35 studs entre les chevilles à l'impact": all(r["ankles"][1] >= 2.35 for r in hit),
+    "lacet buste + bassin de 50 degrés au plus": all(sum(r["yaw"]) <= 50 for r in hold),
+    "sac sur un tiers du buste au plus": max(hidden.values()) <= 0.34,
+    "garde : poing gauche à 1,6 au plus": measures["clips"]["Idle"]["leftFist"][0][1] <= 1.6,
+}
 
 print("MESURES " + json.dumps(measures))
 
@@ -155,7 +232,9 @@ if WRITE:
     root = Vector((0, 0, model.ROOT_Z))
     for part, (joint, parent, pivot) in model.JOINTS.items():
         base = anims.RIG.pivot[parent]
-        size = objects[part].dimensions
+        # Taille au repos, lue sur le maillage : les dimensions de l'objet suivent la pose affichée
+        corners = [v.co for v in objects[part].data.vertices]
+        size = Vector([max(c[i] for c in corners) - min(c[i] for c in corners) for i in range(3)])
         pivots["joints"][joint] = {"part": part, "parent": parent, "pivot": roblox(Vector(pivot) - root), "fromParentPivot": roblox(Vector(pivot) - base), "size": [round(size.x, 3), round(size.z, 3), round(size.y, 3)]}
     with open(os.path.join(OUT, "rig.json"), "w", encoding="utf-8", newline="\n") as file:
         json.dump(pivots, file, ensure_ascii=False, indent="\t")
@@ -191,8 +270,7 @@ if any(p["openEdges"] for p in shape["parts"].values()):
     problems.append("maillage ouvert")
 if measures["clips"]["Run"]["slipMiddle"] > 0.02 or measures["clips"]["Run"]["slipWorst"] > 0.05:
     problems.append("le pied glisse en course")
-if not all(f["inside"] for f in fists):
-    problems.append("le poing sort de la zone du coup")
+problems += [name for name, passed in CHECKS.items() if not passed]
 for name, clip in measures["clips"].items():
     if clip["overReach"]:
         problems.append(f"{name} : jambe hors d'atteinte aux images {clip['overReach']}")

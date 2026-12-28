@@ -43,16 +43,26 @@ SECONDARY = {
     },
 }
 
-# Garde : pied gauche devant, pied droit derrière ouvert vers la caméra, poing gauche en avant, poing droit armé
+# Ressorts du repos : plus souples, pour que le retard du sac se voie sur un mouvement lent
+IDLE_SECONDARY = {
+    "Bag": {**SECONDARY["Bag"], "period": 29, "swing": 0.8, "lift": (-0.10, 0.14)},
+    "Cap": {**SECONDARY["Cap"], "period": 16},
+}
+
+# Ressorts du smash : lacet du sac bridé, pour qu'il traîne puis cogne le dos sans venir masquer le buste
+SMASH_SECONDARY = {**SECONDARY, "Bag": {**SECONDARY["Bag"], "limits": ((-34, 3), (-14, 14), (-14, 3))}}
+
+# Garde : pied gauche devant, pied droit derrière ouvert vers la caméra, poing gauche au menton, poing droit bas et en
+# retrait pour laisser voir le polo, menton relevé. Les bras se donnent dans le repère du buste (follow = 1).
 STANCE = {
-    "px": 0.0, "pf": -0.06, "pz": 1.45, "plean": 6, "pyaw": -16, "proll": 0,
-    "clean": 12, "cyaw": -30, "croll": 0,
-    "hnod": 3, "hyaw": -14, "hroll": 0,
-    "ra_sw": -8, "ra_sp": 34, "ra_tw": 22, "ra_el": 108, "ra_wr": 0, "ra_ht": 0,
-    "la_sw": 52, "la_sp": 14, "la_tw": 12, "la_el": 54, "la_wr": 0, "la_ht": 0,
-    "follow": 0.35,
-    "rf_f": -0.62, "rf_x": 0.52, "rf_h": 0, "rf_p": 0, "rf_yaw": -40, "rk": 8,
-    "lf_f": 0.50, "lf_x": -0.44, "lf_h": 0, "lf_p": 0, "lf_yaw": -8, "lk": 6,
+    "px": 0.0, "pf": -0.10, "pz": 1.32, "plean": 8, "pyaw": -18, "proll": 0,
+    "clean": 15, "cyaw": -34, "croll": 0,
+    "hnod": -4, "hyaw": -16, "hroll": 0,
+    "ra_sw": -78, "ra_sp": 24, "ra_tw": 0, "ra_el": 110, "ra_wr": 0, "ra_ht": 0, "ra_st": 0,
+    "la_sw": 13, "la_sp": 8, "la_tw": 8, "la_el": 106, "la_wr": 0, "la_ht": 0,
+    "follow": 1,
+    "rf_f": -0.70, "rf_x": 0.52, "rf_h": 0, "rf_p": 0, "rf_yaw": -40, "rk": 10,
+    "lf_f": 0.52, "lf_x": -0.44, "lf_h": 0, "lf_p": 0, "lf_yaw": -8, "lk": 8,
 }
 
 
@@ -71,22 +81,22 @@ def idle(t):
     def sway(delay):
         return math.sin(turn - delay)
 
-    pose["pz"] += 0.10 * bounce(0)
-    pose["pf"] += 0.17 * sway(0)
-    pose["px"] += 0.05 * sway(0)
-    pose["pyaw"] += 4 * sway(0.2)
-    pose["proll"] += 2.5 * sway(0)
-    pose["clean"] += -3.6 * bounce(0.7) + 3 * sway(0.4)
-    pose["cyaw"] += 7 * sway(0.5)
-    pose["croll"] += -2.5 * sway(0.4)
-    pose["hnod"] += -2.4 * bounce(1.3)
-    pose["hyaw"] += 3 * sway(1.0)
-    pose["hroll"] += 3 * sway(0.9)
-    pose["la_sw"] += 8 * bounce(1.5) + 6 * sway(0.9)
-    pose["la_el"] += -6 * bounce(1.7) + 5 * sway(1.2)
-    pose["ra_sw"] += 8 * bounce(1.6) - 7 * sway(0.9)
-    pose["ra_el"] += -5 * bounce(1.9)
-    pose["ra_sp"] += 2.5 * bounce(1.2)
+    pose["pz"] += 0.142 * bounce(0)
+    pose["pf"] += 0.20 * sway(0)
+    pose["px"] += 0.08 * sway(0)
+    pose["pyaw"] += 5 * sway(0.2)
+    pose["proll"] += 4 * sway(0)
+    pose["clean"] += -4 * bounce(0.7) + 4 * sway(0.4)
+    pose["cyaw"] += 8 * sway(0.5)
+    pose["croll"] += -4 * sway(0.4)
+    pose["hnod"] += -3 * bounce(1.3)
+    pose["hyaw"] += 4 * sway(1.0)
+    pose["hroll"] += 4 * sway(0.9)
+    pose["la_sw"] += 7 * bounce(1.5) - 5 * sway(0.9)
+    pose["la_el"] += -8 * bounce(1.7)
+    pose["ra_sw"] += 8 * bounce(1.6) - 6 * sway(0.9)
+    pose["ra_el"] += -7 * bounce(1.9)
+    pose["ra_sp"] += 4 * bounce(1.2)
     return pose
 
 
@@ -153,43 +163,41 @@ def run(t):
     return pose
 
 
-# Pose de charge : tassé sur la jambe arrière, buste vrillé dos au coup, poing droit loin derrière, bras gauche en visée
+# Pose de charge : tassé sur la jambe arrière, buste vrillé dos au coup, poing droit haut et loin derrière, poing gauche
+# replié contre le buste. Rien ne dépasse vers l'avant : tout le volume est derrière.
 CHARGE = {
     **STANCE,
-    "px": 0.06, "pf": -0.62, "pz": 1.20, "plean": -4, "pyaw": -46, "proll": 4,
-    "clean": -2, "cyaw": -78, "croll": 7,
-    "hnod": 8, "hyaw": -10, "hroll": -7,
-    "ra_sw": -62, "ra_sp": 24, "ra_tw": 6, "ra_el": 70, "ra_wr": -12,
-    "la_sw": 60, "la_sp": 4, "la_tw": 10, "la_el": 48,
-    "follow": 0.0,
-    "rf_f": -1.00, "lf_f": 0.46, "lf_p": -26, "lf_yaw": -14, "rk": 16, "lk": 4,
+    "px": 0.06, "pf": -0.36, "pz": 1.16, "plean": -4, "pyaw": -48, "proll": 4,
+    "clean": -4, "cyaw": -92, "croll": 5,
+    "hnod": 6, "hyaw": -12, "hroll": -6,
+    "ra_sw": 0, "ra_sp": 98, "ra_tw": -90, "ra_el": 62,
+    "la_sw": 14, "la_sp": 6, "la_tw": 10, "la_el": 92,
+    "rf_f": -0.78, "lf_f": 0.36, "lf_p": -26, "lf_yaw": -14, "rk": 16, "lk": 4,
 }
 
-# Prises de la frappe : longue torsion (0 à 10), bascule en quatre images (11 à 15), dépassement, tenue, retour amorti.
+# Prises de la frappe : longue torsion (0 à 11), bascule en quatre images (12 à 15), dépassement, tenue jusqu'à 23,
+# retour amorti. Le bras part en crochet à hauteur d'épaule : le coude passe devant, puis l'avant-bras se déplie.
 SMASH = [
     (0, CHARGE),
-    # Le poids s'enfonce encore, la jambe avant se lève, le buste se renverse
-    (5, {"pf": -0.84, "pz": 1.15, "lf_f": 0.48, "lf_h": 0.36, "lf_p": 2, "la_sw": 80, "la_el": 26, "hnod": -5, "ra_sw": -82, "ra_el": 48}),
-    (7, {"cyaw": -100, "clean": -26, "plean": -16, "croll": 10, "pyaw": -58, "ra_sp": 26}),
-    (10, {"rf_f": -1.00, "pf": -0.66, "pz": 1.30, "pyaw": -46, "lf_f": 0.86, "lf_h": 0.62, "lf_p": 28, "lf_yaw": -6, "cyaw": -98, "clean": -25, "la_sw": 78, "la_el": 20, "ra_sw": -92, "ra_el": 52, "hnod": -3, "rf_p": 0, "rf_yaw": -40}),
-    # Le bassin part le premier, le pied claque au sol, l'épaule et le poing sont encore derrière
-    (13, {"pf": 0.60, "pz": 1.32, "pyaw": 10, "rf_f": -0.78, "lf_f": 1.54, "lf_h": 0.16, "lf_p": 8, "cyaw": -52, "clean": 8, "plean": 6, "ra_sw": -60, "ra_el": 108, "ra_sp": 30, "la_sw": 58, "la_el": 60, "rf_p": -34, "rf_yaw": -20}),
-    (14.4, {"lf_f": 1.76, "lf_h": 0}),
-    # Impact : tout est passé devant
-    (15, {"rf_f": -0.67, "pf": 1.08, "pz": 1.28, "pyaw": 24, "proll": -4, "lf_p": 0, "cyaw": 40, "clean": 20, "plean": 14, "croll": -4, "ra_sw": 102, "ra_el": 8, "ra_sp": 6, "ra_tw": 0, "ra_wr": 0, "la_sw": -62, "la_el": 50, "la_sp": 34, "hnod": 7, "hyaw": 0, "hroll": 4, "rf_p": -58, "rf_yaw": -10}),
+    # Le poids s'enfonce encore, le genou avant monte, le buste se renverse
+    (5, {"pf": -0.50, "pz": 1.12, "lf_f": 0.38, "lf_h": 0.30, "lf_p": 0, "hnod": 0, "ra_sp": 119, "ra_el": 20}),
+    (7, {"cyaw": -101, "clean": -15, "plean": -14, "croll": 8, "pyaw": -58}),
+    (10, {"rf_f": -0.78, "pf": -0.50, "pz": 1.40, "pyaw": -50, "lf_f": 0.44, "lf_h": 0.62, "lf_p": 14, "lf_yaw": -6, "cyaw": -100, "clean": -15, "ra_sw": 0, "ra_sp": 126, "ra_tw": -90, "ra_el": 4, "hnod": 0, "rf_p": 0, "rf_h": 0, "rf_yaw": -40, "la_sw": 14, "la_el": 94, "la_sp": 6, "ra_st": 0}),
+    (11, {"lf_f": 0.46}),
+    # Le corps se jette : le bassin part le premier, les deux pieds quittent le sol, le poing est encore derrière la tête
+    (13, {"pf": 0.62, "pz": 1.32, "pyaw": -12, "rf_f": -0.44, "rf_h": 0.05, "rf_p": -34, "rf_yaw": -20, "lf_f": 1.62, "lf_h": 0.34, "lf_p": 16, "cyaw": -48, "clean": 4, "plean": 6, "ra_sw": 92, "ra_sp": 88, "ra_tw": 2, "ra_el": 78, "la_sw": 10, "la_sp": 34, "la_el": 90, "ra_st": 0}),
+    # Impact : tout est passé devant, la tête reste en retrait
+    (15, {"pf": 1.48, "pz": 1.16, "pyaw": 6, "proll": -4, "rf_f": 0.03, "rf_h": 0, "rf_p": -32, "rf_yaw": -12, "lf_f": 2.52, "lf_h": 0, "lf_p": 0, "cyaw": 30, "clean": 13, "plean": 14, "croll": -17, "ra_sw": 113, "ra_sp": 30, "ra_tw": 0, "ra_el": 4, "ra_st": 0.30, "la_sw": -58, "la_sp": 40, "la_el": 40, "hnod": -7, "hyaw": -36, "hroll": 3}),
     # Dépassement, puis pose tenue qui se tasse lentement
-    (17, {"rf_f": -0.60, "pf": 1.26, "pz": 1.18, "pyaw": 28, "cyaw": 52, "clean": 27, "ra_sw": 107, "ra_el": 0, "ra_sp": 4, "la_sw": -104, "la_el": 24, "hnod": 11, "rf_p": -66}),
-    (21, {"pf": 1.21, "pz": 1.20, "cyaw": 47, "clean": 24, "ra_sw": 103, "ra_el": 6, "la_sw": -94, "hnod": 8}),
-    (28, {"rf_f": -0.62, "pf": 1.15, "pz": 1.22, "pyaw": 24, "plean": 15, "cyaw": 42, "clean": 22, "ra_sw": 97, "ra_el": 14, "la_sw": -78, "la_el": 34, "hnod": 8, "lf_f": 1.80, "lf_h": 0, "lf_p": 0, "rf_p": -64, "rf_yaw": -10, "hyaw": 0, "la_sp": 34}),
-    # Retour : le bassin recule d'abord, le pied avant suit, les poings reviennent en garde en dernier
-    (34, {"rf_f": -0.70, "pf": 0.56, "pz": 1.30, "pyaw": 12, "cyaw": 20, "clean": 20, "ra_sw": 48, "ra_el": 70, "lf_f": 1.46, "lf_h": 0.08, "lf_p": 14, "rf_p": -44, "la_sw": -14}),
-    (38, {"rf_f": -0.72, "rf_h": 0, "rf_p": -24, "lf_f": 0.70, "lf_h": 0.20, "lf_p": 6, "ra_sw": 4, "ra_el": 118, "la_sw": 36, "la_el": 74}),
-    (41.5, {"lf_f": 0.50, "lf_h": 0, "lf_p": 0}),
-    (42, {"pf": -0.18, "pz": 1.42, "pyaw": -20, "cyaw": -38, "clean": 6, "plean": 4, "hnod": 0}),
-    # Dernier petit pas : le pied arrière reprend sa place dans la garde
-    (43, {"rf_f": -0.68, "rf_h": 0.08, "rf_p": -10}),
-    (44, {"ra_sw": -14, "la_sw": 60, "la_el": 50}),
-    (46, {"rf_f": -0.62, "rf_h": 0, "rf_p": 0}),
+    (17, {"pf": 1.57, "pz": 1.12, "pyaw": 8, "cyaw": 26, "clean": 13, "ra_sw": 115, "ra_sp": 26, "ra_el": 0, "ra_st": 0.30, "la_sw": -100, "la_el": 24, "hnod": -10, "hyaw": -41, "rf_f": 0.09}),
+    (19, {"ra_st": 0}),
+    (23, {"pf": 1.50, "pz": 1.10, "pyaw": 8, "plean": 14, "cyaw": 22, "clean": 14, "croll": -16, "ra_sw": 111, "ra_sp": 24, "ra_tw": 0, "ra_el": 4, "la_sw": -92, "la_sp": 40, "la_el": 28, "hnod": -3, "hyaw": -28, "hroll": 3, "proll": -4, "rf_f": 0.09, "rf_h": 0, "rf_p": -32, "rf_yaw": -12, "lf_f": 2.52, "lf_h": 0, "lf_p": 0, "lf_yaw": -6}),
+    # Retour : le bassin recule d'abord, le pied avant suit, puis le pied arrière ; les poings en dernier
+    (30, {"pf": 0.86, "pz": 1.20, "cyaw": 14, "ra_sw": 66, "ra_sp": 26, "ra_el": 62, "la_sw": -40, "la_el": 60}),
+    (31, {"lf_f": 1.40, "lf_h": 0.20, "lf_p": 10}),
+    (36, {"lf_f": 0.52, "lf_h": 0, "lf_p": 0, "pf": 0.16, "pz": 1.30, "rf_f": 0.03, "rf_h": 0, "rf_p": -16, "cyaw": -24, "clean": 10, "pyaw": -10, "ra_sw": -20, "ra_el": 116, "la_sw": 16, "la_el": 96}),
+    (39, {"rf_f": -0.38, "rf_h": 0.14, "rf_p": -10}),
+    (42, {"rf_f": -0.70, "rf_h": 0, "rf_p": 0, "pf": -0.16, "pz": 1.36, "cyaw": -38, "clean": 12, "ra_sw": -72, "la_sw": 40}),
 ]
 
 
@@ -203,9 +211,9 @@ def charge(t):
     pose["cyaw"] += -2.5 * slow + 0.9 * shake
     pose["clean"] += 1.5 * slow
     pose["hnod"] += 1.2 * math.sin(4 * turn + 0.8) - 1.2 * math.sin(0.8) * math.cos(4 * turn)
-    pose["ra_sw"] += -3 * slow + 2.2 * shake
+    pose["ra_sp"] += 3 * slow + 2.2 * shake
     pose["ra_el"] += 2.4 * shake
-    pose["la_sw"] += 1.8 * shake
+    pose["la_el"] += 1.8 * shake
     pose["croll"] += 0.8 * shake
     return pose
 
@@ -231,7 +239,7 @@ LOOPS = {"Idle": True, "Run": True, "SmashForwardCharge": True, "SmashForward": 
 def clip(name):
     source = {"Idle": (idle, IDLE_FRAMES), "Run": (run, RUN_FRAMES), "SmashForwardCharge": (charge, CHARGE_FRAMES), "SmashForward": (smash, SMASH_FRAMES)}
     at, frames = source[name]
-    poses = simulate(RIG, at, frames, LOOPS[name], SECONDARY, warm=0 if LOOPS[name] else CHARGE_FRAMES * 4)
+    poses = simulate(RIG, at, frames, LOOPS[name], {"Idle": IDLE_SECONDARY, "Run": SECONDARY}.get(name, SMASH_SECONDARY), warm=0 if LOOPS[name] else CHARGE_FRAMES * 4)
     if not LOOPS[name]:
         # Fin de piste : le sac et la casquette rejoignent leur place dans la première image du repos
         rest = clip("Idle")[0]
