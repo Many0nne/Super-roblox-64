@@ -67,8 +67,8 @@
 			],
 			"size": [
 				0.072,
-				1.485,
-				0.815
+				1.458,
+				0.844
 			]
 		},
 		"Neck": {
@@ -76,18 +76,18 @@
 			"parent": "UpperTorso",
 			"pivot": [
 				0.0,
-				-0.4,
-				-0.12
+				-0.46,
+				-0.02
 			],
 			"fromParentPivot": [
 				0.0,
-				0.8,
-				-0.12
+				0.74,
+				-0.02
 			],
 			"size": [
 				0.256,
-				2.789,
-				2.078
+				3.189,
+				1.951
 			]
 		},
 		"RightShoulder": {
@@ -334,7 +334,7 @@
 			"size": [
 				0.12,
 				0.869,
-				1.605
+				1.505
 			]
 		},
 		"ChipsBJoint": {
@@ -409,13 +409,36 @@
 			],
 			"size": [
 				0.32,
-				3.287,
-				2.755
+				2.134,
+				2.506
+			]
+		},
+		"TearJoint": {
+			"part": "Tear",
+			"parent": "Head",
+			"pivot": [
+				0.0,
+				-0.46,
+				-0.02
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.23,
+				0.594,
+				0.195
 			]
 		}
 	},
 	"props": {
-		"comment": "Pièces à montrer pendant SmashForwardCharge et SmashForward seulement. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe. visible : images de SmashForward où la pièce existe.",
+		"comment": "Pièces masquables. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe, caché le reste du temps. visible : images de SmashForward où la pièce existe. tear : la larme, sur la tête, à montrer en permanence ou à certains moments (choix de l'utilisateur en attente) ; les pistes la montrent.",
+		"tear": {
+			"part": "Tear",
+			"shownInClips": true
+		},
 		"chargeLevels": [
 			{
 				"fromTick": 0,

@@ -139,6 +139,24 @@ def covered(kind, circle):
     return round(float((kind[inside] > 0).mean()), 2)
 
 
+# Cette méthode permet de séparer un dessin en volumes d'un seul tenant lorsqu'on juge si la masse tient au corps : surface
+# de chacun (studs carrés), du plus grand au plus petit.
+def volumes(kind):
+    left = {(int(r), int(c)) for r, c in np.argwhere(kind > 0)}
+    sizes = []
+    while left:
+        stack, count = [left.pop()], 0
+        while stack:
+            r, c = stack.pop()
+            count += 1
+            for near in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if near in left:
+                    left.remove(near)
+                    stack.append(near)
+        sizes.append(round(count * STEP**2, 2))
+    return sorted(sizes, reverse=True)
+
+
 # Cette méthode permet de lire l'étendue vers l'avant et vers l'arrière d'un dessin sur la grille.
 def reach_of(kind):
     columns = np.nonzero((kind > 0).any(axis=0))[0]
@@ -158,13 +176,13 @@ for name in anims.TRACKS:
         scene.frame_set(frame)
         for part in model.BODY:
             tilt = max(tilt, abs(rig.pose.bones[part].matrix.to_3x3().col[0].x - 1))
-        props = any(rig.pose.bones[prop].scale.x > 0.5 for prop in model.PROPS)
+        props = any(rig.pose.bones[prop].scale.x > 0.5 for prop in model.CHIPS)
         if props:
             for pair in (("ChipsA", "ChipsC"), ("ChipsB", "ChipsD")):
                 a, b = (raster([prop], 1) == 2 for prop in pair)
                 crossed = max(crossed, int((a & b).sum()))
         for side in (1, -1):
-            count = open_outline(raster(model.BODY, side)) + (open_outline(raster(model.JOINTS, side)) if props else 0)
+            count = open_outline(raster((*model.BODY, "Tear"), side)) + (open_outline(raster(model.JOINTS, side)) if props else 0)
             if count:
                 holes[f"{name} {frame} {'droite' if side > 0 else 'gauche'}"] = count
 
@@ -198,7 +216,7 @@ for frame, _ in anims.keys("SmashForward")[0]:
     row = {"frame": frame, "body": reach_of(raster(model.BODY, 1))}
     for label, names in (("full", full), ("quick", quick)):
         kind = raster(names, 1)
-        row[label] = {"extent": reach_of(kind), "zones": [covered(kind, h) for h in HITS]}
+        row[label] = {"extent": reach_of(kind), "zones": [covered(kind, h) for h in HITS], "volumes": volumes(kind)}
     rows.append(row)
 impact = next(r for r in rows if r["frame"] == anims.STARTUP)
 wind = min((r for r in rows if r["frame"] < anims.STARTUP), key=lambda r: r["body"][0])
@@ -229,6 +247,8 @@ CHECKS = {
     "impact : silhouette jusqu'à 4,7 studs devant": min(impact[k]["extent"][1] for k in ("full", "quick")) >= 4.7,
     "armement : corps 0,9 stud plus en arrière qu'à l'impact": impact["body"][0] - wind["body"][0] >= 0.9,
     "zone avancée couverte (pleine charge 60 %, sans charge 40 %)": impact["full"]["zones"][0] >= 0.60 and impact["quick"]["zones"][0] >= 0.40,
+    # La masse poussée est d'un seul tenant avec le corps ; trois jetons détachés au plus
+    "masse d'un seul volume avec le corps": all(len(r["quick"]["volumes"]) <= 4 and all(v < 0.5 for v in r["quick"]["volumes"][1:]) for r in (impact, hold)),
     "zone proche couverte à 60 %": impact["quick"]["zones"][1] >= 0.60,
     "au moins trois paliers, 20 % de surface en plus à chacun": len(levels) >= 3 and all(b["area"] >= a["area"] * 1.2 for a, b in zip(levels, levels[1:])),
     "pied posé : revient au même point d'une pose à l'autre": tracks["Run"]["slipBetweenPoses"] <= 0.02,
@@ -255,13 +275,14 @@ if WRITE:
         "fistCenterFromWrist": roblox(model.FIST_CENTER),
         "joints": {},
         "props": {
-            "comment": "Pièces à montrer pendant SmashForwardCharge et SmashForward seulement. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe. visible : images de SmashForward où la pièce existe.",
+            "comment": "Pièces masquables. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe, caché le reste du temps. visible : images de SmashForward où la pièce existe. tear : la larme, sur la tête, à montrer en permanence ou à certains moments (choix de l'utilisateur en attente) ; les pistes la montrent.",
+            "tear": {"part": "Tear", "shownInClips": anims.RIG.tear},
             "chargeLevels": [{"fromTick": tick, "part": prop} for tick, prop in anims.LEVELS],
             "visible": {},
         },
     }
     smash = anims.clip("SmashForward")
-    for prop in model.PROPS:
+    for prop in model.CHIPS:
         shown = [i for i, pose in enumerate(smash) if pose.get(prop + "_on")]
         data["props"]["visible"][prop] = [shown[0], shown[-1]]
     root = Vector((0, 0, model.ROOT_Z))

@@ -112,6 +112,9 @@ console à cristaux liquides. Rien n'est branché dans le jeu.
   contrôle. **Aucun slogan, texte, drapeau ni symbole**, sur le modèle comme dans les effets.
 - **Deux têtes** (`--tete A` ou `B`) : A de trois quarts, la seule dont la silhouette donne le sens du regard (pistes
   rendues avec elle) ; B de face, plus proche du visage le plus connu. Le choix revient à l'utilisateur.
+- **Tête A, ce qui la fait reconnaître :** front haut, visage penché vers l'avant, œil fermé réduit à un trait épais
+  (une pupille le rend fâché au lieu d'abattu), menton minuscule, mâchoire presque horizontale qui finit en crochet à
+  l'intérieur du visage, cou large qui tombe droit derrière, nuque qui ne se referme pas sous le crâne.
 - **Couleurs :** noir, blanc, t-shirt à la couleur du joueur (`PlayerColor`), larme bleue, rouge des jetons. Les masses
   noires (cheveux, pantalon) sont cernées d'un filet blanc : elles se détachent d'un fond sombre et d'une jambe à l'autre.
 - **Trait :** 0,082 stud (corps), 0,074 (tête), soit environ 2 pixels pour un personnage de 120 pixels ; l'épaisseur
@@ -138,28 +141,34 @@ pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limit
   symétrique : tourné vers la gauche, le personnage est son propre miroir.
 - **Raccords cachés :** le disque d'épaule et celui de hanche ont leur noir au plan du buste, sous le t-shirt. Il ne
   reparaît que là où le membre dépasse du buste.
-- **Accessoires :** `ChipsA` à `ChipsD` (les quatre étages de la pile) et `ChipsBurst` (l'éclat), attachés au
-  `HumanoidRootPart`. Une piste Roblox ne sait pas cacher une pièce : `rig.json` (`props`) donne les ticks de charge et
-  les images où chacune se montre. Dans le `.fbx`, l'os est réduit à rien.
+- **Cou de la tête A :** le contour de la tête est ouvert entre la nuque et la mâchoire. Il se prolonge par un cou dessiné
+  au plan du buste, qui tourne sur le même disque (`NECK_R`) que le cou du buste : pas de trou quand la tête s'incline.
+  `h_in` rentre la tête dans les épaules, le long du cou.
+- **Accessoires masquables :** `ChipsA` à `ChipsD` (les quatre étages de la pile) et `ChipsBurst` (l'éclat), attachés au
+  `HumanoidRootPart`, et `Tear` (la larme), attachée à `Head`. Une piste Roblox ne sait pas cacher une pièce : `rig.json`
+  (`props`) donne les ticks de charge et les images où chacune se montre. Dans le `.fbx`, l'os est réduit à rien.
+- **Larme :** permanente ou réservée à certains moments, choix de l'utilisateur en attente. Les pistes la montrent ;
+  `sheet_chud.py … --sans-larme` la masque.
 
 ### Mesures (2026-12-29, `build_chud.py`)
 
 | Mesure | Valeur | Limite |
 |---|---|---|
-| Hauteur / épaisseur totale | 5,16 / 0,53 stud | 5,0 à 5,5 / 0,55 |
-| Triangles du corps, tête A / tête B | 4 928 / 5 700 | 6 000 (plus que les 2 500 visés : chaque trait est un volume) |
-| Triangles des jetons | 3 472 | aucune |
+| Hauteur / épaisseur totale | 5,36 / 0,53 stud | 5,0 à 5,5 / 0,55 |
+| Triangles du corps, tête A / tête B | 5 048 / 5 560 | 6 000 (plus que les 2 500 visés : chaque trait est un volume) |
+| Triangles des accessoires | 2 840 | aucune |
 | Endroits où un aplat clair touche le fond sans trait, toutes poses, des deux côtés | 0 | 0 |
-| `Idle` | 94 images, 12 poses | boucle |
+| `Idle` | 94 images, 11 poses | boucle |
 | `Run` | 18 images, 8 poses, `groundSpeed` 24 | boucle |
 | `Run`, écart du point d'appui d'une pose à la suivante | 0,004 stud | 0,02 |
 | `Run`, recul du pied pendant une tenue de 2 ticks | 0,40 stud (un tick de course) | 0,42 |
 | `SmashForwardCharge` | 10 images, 2 poses ; étages aux ticks 0, 15, 30, 45 | 3 paliers au moins |
-| Surface de la pile par palier | 1,2 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |
+| Surface de la pile par palier | 1,1 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |
 | `SmashForward` | 15 + 3 + 30 images, 10 poses | imposé |
-| Avant de la silhouette à l'impact, pleine charge / sans charge | 5,22 / 5,10 studs, maximum de la piste | 4,7 au moins |
-| Zone avancée couverte à l'impact, pleine charge / sans charge | 79 % / 64 % | 60 % / 40 % |
-| Arrière du corps, armement puis impact | − 2,34 puis + 0,28 stud | 0,9 d'écart |
+| Avant de la silhouette à l'impact, pleine charge / sans charge | 5,34 / 5,34 studs, maximum de la piste | 4,7 au moins |
+| Zone avancée couverte à l'impact, pleine charge / sans charge | 64 % / 48 % | 60 % / 40 % |
+| Sans charge, images 15 à 23 | un seul volume tenant au corps, plus 2 jetons détachés | 3 détachés au plus |
+| Arrière du corps, armement puis impact | − 2,26 puis + 0,28 stud | 0,9 d'écart |
 
 ### Pièges
 
@@ -167,11 +176,14 @@ pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limit
   à l'import, garder des clés `Constant`, sinon la saccade se brouille.
 - **Ombres :** les feuilles, à un centième de stud, s'ombrent entre elles. Les rendus coupent les ombres portées
   (`visible_shadow`) ; prévoir `CastShadow = false` dans le jeu. **Non vérifié dans Studio.**
-- **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent. Les étages 1 et 3 bougent
-  ensemble, les étages 2 et 4 aussi, chaque paire dans son plan (`scatter`, contrôlé par `chipsCrossed`).
+- **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent. Les étages 1 et 3 partagent un
+  plan, les étages 2 et 4 un autre : dans une paire, ils ne se croisent jamais (`scatter`, contrôlé par `chipsCrossed`).
+- **Une masse, pas des jetons :** des jetons épars couvrent mieux la zone de frappe sur le papier (64 % au lieu de 48 %
+  sans charge), mais on ne voit plus rien pousser. Garder un bloc plein au contact des mains.
 - **Noir qui dépasse :** un trait sous une feuille plus petite que lui laisse un arc parasite (épaule, manche). Le
   contrôle de contour ne le voit pas : regarder la planche `modele`, lignes « pli ».
 - **Larme :** gardée dans le verre, elle passe pour un iris bleu à la taille du jeu. Elle doit couler sous la monture.
 - **Appui en course :** pose tenue, le pied avance avec le corps. Tenir une pose d'appui 2 ticks au plus, et reculer le
   pied d'exactement `ticks × 0,4` stud à la suivante.
-- **Bras courts, grosse tête :** à l'impact, basculer la tête en arrière, sinon elle couvre les mains.
+- **Bras courts, grosse tête :** à l'impact, basculer la tête en arrière, sinon elle couvre les mains. Au repos, la main
+  n'atteint la branche des lunettes que tête rentrée et bras étiré (`touch_glasses`) ; plus bas, on croit qu'il s'essuie.

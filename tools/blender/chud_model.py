@@ -2,14 +2,14 @@
 # Deux têtes : « A » (trois quarts, celle qui a un sens du regard) et « B » (de face). Outils de dessin : lineart.py.
 import math
 
-from lineart import Sheet, disc, grow, limb, shake, smooth
+from lineart import Sheet, disc, grow, limb, ribbon, shake, smooth
 from lowpoly import Atlas, flat_material
 
 # Articulations au repos (studs, repère Blender) : y vers l'avant, z vers le haut
 HIP_Z, KNEE_Z, ANKLE_Z = 1.46, 0.86, 0.26
 WAIST_Z = 1.80
 SHOULDER, ELBOW_Z, WRIST_Z = (-0.12, 2.35), 1.72, 1.12
-NECK = (0.12, 2.60)
+NECK = (0.02, 2.54)
 ROOT_Z = 3.0
 
 # Plan de chaque membre (x) : bras devant la tête, tête devant la jambe proche, jambes de part et d'autre du buste
@@ -33,6 +33,7 @@ LINE, HEAD_LINE, RIM = 0.082, 0.074, 0.050
 SHOULDER_R, ELBOW_R, WRIST_R = 0.205, 0.155, 0.135
 WAIST_R = 0.365
 HIP_R, KNEE_R, ANKLE_R = 0.245, 0.195, 0.150
+NECK_R = 0.365
 
 # Pièce -> (articulation, pièce parente, pivot)
 JOINTS = {
@@ -54,15 +55,19 @@ JOINTS = {
 }
 BODY = tuple(JOINTS)
 
-# Accessoires : la pile de jetons en quatre étages, et l'éclaboussure de l'impact. Attachés à la racine, pivot au repos au
-# centre de la racine ; les pistes donnent leur place dans le repère du personnage.
-PROPS = ("ChipsA", "ChipsB", "ChipsC", "ChipsD", "ChipsBurst")
-for prop in PROPS:
+# Accessoires, tous masquables : la pile de jetons en quatre étages et l'éclat de l'impact, attachés à la racine (les pistes
+# donnent leur place dans le repère du personnage), et la larme, attachée à la tête.
+CHIPS = ("ChipsA", "ChipsB", "ChipsC", "ChipsD", "ChipsBurst")
+PROPS = (*CHIPS, "Tear")
+for prop in CHIPS:
     JOINTS[prop] = (prop + "Joint", "HumanoidRootPart", (0, 0, ROOT_Z))
+JOINTS["Tear"] = ("TearJoint", "Head", (0, *NECK))
 
 # Semelle vue de profil, de l'arrière vers la pointe (y, z depuis le sol)
 SOLE = [(-0.30, 0.05), (-0.22, 0.0), (0.42, 0.0), (0.60, 0.05), (0.68, 0.13)]
 FIST_CENTER = (0, 0.02, -0.17)
+# Du poignet au bout des doigts
+FINGERS = 0.36
 
 PLAYER_COLORS = [(74, 144, 226), (240, 180, 60), (96, 190, 110), (170, 110, 220)]
 COLORS = {
@@ -83,18 +88,25 @@ def make_materials(texture_path):
 
 
 # Cette méthode permet de passer d'un croquis (points à la souris, y vers le bas) au plan du personnage : le point
-# `anchor` du croquis tombe sur le cou, puis rotation (degrés) et échelle.
-def sketch(anchor, scale, turn=0):
+# `anchor` du croquis tombe sur `origin`, puis rotation (degrés) et échelle.
+def sketch(anchor, origin, scale, turn=0):
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
 
     # Cette méthode permet de placer un point ou une liste de points du croquis.
     def place(points):
         if isinstance(points, tuple):
             u, v = points[0] - anchor[0], anchor[1] - points[1]
-            return (NECK[0] + (u * c - v * s) * scale, NECK[1] + (u * s + v * c) * scale)
+            return (origin[0] + (u * c - v * s) * scale, origin[1] + (u * s + v * c) * scale)
         return [place(p) for p in points]
 
     return place
+
+
+# Croquis des deux têtes. A : le coin entre la mâchoire et le cou tombe à l'aplomb de l'avant du cou.
+SIDE = sketch((163, 841), (NECK[0] + NECK_R - HEAD_LINE / 2, 2.79), 0.0050, 10)
+FRONT = sketch((84, 226), (0.12, 2.60), 0.0122)
+# Charnière de la branche des lunettes : ce que la main va chercher au repos
+HINGE = {"A": SIDE((244, 592)), "B": FRONT((40, 118))}
 
 
 # Cette méthode permet de poser un contour fermé (feuille noire) et son remplissage lorsqu'une forme est dessinée.
@@ -103,53 +115,63 @@ def outlined(part, outline, layers, color="paper", line=LINE, seed=0.0):
     part.plate(grow(outline, lambda i: -line * (0.5 + 0.16 * shake(i, seed))), layers["fill"], color)
 
 
-# Cette méthode permet de dessiner la tête de trois quarts : front fuyant, calotte noire, lunettes à branche, nez pointu,
-# petite bouche tombante, menton presque absent. Croquis penché, redressé par `sketch`.
+# Cette méthode permet de dessiner la tête de trois quarts, d'après le croquis penché du mème : front haut, calotte noire,
+# lunettes à branche, œil fermé, bouche tombante, menton minuscule. Le contour reste OUVERT entre la nuque et la mâchoire :
+# il se prolonge dans un cou large, qui tourne sur le même disque que celui du buste.
 def head_side(part):
-    at = sketch((112, 800), 0.0052, 14)
-    face = [
-        (418, 500), (415, 560), (404, 604), (393, 642), (382, 668), (377, 692), (389, 724), (398, 752), (388, 772), (360, 782), (332, 785), (308, 778),
-        (300, 792), (310, 806), (302, 820), (300, 836), (278, 848), (254, 842), (232, 842), (204, 850), (168, 850), (130, 842), (92, 818),
-        (58, 774), (36, 720), (30, 660), (42, 590), (66, 520), (92, 460), (140, 380), (230, 362), (330, 392), (398, 446),
+    at = SIDE
+    y, z = NECK
+    r = NECK_R - HEAD_LINE / 2
+    nape = [(y - r - 0.045, 2.84), (y - r - 0.12, 3.06), (y - r - 0.165, 3.34), (y - r - 0.175, 3.62)]
+    profile = [
+        (36, 592), (62, 514), (92, 452), (140, 372), (240, 356), (340, 402), (404, 452),
+        (421, 512), (417, 556), (403, 596), (393, 636), (380, 668), (378, 694), (384, 726), (384, 752), (371, 776), (345, 788), (318, 783), (302, 780),
+        (298, 796), (296, 812), (286, 826), (264, 833), (246, 828), (231, 827), (214, 838), (198, 841), (163, 841),
     ]
-    outlined(part, smooth(at(face), closed=True, per=3), HEAD, line=HEAD_LINE, seed=2.0)
+    line = smooth(nape + at(profile), per=3)
+    part.plate(line, HEAD["ink"], "paper")
+    part.plate(ribbon(line, HEAD_LINE, 2.0), HEAD["fill"], "ink")
+    # Cou : flancs dans l'alignement de la nuque et de la mâchoire, bas arrondi autour de l'articulation
+    arc = [(y - r * math.cos(a), z - r * math.sin(a)) for a in (math.pi * k / 10 for k in range(11))]
+    neck = [nape[2], nape[1], nape[0]] + arc + [(y + r, 2.79), (y + r, 3.05)]
+    part.plate(grow(neck, HEAD_LINE / 2), TORSO["neck_ink"], "ink")
+    part.plate(grow(neck, -HEAD_LINE / 2), TORSO["neck"], "paper")
+    # Mâchoire : le trait passe la ligne du cou et finit en crochet à l'intérieur du visage
+    part.stroke(at([(196, 841), (163, 841), (142, 848), (124, 848), (109, 838)]), [0.074, 0.074, 0.07, 0.065, 0.055], HEAD["line"], seed=12)
     hair = [
-        (84, 470), (92, 432), (108, 404), (112, 376), (136, 352), (166, 346), (204, 345), (250, 337), (286, 350), (322, 366), (352, 380),
-        (384, 402), (406, 426), (424, 446), (438, 466), (434, 496), (423, 524), (410, 500), (396, 488), (386, 470), (366, 462), (348, 457),
-        (324, 447), (300, 443), (274, 433), (244, 424), (214, 421), (190, 430), (172, 441), (156, 458), (143, 482), (127, 503), (108, 511), (94, 500),
+        (91, 462), (101, 425), (118, 392), (121, 372), (140, 356), (166, 349), (204, 346), (250, 344), (280, 352), (306, 364), (334, 381), (358, 393),
+        (384, 411), (402, 432), (418, 450), (432, 464), (432, 494), (421, 522), (411, 504), (404, 484), (396, 486), (378, 475), (369, 461), (354, 460),
+        (328, 446), (292, 443), (266, 432), (240, 422), (212, 420), (192, 430), (176, 442), (160, 463), (144, 484), (128, 499), (108, 508), (96, 497),
     ]
     outer = smooth(at(hair), closed=True, per=3)
     part.plate(outer, HEAD["line"], "ink")
     part.plate(grow(outer, RIM), HEAD["rim"], "rim")
 
-    # Lunettes : quatre traits épais, branche terminée en crochet, bord du verre lointain qui dépasse du visage
-    for a, b in (((247, 577), (350, 637)), ((350, 637), (326, 698)), ((326, 698), (226, 641)), ((226, 641), (247, 577))):
-        part.stroke(at([a, ((a[0] + b[0]) / 2 + 1, (a[1] + b[1]) / 2 + 2), b]), 0.082, HEAD["line"], seed=a[0])
-    part.stroke(at([(248, 580), (218, 571), (194, 554), (175, 549), (163, 559), (166, 582)]), 0.072, HEAD["line"], seed=1)
-    part.stroke(at([(348, 640), (368, 650), (394, 650)]), 0.075, HEAD["line"], seed=3)
-    part.stroke(at([(401, 632), (394, 660), (386, 690)]), 0.095, HEAD["line"], seed=5)
-    # Sourcil : masse noire qui plonge vers le nez
-    part.plate(smooth(at([(258, 541), (274, 536), (300, 562), (330, 592), (356, 620), (360, 644), (340, 638), (306, 610), (278, 582), (259, 558)]), closed=True, per=2), HEAD["over"], "ink")
-    # Œil mi-clos, pupille sous la paupière, larme
-    # Elle coule sous le verre : gardée dedans, elle passe pour un iris bleu à la taille du jeu
-    part.stroke(at([(286, 646), (276, 672), (262, 700), (258, 726), (246, 752)]), [0.10, 0.085, 0.075, 0.09, 0.05], HEAD["tear"], "tear", seed=1)
-    part.stroke(at([(252, 624), (280, 633), (312, 648)]), 0.066, HEAD["over"], seed=4)
-    part.plate(at(disc((296, 652), 10, 8)), HEAD["over"], "ink")
-    # Nez : aile et narine ; pli de la joue ; bouche tombante
-    part.stroke(at([(299, 738), (289, 750), (291, 763), (301, 767)]), 0.050, HEAD["line"], seed=6)
-    part.plate(at(disc((315, 763), 9, 8)), HEAD["line"], "ink")
-    part.stroke(at([(306, 702), (294, 722), (276, 744), (256, 770), (244, 786)]), [0.04, 0.05, 0.05, 0.045, 0.03], HEAD["line"], seed=7)
-    part.stroke(at([(236, 822), (246, 810), (266, 809), (292, 816)]), [0.05, 0.075, 0.075, 0.055], HEAD["line"], seed=8)
+    # Lunettes : quatre traits épais, branche terminée en crochet, bord du verre lointain au ras du nez
+    for a, b in (((254, 580), (347, 636)), ((347, 636), (323, 692)), ((323, 692), (230, 637)), ((230, 637), (254, 580))):
+        part.stroke(at([a, ((a[0] + b[0]) / 2 + 1, (a[1] + b[1]) / 2 + 2), b]), 0.080, HEAD["line"], seed=a[0])
+    part.stroke(at([(254, 582), (222, 573), (198, 556), (178, 549), (166, 558), (171, 580)]), 0.072, HEAD["line"], seed=1)
+    part.stroke(at([(346, 642), (366, 648), (388, 656)]), 0.072, HEAD["line"], seed=3)
+    part.stroke(at([(393, 638), (389, 660), (380, 686)]), 0.085, HEAD["line"], seed=5)
+    # Sourcil : masse noire oblique, collée au verre
+    part.plate(smooth(at([(263, 549), (274, 547), (296, 561), (318, 585), (342, 612), (351, 634), (338, 632), (314, 610), (292, 588), (268, 566)]), closed=True, per=2), HEAD["over"], "ink")
+    # Œil fermé : un seul trait épais, presque horizontal
+    part.stroke(at([(264, 628), (290, 635), (317, 645)]), 0.076, HEAD["over"], seed=4)
+    # Nez : aile et narine ; pli de la joue ; bouche tombante, qui s'amincit vers l'avant
+    part.stroke(at([(272, 738), (274, 754), (283, 764)]), 0.052, HEAD["line"], seed=6)
+    part.plate(at([(306 + 12 * math.cos(a), 764 + 7 * math.sin(a)) for a in (math.pi * k / 5 for k in range(10))]), HEAD["line"], "ink")
+    part.stroke(at([(303, 694), (290, 718), (272, 744), (244, 756), (224, 770), (216, 790)]), [0.04, 0.045, 0.05, 0.045, 0.045, 0.04], HEAD["line"], seed=7)
+    part.stroke(at([(236, 801), (258, 802), (288, 816)]), [0.065, 0.078, 0.045], HEAD["line"], seed=8)
     # Rides : front, entre les sourcils, nuque
-    part.stroke(at([(366, 520), (374, 552), (366, 588)]), 0.040, HEAD["line"], seed=9)
-    part.stroke(at([(352, 606), (364, 602), (374, 592)]), 0.036, HEAD["line"], seed=10)
-    part.stroke(at([(62, 672), (54, 704), (38, 728)]), 0.040, HEAD["line"], seed=11)
+    part.stroke(at([(370, 528), (374, 556), (367, 588)]), 0.038, HEAD["line"], seed=9)
+    part.stroke(at([(346, 612), (356, 607)]), 0.036, HEAD["line"], seed=10)
+    part.stroke(at([(52, 678), (46, 704), (27, 722)]), 0.040, HEAD["line"], seed=11)
 
 
 # Cette méthode permet de dessiner la tête de face : la plus connue du mème. Oreilles pointues, sourcils collés aux
 # lunettes, front ridé, lèvres épaisses, larmes.
 def head_front(part):
-    at = sketch((84, 226), 0.0122)
+    at = FRONT
     for side in (((27, 104), (17, 94), (8, 88), (9, 102), (16, 120), (29, 130)), ((160, 102), (170, 92), (179, 85), (178, 100), (172, 118), (160, 130))):
         outlined(part, smooth(at(list(side)), closed=True, per=3), HEAD, line=HEAD_LINE, seed=side[0][0])
     face = [
@@ -164,9 +186,6 @@ def head_front(part):
     outer = smooth(at(hair), closed=True, per=3)
     part.plate(outer, HEAD["line"], "ink")
     part.plate(grow(outer, RIM), HEAD["rim"], "rim")
-    # Larmes, sous les lunettes
-    part.stroke(at([(48, 138), (45, 156), (52, 174), (49, 194)]), [0.09, 0.075, 0.085, 0.05], HEAD["tear"], "tear", seed=1)
-    part.stroke(at([(142, 138), (146, 158), (140, 176), (143, 198)]), [0.09, 0.075, 0.085, 0.05], HEAD["tear"], "tear", seed=2)
     # Lunettes et branches
     for x0, x1 in ((37, 86), (104, 153)):
         corners = [(x0, 114), (x1, 116), (x1 - 2, 141), (x0 + 3, 140)]
@@ -206,20 +225,41 @@ def head(atlas, version):
     return part
 
 
-# Cette méthode permet de dessiner le buste voûté : cou maigre, t-shirt à la couleur du joueur, encolure et plis.
-def upper_torso(atlas):
+# Cette méthode permet de dessiner la larme, pièce à part pour pouvoir la masquer. Elle coule sous le verre : gardée
+# dedans, elle passe pour un iris bleu à la taille du jeu.
+def tear(atlas, version):
+    part = Sheet(atlas, "Tear", JOINTS["Tear"][2])
+    if version == "A":
+        part.stroke(SIDE([(291, 640), (284, 670), (270, 700), (264, 720), (252, 742)]), [0.12, 0.085, 0.075, 0.09, 0.05], HEAD["tear"], "tear", seed=1)
+    else:
+        part.stroke(FRONT([(48, 138), (45, 156), (52, 174), (49, 194)]), [0.09, 0.075, 0.085, 0.05], HEAD["tear"], "tear", seed=1)
+        part.stroke(FRONT([(142, 138), (146, 158), (140, 176), (143, 198)]), [0.09, 0.075, 0.085, 0.05], HEAD["tear"], "tear", seed=2)
+    return part
+
+
+# Cette méthode permet de dessiner le buste voûté : cou, t-shirt à la couleur du joueur, encolure et plis. Sous la tête A,
+# le cou est large et son disque est celui de la tête ; sous la tête B, il reste mince et caché.
+def upper_torso(atlas, version):
     part = Sheet(atlas, "UpperTorso", JOINTS["UpperTorso"][2])
-    nape, throat = (-0.02, 2.44), (NECK[0] + 0.02, NECK[1] + 0.12)
-    part.plate(limb(nape, 0.21, throat, 0.20), TORSO["neck_ink"], "ink")
-    part.plate(limb(nape, 0.21, throat, 0.20, inset=LINE), TORSO["neck"], "paper")
+    if version == "A":
+        neck, line = ((-0.05, 2.28), 0.27, NECK, NECK_R), HEAD_LINE
+        top = [(-0.47, 2.20), (-0.455, 2.40), (-0.36, 2.55), (-0.12, 2.545), (0.12, 2.48), (0.33, 2.37), (0.37, 2.20)]
+        # Le trait de l'encolure couvre le bord du t-shirt, que le blanc du cou cache
+        collar, thick = [(-0.36, 2.515), (-0.12, 2.50), (0.12, 2.435), (0.32, 2.33)], 0.105
+    else:
+        neck, line = ((-0.02, 2.44), 0.21, (0.14, 2.72), 0.20), LINE
+        top = [(-0.45, 2.20), (-0.39, 2.40), (-0.24, 2.54), (-0.06, 2.60), (0.12, 2.55), (0.27, 2.41), (0.34, 2.22)]
+        collar, thick = [(-0.16, 2.55), (-0.02, 2.44), (0.14, 2.47)], 0.07
+    part.plate(limb(*neck), TORSO["neck_ink"], "ink")
+    part.plate(limb(*neck, inset=line, rough=0), TORSO["neck"], "paper")
     # Dos rond, poitrine creuse ; le bas reprend exactement le disque de la taille
-    side = [(-WAIST_R, WAIST_Z), (-0.42, 2.00), (-0.45, 2.20), (-0.39, 2.40), (-0.24, 2.54), (-0.06, 2.60), (0.12, 2.55), (0.27, 2.41), (0.34, 2.22), (0.34, 2.02), (WAIST_R, WAIST_Z)]
+    side = [(-WAIST_R, WAIST_Z), (-0.42, 2.00), *top, (0.34, 2.02), (WAIST_R, WAIST_Z)]
     shape = smooth(side, per=2)
     waist = [(WAIST_R * math.cos(a), WAIST_Z - WAIST_R * math.sin(a)) for a in (math.pi * k / 8 for k in range(1, 8))]
     part.plate(shape + waist, TORSO["ink"], "ink")
     inner = grow(shape + waist, lambda i: -LINE * (1 + (0.16 * shake(i, 3) if 2 < i < len(shape) - 3 else 0)))
     part.plate(inner, TORSO["fill"], "player")
-    part.stroke([(-0.16, 2.55), (-0.02, 2.44), (0.14, 2.47)], 0.07, TORSO["line"], seed=2)
+    part.stroke(collar, thick, TORSO["line"], seed=2)
     part.stroke([(0.25, 2.08), (0.14, 2.02), (0.06, 1.93)], 0.045, TORSO["line"], seed=5)
     return part
 
@@ -347,19 +387,17 @@ def coin(part, layers, u, v, radius, turn, color="paper"):
     part.plate(disc(center, radius * 0.50 - 0.05, 10, turn), layers["core"], color)
 
 
-# Jetons de l'éclat : avance et hauteur depuis le centre de la frappe, rayon, rotation, couleur
-BURST = (
-    (1.36, 0.66, 0.44, 0.2, "paper"), (0.50, 1.30, 0.40, 0.9, "red"), (1.46, -0.40, 0.40, 0.5, "red"), (0.80, -1.18, 0.42, 0.1, "paper"),
-    (-0.52, 0.98, 0.38, 1.2, "paper"), (0.46, 0.26, 0.44, 0.7, "paper"), (-0.22, -1.02, 0.36, 0.4, "red"),
-)
+# Jetons vus de face dans l'éclat : avance et hauteur depuis le bas de la pile, rayon, rotation, couleur. Le premier est
+# calé contre la pile, les deux autres partent devant.
+BURST = ((1.10, 0.30, 0.40, 0.5, "paper"), (1.42, 1.08, 0.34, 0.1, "red"), (0.98, 1.72, 0.32, 0.7, "paper"))
 
 
-# Cette méthode permet de dessiner un étage de la pile (origine : milieu du bas de la pile) ou l'éclat de l'impact.
+# Cette méthode permet de dessiner un étage de la pile ou l'éclat de l'impact (origine : milieu du bas de la pile).
 def chips(atlas, name):
     part = Sheet(atlas, name, JOINTS[name][2])
     if name == "ChipsA":
-        tower(part, CHIPS_BACK, -0.40, 0, 4, 0)
-        tower(part, CHIPS_BACK, 0.40, 0, 3, 1)
+        tower(part, CHIPS_BACK, -0.35, 0, 4, 0)
+        tower(part, CHIPS_BACK, 0.35, 0, 3, 1)
     elif name == "ChipsB":
         tower(part, CHIPS_FRONT, -0.38, 4 * CHIP_H, 4, 2)
         tower(part, CHIPS_FRONT, 0.42, 3 * CHIP_H, 5, 4)
@@ -371,7 +409,9 @@ def chips(atlas, name):
         tower(part, CHIPS_FRONT, 0.40, 12 * CHIP_H, 3, 2)
         coin(part, CHIPS_FRONT, 0.44, 15 * CHIP_H + 0.40, 0.42, 0.3)
     else:
-        # Éclat : origine au centre de la zone de frappe
+        # Complète le premier étage en un bloc plein, puis les jetons isolés
+        tower(part, CHIPS_BURST, -0.35, 4 * CHIP_H, 2, 3)
+        tower(part, CHIPS_BURST, 0.35, 3 * CHIP_H, 3, 5)
         for u, v, r, turn, color in BURST:
             coin(part, CHIPS_BURST, u, v, r, turn, color)
     return part
@@ -380,12 +420,12 @@ def chips(atlas, name):
 # Cette méthode permet de construire toutes les pièces du Chud lorsque la scène est vide. `version` : tête « A » ou « B ».
 def build(collection, texture_path, version="A"):
     atlas, materials = make_materials(texture_path)
-    parts = [head(atlas, version), upper_torso(atlas), lower_torso(atlas)]
+    parts = [head(atlas, version), tear(atlas, version), upper_torso(atlas, version), lower_torso(atlas)]
     thigh = leg(atlas, "RightUpperLeg", HIP_Z, HIP_R, KNEE_Z, KNEE_R, (0.01, 0.0))
     shin = leg(atlas, "RightLowerLeg", KNEE_Z, KNEE_R, ANKLE_Z, ANKLE_R, (0.0, 0.02))
     for right in (upper_arm(atlas), lower_arm(atlas), hand(atlas), thigh, shin, foot(atlas)):
         parts += [right, right.twin(right.name.replace("Right", "Left"))]
-    parts += [chips(atlas, name) for name in PROPS]
+    parts += [chips(atlas, name) for name in CHIPS]
     objects = {part.name: part.build(materials, collection) for part in parts}
     for obj in objects.values():
         # Des feuilles à un dixième de stud l'une de l'autre se font de l'ombre : à couper aussi dans le jeu (CastShadow)

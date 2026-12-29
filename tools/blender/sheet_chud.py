@@ -1,5 +1,6 @@
 # Rendus de contrôle du Chud : têtes A et B, modèle et demi-tour, planche et vidéo de chaque piste. Cadrages fixes.
-# blender -b --factory-startup -P tools/blender/sheet_chud.py -- <dossier de sortie> [tetes|modele|idle|run|smash ...] [--tete B] [--brouillon]
+# blender -b --factory-startup -P tools/blender/sheet_chud.py -- <dossier de sortie> [tetes|modele|idle|run|smash ...] [--tete B] [--brouillon] [--sans-larme]
+# `--sans-larme` : larme masquée (le repos s'écrit alors dans idle_sans_larme).
 # `--brouillon` : planches en demi-résolution, sans vidéo, pour itérer vite.
 import os
 import subprocess
@@ -18,6 +19,7 @@ FONT = r"C\:/Windows/Fonts/arialbd.ttf"
 args = sys.argv[sys.argv.index("--") + 1 :]
 VERSION = args.pop(args.index("--tete") + 1) if "--tete" in args else "A"
 DRAFT = "--brouillon" in args
+anims.RIG.tear = "--sans-larme" not in args
 args = [a for a in args if not a.startswith("--")]
 OUT = os.path.abspath(args[0])
 WANTED = args[1:] or ["tetes", "modele", "idle", "run", "smash"]
@@ -185,7 +187,7 @@ def listed(name, prefix, scroll=0.0, label=True):
 
 if "idle" in WANTED:
     shots = listed("Idle", "i")
-    film("idle", shots, videos=[("", lambda o: o, 1, 3)])
+    film("idle" if anims.RIG.tear else "idle_sans_larme", shots, videos=[("", lambda o: o, 1, 3)])
 
 if "run" in WANTED:
     shots = listed("Run", "r", anims.RUN_SPEED / 60)

@@ -3,29 +3,48 @@
 # Jetons : <pièce>_f, _h (avance et hauteur du bas de la pile), _r (bascule en degrés, négative vers l'avant), _on (visible).
 import math
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 import chud_model as model
 from rigid_rig import Rig, rot
 
 
 class FlatRig(Rig):
-    """Le squelette commun, avec la pile de jetons pour accessoires au lieu du sac et de la casquette."""
+    """Le squelette commun, avec les jetons et la larme pour accessoires au lieu du sac et de la casquette."""
 
-    sliding = ("LowerTorso", "RightLowerArm", "RightHand", "LeftLowerArm", "LeftHand", *model.PROPS)
+    # Larme montrée ou non quand la pose n'en dit rien (Tear_on)
+    tear = True
+    sliding = ("LowerTorso", "Head", "RightLowerArm", "RightHand", "LeftLowerArm", "LeftHand", *model.PROPS)
 
-    # Cette méthode permet de placer chaque étage de la pile dans le repère du personnage lorsque le corps est posé.
+    # Cette méthode permet de placer les jetons dans le repère du personnage et la larme sur le visage lorsque le corps est
+    # posé. `h_in` rentre la tête dans les épaules (studs), le long du cou : son contour y glisse sans s'ouvrir.
     def accessories(self, world, attach, g):
-        for prop in model.PROPS:
+        for prop in model.CHIPS:
             attach(prop, rot("X", g(prop + "_r")), Vector((0, g(prop + "_f"), g(prop + "_h", model.ROOT_Z) - model.ROOT_Z)))
+        world["Head"] = Matrix.Translation(world["UpperTorso"].to_3x3() @ Vector((0, 0, -g("h_in")))) @ world["Head"]
+        attach("Tear", world["Head"].to_3x3())
 
-    # Cette méthode permet de poser l'armature et de cacher les jetons absents (os réduit à rien) lorsqu'on rend ou
+    # Cette méthode permet de lever la main droite jusqu'à la branche des lunettes lorsqu'une pose les remonte. `short` :
+    # ce qui manque au bout des doigts pour atteindre la charnière (studs).
+    def touch_glasses(self, pose, version="A", short=0.0):
+        world = self.solve(pose)
+        target = world["Head"].translation + world["Head"].to_3x3() @ (Vector((0, *model.HINGE[version])) - self.pivot["Head"])
+        away = target - world["RightUpperArm"].translation
+        upper = model.SHOULDER[1] - model.ELBOW_Z + 0.58 * pose["ra_st"]
+        lower = model.ELBOW_Z - model.WRIST_Z + 0.42 * pose["ra_st"] + model.FINGERS
+        length = min(away.length - short, upper + lower - 0.002)
+        bend = math.pi - math.acos((upper**2 + lower**2 - length**2) / (2 * upper * lower))
+        inside = math.acos((upper**2 + length**2 - lower**2) / (2 * upper * length))
+        aim = math.atan2(away.y, -away.z)
+        return {**pose, "ra_sw": math.degrees(aim - inside), "ra_el": math.degrees(bend)}
+
+    # Cette méthode permet de poser l'armature et de cacher les accessoires absents (os réduit à rien) lorsqu'on rend ou
     # enregistre une image. Dans le jeu, cette visibilité se pilotera par la transparence (rig.json, « props »).
     def apply(self, rig, pose, frame=None):
         super().apply(rig, pose, frame)
         for prop in model.PROPS:
             bone = rig.pose.bones[prop]
-            bone.scale = (1, 1, 1) if pose.get(prop + "_on") else (0.0001,) * 3
+            bone.scale = (1, 1, 1) if pose.get(prop + "_on", prop == "Tear" and self.tear) else (0.0001,) * 3
             if frame is not None:
                 bone.keyframe_insert("scale", frame=frame)
 
@@ -56,12 +75,12 @@ STANCE = {
 }
 SLUMP = but(STANCE, pz=1.27, pf=-0.10, clean=30, hnod=20, ra_sw=-20, ra_el=58, la_sw=12, la_el=44)
 PERK = but(STANCE, pz=1.40, pf=0.0, clean=4, hnod=-8, ra_sw=4, ra_el=112, la_sw=42, la_el=94)
-# Il remonte ses lunettes d'un doigt
-GLASSES = but(STANCE, clean=18, hnod=12, la_sw=16, la_el=60, ra_sw=82, ra_el=78, ra_wr=16)
-PUSH = but(GLASSES, clean=14, hnod=0, ra_sw=90, ra_el=80)
+# Il remonte ses lunettes : tête rentrée, bras tendu, bout des doigts sur la branche ; puis il pousse, la tête se relève
+GLASSES = RIG.touch_glasses(but(STANCE, pz=1.35, clean=18, hnod=16, la_sw=16, la_el=60, ra_wr=0, ra_st=0.15, h_in=0.12), short=0.06)
+PUSH = RIG.touch_glasses(but(GLASSES, clean=13, hnod=2, h_in=0.08))
 IDLE = [
     (12, STANCE), (12, SLUMP), (9, STANCE), (7, PERK), (12, STANCE), (12, SLUMP),
-    (4, but(STANCE, ra_sw=40, ra_el=96)), (6, GLASSES), (5, PUSH), (5, GLASSES), (4, PUSH), (6, STANCE),
+    (4, but(STANCE, ra_sw=48, ra_el=68)), (8, GLASSES), (7, PUSH), (5, GLASSES), (6, STANCE),
 ]
 
 
@@ -82,9 +101,9 @@ STEP = [
          "ra_sw": 20, "ra_el": 70, "ra_wr": -30, "la_sw": 20, "la_el": 74, "la_wr": -30}),
     # Envol : jambes en grand écart, tête en arrière, un bras au ciel et l'autre loin derrière, poignets mous
     (3, {**FEET, "pf": 0.04, "pz": 1.66, "plean": 0, "clean": 2, "hnod": -20, "lf_y": -0.90, "lf_z": 1.06, "lf_p": -84, "rf_y": 0.92, "rf_z": 1.30, "rf_p": 34,
-         "ra_sw": -86, "ra_el": 24, "ra_wr": 50, "la_sw": 124, "la_el": 34, "la_wr": -70}),
+         "ra_sw": -86, "ra_el": 24, "ra_wr": 50, "la_sw": 76, "la_el": 22, "la_wr": -70}),
     (2, {**FEET, "pf": 0.02, "pz": 1.50, "plean": 4, "clean": 12, "hnod": -8, "lf_y": -0.90, "lf_z": 1.22, "lf_p": -96, "rf_y": 0.88, "rf_z": 0.76, "rf_p": 30,
-         "ra_sw": -74, "ra_el": 16, "ra_wr": 40, "la_sw": 100, "la_el": 30, "la_wr": -60}),
+         "ra_sw": -74, "ra_el": 16, "ra_wr": 40, "la_sw": 64, "la_el": 26, "la_wr": -60}),
 ]
 RUN = STEP + [(n, swapped(pose)) for n, pose in STEP]
 
@@ -98,11 +117,12 @@ def pile(f, h, r=0.0, sway=0.0):
     return pose
 
 
-# Cette méthode permet de placer les jetons qui volent : (avance, hauteur, bascule) des étages 1 et 3, des étages 2 et 4,
-# puis de l'éclat. Deux étages d'un même plan bougent ensemble : s'ils se croisaient, leurs couleurs se mêleraient.
-def scatter(back, front, burst):
+# Cette méthode permet de placer les jetons qui volent : (avance, hauteur, bascule) du premier étage, des étages 2 et 4, de
+# l'éclat, et du troisième étage s'il quitte le premier. Deux étages d'un même plan ne doivent pas se croiser : leurs
+# couleurs se mêleraient.
+def scatter(first, front, burst, third=None):
     pose = {}
-    for prop, place in zip(model.PROPS, (back, front, back, front, burst)):
+    for prop, place in zip(model.CHIPS, (first, front, third or first, front, burst)):
         pose.update({prop + "_f": place[0], prop + "_h": place[1], prop + "_r": place[2], prop + "_on": 1})
     return pose
 
@@ -131,14 +151,14 @@ SHOVE = {
     "pf": 1.14, "pz": 1.10, "plean": 24, "clean": 26, "hnod": -20,
     "ra_sw": 92, "ra_el": 0, "la_sw": 101, "la_el": 0, "ra_wr": 40, "la_wr": 40, "ra_st": 0.16, "la_st": 0.16,
     "rf_f": 0.28, "rf_p": -46, "lf_f": 1.96, "lf_p": 0,
-    **scatter((3.36, 1.70, -8), (3.46, 1.80, -14), (3.25, 3.0, 0)),
+    **scatter((3.46, 1.92, -8), (3.48, 1.98, -14), (3.46, 1.92, -8)),
 }
 SMASH = [
     (3, HUG_LOW), (4, WIND), (6, WIND_MAX), (2, THROW),
     (3, SHOVE),
     # Tenue : les bras restent tendus, les jetons retombent en deux temps
-    (6, but(SHOVE, pf=1.12, pz=1.09, hnod=-14, ra_sw=90, la_sw=98, **scatter((3.05, 1.40, -20), (2.66, 1.45, -27), (3.02, 2.50, -20)))),
-    (5, but(SHOVE, pf=1.10, pz=1.07, clean=32, hnod=0, ra_sw=80, la_sw=88, ra_st=0, la_st=0, **scatter((2.30, 1.62, -90), (1.16, 1.26, -90), (2.95, 1.72, -46)))),
+    (6, but(SHOVE, pf=1.12, pz=1.09, hnod=-14, ra_sw=90, la_sw=98, **scatter((3.28, 1.74, -18), (2.80, 1.66, -27), (3.28, 1.74, -18)))),
+    (5, but(SHOVE, pf=1.10, pz=1.07, clean=32, hnod=0, ra_sw=80, la_sw=88, ra_st=0, la_st=0, **scatter((4.20, 0.76, -90), (1.16, 1.26, -90), (3.10, 0.40, -14), (1.85, 1.60, -90)))),
     # Tout est parti : les bras tombent, puis il recule en garde
     (6, {**FEET, "pf": 0.80, "pz": 1.12, "plean": 12, "clean": 40, "hnod": 26, "ra_sw": 10, "ra_el": 8, "la_sw": 22, "la_el": 6, "rf_f": 0.10, "rf_p": -20, "lf_f": 1.50}),
     (6, {**FEET, "pf": 0.34, "pz": 1.22, "plean": 8, "clean": 26, "hnod": 14, "ra_sw": 0, "ra_el": 40, "la_sw": 20, "la_el": 36, "rf_f": -0.30, "lf_f": 0.80, "lf_h": 0.12, "lf_p": 10}),
