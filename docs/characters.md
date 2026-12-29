@@ -110,8 +110,11 @@ console à cristaux liquides. Rien n'est branché dans le jeu.
 - **Fidélité :** calotte noire pleine et irrégulière, lunettes rectangulaires, sourcils épais qui plongent vers le nez,
   nez pointu, bouche tombante, menton fuyant, énorme tête sur un corps chétif et voûté. Redessiné à la main par points de
   contrôle. **Aucun slogan, texte, drapeau ni symbole**, sur le modèle comme dans les effets.
-- **Deux têtes** (`--tete A` ou `B`) : A de trois quarts, la seule dont la silhouette donne le sens du regard (pistes
-  rendues avec elle) ; B de face, plus proche du visage le plus connu. Le choix revient à l'utilisateur.
+- **Deux têtes** (`--tete A` ou `B`) : A de trois quarts, la seule dont la silhouette donne le sens du regard ; B de face,
+  plus proche du visage le plus connu. **Décision de l'utilisateur (2026-12-29) : tête A partout en combat** ; B est gardée
+  pour le portrait et l'écran de défaite.
+- **Larme : masquée par défaut** (décision de l'utilisateur, 2026-12-29). Elle n'apparaît que dans l'effondrement du smash
+  avant.
 - **Tête A, ce qui la fait reconnaître :** front haut, visage penché vers l'avant, œil fermé réduit à un trait épais
   (une pupille le rend fâché au lieu d'abattu), menton minuscule, mâchoire presque horizontale qui finit en crochet à
   l'intérieur du visage, cou large qui tombe droit derrière, nuque qui ne se referme pas sous le crâne.
@@ -120,13 +123,31 @@ console à cristaux liquides. Rien n'est branché dans le jeu.
 - **Trait :** 0,082 stud (corps), 0,074 (tête), soit environ 2 pixels pour un personnage de 120 pixels ; l'épaisseur
   varie un peu, sauf aux articulations.
 
+### Rythme du Chud
+
+Règle pour toutes ses pistes, mesurée sur Mr. Game & Watch (Smash Ultimate) : très peu de dessins, tenus longtemps.
+
+| Piste | Dessins | Tenues (images) |
+|---|---|---|
+| Coup | 3 ou 4 : une préparation, un impact, un ou deux retours | la préparation et l'impact couvrent toute leur phase ; l'impact reste figé 10 à 15 images après la fenêtre active |
+| Charge d'un smash | 1 | rien ne tremble : l'accessoire qui grandit fait l'animation |
+| Repos | 3 : pose de base, contraste, geste ; la base revient entre les deux autres | 24 à 30 |
+| Course | 4 par cycle, deux silhouettes opposées par foulée | 4 à 5 |
+
+- Aucun dessin intermédiaire, et **rien ne bouge pendant une tenue**.
+- D'un dessin à l'autre, la silhouette change d'au moins 25 % (part des pixels qui diffèrent dans la réunion des deux).
+- Chaque dessin se comprend seul, en noir : une ligne de force, des membres détachés du corps. Seule exception connue, les
+  lunettes au repos : le bras, trop court, reste devant la tête et ne se lit qu'en couleur.
+- `build_chud.py` échoue si une piste dépasse son nombre de dessins (`DRAWINGS`), si une tenue du repos sort de 24 à 30
+  images, si quelque chose bouge pendant une tenue ou si un changement de dessin est trop faible.
+
 ### Fabriquer
 
 ```bash
 "$B" -b --factory-startup -P tools/blender/build_chud.py                        # .blend, .fbx, texture, rig.json, mesures
 "$B" -b --factory-startup -P tools/blender/build_chud.py -- --mesures --tete B  # mesures seules, tête de face
 "$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud smash --brouillon  # planche rapide, sans vidéo
-"$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud     # tetes, modele, idle, run, smash
+"$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud     # tetes, modele, idle, run, smash, demitour
 ```
 
 `lineart.py` : outils de dessin (courbes, traits, contours, feuilles) ; `chud_model.py` : pièces ; `chud_anims.py` :
@@ -144,11 +165,10 @@ pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limit
 - **Cou de la tête A :** le contour de la tête est ouvert entre la nuque et la mâchoire. Il se prolonge par un cou dessiné
   au plan du buste, qui tourne sur le même disque (`NECK_R`) que le cou du buste : pas de trou quand la tête s'incline.
   `h_in` rentre la tête dans les épaules, le long du cou.
-- **Accessoires masquables :** `ChipsA` à `ChipsD` (les quatre étages de la pile) et `ChipsBurst` (l'éclat), attachés au
-  `HumanoidRootPart`, et `Tear` (la larme), attachée à `Head`. Une piste Roblox ne sait pas cacher une pièce : `rig.json`
+- **Accessoires masquables :** `ChipsA` à `ChipsD` (les quatre étages de la pile), `ChipsBurst` (l'éclat de l'impact) et
+  `ChipsFloor` (les jetons tombés), attachés au `HumanoidRootPart`, et `Tear` (la larme), attachée à `Head`. Une piste Roblox ne sait pas cacher une pièce : `rig.json`
   (`props`) donne les ticks de charge et les images où chacune se montre. Dans le `.fbx`, l'os est réduit à rien.
-- **Larme :** permanente ou réservée à certains moments, choix de l'utilisateur en attente. Les pistes la montrent ;
-  `sheet_chud.py … --sans-larme` la masque.
+- `sheet_chud.py … --larme` montre la larme partout, pour le portrait ou l'écran de défaite.
 
 ### Mesures (2026-12-29, `build_chud.py`)
 
@@ -156,19 +176,29 @@ pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limit
 |---|---|---|
 | Hauteur / épaisseur totale | 5,36 / 0,53 stud | 5,0 à 5,5 / 0,55 |
 | Triangles du corps, tête A / tête B | 5 048 / 5 560 | 6 000 (plus que les 2 500 visés : chaque trait est un volume) |
-| Triangles des accessoires | 2 840 | aucune |
+| Triangles des accessoires | 3 412 | aucune |
 | Endroits où un aplat clair touche le fond sans trait, toutes poses, des deux côtés | 0 | 0 |
-| `Idle` | 94 images, 11 poses | boucle |
-| `Run` | 18 images, 8 poses, `groundSpeed` 24 | boucle |
-| `Run`, écart du point d'appui d'une pose à la suivante | 0,004 stud | 0,02 |
-| `Run`, recul du pied pendant une tenue de 2 ticks | 0,40 stud (un tick de course) | 0,42 |
-| `SmashForwardCharge` | 10 images, 2 poses ; étages aux ticks 0, 15, 30, 45 | 3 paliers au moins |
+| `Idle` | 108 images, 3 dessins : garde 28, « j'en peux plus » 26, garde 28, lunettes 26 | 3 dessins, 24 à 30 images |
+| `Run` | 18 images, 4 dessins : grand écart 5, ramassé 4, puis l'autre pied ; `groundSpeed` 24 | 4 dessins |
+| `Run`, recul du pied pendant la tenue au sol (4 images) | 1,2 stud, accepté : un dessin tenu glisse à cette vitesse | 1,6 (5 images) |
+| `SmashForwardCharge` | 1 dessin ; étages aux ticks 0, 15, 30, 45 | 1 dessin, 3 paliers au moins |
 | Surface de la pile par palier | 1,1 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |
-| `SmashForward` | 15 + 3 + 30 images, 10 poses | imposé |
-| Avant de la silhouette à l'impact, pleine charge / sans charge | 5,34 / 5,34 studs, maximum de la piste | 4,7 au moins |
-| Zone avancée couverte à l'impact, pleine charge / sans charge | 64 % / 48 % | 60 % / 40 % |
-| Sans charge, images 15 à 23 | un seul volume tenant au corps, plus 2 jetons détachés | 3 détachés au plus |
-| Arrière du corps, armement puis impact | − 2,26 puis + 0,28 stud | 0,9 d'écart |
+| `SmashForward` | 3 dessins : préparation 15, impact 3 + 15, effondrement 15 | 4 dessins, 15 / 3 / 30 imposé |
+| Avant de la silhouette à l'impact, pleine charge et sans charge | 5,52 studs, maximum de la piste | 4,7 au moins |
+| Zone avancée couverte à l'impact, pleine charge / sans charge | 70 % / 53 % | 64 % / 40 % |
+| Sans charge, impact | un seul volume tenant au corps, plus 2 jetons détachés | 3 détachés au plus |
+| Mouvement pendant une tenue | 0 | 0 |
+
+Part de silhouette qui change d'un dessin au suivant (le déplacement du corps compte) :
+
+| Passage | Changement |
+|---|---|
+| Garde ↔ « j'en peux plus » / garde ↔ lunettes | 78 % / 35 % |
+| Grand écart ↔ ramassé | 93 % |
+| Charge → préparation | 87 % |
+| Préparation → impact | 98 % |
+| Impact → effondrement | 70 % |
+| Effondrement → garde | 95 % |
 
 ### Pièges
 
@@ -177,13 +207,14 @@ pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limit
 - **Ombres :** les feuilles, à un centième de stud, s'ombrent entre elles. Les rendus coupent les ombres portées
   (`visible_shadow`) ; prévoir `CastShadow = false` dans le jeu. **Non vérifié dans Studio.**
 - **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent. Les étages 1 et 3 partagent un
-  plan, les étages 2 et 4 un autre : dans une paire, ils ne se croisent jamais (`scatter`, contrôlé par `chipsCrossed`).
+  plan, les étages 2 et 4 un autre : dans une paire, ils ne se croisent jamais (`place`, contrôlé par `chipsCrossed`).
 - **Une masse, pas des jetons :** des jetons épars couvrent mieux la zone de frappe sur le papier (64 % au lieu de 48 %
   sans charge), mais on ne voit plus rien pousser. Garder un bloc plein au contact des mains.
 - **Noir qui dépasse :** un trait sous une feuille plus petite que lui laisse un arc parasite (épaule, manche). Le
   contrôle de contour ne le voit pas : regarder la planche `modele`, lignes « pli ».
 - **Larme :** gardée dans le verre, elle passe pour un iris bleu à la taille du jeu. Elle doit couler sous la monture.
-- **Appui en course :** pose tenue, le pied avance avec le corps. Tenir une pose d'appui 2 ticks au plus, et reculer le
-  pied d'exactement `ticks × 0,4` stud à la suivante.
+- **Appui en course :** pose tenue, le pied avance avec le corps (0,4 stud par image). C'est assumé : ne pas ajouter de
+  dessins pour l'éviter, la course redeviendrait une animation fluide échantillonnée.
+- **Dessins de trop :** la première version (10 poses au smash, 12 au repos, 8 en course) a été rejetée pour cette raison.
 - **Bras courts, grosse tête :** à l'impact, basculer la tête en arrière, sinon elle couvre les mains. Au repos, la main
   n'atteint la branche des lunettes que tête rentrée et bras étiré (`touch_glasses`) ; plus bas, on croit qu'il s'essuie.

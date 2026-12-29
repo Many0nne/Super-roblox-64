@@ -56,7 +56,7 @@ for name in anims.TRACKS:
                     for key in fcurve.keyframe_points:
                         key.interpolation = "CONSTANT"
     actions[name] = action
-    tracks[name] = {"frames": length, "loop": anims.LOOPS[name], "poses": len(keys), "reach": round(longest, 3), "overReach": stretched}
+    tracks[name] = {"frames": length, "loop": anims.LOOPS[name], "drawings": len(anims.drawings(name)), "holds": [ticks for ticks, _ in anims.TRACKS[name]], "reach": round(longest, 3), "overReach": stretched}
 
 
 # Cette méthode permet d'afficher une piste enregistrée lorsqu'on la mesure (les mesures lisent le fichier final).
@@ -84,7 +84,7 @@ def flat_faces(name, side):
 FACES = {(name, side): flat_faces(name, side) for name in objects for side in (1, -1)}
 CORNERS = {name: np.array([[*v.co, 1] for v in obj.data.vertices]) for name, obj in objects.items()}
 STEP = 0.02
-Y0, Z0, COLS, ROWS = -2.6, -0.2, 420, 330
+Y0, Z0, COLS, ROWS = -4.6, -0.2, 520, 350
 
 
 # Cette méthode permet de dessiner la pose affichée sur une grille, vue de profil sans perspective : nature du dessus.
@@ -164,7 +164,7 @@ def reach_of(kind):
 
 
 # Contour : chaque pose des quatre pistes, des deux côtés, corps seul puis avec les jetons ; planéité au passage
-holes, tilt, crossed = {}, 0.0, 0
+holes, tilt, crossed, moved = {}, 0.0, 0, 0.0
 for name in anims.TRACKS:
     show(name)
     seen = []
@@ -186,26 +186,53 @@ for name in anims.TRACKS:
             if count:
                 holes[f"{name} {frame} {'droite' if side > 0 else 'gauche'}"] = count
 
-# Course : place du pied posé dans le monde. Tenu, il avance avec le corps ; d'une pose à l'autre, il doit y revenir
+# Rythme : rien ne bouge pendant une tenue, et la silhouette change beaucoup d'un dessin au suivant (part des pixels qui
+# diffèrent dans la réunion des deux silhouettes). Le smash enchaîne sur la charge et rend la main au repos.
+ink = {}
+for name in anims.TRACKS:
+    show(name)
+    for index, (start, _) in enumerate(anims.keys(name)[0]):
+        held = []
+        for frame in (start, start + anims.TRACKS[name][index][0] - 1):
+            scene.frame_set(frame)
+            held.append([list(row) for part in model.JOINTS for row in rig.pose.bones[part].matrix])
+        moved = max(moved, float(np.abs(np.array(held[0]) - np.array(held[1])).max()))
+        ink[name, index] = raster(model.JOINTS, 1) > 0
+
+
+# Cette méthode permet de comparer deux silhouettes lorsqu'on juge un changement de dessin (0 : identiques, 1 : disjointes).
+def change(a, b):
+    return round(float((ink[a] ^ ink[b]).sum() / (ink[a] | ink[b]).sum()), 2)
+
+
+changes = {}
+for name in anims.TRACKS:
+    count = len(anims.TRACKS[name])
+    pairs = [(i, (i + 1) % count) for i in range(count if anims.LOOPS[name] else count - 1)] if count > 1 else []
+    changes[name] = [change((name, a), (name, b)) for a, b in pairs]
+changes["charge -> SmashForward"] = change(("SmashForwardCharge", 0), ("SmashForward", 0))
+changes["SmashForward -> Idle"] = change(("SmashForward", len(anims.TRACKS["SmashForward"]) - 1), ("Idle", 0))
+
+# Course : place du pied posé dans le monde, dessin par dessin. Tenu, il avance avec le corps (recul admis, imprimé) ; si le
+# même pied reste posé au dessin suivant, il doit retomber au même point
 show("Run")
-planted = {"Left": [], "Right": []}
-lowest = 9
-for frame in range(tracks["Run"]["frames"]):
-    scene.frame_set(frame)
-    for side in planted:
+slips, jumps, lowest, before = [], [], 9, {}
+for index, (start, _) in enumerate(anims.keys("Run")[0]):
+    scene.frame_set(start)
+    ticks, down = anims.TRACKS["Run"][index][0], {}
+    for side in ("Left", "Right"):
         bone = rig.pose.bones[side + "Foot"]
-        # Point de contact : l'avant de la plante, sur lequel le pied roule
-        ball = bone.matrix @ bone.bone.matrix_local.inverted() @ Vector((0, 0.42, 0))
-        low = min((bone.matrix @ bone.bone.matrix_local.inverted() @ Vector((0, y, z))).z for y, z in model.SOLE)
+        world = bone.matrix @ bone.bone.matrix_local.inverted()
+        low = min((world @ Vector((0, y, z))).z for y, z in model.SOLE)
         lowest = min(lowest, low)
         if low < 0.02:
-            planted[side].append((frame, ball.y + frame * anims.RUN_SPEED / 60))
-slips, jumps = [], []
-for side, places in planted.items():
-    starts = [p for p in places if p[0] % anims.CONTACT_TICKS == places[0][0] % anims.CONTACT_TICKS]
-    jumps += [abs(b[1] - a[1]) for a, b in zip(starts, starts[1:])]
-    slips.append(max(p[1] for p in places) - min(p[1] for p in places))
-tracks["Run"].update(groundSpeed=anims.RUN_SPEED, contactTicks={s: len(p) for s, p in planted.items()}, slipWhileHeld=round(max(slips), 3), slipBetweenPoses=round(max(jumps), 4), lowestFoot=round(lowest, 3))
+            # Point de contact : l'avant de la plante, sur lequel le pied roule
+            down[side] = (world @ Vector((0, 0.42, 0))).y + start * anims.RUN_SPEED / 60
+            slips.append(((ticks - 1) * anims.RUN_SPEED / 60, ticks))
+            if side in before:
+                jumps.append(abs(down[side] - before[side]))
+    before = down
+tracks["Run"].update(groundSpeed=anims.RUN_SPEED, contactTicks=max(t for _, t in slips), slipWhileHeld=round(max(s for s, _ in slips), 3), slipBetweenPoses=round(max(jumps, default=0), 4), lowestFoot=round(lowest, 3))
 
 # Smash : étendue de la silhouette et zone couverte, pose par pose, à pleine charge et sans charge
 show("SmashForward")
@@ -220,7 +247,7 @@ for frame, _ in anims.keys("SmashForward")[0]:
     rows.append(row)
 impact = next(r for r in rows if r["frame"] == anims.STARTUP)
 wind = min((r for r in rows if r["frame"] < anims.STARTUP), key=lambda r: r["body"][0])
-hold = rows[rows.index(impact) + 1]
+after = next(f for f, _ in anims.keys("SmashForward")[0] if f > anims.STARTUP)
 tracks["SmashForward"].update(rows=rows)
 
 # Charge : surface de la pile à chaque palier
@@ -242,22 +269,28 @@ CHECKS = {
     "15 pièces du R15": len(joints) == 15,
     "corps toujours dans le plan": tilt < 1e-5,
     "contour sans trou": not holes,
-    "durées 15 / 3 / 30": tracks["SmashForward"]["frames"] == 48 and any(f == anims.STARTUP for f, _ in anims.keys("SmashForward")[0]) and any(f == anims.STARTUP + anims.ACTIVE for f, _ in anims.keys("SmashForward")[0]),
+    "durées 15 / 3 / 30, impact figé pendant toute la fenêtre active": tracks["SmashForward"]["frames"] == 48 and rows[1]["frame"] == anims.STARTUP and after >= anims.STARTUP + anims.ACTIVE,
+    "nombre de dessins par piste": all(tracks[name]["drawings"] <= most for name, most in anims.DRAWINGS.items()) and set(anims.DRAWINGS) == set(anims.TRACKS),
+    "repos : dessins tenus 24 à 30 images": all(anims.IDLE_HOLD[0] <= ticks <= anims.IDLE_HOLD[1] for ticks in tracks["Idle"]["holds"]),
+    "rien ne bouge pendant une tenue": moved < 1e-6,
+    "silhouette : 25 % de changement au moins à chaque dessin": all(c >= 0.25 for value in changes.values() for c in (value if isinstance(value, list) else [value])),
+    "larme : seulement dans l'effondrement": [i for i, (_, pose) in enumerate(anims.TRACKS["SmashForward"]) if pose.get("Tear_on")] == [len(anims.TRACKS["SmashForward"]) - 1] and not anims.RIG.tear and not any(pose.get("Tear_on") for name in ("Idle", "Run", "SmashForwardCharge") for _, pose in anims.TRACKS[name]),
     "impact : plus grande extension de la piste": all(impact[k]["extent"][1] >= max(r[k]["extent"][1] for r in rows) for k in ("full", "quick")),
     "impact : silhouette jusqu'à 4,7 studs devant": min(impact[k]["extent"][1] for k in ("full", "quick")) >= 4.7,
     "armement : corps 0,9 stud plus en arrière qu'à l'impact": impact["body"][0] - wind["body"][0] >= 0.9,
-    "zone avancée couverte (pleine charge 60 %, sans charge 40 %)": impact["full"]["zones"][0] >= 0.60 and impact["quick"]["zones"][0] >= 0.40,
+    "zone avancée couverte (pleine charge 64 %, sans charge 40 %)": impact["full"]["zones"][0] >= 0.64 and impact["quick"]["zones"][0] >= 0.40,
     # La masse poussée est d'un seul tenant avec le corps ; trois jetons détachés au plus
-    "masse d'un seul volume avec le corps": all(len(r["quick"]["volumes"]) <= 4 and all(v < 0.5 for v in r["quick"]["volumes"][1:]) for r in (impact, hold)),
+    "masse d'un seul volume avec le corps": len(impact["quick"]["volumes"]) <= 4 and all(v < 0.5 for v in impact["quick"]["volumes"][1:]),
     "zone proche couverte à 60 %": impact["quick"]["zones"][1] >= 0.60,
     "au moins trois paliers, 20 % de surface en plus à chacun": len(levels) >= 3 and all(b["area"] >= a["area"] * 1.2 for a, b in zip(levels, levels[1:])),
     "pied posé : revient au même point d'une pose à l'autre": tracks["Run"]["slipBetweenPoses"] <= 0.02,
-    "pied posé : un tick de recul au plus pendant une tenue": tracks["Run"]["slipWhileHeld"] <= anims.RUN_SPEED / 60 + 0.02,
+    # Le pied glisse avec le dessin tenu : c'est le style. La limite empêche d'allonger la tenue au sol
+    "pied posé : tenue de 5 ticks au plus, 1,6 stud de recul": tracks["Run"]["contactTicks"] <= 5 and tracks["Run"]["slipWhileHeld"] <= 1.62,
     "pieds au-dessus du sol": lowest >= -0.01,
     "jambes à portée": not any(t["overReach"] for t in tracks.values()),
     "jetons d'un même plan sans recouvrement": crossed <= 3,
 }
-print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "clips": tracks}, ensure_ascii=False))
+print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "changes": changes, "clips": tracks}, ensure_ascii=False))
 
 if WRITE:
     # Cette méthode permet de donner une position (repère Blender) dans le repère de Roblox lorsqu'on écrit les pivots.
@@ -275,14 +308,13 @@ if WRITE:
         "fistCenterFromWrist": roblox(model.FIST_CENTER),
         "joints": {},
         "props": {
-            "comment": "Pièces masquables. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe, caché le reste du temps. visible : images de SmashForward où la pièce existe. tear : la larme, sur la tête, à montrer en permanence ou à certains moments (choix de l'utilisateur en attente) ; les pistes la montrent.",
-            "tear": {"part": "Tear", "shownInClips": anims.RIG.tear},
+            "comment": "Pièces masquables, cachées par défaut. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe. visible : images de SmashForward où la pièce existe (un étage non chargé reste caché). La larme (Tear) ne se montre que dans l'effondrement du smash.",
             "chargeLevels": [{"fromTick": tick, "part": prop} for tick, prop in anims.LEVELS],
             "visible": {},
         },
     }
     smash = anims.clip("SmashForward")
-    for prop in model.CHIPS:
+    for prop in model.PROPS:
         shown = [i for i, pose in enumerate(smash) if pose.get(prop + "_on")]
         data["props"]["visible"][prop] = [shown[0], shown[-1]]
     root = Vector((0, 0, model.ROOT_Z))

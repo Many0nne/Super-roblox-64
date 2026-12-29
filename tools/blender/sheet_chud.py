@@ -1,7 +1,9 @@
-# Rendus de contrôle du Chud : têtes A et B, modèle et demi-tour, planche et vidéo de chaque piste. Cadrages fixes.
-# blender -b --factory-startup -P tools/blender/sheet_chud.py -- <dossier de sortie> [tetes|modele|idle|run|smash ...] [--tete B] [--brouillon] [--sans-larme]
-# `--sans-larme` : larme masquée (le repos s'écrit alors dans idle_sans_larme).
+# Rendus de contrôle du Chud : têtes A et B, modèle, planches (trait et noir) et vidéo de chaque piste, demi-tour en course.
+# Cadrages fixes.
+# blender -b --factory-startup -P tools/blender/sheet_chud.py -- <dossier de sortie> [tetes|modele|idle|run|smash|demitour ...] [--tete B] [--brouillon] [--larme]
+# `--larme` : larme montrée partout (portrait, écran de défaite) ; sinon seul l'effondrement du smash la montre.
 # `--brouillon` : planches en demi-résolution, sans vidéo, pour itérer vite.
+import math
 import os
 import subprocess
 import sys
@@ -19,14 +21,16 @@ FONT = r"C\:/Windows/Fonts/arialbd.ttf"
 args = sys.argv[sys.argv.index("--") + 1 :]
 VERSION = args.pop(args.index("--tete") + 1) if "--tete" in args else "A"
 DRAFT = "--brouillon" in args
-anims.RIG.tear = "--sans-larme" not in args
+anims.RIG.tear = "--larme" in args
 args = [a for a in args if not a.startswith("--")]
 OUT = os.path.abspath(args[0])
-WANTED = args[1:] or ["tetes", "modele", "idle", "run", "smash"]
+WANTED = args[1:] or ["tetes", "modele", "idle", "run", "smash", "demitour"]
 HOLDER = tempfile.TemporaryDirectory()
 TMP = HOLDER.name
 LIGHT, DARK = (0.86, 0.88, 0.90), (0.055, 0.06, 0.085)
 STRIPE = 2.2
+# Course : trois bandes par cycle, pour que le sol boucle avec la piste
+RUN_STRIPE = len(anims.clip("Run")) * anims.RUN_SPEED / 60 / 3
 
 
 # Cette méthode permet de lancer ffmpeg lorsqu'une vidéo ou une planche est assemblée.
@@ -35,11 +39,11 @@ def ffmpeg(*options):
 
 
 # Cette méthode permet de préparer une scène neuve avec le Chud lorsqu'une planche commence.
-def start(width, height, version=VERSION, background=(0.62, 0.68, 0.76), ground=True):
+def start(width, height, version=VERSION, background=(0.62, 0.68, 0.76), ground=True, stripe=STRIPE):
     scene = stage.reset(width, height)
     scene.eevee.taa_render_samples = 8 if DRAFT else 16
     stage.light(scene, background)
-    mover = stage.floor(scene, STRIPE) if ground else None
+    mover = stage.floor(scene, stripe) if ground else None
     objects, _ = model.build(scene.collection, os.path.join(TMP, "atlas.png"), version)
     rig = anims.RIG.armature(scene.collection, objects, "Chud")
     return scene, rig, mover
@@ -126,8 +130,8 @@ if "modele" in WANTED:
 
 
 # Cette méthode permet de monter une piste en vidéo et en planche : `shots` = (clé, pose, défilement du sol, étiquette ou None).
-def film(name, shots, frame=7.4, ahead=0.1, high=2.85, columns=6, videos=(), black=False):
-    scene, rig, mover = start(1280, 720)
+def film(name, shots, frame=7.4, ahead=0.1, high=2.85, columns=6, videos=(), black=False, stripe=STRIPE):
+    scene, rig, mover = start(1280, 720, stripe=stripe)
     scene.render.resolution_percentage = 50 if DRAFT else 100
     if DRAFT:
         shots, videos = [s for s in shots if s[3] is not None], ()
@@ -135,13 +139,13 @@ def film(name, shots, frame=7.4, ahead=0.1, high=2.85, columns=6, videos=(), bla
     files, labelled, made = {}, [], {}
     for key, pose, scroll, label in shots:
         # Une pose reprise plus loin dans la piste n'est rendue qu'une fois
-        same = repr((sorted(pose.items()), scroll % STRIPE))
+        same = repr((sorted(pose.items()), round(scroll % stripe, 4)))
         if key not in files and same in made:
             files[key] = made[same]
         elif key not in files:
             files[key] = made[same] = os.path.join(TMP, name + key + ".png")
             anims.RIG.apply(rig, pose)
-            mover.location.y = -scroll % STRIPE
+            mover.location.y = -scroll % stripe
             stage.shoot(scene, files[key])
         if label is not None:
             labelled.append((key, pose, label))
@@ -186,12 +190,27 @@ def listed(name, prefix, scroll=0.0, label=True):
 
 
 if "idle" in WANTED:
-    shots = listed("Idle", "i")
-    film("idle" if anims.RIG.tear else "idle_sans_larme", shots, videos=[("", lambda o: o, 1, 3)])
+    film("idle", listed("Idle", "i"), columns=4, black=True, videos=[("", lambda o: o, 1, 5)])
 
 if "run" in WANTED:
-    shots = listed("Run", "r", anims.RUN_SPEED / 60)
-    film("run", shots, columns=4, videos=[("", lambda o: o, 1, 14), ("_ralenti", lambda o: o, 4, 4)])
+    film("run", listed("Run", "r", anims.RUN_SPEED / 60), columns=4, black=True, stripe=RUN_STRIPE, videos=[("", lambda o: o, 1, 20), ("_ralenti", lambda o: o, 4, 4)])
+
+# Demi-tour : course vers la droite, puis vers la gauche dès l'image suivante (le modèle pivote d'un coup)
+if "demitour" in WANTED:
+    scene, rig, mover = start(1280, 720, stripe=RUN_STRIPE)
+    stage.camera(scene, 90, (0, 0.1, 2.85), 7.4)
+    cycle = anims.clip("Run")
+    folder, made = tempfile.mkdtemp(dir=TMP), {}
+    for side in (1, -1):
+        rig.rotation_euler.z = 0 if side > 0 else math.pi
+        for i, pose in enumerate(cycle):
+            anims.RIG.apply(rig, pose)
+            mover.location.y = -side * i * anims.RUN_SPEED / 60 % RUN_STRIPE
+            made[side, i] = shot(scene, f"tour{side}{i}")
+    order = [(side, t % len(cycle)) for _ in range(2) for side, first in ((1, 0), (-1, 4 * len(cycle))) for t in range(first, first + 4 * len(cycle))]
+    for n, key in enumerate(order):
+        os.link(made[key], os.path.join(folder, f"{n:05d}.png"))
+    ffmpeg("-framerate", "60", "-i", os.path.join(folder, "%05d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-r", "60", "-movflags", "+faststart", os.path.join(OUT, "gauche_droite.mp4"))
 
 if "smash" in WANTED:
     idle = listed("Idle", "i", label=False)
@@ -204,12 +223,11 @@ if "smash" in WANTED:
         shots.append((f"c{level}{charge[t % len(charge)] is charge[0]}", anims.at_level(charge[t % len(charge)], t), 0, f"charge {t} palier {starts[t]}" if t in starts else None))
     full = [(key, pose, scroll, label) for key, pose, scroll, label in listed("SmashForward", "s")]
     shots += full + idle[:30]
-    first = len(shots)
     # Sans charge : un seul étage
-    shots += [("q" + key, anims.at_level(pose, 0), scroll, f"sans charge {label}" if label and int(label.split("-")[0]) in (0, 7, 15, 18) else None) for key, pose, scroll, label in full]
+    shots += [("q" + key, anims.at_level(pose, 0), scroll, f"sans charge {label}" if label and int(label.split("-")[0]) in [at for at, _ in anims.keys("SmashForward")[0]] else None) for key, pose, scroll, label in full]
     shots += idle[:30]
     film("smash", shots, frame=8.0, ahead=1.35, high=3.05, black=True, videos=[
-        ("", lambda o: o, 1, 1),
+        ("", lambda o: o, 1, 2),
         ("_ralenti", lambda o: o[24 + 50 : 24 + 60 + anims.SMASH_FRAMES + 6], 4, 1),
     ])
 print("RENDU", OUT, WANTED)

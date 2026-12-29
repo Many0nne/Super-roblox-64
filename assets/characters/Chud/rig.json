@@ -413,6 +413,25 @@
 				2.506
 			]
 		},
+		"ChipsFloorJoint": {
+			"part": "ChipsFloor",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.32,
+				0.996,
+				2.884
+			]
+		},
 		"TearJoint": {
 			"part": "Tear",
 			"parent": "Head",
@@ -434,11 +453,7 @@
 		}
 	},
 	"props": {
-		"comment": "Pièces masquables. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe, caché le reste du temps. visible : images de SmashForward où la pièce existe. tear : la larme, sur la tête, à montrer en permanence ou à certains moments (choix de l'utilisateur en attente) ; les pistes la montrent.",
-		"tear": {
-			"part": "Tear",
-			"shownInClips": true
-		},
+		"comment": "Pièces masquables, cachées par défaut. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe. visible : images de SmashForward où la pièce existe (un étage non chargé reste caché). La larme (Tear) ne se montre que dans l'effondrement du smash.",
 		"chargeLevels": [
 			{
 				"fromTick": 0,
@@ -460,23 +475,31 @@
 		"visible": {
 			"ChipsA": [
 				0,
-				28
+				32
 			],
 			"ChipsB": [
 				0,
-				28
+				47
 			],
 			"ChipsC": [
 				0,
-				28
+				32
 			],
 			"ChipsD": [
 				0,
-				28
+				47
 			],
 			"ChipsBurst": [
 				15,
-				28
+				32
+			],
+			"ChipsFloor": [
+				33,
+				47
+			],
+			"Tear": [
+				33,
+				47
 			]
 		}
 	}
