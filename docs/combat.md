@@ -1225,6 +1225,14 @@ la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
   juger ce qui est dessiné (un pied dans le sol), lire au dernier `RenderStep` le `CFrame` des **pièces**, pas les `Transform` : à
   ce moment-là l'`Animator` peut déjà les avoir réécrits.
 
+### Manette et doigt, sans matériel (issue #83)
+
+- **Manette :** les boutons envoyés par le clavier simulé du MCP arrivent comme des touches de clavier et ne déclenchent aucune
+  `InputAction` de manette. Ouvrir plutôt l'émulateur de contrôleur de Studio (`open_plugin`, `ControlsEmulator`) pendant le
+  playtest : il branche une vraie `Gamepad1`, et ses boutons se cliquent par `user_mouse_input` avec son `plugin_gui_id`.
+- **Doigt :** simulateur d'appareil sur un téléphone, le clic simulé devient un toucher. Viser un bouton par `instance_path` tombe trop
+  à gauche de la largeur de l'encoche (62 px sur iPhone 16 Pro) : donner `x` et `y`, encoche ajoutée.
+
 ### Comparer des réglages en jeu
 
 `Shared.CombatPresets` porte des groupes de préréglages : chaque groupe fait varier un réglage global
