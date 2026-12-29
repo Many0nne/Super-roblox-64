@@ -127,6 +127,14 @@ return function(T, Loader)
 			end
 		)
 
+		T.it("donne à toutes les pistes du premier personnage un asset distinct (réplication)", function()
+			local owners = {}
+			for name, clip in SET.clips do
+				T.expectEqual(owners[clip.id], nil, name .. " partage son asset avec " .. tostring(owners[clip.id]))
+				owners[clip.id] = name
+			end
+		end)
+
 		T.it("rattache chaque personnage à un jeu d'animations enregistré", function()
 			for id, character in Characters do
 				T.expect(Animations[character.animationSet] ~= nil, id .. " : jeu " .. character.animationSet)

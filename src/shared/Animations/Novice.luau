@@ -22,29 +22,28 @@ local Novice: Types.AnimationSet = {
 
 	clips = {
 		-- Garde qui rebondit sur les jambes, pieds immobiles (boucle de 0,83 s)
-		Idle = { id = "rbxassetid://72335461167234" },
+		Idle = { id = "rbxassetid://84732131320389" },
 		-- Vitesses au sol : celles de la marche et de la course du personnage, où les cycles sont lus à vitesse 1 (4,4 et
 		-- 4,8 pas par seconde). En course le pied posé ne glisse pas ; en marche il glisse, pour ne pas emballer les
 		-- jambes (docs/animations.md, « Cadence des jambes »). Les deux cycles posent le pied gauche au début du cycle.
-		Walk = { id = "rbxassetid://88299192466995", groundSpeed = 18.77, cycle = "Stride" },
-		Run = { id = "rbxassetid://80592496224332", groundSpeed = 34.41, cycle = "Stride" },
-		Skid = { id = "rbxassetid://138730040869308" },
-		JumpSquat = { id = "rbxassetid://75331000612261" },
-		Jump = { id = "rbxassetid://107438684375104" },
+		Walk = { id = "rbxassetid://117322421692366", groundSpeed = 18.77, cycle = "Stride" },
+		Run = { id = "rbxassetid://83754372747094", groundSpeed = 34.41, cycle = "Stride" },
+		Skid = { id = "rbxassetid://139258666854178" },
+		JumpSquat = { id = "rbxassetid://111164120791983" },
+		Jump = { id = "rbxassetid://80041015093382" },
 		-- `finish` : le tour du salto ne se coupe pas, même si la montée est écourtée
-		AirJump = { id = "rbxassetid://84099934557069", finish = 23 / 60 },
-		-- Sauts arrière : identifiants provisoires (ceux des sauts avant), en attendant leur publication
-		JumpBack = { id = "rbxassetid://107438684375104", finish = 23 / 60 },
-		AirJumpBack = { id = "rbxassetid://84099934557069", finish = 24 / 60 },
-		Fall = { id = "rbxassetid://140175793445898" },
+		AirJump = { id = "rbxassetid://97085833929621", finish = 23 / 60 },
+		-- Sauts arrière (`backClip` des états de saut)
+		JumpBack = { id = "rbxassetid://74890192242175", finish = 23 / 60 },
+		AirJumpBack = { id = "rbxassetid://118440670516939", finish = 24 / 60 },
+		Fall = { id = "rbxassetid://131815926202172" },
 		FastFall = { id = "rbxassetid://111754744244613" },
-		Land = { id = "rbxassetid://93449857075934" },
+		Land = { id = "rbxassetid://106661637964347" },
 		-- Pistes d'entrée (`leads` des états)
-		RunStart = { id = "rbxassetid://100352530008799" },
-		-- Identifiant provisoire (celui du départ de course), en attendant sa publication
-		TurnRun = { id = "rbxassetid://100352530008799" },
-		SkidRecover = { id = "rbxassetid://87153506443006" },
-		LandRecover = { id = "rbxassetid://133330024994507" },
+		RunStart = { id = "rbxassetid://76845503974678" },
+		TurnRun = { id = "rbxassetid://71216968382530" },
+		SkidRecover = { id = "rbxassetid://119436056907139" },
+		LandRecover = { id = "rbxassetid://119110094921333" },
 	},
 
 	states = {
