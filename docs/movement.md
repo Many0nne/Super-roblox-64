@@ -73,7 +73,8 @@ cf. `docs/combat.md`) et ceux du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`,
 
 Ces attributs ne sont **pas répliqués** (ils sont écrits côté client). Pour les animations, cela suffit : le client
 joue les pistes de son personnage (`Client.AnimationController`, cf. `docs/animations.md`) et l'`Animator` les
-réplique aux autres.
+réplique aux autres. La poussière des déplacements, elle, est annoncée au serveur, qui la relaie
+(`docs/effects.md`).
 
 ## Entrées
 

@@ -17,6 +17,7 @@ revient et n'a pas de document.
 | Simulation du déplacement, états, entrées, rig, stats et mesures d'un personnage | `docs/movement.md` |
 | Correspondance état → piste, vitesse de lecture, réplication, remplacement d'une animation | `docs/animations.md` |
 | Format d'un coup, kit, éjection, états de combat, vies, réseau, poses provisoires, outils de test et mesures | `docs/combat.md` |
+| Effets visuels : poussière, éclats des coups, traînée, perte de vie ; réseau et réglages | `docs/effects.md` |
 | Modèles 3D des personnages : style, contraintes, fabrication par script Blender, prototypes | `docs/characters.md` |
 
 ## Rôles
