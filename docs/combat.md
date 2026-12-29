@@ -200,11 +200,9 @@ Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 1
 - **Haut** : `Z`, `W`, flèche haut (pas `Espace`), croix vers le haut, stick au-delà de `STICK_UP_THRESHOLD`. Ces
   touches font aussi sauter : attaque pressée **pendant la préparation du saut** (3 ticks, 50 ms) avec haut tenu
   annule le saut et donne le Montant. Plus tard, le saut est parti et c'est la Percée qui sort.
-- **Coup arrière** : le personnage se retourne en l'air vers la direction tenue (`MovementConfig.AIR_TURN`), ce qui
-  rendrait la Ruade inaccessible. `Fighter` retient donc depuis combien de ticks il s'est retourné en l'air : direction
-  dans le dos pressée au même tick que l'attaque, ou moins de `AIR_BACK_WINDOW_TICKS` (8 ticks, 0,13 s) avant,
-  donne la Ruade en reprenant l'ancien regard. Direction tenue plus longtemps : le demi-tour est acquis, c'est la
-  Fauchée.
+- **Coup arrière** : le regard ne change pas en l'air (décision du 2026-12-29, issue #70, à confirmer en jeu ;
+  `docs/movement.md`, « Regard et saut arrière »). Direction dans le dos + attaque donne donc la Ruade, quelle que soit la
+  durée d'appui. Pour une Fauchée de l'autre côté, se retourner au sol avant de sauter.
 - **Bas + attaque** : un coup lancé bas tenu annule la chute rapide que ce bas vient de déclencher, et ce bas ne
   déclenche plus rien tant qu'il reste tenu (`downLock`). Sans cela le Talon plongeant atterrissait avant de toucher.
 - **Tampon** : un appui reste valable `ATTACK_BUFFER_TICKS` (6 ticks) : fait en fin de récupération ou
@@ -223,6 +221,7 @@ Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 1
   seule par passage en l'air.
 - **Spécial** (issue #29) : touche `K`, bouton `B`, au sol comme en l'air ; haut tenu le spécial haut, bas tenu le
   spécial bas, sinon le spécial neutre (une direction de côté tourne le combattant vers elle : pas de spécial latéral).
+  C'est la seule façon de se retourner en l'air : le spécial neutre ou haut est une action, pas un demi-tour gratuit.
   Même tampon que l'attaque, passe avant un coup pressé au même moment, annule un saut en préparation (`Z` puis `K`
   donne le coil depuis le sol). Haut ou bas pressé au plus `SPECIAL_LATE_TICKS` (2) ticks **après** `K` change le
   spécial neutre lancé en spécial haut ou bas (`Moves.canUpgrade`, accepté par le serveur) : au clavier, `Z` et `K`
@@ -255,7 +254,7 @@ Décision de l'utilisateur du 2026-12-06 : **pas de bouton d'attaque forte** (`K
 - **Manette** : stick gauche incliné sans à-coup (marche) + `X` donne le tilt, donné d'un coup + `X` le smash, à fond
   en course + `X` la Ruée. **Stick droit** (comme le C-stick du genre) : sorti de la zone morte au-delà
   d'`AIM_STICK_THRESHOLD` (0,6), il attaque dans sa direction sans déplacer le personnage : smash au sol (tenu, il
-  charge), coup aérien dirigé en l'air (vers l'arrière : la Ruade, sans demi-tour). La croix, numérique, donne toujours
+  charge), coup aérien dirigé en l'air (vers l'arrière : la Ruade). La croix, numérique, donne toujours
   une impulsion : tilt avant inaccessible à la croix (issue #34, manette).
 - **Haut est aussi le saut** : `Z` + `J` presque ensemble annule la préparation du saut (3 ticks) et donne le Coup de
   bélier ; `J` après le décollage donne la Percée.

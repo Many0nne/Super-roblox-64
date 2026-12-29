@@ -18,9 +18,6 @@ local CombatConfig = {
 	-- Un appui sur attaque reste valable ce nombre de ticks : fait en fin de récupération, d'étourdissement ou
 	-- pendant la préparation d'un saut, le coup part dès que possible
 	ATTACK_BUFFER_TICKS = 6,
-	-- En l'air, un demi-tour fait depuis moins de ticks que cela suivi d'attaque donne le coup arrière (voir
-	-- Moves.select) : le personnage se retourne en l'air, sans cela le coup arrière serait inaccessible
-	AIR_BACK_WINDOW_TICKS = 8,
 
 	-- Smash (issue #28) : une impulsion de direction (touche fraîchement pressée, stick donné d'un coup, stick
 	-- droit) et l'attaque dans la même courte fenêtre donnent le smash de cette direction au sol ; sinon c'est un

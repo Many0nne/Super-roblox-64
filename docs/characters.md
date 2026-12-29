@@ -186,8 +186,8 @@ Quatre pistes, sur les principes de la référence d'animation (`docs/animations
   tournée autour du bassin balaierait 3,9 studs.
 - **Régler les angles sur la tête**, qu'on suit des yeux : 60° au plus d'un dessin au suivant, toujours dans le même sens. Les
   angles du corps seuls trompent, la tête n'ayant pas la même inclinaison d'une pose à l'autre.
-- **Noms provisoires :** `JumpBack` et `AirJumpBack` attendent le choix de piste dans le moteur (issue #67). Les vidéos
-  supposent un personnage qui garde son regard et recule ; aujourd'hui le moteur le tourne vers la direction tenue.
+- **Noms provisoires :** `JumpBack` et `AirJumpBack` attendent le choix de piste dans le moteur (issue #67). Le moteur
+  garde le regard en l'air depuis le 2026-12-29 (`docs/movement.md`, « Regard et saut arrière ») : le personnage recule bien.
 
 ### Fabriquer
 
@@ -272,7 +272,13 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 - **Interpolation constante :** les pistes ne valent que sans interpolation. L'export `.fbx` échantillonne à chaque image ;
   à l'import, garder des clés `Constant`, sinon la saccade se brouille.
 - **Ombres :** les feuilles, à un centième de stud, s'ombrent entre elles. Les rendus coupent les ombres portées
-  (`visible_shadow`) ; prévoir `CastShadow = false` dans le jeu. **Non vérifié dans Studio.**
+  (`visible_shadow`) ; dans le jeu, `CastShadow = false` suffit (vérifié dans Studio le 2026-12-29).
+- **Couleurs franches dans le jeu :** une matière éclairée bleuit les blancs et grise les noirs. `Neon` les garde francs,
+  mais le blanc pur déclenche le bloom : visage brûlé, noirs lavés. Un gris `Neon` de 0,61 s'affiche blanc sans halo ; la
+  courbe est raide (0,20 → 27, 0,32 → 90, 0,40 → 153, 0,48 → 203, 0,60 → 241 sur 255) : convertir chaque couleur, t-shirt
+  compris. À refaire si l'éclairage ou le bloom de la place change.
+- **Couches vues de loin :** aux écarts du modèle, aucun mélange de couches visible sur des captures à 41 et 124 studs (zoom
+  le plus serré et le plus large). Non jugé en mouvement.
 - **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent. Les étages 1 et 3 partagent un
   plan, les étages 2 et 4 un autre : dans une paire, ils ne se croisent jamais (`place`, contrôlé par `chipsCrossed`).
 - **Une masse, pas des jetons :** des jetons épars couvrent mieux la zone de frappe sur le papier (64 % au lieu de 48 %

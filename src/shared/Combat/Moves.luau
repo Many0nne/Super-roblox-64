@@ -314,8 +314,8 @@ function Moves.selectSpecial(moveX: number, up: boolean, down: boolean, facing: 
 end
 
 -- Cette méthode permet de choisir le coup et le sens du regard lorsque l'attaque est pressée : au sol ou en l'air,
--- haut et bas l'emportent sur la direction horizontale. `turnedRecently` : le combattant vient de se retourner en
--- l'air ; la direction était alors pressée dans son dos, ce qui donne le coup arrière en reprenant l'ancien regard.
+-- haut et bas l'emportent sur la direction horizontale. En l'air le regard ne change pas : direction devant soi le coup
+-- avant, dans le dos le coup arrière, quelle que soit la durée d'appui.
 -- `running` : il courait au tick précédent ; avec la direction de sa course tenue, c'est la dash attack. `tap` :
 -- impulsion de direction faite avec l'attaque (dans la fenêtre du smash) ; au sol elle donne le smash de sa
 -- direction, quelles que soient les directions tenues ; en l'air, celle du stick d'attaque dirige le coup aérien.
@@ -326,7 +326,6 @@ function Moves.select(
 	up: boolean,
 	down: boolean,
 	facing: number,
-	turnedRecently: boolean,
 	running: boolean?,
 	tap: Types.Tap?
 ): (string, number)
@@ -338,7 +337,6 @@ function Moves.select(
 		moveX = if tap.kind == Moves.TapKinds.Side then tap.sign else 0
 		up = tap.kind == Moves.TapKinds.Up
 		down = tap.kind == Moves.TapKinds.Down
-		turnedRecently = false
 	end
 	local direction = if moveX > 0 then 1 elseif moveX < 0 then -1 else 0
 	if grounded then
@@ -362,8 +360,6 @@ function Moves.select(
 		return Slots.AirNeutral, facing
 	elseif direction ~= facing then
 		return Slots.AirBack, facing
-	elseif turnedRecently then
-		return Slots.AirBack, -direction
 	end
 	return Slots.AirForward, facing
 end

@@ -10,8 +10,10 @@ local MovementConfig = {
 
 	-- Un appui sur saut reste valable ce nombre de ticks : appuyé juste avant d'atterrir, le saut part à l'atterrissage
 	JUMP_BUFFER_TICKS = 5,
-	-- Le personnage se retourne aussi en l'air vers la direction tenue (faux : il garde le sens du décollage)
-	AIR_TURN = true,
+	-- Saut arrière : un combattant garde son regard en l'air et ne se retourne qu'au sol (décision du 2026-12-29). Un
+	-- demi-tour fait depuis au plus ce nombre de ticks est annulé quand un saut se prépare : arrière et saut pressés
+	-- presque ensemble donnent un saut arrière. À élargir s'il est raté, à resserrer s'il sort par accident
+	BACK_JUMP_TURN_TICKS = 4,
 
 	-- Durée (secondes) du demi-tour affiché ; la simulation, elle, change de sens en un tick
 	TURN_TIME = 0.08,
