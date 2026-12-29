@@ -309,7 +309,8 @@ local BACK_ARCH: Spec = Builder.with(BACK_LAUNCH, {
 	rhip = -4,
 	rknee = -42,
 })
--- Un saut court ne monte que 24 ticks : le tour est fini avant, jamais coupé par la chute
+-- Fin du tour. La montée d'un saut écourté peut durer moins (16 ticks) : la chute attend alors la fin du tour (`finish`
+-- de la piste, à garder égal à cette valeur)
 local BACK_FLIP_END = 23 * FRAME
 
 -- Saut en l'air : corps étiré une image, puis boule serrée. Vers l'avant comme vers l'arrière, le sens de rotation change

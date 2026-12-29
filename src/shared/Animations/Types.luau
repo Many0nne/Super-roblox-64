@@ -13,6 +13,9 @@ export type Clip = {
 	-- Famille de cycles en phase (même pied au même instant du cycle) : passer d'une piste à une autre de la même
 	-- famille reprend le cycle là où il en était, au lieu de repartir du début
 	cycle: string?,
+	-- Durée (secondes) du mouvement à ne pas couper au début de la piste (un salto) : un état qui a `waits` la laisse
+	-- jouer jusque-là avant de prendre la place
+	finish: number?,
 }
 
 -- Piste d'entrée : jouée à la place de la piste de l'état pendant ses premiers instants, quand on y arrive depuis un
@@ -49,6 +52,9 @@ export type StateAnimation = {
 	keepCycle: boolean?,
 	-- Vrai : entrer dans l'état relance la piste du début, même si elle joue déjà (nouveau saut)
 	restart: boolean?,
+	-- Vrai : si la piste en cours a un `finish` qu'elle n'a pas atteint, elle continue jusque-là (chute après un saut
+	-- écourté, dont la montée est plus courte que le salto)
+	waits: boolean?,
 	-- Pistes d'entrée, par état d'origine
 	leads: { [string]: Lead }?,
 	-- Durée (secondes) du fondu vers la piste de l'état, par état d'origine ; remplace `fade` pour ces origines

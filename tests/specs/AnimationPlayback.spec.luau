@@ -442,6 +442,101 @@ return function(T, Loader)
 			)
 		end)
 
+		T.it(
+			"reprend une piste là où elle en serait quand un coup aérien finit pendant la montée d'un saut",
+			function()
+				local character = NOVICE
+				for _, moveX in { -1, 1 } do
+					local state = Fighter.newState(0, 0, 1, character, STAGE)
+					local playing: string? = nil
+					local returned = 0
+					local airTicks = 0
+					for tick = 1, 60 do
+						airTicks += if state.body.grounded then 0 else 1
+						-- Saut haut, coup aérien neutre au deuxième tick en l'air : il finit avant le sommet
+						local held = {
+							moveX = if tick > 1 then moveX else 0,
+							run = true,
+							jump = tick > 1,
+							down = false,
+							attack = airTicks == 2,
+						}
+						local previousName = state.name
+						state = Fighter.step(state, held, character, STAGE)
+						if state.name ~= previousName then
+							local age = if state.body.name == state.name then state.body.ticksInState else 0
+							local step = AnimationPlayback.next(
+								SET,
+								playing,
+								state.name,
+								math.abs(state.body.vx),
+								true,
+								previousName,
+								0,
+								AnimationPlayback.isBackward(state.body.vx, state.body.facing),
+								age * MovementConfig.TICK_DURATION
+							)
+							playing = step.clip
+							if state.name == States.Jump and previousName == States.JumpSquat then
+								T.expectEqual(step.offset, 0)
+							elseif state.name == States.Jump then
+								returned += 1
+								T.expectEqual(previousName, Fighter.States.AirAttack)
+								-- Le tour de la piste arrière dure 23 images : il est passé
+								T.expect(step.offset > 23 / 60, "reprise à " .. step.offset .. " s")
+							end
+						end
+					end
+					T.expectEqual(returned, 1)
+				end
+			end
+		)
+
+		T.it("laisse finir un mouvement qui ne se coupe pas, seulement dans un état qui attend", function()
+			local set = table.clone(SYNTHETIC)
+			set.clips = table.clone(SYNTHETIC.clips)
+			set.clips.HopBack = { id = "rbxassetid://3", finish = 0.4 }
+			set.states = { Fall = { clip = "Rest", waits = true }, Land = { clip = "Start" } }
+			local waiting = AnimationPlayback.next(set, "HopBack", "Fall", 0, true, "Jump", 0, false, 0, 0.27)
+			T.expectEqual(waiting.clip, "HopBack")
+			T.expectEqual(waiting.switch, false)
+			T.expectEqual(waiting.restart, false)
+			local done = AnimationPlayback.next(set, "HopBack", "Fall", 0, false, "Jump", 0.14, false, nil, 0.41)
+			T.expectEqual(done.clip, "Rest")
+			T.expectEqual(done.switch, true)
+			T.expectEqual(
+				AnimationPlayback.next(set, "HopBack", "Land", 0, true, "Jump", 0, false, 0, 0.27).clip,
+				"Start"
+			)
+			T.expectEqual(AnimationPlayback.next(set, "Hop", "Fall", 0, true, "Jump", 0, false, 0, 0.27).clip, "Rest")
+		end)
+
+		T.it(
+			"laisse finir le salto arrière du premier personnage quand la touche relâchée écourte la montée",
+			function()
+				local clip = SET.clips.JumpBack
+				T.expect(clip.finish ~= nil, "le salto ne se coupe pas")
+				for _, stateName in { States.Fall, States.FastFall } do
+					local step =
+						AnimationPlayback.next(SET, "JumpBack", stateName, 20, true, States.Jump, 0, true, 0, 16 / 60)
+					T.expectEqual(step.clip, "JumpBack", stateName)
+				end
+				T.expectEqual(
+					AnimationPlayback.next(SET, "JumpBack", States.Land, 20, true, States.Fall, 0, true, 0, 16 / 60).clip,
+					"Land"
+				)
+			end
+		)
+
+		T.it("ne décale ni une piste d'entrée, ni une piste qui continue", function()
+			T.expectEqual(AnimationPlayback.next(SYNTHETIC, "Rest", "Jump", 20, true, "Walk", 0, false, 0.4).offset, 0)
+			T.expectEqual(
+				AnimationPlayback.next(SYNTHETIC, "Hop", "Jump", 20, false, "Idle", 0.4, false, 0.4).offset,
+				0
+			)
+			T.expectEqual(AnimationPlayback.next(SYNTHETIC, "Rest", "Jump", 20, true, "Idle", 0).offset, 0)
+		end)
+
 		T.it("joue la variante arrière d'une piste d'entrée, avec les réglages de celle-ci", function()
 			local set = table.clone(SYNTHETIC)
 			set.states = {
@@ -501,6 +596,7 @@ return function(T, Loader)
 		-- l'air avec une direction tenue (`moveX`, le personnage regarde vers +X).
 		local function jumpClips(moveX: number)
 			local seen = {}
+			-- Cette méthode permet de noter toutes les pistes jouées par état lorsque le scénario avance d'un tick.
 			local function note(current, step)
 				seen[current.name] = seen[current.name] or {}
 				seen[current.name][step.clip] = true

@@ -15,6 +15,8 @@ local Characters = require(Shared.Characters)
 local GameConfig = require(Shared.GameConfig)
 local MovementConfig = require(Shared.MovementConfig)
 
+local MovementController = require(script.Parent.MovementController)
+
 local AnimationController = {}
 
 local RENDER_STEP_NAME = "FighterAnimation"
@@ -37,6 +39,10 @@ type Session = {
 	rate: number,
 	held: boolean,
 }
+
+-- Sens du déplacement en cours (Movement.State), lu à son premier tick simulé : vrai s'il a commencé dos au regard. Lu au
+-- tick et non à l'image, il ne dépend pas de la cadence d'affichage ; un coup qui recouvre le déplacement ne le change pas
+local movementBackward = false
 
 -- Cette méthode permet de charger les pistes d'un personnage lorsqu'il vient d'apparaître ; retourne nil tant que
 -- son Animator n'est pas arrivé chez le client.
@@ -75,8 +81,18 @@ local function beginSession(model: Model, set: AnimationTypes.AnimationSet): Ses
 	}
 end
 
--- Cette méthode permet de passer d'une piste à une autre lorsque l'état du mouvement l'exige : fondu croisé, et
--- reprise du cycle en cours quand les deux pistes sont en phase (marche et course).
+-- Cette méthode permet de connaître l'âge (secondes) du déplacement affiché lorsqu'on entre dans un état : plus que zéro
+-- quand un coup l'a recouvert et qu'on y revient. Zéro si l'état affiché n'est pas celui du déplacement.
+local function movementAge(stateName: string): number
+	local fighter = MovementController.getState()
+	if not fighter or fighter.body.name ~= stateName then
+		return 0
+	end
+	return fighter.body.ticksInState * MovementConfig.TICK_DURATION
+end
+
+-- Cette méthode permet de passer d'une piste à une autre lorsque l'état du mouvement l'exige : fondu croisé, reprise du
+-- cycle en cours quand les deux pistes sont en phase (marche et course), ou d'une piste non bouclée là où elle en serait.
 local function switchTrack(session: Session, step: AnimationPlayback.Step)
 	local track = session.tracks[step.clip]
 	local previous = if session.playing then session.tracks[session.playing] else nil
@@ -88,7 +104,9 @@ local function switchTrack(session: Session, step: AnimationPlayback.Step)
 		previous:Stop(step.fade)
 	end
 	track:Play(step.fade, 1, step.rate)
-	track.TimePosition = phase * track.Length
+	track.TimePosition = if step.offset > 0 and not track.Looped
+		then math.min(step.offset, math.max(track.Length - AnimationConfig.HOLD_MARGIN, 0))
+		else phase * track.Length
 	session.playing = step.clip
 	session.rate = step.rate
 	session.held = false
@@ -139,11 +157,11 @@ local function update(session: Session)
 	if entered then
 		session.from = session.state
 		session.since = os.clock()
-		local facing = session.model:GetAttribute(MovementConfig.FACING_ATTRIBUTE)
-		session.backward = typeof(facing) == "number" and AnimationPlayback.isBackward(velocityX, facing)
+		session.backward = movementBackward
 	end
 	session.state = stateName
 	local elapsed = os.clock() - session.since
+	local current = if session.playing then session.tracks[session.playing] else nil
 	local step = AnimationPlayback.next(
 		session.set,
 		session.playing,
@@ -152,7 +170,9 @@ local function update(session: Session)
 		entered,
 		session.from,
 		elapsed,
-		session.backward
+		session.backward,
+		if entered then movementAge(stateName) else nil,
+		if current then current.TimePosition else nil
 	)
 	if not step then
 		return
@@ -175,6 +195,12 @@ function AnimationController.start()
 	local player = Players.LocalPlayer
 	local set = Animations[Characters[GameConfig.DEFAULT_CHARACTER].animationSet]
 	local session: Session? = nil
+
+	MovementController.onTick(function(previous, current)
+		if current.name ~= previous.name or current.ticksInState == 0 then
+			movementBackward = AnimationPlayback.isBackward(current.vx, current.facing)
+		end
+	end)
 
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Input.Value + 2, function()
 		-- Seul le personnage en jeu (tag Fighter) est animé ; sorti des limites, il garde sa dernière piste

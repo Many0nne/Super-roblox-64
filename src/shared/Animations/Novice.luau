@@ -31,10 +31,11 @@ local Novice: Types.AnimationSet = {
 		Skid = { id = "rbxassetid://138730040869308" },
 		JumpSquat = { id = "rbxassetid://75331000612261" },
 		Jump = { id = "rbxassetid://107438684375104" },
-		AirJump = { id = "rbxassetid://84099934557069" },
+		-- `finish` : le tour du salto ne se coupe pas, même si la montée est écourtée
+		AirJump = { id = "rbxassetid://84099934557069", finish = 23 / 60 },
 		-- Sauts arrière : identifiants provisoires (ceux des sauts avant), en attendant leur publication
-		JumpBack = { id = "rbxassetid://107438684375104" },
-		AirJumpBack = { id = "rbxassetid://84099934557069" },
+		JumpBack = { id = "rbxassetid://107438684375104", finish = 23 / 60 },
+		AirJumpBack = { id = "rbxassetid://84099934557069", finish = 24 / 60 },
 		Fall = { id = "rbxassetid://140175793445898" },
 		FastFall = { id = "rbxassetid://111754744244613" },
 		Land = { id = "rbxassetid://93449857075934" },
@@ -74,9 +75,9 @@ local Novice: Types.AnimationSet = {
 		Jump = { clip = "Jump", backClip = "JumpBack", fade = 0.05 },
 		-- Salto avant groupé, ou salto arrière jambes tendues
 		AirJump = { clip = "AirJump", backClip = "AirJumpBack", fade = 0.05, restart = true },
-		Fall = { clip = "Fall", fade = 0.2 },
+		Fall = { clip = "Fall", fade = 0.2, waits = true },
 		-- Corps gainé, bras plaqués en arrière : se distingue de la chute bras écartés
-		FastFall = { clip = "FastFall", fade = 0.08 },
+		FastFall = { clip = "FastFall", fade = 0.08, waits = true },
 		-- Impact recroquevillé, posé à la première image : l'état ne dure que 4 ticks
 		Land = { clip = "Land", fade = 0 },
 
