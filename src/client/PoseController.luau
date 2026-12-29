@@ -9,10 +9,11 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BodyPose = require(Shared.Combat.BodyPose)
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
+local Counter = require(Shared.Combat.Counter)
 local DefenseConfig = require(Shared.DefenseConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
@@ -53,6 +54,8 @@ type Rig = {
 	-- Vrai tant que le coup annoncé est un smash en charge ; `charge` : ticks de charge faits quand il est parti
 	charging: boolean,
 	charge: number,
+	-- Arrêt sur image (ticks) de la riposte annoncée par un contre, nil sinon
+	riposteLag: number?,
 	-- Fondu entre une animation de coup et ce que le corps faisait avant ou fera après
 	fade: MoveAnimation.Fade,
 	-- Vrai : la dernière animation jouée est celle d'un coup aérien, ses pieds ne doivent pas entrer dans le sol
@@ -106,6 +109,7 @@ local function rigOf(model: Model): Rig
 		move = nil,
 		charging = false,
 		charge = 0,
+		riposteLag = nil,
 		fade = MoveAnimation.newFade(),
 		aerial = false,
 		clearance = math.huge,
@@ -194,10 +198,10 @@ local function pummelOf(character: CharacterTypes.Character): Types.Pummel?
 end
 
 -- Cette méthode permet de choisir la pose du joueur local et son poids lorsqu'une image est rendue, d'après l'état
--- de sa simulation : coup en cours (son animation s'il en a une), petit coup du maintien, sinon état de combat (il
--- tient, il est tenu, esquive aérienne, chute impuissante...).
+-- de sa simulation : coup en cours (son animation s'il en a une ; la riposte d'un contre compte comme un coup), petit
+-- coup du maintien, sinon état de combat (il tient, il est tenu, esquive aérienne, chute impuissante...).
 local function localPose(state: Fighter.State, character: CharacterTypes.Character): (Types.Pose?, number, Playing?)
-	local move = if state.moveId then character.moves[state.moveId] else nil
+	local move = Fighter.currentMove(state, character)
 	local pummel = pummelOf(character)
 	if move and move.animation then
 		return nil,
@@ -290,6 +294,7 @@ local function readMove(model: Model, rig: Rig, now: number)
 		end
 		rig.move = slot
 		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
+		rig.riposteLag = Counter.parseSuffix(suffix)
 		rig.moveStart = now
 	end
 end
@@ -329,11 +334,13 @@ local function remotePose(
 		return onLedge, 1
 	end
 
-	local move = announcedMove(character, rig.move)
+	-- Riposte d'un contre : sa pose, minutée depuis la fin de l'arrêt sur image
+	local riposte = if rig.riposteLag and rig.move then Counter.riposteOf(character.moves[rig.move]) else nil
+	local move = riposte or announcedMove(character, rig.move)
 	-- Smash en charge : sa pose tient jusqu'à l'annonce du départ du coup (au plus la charge pleine, marge comprise)
 	local chargeLimit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
 	local kitMove = if rig.move then character.moves[rig.move] else nil
-	local animation = if kitMove then kitMove.animation else nil
+	local animation = if kitMove and not riposte then kitMove.animation else nil
 	if kitMove and animation then
 		local elapsed = (now - rig.moveStart) * tickRate
 		local duration = Moves.duration(kitMove, rig.charge)
@@ -357,7 +364,7 @@ local function remotePose(
 	if move and rig.charging and (now - rig.moveStart) * tickRate < chargeLimit then
 		return chargePose or move.pose, 1
 	elseif move and not rig.charging then
-		local tick = (now - rig.moveStart) * tickRate + 1
+		local tick = math.max((now - rig.moveStart) * tickRate + 1 - (rig.riposteLag or 0), 0)
 		if tick <= move.startup + move.active + move.recovery then
 			return move.pose, moveWeight(move, tick)
 		end
@@ -397,7 +404,7 @@ local function clearanceOf(model: Model, stage: StageTypes.Stage, step: number):
 	if not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
 		return math.huge
 	end
-	local halfWidth = Characters[GameConfig.DEFAULT_CHARACTER].movement.bodyHalfWidth
+	local halfWidth = CharacterRegistry.of(model).movement.bodyHalfWidth
 	local height = StageGeometry.heightAbove(stage, root.Position.X, root.Position.Y - rootHeight, halfWidth)
 	return MoveAnimation.clearanceAhead(height, root.AssemblyLinearVelocity.Y, step)
 end
@@ -491,9 +498,7 @@ function PoseController.start(stage: StageTypes.Stage)
 		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 			local rig = rigOf(model)
 			if next(rig.joints) ~= nil then
-				local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-				local character = (if typeof(id) == "string" then Characters[id] else nil)
-					or Characters[GameConfig.DEFAULT_CHARACTER]
+				local character = CharacterRegistry.of(model)
 				if model == localModel and localState then
 					local pose, weight, playing = localPose(localState, character)
 					-- Une animation part de la pose provisoire telle qu'affichée : sans temps écoulé, elle ne faiblit pas

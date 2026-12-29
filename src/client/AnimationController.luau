@@ -11,7 +11,7 @@ local AnimationConfig = require(Shared.AnimationConfig)
 local AnimationPlayback = require(Shared.AnimationPlayback)
 local AnimationTypes = require(Shared.Animations.Types)
 local Animations = require(Shared.Animations)
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local GameConfig = require(Shared.GameConfig)
 local MovementConfig = require(Shared.MovementConfig)
 
@@ -193,7 +193,6 @@ end
 -- contrôleur de déplacement, elle joue la piste de l'état en cours.
 function AnimationController.start()
 	local player = Players.LocalPlayer
-	local set = Animations[Characters[GameConfig.DEFAULT_CHARACTER].animationSet]
 	local session: Session? = nil
 
 	MovementController.onTick(function(previous, current)
@@ -211,7 +210,7 @@ function AnimationController.start()
 		end
 		local active = session
 		if not active or active.model ~= model then
-			active = beginSession(model, set)
+			active = beginSession(model, Animations[CharacterRegistry.of(model).animationSet])
 			session = active
 			if not active then
 				return

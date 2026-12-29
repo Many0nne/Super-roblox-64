@@ -1,8 +1,9 @@
--- Rendu provisoire des attaques spéciales (issue #29), dans le thème du Novice (équipement des parties classiques de
+-- Rendu provisoire des attaques spéciales (issue #29). Chaque sorte d'objet lancé (`visual.kind` du kit) a son dessin,
+-- chaque accessoire tenu (`prop`) aussi. Thème du Novice (équipement des parties classiques de
 -- combat à coups de briques) : la fusée en vol (corps blanc, nez et ailerons bleus, flamme et fumée derrière), la
 -- bombe posée (boule noire à mèche qui clignote de plus en plus vite), les explosions (sphère qui grandit et
 -- s'efface, plus l'explosion classique de Roblox, sans effet physique) et le gravity coil tenu dans la main droite
--- pendant le spécial haut et sa redescente. Ce qui vient du joueur local suit sa simulation ; ce qui vient des autres
+-- pendant le spécial haut et sa redescente. Chud (issue #75) : la bombe du Truth Nuke. Ce qui vient du joueur local suit sa simulation ; ce qui vient des autres
 -- combattants suit les annonces du serveur (coup en cours, explosion), minutées sur l'horloge locale ; leurs objets
 -- sont rejoués ici en fonctions pures (Shared.Combat.Projectile). Voir docs/combat.md, « Attaques spéciales ».
 local CollectionService = game:GetService("CollectionService")
@@ -12,7 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CharacterTypes = require(Shared.Characters.Types)
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local Fighter = require(Shared.Combat.Fighter)
@@ -47,22 +48,18 @@ type Remote = {
 	blastStamp: unknown,
 }
 
+-- Taille et couleur d'un objet lancé, données par le kit
+type Visual = { size: { number }, color: { number } }
+
 -- Explosion dessinée : sphère, heure locale de départ, durée et rayon
 type Burst = { part: Part, at: number, duration: number, radius: number }
 
 local remotes: { [Model]: Remote } = setmetatable({}, { __mode = "k" }) :: any
 -- Gravity coil de chaque combattant (ressort visible entre deux points de sa main droite)
 local coils: { [Model]: SpringConstraint } = setmetatable({}, { __mode = "k" }) :: any
--- Fusées et bombes dessinées, réutilisées d'une image à l'autre ; explosions en cours
-local rockets: { Model } = {}
-local bombs: { Model } = {}
+-- Objets dessinés, par sorte, réutilisés d'une image à l'autre ; explosions en cours
+local pools: { [string]: { Model } } = {}
 local bursts: { Burst } = {}
-
--- Cette méthode permet de retrouver le personnage d'un modèle de combattant lorsqu'on dessine ses effets.
-local function characterOf(model: Model): CharacterTypes.Character
-	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-	return (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
-end
 
 -- Cette méthode permet de créer une pièce de rendu ancrée, sans collision ni ombre, hors de la physique, lorsqu'un
 -- effet est dessiné pour la première fois.
@@ -96,7 +93,7 @@ end
 -- Cette méthode permet de construire une fusée (taille et couleur du kit) lorsqu'il faut en dessiner une de plus :
 -- corps cylindrique couché sur l'axe x (vers l'avant), nez rond et ailerons bleus, flamme orange qui sort de
 -- l'arrière, fumée qui reste derrière elle en vol.
-local function createRocket(visual: { size: { number }, color: { number } }): Model
+local function createRocket(visual: Visual): Model
 	local model = Instance.new("Model")
 	model.Name = "Rocket"
 	local length, diameter = visual.size[1], visual.size[2]
@@ -130,7 +127,7 @@ end
 
 -- Cette méthode permet de construire une bombe (taille et couleur du kit) lorsqu'il faut en dessiner une de plus :
 -- boule noire, mèche sur le dessus et étincelle au bout.
-local function createBomb(visual: { size: { number }, color: { number } }): Model
+local function createBomb(visual: Visual): Model
 	local model = Instance.new("Model")
 	model.Name = "Bomb"
 	local diameter = visual.size[1]
@@ -148,6 +145,30 @@ local function createBomb(visual: { size: { number }, color: { number } }): Mode
 	spark.Shape = Enum.PartType.Ball
 	spark.Size = Vector3.new(0.3, 0.3, 0.3)
 	attach(model, spark, CFrame.new(0, diameter * 0.75, 0))
+	return model
+end
+
+-- Cette méthode permet de construire la bombe du Truth Nuke (taille et couleur du kit) lorsqu'il faut en dessiner une de
+-- plus : corps trapu couché dans le sens du vol, nez jaune, quatre ailerons à l'arrière.
+local function createNuke(visual: Visual): Model
+	local model = Instance.new("Model")
+	model.Name = "Nuke"
+	local length, diameter = visual.size[1], visual.size[2]
+	local body = createPart("Body", rgb(visual.color), Enum.Material.SmoothPlastic)
+	body.Shape = Enum.PartType.Cylinder
+	body.Size = Vector3.new(length * 0.6, diameter, diameter)
+	body.CFrame = CFrame.new()
+	body.Parent = model
+	model.PrimaryPart = body
+	local nose = createPart("Nose", SpecialConfig.NUKE_TRIM_COLOR, Enum.Material.SmoothPlastic)
+	nose.Shape = Enum.PartType.Ball
+	nose.Size = Vector3.new(diameter, diameter, diameter)
+	attach(model, nose, CFrame.new(length * 0.3, 0, 0))
+	for index, angle in { 0, math.pi / 2 } do
+		local fin = createPart("Fin" .. index, rgb(visual.color), Enum.Material.SmoothPlastic)
+		fin.Size = Vector3.new(length * 0.25, diameter * 1.3, 0.1)
+		attach(model, fin, CFrame.new(-length * 0.38, 0, 0) * CFrame.Angles(angle, 0, 0))
+	end
 	return model
 end
 
@@ -181,51 +202,65 @@ local function openFins(rocket: Model, p: Projectile.State)
 	end
 end
 
--- Cette méthode permet de dessiner les objets en jeu lorsqu'une image est rendue : chaque fusée suit son objet,
--- tournée dans son sens de vol, flamme qui vacille ; chaque bombe suit le sien et clignote ; les modèles de trop sont
--- rangés.
+-- Cette méthode permet d'animer la flamme d'une fusée lorsqu'une image est rendue : elle vacille ; tirée
+-- d'un tube, la fusée y tient ailerons repliés, puis les ouvre.
+local function animateRocket(rocket: Model, p: Projectile.State, now: number)
+	local flame = rocket:FindFirstChild("Flame") :: Part?
+	if flame then
+		flame.Transparency = 0.15 + 0.2 * math.abs(math.sin(now * 40))
+	end
+	if p.def.visual.side then
+		openFins(rocket, p)
+	end
+end
+
+-- Cette méthode permet de faire clignoter une bombe lorsqu'une image est rendue, de plus en plus vite.
+local function animateBomb(bomb: Model, p: Projectile.State)
+	local body = bomb.PrimaryPart :: Part
+	local flashing = bombFlashing(p.age, p.def.lifetime)
+	body.Color = if flashing then SpecialConfig.BOMB_FLASH_COLOR else rgb(p.def.visual.color)
+	body.Material = if flashing then Enum.Material.Neon else Enum.Material.SmoothPlastic
+end
+
+-- Dessin de chaque sorte d'objet (`visual.kind` du kit) : construction, et animation à chaque image s'il en a une
+type Look = { create: (Visual) -> Model, animate: ((Model, Projectile.State, number) -> ())? }
+local LOOKS: { [string]: Look } = {
+	Rocket = { create = createRocket, animate = animateRocket },
+	Bomb = { create = createBomb, animate = animateBomb },
+	Nuke = { create = createNuke },
+}
+
+-- Cette méthode permet de dessiner les objets en jeu lorsqu'une image est rendue : chacun suit son objet, tourné dans
+-- son sens de vol ; les modèles de trop sont rangés. Une sorte sans dessin ne se voit pas.
 local function drawProjectiles(folder: Folder, objects: { Projectile.State }, now: number)
-	local rocketCount, bombCount = 0, 0
+	local used: { [string]: number } = {}
 	for _, p in objects do
-		local visual = p.def.visual
-		local cframe = CFrame.new(p.x, p.y, GameConfig.PLANE_Z)
-		if visual.kind == "Bomb" then
-			bombCount += 1
-			local bomb = bombs[bombCount]
-			if not bomb then
-				bomb = createBomb(visual)
-				bombs[bombCount] = bomb
-			end
-			local body = bomb.PrimaryPart :: Part
-			local flashing = bombFlashing(p.age, p.def.lifetime)
-			body.Color = if flashing then SpecialConfig.BOMB_FLASH_COLOR else rgb(visual.color)
-			body.Material = if flashing then Enum.Material.Neon else Enum.Material.SmoothPlastic
-			bomb:PivotTo(cframe)
-			bomb.Parent = folder
-		else
-			rocketCount += 1
-			local rocket = rockets[rocketCount]
-			if not rocket then
-				rocket = createRocket(visual)
-				rockets[rocketCount] = rocket
+		local kind = p.def.visual.kind
+		local look = LOOKS[kind]
+		if look then
+			local pool = pools[kind] or {}
+			pools[kind] = pool
+			local index = (used[kind] or 0) + 1
+			used[kind] = index
+			local model = pool[index]
+			if not model then
+				model = look.create(p.def.visual)
+				pool[index] = model
 			end
 			local turned = if p.facing < 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity
-			-- Elle sort du tube, tenu à droite du lanceur, puis rejoint le plan de combat (rendu seul)
-			local side = (visual.side or 0) * (1 - progress(p.age, SpecialConfig.ROCKET_SIDE_TICKS))
-			rocket:PivotTo(cframe * turned * CFrame.new(0, 0, side))
-			openFins(rocket, p)
-			local flame = rocket:FindFirstChild("Flame") :: Part?
-			if flame then
-				flame.Transparency = 0.15 + 0.2 * math.abs(math.sin(now * 40))
+			-- Tiré d'un accessoire tenu à droite du lanceur, il en sort, puis rejoint le plan de combat (rendu seul)
+			local side = (p.def.visual.side or 0) * (1 - progress(p.age, SpecialConfig.ROCKET_SIDE_TICKS))
+			model:PivotTo(CFrame.new(p.x, p.y, GameConfig.PLANE_Z) * turned * CFrame.new(0, 0, side))
+			if look.animate then
+				look.animate(model, p, now)
 			end
-			rocket.Parent = folder
+			model.Parent = folder
 		end
 	end
-	for index = rocketCount + 1, #rockets do
-		rockets[index].Parent = nil
-	end
-	for index = bombCount + 1, #bombs do
-		bombs[index].Parent = nil
+	for kind, pool in pools do
+		for index = (used[kind] or 0) + 1, #pool do
+			pool[index].Parent = nil
+		end
 	end
 end
 
@@ -311,10 +346,11 @@ local function showCoil(model: Model, shown: boolean)
 end
 
 -- Cette méthode permet de savoir si le joueur local tient le gravity coil lorsqu'une image est rendue, d'après sa
--- simulation : pendant le spécial haut, et pendant la chute impuissante qui le suit.
-local function localCoil(state: Fighter.State): boolean
-	local slot = Moves.Slots.SpecialUp
-	return state.moveId == slot or (state.helpless and state.helplessSlot == slot)
+-- simulation : pendant le coup qui le porte, et pendant la chute impuissante qui le suit.
+local function localCoil(state: Fighter.State, character: CharacterTypes.Character): boolean
+	local slot = state.moveId or (if state.helpless then state.helplessSlot else nil)
+	local move = if slot then character.moves[slot] else nil
+	return move ~= nil and move.prop == COIL_NAME
 end
 
 -- Cette méthode permet de lire les annonces d'un autre combattant lorsqu'une image est rendue : un coup qui lance un
@@ -402,11 +438,10 @@ local function advanceRemote(
 end
 
 -- Cette méthode permet de savoir si un autre combattant tient le gravity coil lorsqu'une image est rendue, d'après
--- l'annonce de son coup en cours : pendant la durée de son spécial haut (sa redescente n'est pas annoncée).
+-- l'annonce de son coup en cours : pendant la durée du coup qui le porte (sa redescente n'est pas annoncée).
 local function remoteCoil(remote: Remote, character: CharacterTypes.Character, now: number): boolean
-	local slot = Moves.Slots.SpecialUp
-	local move = if remote.slot == slot then character.moves[slot] else nil
-	if not move then
+	local move = if remote.slot then character.moves[remote.slot] else nil
+	if not move or move.prop ~= COIL_NAME then
 		return false
 	end
 	return (now - remote.at) * MovementConfig.TICK_RATE < Moves.duration(move)
@@ -431,9 +466,9 @@ function SpecialDisplay.start(stage: StageTypes.Stage)
 			startBurst(folder, blast.x, blast.y, blast.def, now)
 		end
 		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
-			local character = characterOf(model)
+			local character = CharacterRegistry.of(model)
 			if model == localModel and localState then
-				showCoil(model, localCoil(localState))
+				showCoil(model, localCoil(localState, character))
 			else
 				local remote = readRemote(model, character, folder, now)
 				advanceRemote(model, remote, character, stage, now, ticks)

@@ -5,21 +5,17 @@
 #
 # Chaque dessin est rendu une seule fois sur fond transparent, puis posé image par image sur un décor peint. La simulation
 # suit `Shared.Movement` (départ de course, sauts dirigés, chute) avec les valeurs du premier personnage, sur un sol plat.
-import hashlib
 import math
 import os
 import subprocess
 import sys
-import tempfile
 
-import bpy
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import chud_anims as anims
-import chud_model as model
-import stage
+from chud_sprites import Frame
 
 FONT = r"C\:/Windows/Fonts/arialbd.ttf"
 args = sys.argv[sys.argv.index("--") + 1 :]
@@ -145,42 +141,8 @@ for track in ("Idle", "Walk", "Run", *STATES[1:]):
         CLIPS[track] += [POSES.index(drawn)] * ticks_held
 
 
-# Cette méthode permet de rendre chaque dessin sur fond transparent, ou de relire ceux d'un passage précédent tant que ni le
-# modèle ni les pistes n'ont changé. Rend des images (hauteur, largeur, RVB prémultiplié et opacité), origine en bas.
-def sprites():
-    digest = hashlib.sha256(repr((SCALE, FINE, FRAME_W, FRAME_H, ROOT_X, ROOT_Y)).encode())
-    for name in ("chud_model.py", "chud_anims.py", "lineart.py", "rigid_rig.py", "lowpoly.py", "stage.py"):
-        with open(os.path.join(HERE, name), "rb") as file:
-            digest.update(file.read())
-    folder = os.path.join(tempfile.gettempdir(), "chud_dessins", digest.hexdigest()[:16])
-    os.makedirs(folder, exist_ok=True)
-    paths = [os.path.join(folder, f"{i:03d}.png") for i in range(len(POSES))]
-    if not all(os.path.exists(path) for path in paths):
-        scene = stage.reset(FRAME_W * SCALE * FINE, FRAME_H * SCALE * FINE)
-        scene.eevee.taa_render_samples = 16
-        scene.render.film_transparent = True
-        scene.render.image_settings.color_mode = "RGBA"
-        stage.light(scene)
-        objects, _ = model.build(scene.collection, os.path.join(folder, "atlas.png"))
-        rig = anims.RIG.armature(scene.collection, objects, "Chud")
-        stage.camera(scene, 90, (0, FRAME_W / 2 - ROOT_X, FRAME_H / 2 - ROOT_Y), FRAME_H, elevation=0)
-        for path, pose in zip(paths, POSES):
-            anims.RIG.apply(rig, pose)
-            stage.shoot(scene, path)
-    result = []
-    for path in paths:
-        image = bpy.data.images.load(path)
-        image.alpha_mode = "CHANNEL_PACKED"
-        pixels = np.empty(len(image.pixels), np.float32)
-        image.pixels.foreach_get(pixels)
-        pixels = pixels.reshape(image.size[1], image.size[0], 4)
-        pixels[..., :3] *= 255 * pixels[..., 3:]
-        result.append(pixels.reshape(FRAME_H * SCALE, FINE, FRAME_W * SCALE, FINE, 4).mean(axis=(1, 3)))
-        bpy.data.images.remove(image)
-    return result
-
-
-SPRITES = sprites()
+FRAME = Frame(SCALE, FRAME_W, FRAME_H, ROOT_X, ROOT_Y, FINE)
+SPRITES = FRAME.sprites(POSES)
 
 
 # Cette méthode permet de faire pivoter la feuille autour de la racine : `turn` de 1 (à droite) à -1 (en miroir, à gauche).

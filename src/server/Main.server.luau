@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Stages = require(ReplicatedStorage.Shared.Stages)
 
+local CharacterService = require(script.Parent.Debug.CharacterService)
 local CombatService = require(script.Parent.CombatService)
 local EffectsService = require(script.Parent.EffectsService)
 local FighterSpawner = require(script.Parent.FighterSpawner)
@@ -26,4 +27,5 @@ FighterSpawner.start(stage)
 if RunService:IsStudio() then
 	PresetService.start()
 	TestDummy.start(stage)
+	CharacterService.start(stage)
 end

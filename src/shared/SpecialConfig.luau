@@ -38,6 +38,8 @@ local SpecialConfig = {
 	-- entre lesquels elle passe du côté du lanceur au plan de combat
 	ROCKET_FIN_TICKS = { 4, 8 },
 	ROCKET_SIDE_TICKS = { 4, 16 },
+	-- Truth Nuke : nez
+	NUKE_TRIM_COLOR = Color3.fromRGB(245, 205, 48),
 	-- Bombe : couleur du clignotement, période au début et à la fin de la minuterie (secondes)
 	BOMB_FLASH_COLOR = Color3.fromRGB(255, 40, 40),
 	BOMB_BLINK_SLOW = 0.5,

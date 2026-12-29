@@ -8,7 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
 local CombatTuning = require(Shared.CombatTuning)
 local Fighter = require(Shared.Combat.Fighter)
@@ -28,9 +28,10 @@ local RENDER_STEP_NAME = "FighterMovement"
 -- qu'elle retourne, s'il y en a un, remplace l'état d'après (coup reçu, coup porté).
 export type TickHook = (Fighter.State, Fighter.State, Model) -> Fighter.State?
 
--- Outils de debug : personnage aux stats remplacées (préréglage à comparer), et fonctions appelées à chaque tick
--- simulé avec l'état du déplacement d'avant et d'après (sonde)
-local characterOverride: CharacterTypes.Character? = nil
+-- Outils de debug : stats du personnage remplacées (préréglage à comparer), sa copie qui les porte, et fonctions
+-- appelées à chaque tick simulé avec l'état du déplacement d'avant et d'après (sonde)
+local statsOverride: ((CharacterTypes.MovementStats) -> CharacterTypes.MovementStats)? = nil
+local overridden: { source: CharacterTypes.Character, copy: CharacterTypes.Character }? = nil
 local tickListeners: { (Movement.State, Movement.State) -> () } = {}
 local tickHooks: { TickHook } = {}
 -- Rebords tenus par les autres combattants (Ledge.key -> vrai), donnés par le combat : on ne s'y accroche pas
@@ -50,10 +51,22 @@ type Session = {
 
 local session: Session? = nil
 
--- Cette méthode permet de donner le personnage simulé lorsqu'un tick ou une session en a besoin : celui du jeu,
--- ou sa copie aux stats remplacées par un outil de debug.
-local function activeCharacter(): CharacterTypes.Character
-	return characterOverride or Characters[GameConfig.DEFAULT_CHARACTER]
+-- Cette méthode permet de donner le personnage simulé lorsqu'un tick ou une session en a besoin : celui que le serveur
+-- a donné au modèle, ou sa copie aux stats remplacées par un outil de debug.
+local function activeCharacter(model: Model): CharacterTypes.Character
+	local character = CharacterRegistry.of(model)
+	local override = statsOverride
+	if not override then
+		return character
+	end
+	local cached = overridden
+	if not cached or cached.source ~= character then
+		local copy = table.clone(character)
+		copy.movement = override(character.movement)
+		cached = { source = character, copy = copy }
+		overridden = cached
+	end
+	return (cached :: any).copy
 end
 
 -- Cette méthode permet de démarrer la simulation d'un personnage lorsque le serveur vient de le faire apparaître
@@ -67,7 +80,7 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 	if typeof(spawn) ~= "Vector3" or typeof(rootHeight) ~= "number" or not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local state = Fighter.newState(spawn.X, spawn.Y, spawn.Z, activeCharacter(), stage, CombatTuning.current())
+	local state = Fighter.newState(spawn.X, spawn.Y, spawn.Z, activeCharacter(model), stage, CombatTuning.current())
 	return {
 		model = model,
 		root = root,
@@ -115,15 +128,13 @@ local function render(active: Session, alpha: number, dt: number)
 end
 
 -- Cette méthode permet de remplacer à chaud les stats de mouvement du personnage local lorsqu'un outil de debug
--- compare des réglages ; nil rend les stats du personnage. L'état en cours est gardé.
-function MovementController.setStatsOverride(stats: CharacterTypes.MovementStats?)
-	if stats then
-		local character = table.clone(Characters[GameConfig.DEFAULT_CHARACTER])
-		character.movement = stats
-		characterOverride = character
-	else
-		characterOverride = nil
-	end
+-- compare des réglages : `override` reçoit les stats du personnage joué et rend celles à simuler ; nil les rend telles
+-- quelles. L'état en cours est gardé.
+function MovementController.setStatsOverride(
+	override: ((CharacterTypes.MovementStats) -> CharacterTypes.MovementStats)?
+)
+	statsOverride = override
+	overridden = nil
 end
 
 -- Cette méthode permet de suivre la simulation du déplacement tick par tick lorsqu'un outil de debug la mesure :
@@ -187,7 +198,7 @@ function MovementController.start(stage: StageTypes.Stage)
 			MovementConfig.MAX_TICKS_PER_FRAME
 		)
 		active.accumulator = accumulator
-		local character = activeCharacter()
+		local character = activeCharacter(model)
 		local tuning = if ticks > 0 then CombatTuning.current() else nil
 		for _ = 1, ticks do
 			local previous = active.current
