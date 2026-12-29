@@ -125,6 +125,8 @@ local SCRIPT = {
 	{ "Saut arrière", 60 },
 	{ "Saut court arrière", 4, x = -1, jump = true },
 	{ "Saut court arrière", 70 },
+	{ "Saut écourté arrière", 11, x = -1, jump = true },
+	{ "Saut écourté arrière", 63 },
 	{ "Double saut avant", 30, x = 1, jump = true },
 	{ "Double saut avant", 1, x = 1 },
 	{ "Double saut avant", 50, x = 1, jump = true },
@@ -175,6 +177,12 @@ do
 				from, ticks = previousName, 0
 				backward = AnimationPlayback.isBackward(state.vx, state.facing)
 			end
+			local current = nil
+			for _, track in tracks do
+				if track.clip == playing and track.target == 1 then
+					current = track
+				end
+			end
 			local step = AnimationPlayback.next(
 				SET,
 				playing,
@@ -183,7 +191,9 @@ do
 				entered,
 				from,
 				ticks * DT,
-				backward
+				backward,
+				0,
+				current and current.time
 			)
 			ticks += 1
 			if step.switch then

@@ -108,9 +108,13 @@ pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articula
   en se déplaçant dos à son regard, à au moins `AnimationConfig.BACKWARD_SPEED`. Le sens est lu à l'entrée
   (`AnimationPlayback.isBackward`) et gardé tant que l'état dure : dériver ensuite dans l'autre sens ne change pas la
   piste. Une piste d'entrée peut avoir la sienne (`leads`, demi-tour en course). Un saut sur place prend `clip`.
-  Un jeu sans `backClip` joue la même piste dans les deux sens. Une piste qui
-  tourne doit finir son tour avant la fin la plus précoce de l'état (24 ticks de montée pour un saut court), sinon le
-  fondu vers la chute la déroule à l'envers.
+  Un jeu sans `backClip` joue la même piste dans les deux sens. Le sens
+  est lu au premier tick simulé du déplacement (`MovementController.onTick`), pas à l'image : il ne dépend pas de la cadence
+  d'affichage, et un coup qui recouvre le saut ne le change pas.
+- **Mouvement à ne pas couper (`finish` d'une piste, `waits` d'un état) :** la montée d'un saut dure 34 ticks touche
+  tenue, mais 16 quand elle est relâchée au mauvais moment, moins que le tour d'un salto (23). Coupé, le fondu vers la
+  chute déroulerait le corps à l'envers. La chute attend donc que la piste ait joué `finish` secondes ; les autres états
+  (coup, réception) la coupent toujours.
 - Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`),
   sauf si l'état d'arrivée porte `restart` (`JumpSquat` : un nouveau saut repart toujours du début).
 - **Retour dans un déplacement déjà commencé :** un coup aérien court finit avant le sommet du saut. L'état redevient celui

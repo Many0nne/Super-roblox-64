@@ -60,6 +60,7 @@ end
 -- d'entrée, remplace alors la piste.
 -- `age` : secondes depuis que le déplacement en cours a commencé, plus grand que `elapsed` quand un coup l'a recouvert (un
 -- coup aérien fini pendant la montée d'un saut) ; la piste est reprise là où elle en serait, elle ne rejoue pas son début.
+-- `played` : position de lecture (secondes) de la piste en cours, pour laisser finir un mouvement qui ne se coupe pas.
 -- Retourne nil pour un état sans animation.
 function AnimationPlayback.next(
 	set: AnimationSet,
@@ -70,11 +71,24 @@ function AnimationPlayback.next(
 	from: string?,
 	elapsed: number?,
 	backward: boolean?,
-	age: number?
+	age: number?,
+	played: number?
 ): Step?
 	local entry = set.states[stateName]
 	if not entry then
 		return nil
+	end
+	local current = if playing then set.clips[playing] else nil
+	if entry.waits and playing and current and played and played < (current.finish or 0) then
+		return {
+			clip = playing,
+			rate = 1,
+			fade = 0,
+			switch = false,
+			syncPhase = false,
+			restart = false,
+			offset = 0,
+		}
 	end
 	local targetName = if backward and entry.backClip then entry.backClip else entry.clip
 	local target = set.clips[targetName]
@@ -96,10 +110,9 @@ function AnimationPlayback.next(
 		}
 	end
 	local name, clip = targetName, target
-	local previous = if playing then set.clips[playing] else nil
 	-- Freinage, demi-tour : la piste de déplacement en cours continue plutôt que de céder la place à celle de l'état
-	if entry.keepCycle and playing and previous and previous.cycle ~= nil and previous.cycle == target.cycle then
-		name, clip = playing, previous
+	if entry.keepCycle and playing and current and current.cycle ~= nil and current.cycle == target.cycle then
+		name, clip = playing, current
 	end
 	local switch = name ~= playing
 	return {
@@ -108,7 +121,7 @@ function AnimationPlayback.next(
 		-- Au bout de la piste d'entrée, le fondu de relâche
 		fade = if lead and lead.release then lead.release else fadeInto(set, entry, from),
 		switch = switch,
-		syncPhase = switch and previous ~= nil and clip.cycle ~= nil and previous.cycle == clip.cycle,
+		syncPhase = switch and current ~= nil and clip.cycle ~= nil and current.cycle == clip.cycle,
 		restart = not switch and entered == true and entry.restart == true,
 		offset = if switch and entered then age or 0 else 0,
 	}
@@ -130,6 +143,9 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 		end
 		if clip.groundSpeed and clip.groundSpeed <= 0 then
 			table.insert(problems, "piste " .. name .. " : vitesse au sol nulle ou négative")
+		end
+		if clip.finish and clip.finish <= 0 then
+			table.insert(problems, "piste " .. name .. " : durée à ne pas couper nulle ou négative")
 		end
 	end
 	for _, stateName in stateNames do

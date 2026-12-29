@@ -2,7 +2,8 @@
 # tools/preview-animations.luau et des images de tools/blender/preview_novice.py. Rien ne passe par Studio.
 #   uv run --no-project --python 3.13 --with pillow python tools/preview-montage.py <images> <avant.json> <apres.json> \
 #       <sortie> <planches|silhouettes|poses|videos|enchainement|demi_tour> [pistes...]
-# Références facultatives d'une planche : <sortie>/../data/ref/<piste>.json ({"label", "cells": [png ou null]}).
+# Références facultatives d'une planche : <sortie>/../data/ref/<piste>.json ({"label", "ground": hauteur du
+# sol dans la case, de 0 à 1, "cells": [png ou null]}).
 import functools
 import hashlib
 import json
@@ -180,6 +181,7 @@ def video(name):
         timeline += [(i, "vitesse réelle") for _ in range(4) for i in once]
         timeline += [(i / 4, "vitesse × 0,25") for i in range(round(longest * 4))] + [(longest, "vitesse × 0,25")] * 40
 
+    # Cette méthode permet de produire les images une à une lorsque la vidéo s'encode.
     def frames():
         for index, text in timeline:
             page = Image.new("RGB", (900, 480), BACK)
@@ -203,6 +205,7 @@ def reel():
     size = round(SPAN * scale)
     shots = list(zip(DATA["avant"]["reel"], DATA["apres"]["reel"]))
 
+    # Cette méthode permet de produire les images une à une lorsque la vidéo s'encode.
     def frames():
         camera_x, camera_y = 0.0, 0.0
         for old, new in shots:
@@ -244,8 +247,9 @@ def moment(label, rank=0):
 def half_turn():
     turn, brake = moment("Demi-tour"), moment("Freinage")
     size, left, steps = 176, 118, [0, 2, 4, 6, 8, 10, 12, 15, 18]
-    reference = json.loads((OUT.parent / "data" / "ref" / "demi_tour.json").read_text("utf8"))
-    page = Image.new("RGB", (left + size * len(steps), size * 3), BACK)
+    reference = OUT.parent / "data" / "ref" / "demi_tour.json"
+    reference = json.loads(reference.read_text("utf8")) if reference.exists() else {"label": "", "ground": 0.8, "cells": []}
+    page = Image.new("RGB", (left + size * len(steps), size * (3 if reference["cells"] else 2)), BACK)
     draw = ImageDraw.Draw(page)
     for row, version in enumerate(("avant", "apres")):
         draw.text((8, row * size + 60), TITLES[version], font=font(20), fill=INK)
@@ -256,6 +260,8 @@ def half_turn():
     for k, line in enumerate(reference["label"].split("\n")):
         draw.text((8, 2 * size + 86 + 17 * k), line, font=font(14), fill=INK)
     for k, path in enumerate(reference["cells"]):
+        if not path:
+            continue
         ground = 2 * size + round(size * reference["ground"])
         draw.rectangle((left + k * size, ground, left + (k + 1) * size, ground + 2), fill=GROUND)
         image = Image.open(path).convert("RGBA").resize((size, size), Image.LANCZOS)
@@ -269,6 +275,7 @@ def half_turn():
     order = [i for a, b in spans for i in range(a, b)] * 2
     timeline = [(i, 1) for i in order] + [(i, 4) for a, b in spans for i in range(a, b)]
 
+    # Cette méthode permet de produire les images une à une lorsque la vidéo s'encode.
     def frames():
         width, height, scale = 640, 480, SIZE / SPAN
         camera = None
