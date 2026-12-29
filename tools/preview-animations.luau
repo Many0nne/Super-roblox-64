@@ -254,7 +254,10 @@ for name, pose in Characters.Novice.poses do
 	overlay(name, SET.states[name].clip, pose)
 end
 for name, move in Characters.Novice.moves do
-	overlay(name, if move.air then "Fall" else "Idle", move.pose)
+	-- Un coup animé se voit avec tools/preview-moves.luau
+	if move.pose then
+		overlay(name, if move.air then "Fall" else "Idle", move.pose)
+	end
 end
 table.sort(exported.poses, function(a, b)
 	return a.background .. a.label < b.background .. b.label

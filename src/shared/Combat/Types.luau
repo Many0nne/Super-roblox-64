@@ -122,6 +122,31 @@ export type Float = {
 -- décalage en studs (x, y, z). Les articulations absentes gardent l'animation en cours.
 export type Pose = { [string]: { number } }
 
+-- Pose d'un corps entier décrite de profil : degrés et studs par clé, une clé absente vaut 0. Les clés sont celles de
+-- Shared.Combat.BodyPose, qui en tire les articulations.
+export type BodyPose = { [string]: number }
+
+-- Pose clé d'un geste : atteinte au tick `at` (1 = premier tick du coup, charge non comprise). `ease` règle l'arrivée
+-- sur elle depuis la précédente (Shared.Combat.MoveAnimation.EASES, "smooth" par défaut).
+export type PoseKey = {
+	at: number,
+	pose: BodyPose,
+	ease: string?,
+}
+
+-- Animation d'un coup : une suite de poses clés calées sur ses ticks, jouée par-dessus l'animation de fond.
+export type MoveAnimation = {
+	-- Jambes de toutes ses poses : "ground" (pieds placés par rapport au sol) ou "air" (angles libres)
+	legs: string,
+	keys: { PoseKey },
+	-- Coup chargeable : poses clés de la charge, `at` en ticks de charge ; le geste part de celle où elle s'arrête
+	charge: { PoseKey }?,
+	-- Ticks pour quitter ce que le corps faisait avant, et derniers ticks où il rend la main à l'animation de fond
+	-- (Shared.Combat.MoveAnimation.ENTER_TICKS et LEAVE_TICKS par défaut)
+	enter: number?,
+	leave: number?,
+}
+
 -- Petit coup porté par le teneur d'une prise à celui qu'il tient (pummel) : dégâts sans éjection, arrêt sur image
 -- pour les deux. Même déroulé qu'un coup : préparation, tick actif (les dégâts), récupération.
 export type Pummel = {
@@ -152,7 +177,9 @@ export type Move = {
 	-- Dans l'ordre de priorité : la première zone qui recouvre la cible décide du coup reçu. Saisie : la zone qui
 	-- attrape. Vide pour la roulade et les projections (la cible tenue est projetée sans zone).
 	hitboxes: { Hitbox },
-	pose: Pose,
+	-- Rendu : une animation (poses clés), ou à défaut une seule pose provisoire tenue pendant la fenêtre active
+	animation: MoveAnimation?,
+	pose: Pose?,
 	-- Roulade : distance parcourue (studs) pendant la préparation et la fenêtre intangible
 	travel: number?,
 	-- Saisie : distance (studs) entre les pieds du teneur et ceux de la cible tenue, et le petit coup du maintien
@@ -161,7 +188,7 @@ export type Move = {
 	-- Vrai : coup chargeable (smash). Une phase de charge, tenue par l'attaque, précède la préparation ; elle
 	-- multiplie les dégâts (CombatConfig.SMASH_CHARGE_*). Les ticks des zones (`from`, `to`) se comptent sans elle.
 	chargeable: boolean?,
-	-- Pose tenue pendant la charge (coup chargeable seulement)
+	-- Pose tenue pendant la charge (coup chargeable sans `animation` seulement)
 	chargePose: Pose?,
 	-- Spéciaux (issue #29). `anywhere` : utilisable au sol comme en l'air ; en l'air il garde l'élan et dérive, au
 	-- sol il glisse sur l'élan ; passer de l'un à l'autre ne l'interrompt pas, sauf `landingLag` donné (il s'arrête

@@ -22,6 +22,8 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 |---|---|
 | `Shared.Combat.Types` | Format d'un coup, d'une zone, d'une pose, d'une éjection |
 | `Shared.Characters.<id>.Moves` | Kit d'un personnage : une table par coup |
+| `Shared.Characters.Novice.MoveAnimations` | Animations des 14 attaques du Novice : poses clés par coup |
+| `Shared.Combat.MoveAnimation`, `Shared.Combat.BodyPose` | Pur : pose d'un coup à un tick (charge comprise), poids, fondus ; pose de profil convertie en articulations |
 | `Shared.CombatConfig` | Réglages communs : vies, tampons d'entrée, éjection, étourdissement, réseau, noms d'attributs |
 | `Shared.Combat.Moves` | Pur : emplacements du kit, choix du coup selon les entrées, phases image par image (charge comprise), facteur de charge, contrôle des données |
 | `Shared.Combat.Hitboxes` | Pur : zone placée dans le plan, boîte d'un combattant, recouvrement |
@@ -39,7 +41,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
 | `Client.MovementController` | Fait tourner `Fighter.step` pour le joueur local et pose son personnage |
 | `Client.CombatController` | Annonce les coups, détecte ceux qui touchent, applique les éjections reçues |
-| `Client.PoseController` | Joue les poses provisoires de tous les combattants |
+| `Client.PoseController` | Joue les animations de coups et les poses provisoires de tous les combattants |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
 | `Client.EffectsController`, `Server.EffectsService` | Éclats des coups, traînée, perte de vie (`docs/effects.md`) |
@@ -101,11 +103,12 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `id`, `label` | Emplacement du kit (`Moves.Slots`, c'est aussi la clé) ; nom affiché dans les outils |
 | `air` | Vrai : coup aérien (élan gardé, interrompu par l'atterrissage) |
 | `startup`, `active`, `recovery` | Préparation (rien ne touche), fenêtre active, récupération |
-| `chargeable`, `chargePose` | Smashes seulement : une phase de charge précède la préparation (section « Smashes et charge »), avec sa pose |
+| `chargeable`, `chargePose` | Smashes seulement : une phase de charge précède la préparation (section « Smashes et charge ») ; `chargePose` est sa pose quand le coup n'a pas d'`animation` |
 | `landingLag` | Coups aériens : ticks sans contrôle si le coup est interrompu par l'atterrissage |
 | `hit` | Ce que le coup inflige : `damage`, `angle`, `baseKnockback`, `knockbackGrowth`, `hitlag`, `stun`, `away`. Absent pour la roulade et la saisie |
 | `hitboxes` | Zones, dans l'ordre de priorité : `shape` (`circle` + `radius`, ou `box` + `halfWidth`, `halfHeight`), `x`, `y`. Saisie : la zone qui attrape ; vide pour la roulade et les projections |
-| `pose` | Pose provisoire : rotation de chaque articulation en degrés |
+| `animation` | Poses clés calées sur les ticks du coup (section « Animations des coups ») |
+| `pose` | À défaut d'animation, une seule pose provisoire : rotation de chaque articulation en degrés |
 | `travel` | Roulade seulement : distance (studs) parcourue pendant la préparation et la fenêtre active (intangible) |
 | `holdDistance`, `pummel` | Saisie seulement : écart (studs) entre les pieds du teneur et ceux de la cible tenue ; petit coup du maintien (`startup`, `active`, `recovery`, `damage`, `hitlag`, `pose`) |
 | `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
@@ -333,7 +336,8 @@ Issue #28. Valeurs du genre, validées par l'utilisateur le 2026-12-06, dans `Co
 - **Ticks d'un coup chargé** : `moveTick` compte la charge ; `Moves.phase`, `duration`, `window`, `activeHitboxes`,
   `minimumInterval` prennent la charge en dernier argument et décalent tout ce qui suit. `Fighter.State` porte
   `charge` (ticks faits, puis charge retenue) et `charging`.
-- **Pose** : `chargePose` pendant la charge, puis la pose du coup.
+- **Rendu** : les poses clés `animation.charge` pendant la charge, puis le geste, qui part de la pose où la charge s'est
+  arrêtée (`chargePose` puis `pose` pour un coup sans animation).
 
 **Validation du serveur.** Le client annonce le départ du smash (`start`), puis sa charge (`charge`, ticks) au tick
 où elle cesse, 0 compris. Le serveur ne croit pas le nombre annoncé (`HitValidation.checkCharge`) :
@@ -938,15 +942,75 @@ autres combattants (après les poses de coup, de rebord et de prise).
   tard), ou ne pas signaler un adversaire touché. Le poseur d'une bombe, lui, est jugé par le serveur même s'il ne
   se signale pas.
 
+## Animations des coups
+
+Issue #12, lot 2 : les 14 attaques du Novice ont chacune une suite de **poses clés en données**
+(`Characters/Novice/MoveAnimations.luau`). La pose affichée ne dépend que du **tick du coup** : l'image de frappe tombe au
+tick près sur la fenêtre active, l'arrêt sur image la fige, la charge la retient, et les autres clients la rejouent d'après
+`CombatMove`, sans piste à publier.
+
+**Format** (`Types.MoveAnimation`) : `legs` (`"ground"` : pieds placés par rapport au sol, `"air"` : angles libres), `keys`
+(`at` : tick du coup, 1 = premier, sans la charge ; `pose` ; `ease` : façon d'y arriver, `smooth` par défaut), `charge` (mêmes
+poses clés, `at` en ticks de charge), `enter` et `leave` (ticks de fondu en entrée et en sortie, 3 et 6 par défaut).
+
+**Poses de profil** (`Shared.Combat.BodyPose`, liste des clés en tête du module) : les angles sont ceux qu'on voit à la
+caméra, pas ceux des articulations. `ra = 90` tend le bras droit devant, que le buste soit droit ou couché ; `lean = 40`
+penche le buste de 40° même si le bassin est incliné. Au sol, `rf`, `rh`, `rp` placent le pied droit, le genou en découle.
+
+**Écrire un coup :**
+
+- Une pose clé au dernier tick de préparation (l'armé), une au tick `startup + 1` (la frappe) : rien entre les deux, la frappe
+  est sèche. Au plus une image de passage avant un smash. Un test exige la seconde et une dernière clé sur la durée du coup :
+  **changer les durées d'un coup demande de recaler ses poses clés**.
+- L'armé recule à l'opposé du coup et le bassin, le buste et les appuis bougent avec le membre. La frappe tient
+  quelques ticks après la fenêtre, puis le retour dépasse la garde (`REBOUND`) avant de s'y poser.
+- **Charge** : la tension monte en deux respirations, le corps s'enroule de plus en plus loin. Ni immobile, ni tremblante :
+  un test borne le mouvement à 3° par image.
+- Un geste qui fait un tour finit sur un multiple de 360 (`spin`, `roll`) : les angles sont interpolés tels quels.
+
+**Le moteur** (`Client.PoseController`) : le coup tient tout le corps, puis rend la main à l'animation de fond pendant ses
+derniers ticks. À chaque changement d'occupation (début, fin, atterrissage, coup reçu), le corps part de la dernière image
+affichée et rejoint la nouvelle en quelques ticks : ni la course, ni le saut en cours, ni une interruption ne font de saut.
+
+**Le geste de chaque coup**, choisi parmi ceux de 12 personnages de référence (relevé et planches sur le poste,
+`references/novice/releve-attaques.md`), et ce que le corps couvre de la zone, au pire tick de la fenêtre active. « Centre » :
+distance du centre de la zone au membre le plus proche (0 : dedans) ; « bord » : ce qui manque pour atteindre le bout de la
+zone. En studs, avant → après (`lune run tools/preview-moves.luau`) :
+
+| Coup | Geste | Centre | Bord |
+|---|---|---|---|
+| Direct | Direct du droit en fente, épaule et bassin derrière le poing | 0,62 → 0 | 1,38 → dépasse de 0,46 |
+| Coup d'élan | Jambe lancée loin derrière, puis coup de pied de côté, corps couché en arrière | 0,49 → 0,01 | 1,92 → 1,27 |
+| Montant | Ramassé au sol, uppercut droit sur la pointe du pied, genou levé | 1,57 → 0,43 | 2,99 → 1,80 |
+| Balayage | Assis, mains posées derrière, jambe droite au ras du sol | 0,78 → 0 | 2,49 → 1,10 |
+| Ruée | Coup d'épaule, coude replié, corps en diagonale | 0 → 0,01 | 0,76 → dépasse de 0,47 |
+| Frappe lourde | Les deux poings par-dessus la tête, abattus en fente profonde | 0,55 → 0 | 2,16 → 0,48 |
+| Coup de bélier | Accroupi, puis les deux poings au ciel ; le corps décolle | 1,82 → 0,08 | 3,57 → 1,97 |
+| Grand balayage | Jambe tendue devant, demi-tour, jambe tendue derrière | 1,05 → 0 | 2,87 → 1,61 |
+| Toupie | Jambes en grand écart, bras en croix, un tour et demi | 0 → 0 | 0,53 → 0,49 |
+| Fauchée | Genou ramassé, puis jambe détendue de haut en bas | 1,25 → 0,39 | 2,93 → 1,41 |
+| Ruade | Genoux sous le ventre, puis les deux pieds derrière, corps à plat | 0,43 → 0 | 2,10 → 1,19 |
+| Percée | Le corps bascule tête en bas, pied droit à la verticale, tour complet | 0,60 → 0,12 | 2,18 → 1,64 |
+| Talon plongeant | Ramassé bras au ciel, puis jambe droite à la verticale sous le corps | 0,47 → 0 | 1,81 → 1,04 |
+| Attaque de remontée | Couché en arrière sur les mains, les deux pieds devant | 0,03 → 0 | 1,62 → 0,90 |
+
+Le bout des grandes zones reste devant le membre : un bras fait 1,8 stud, une jambe 2. La référence comble cet écart en
+grossissant le membre qui frappe ; les articulations du rig ne changent pas d'échelle, c'est l'avance du bassin (jusqu'à
+1,2 stud) qui le réduit ici. Zones et valeurs de gameplay n'ont pas bougé.
+
+**Voir sans Studio** : `tools/preview-moves.luau` exporte les coups avant et après (le kit d'avant se tire de `git show`) avec
+leurs zones, `tools/blender/preview_novice.py` rend les images (`NOVICE_PARTS=keys` pour les seules planches, `moves,duel` pour
+tout, `NOVICE_VIEW=480,13,3.3`), `tools/preview-moves-montage.py` monte planches, silhouettes, vidéos et enchaînement.
+
 ## Poses provisoires
 
-En attendant les animations originales (issue #12), chaque coup porte une pose : rotations d'articulations en degrés
+Un coup sans `animation` (spéciaux, roulade, prises) porte une seule pose : rotations d'articulations en degrés
 (`x` positif lève un membre vers l'avant, négatif vers l'arrière), suivies pour certaines d'un décalage en studs.
-`Characters.<id>.poses` porte celles des états `Tumble` et `Stunned`.
+`Characters.<id>.poses` porte celles des états sans coup (`Tumble`, `Stunned`, bouclier, prises, rebord...).
 
 `Client.PoseController` les écrit dans `Transform` des 15 `AnimationConstraint` du rig pendant
 `RunService.PreSimulation`, donc après l'`Animator` : les articulations de la pose sont tournées vers elle, les autres
-gardent l'animation de fond (`DefaultR15` : repos pour un coup au sol, chute pour un coup aérien). La pose se met en
+gardent l'animation de fond (repos pour un coup au sol, chute pour un coup aérien). La pose se met en
 place pendant la préparation, tient pendant la fenêtre active et se défait pendant la récupération.
 
 Chaque client joue les poses de tous les combattants : celles du joueur local d'après sa simulation, celles des
@@ -1334,6 +1398,7 @@ pour un autre, intangibilité vue d'un autre client).
   reporter les tableaux ici et dans la PR. Les dégâts comptent dans l'éjection (terme en dégâts) : changer les
   dégâts d'un coup change aussi sa puissance ; pour garder sa sortie, recalculer base et croissance (« Dégâts et
   éjection »). Ordres de grandeur des dégâts : ceux du kit `Novice` (tilts 10 à 14, smashes 16 à 18, aériens 9 à 15).
+- **Changer les durées d'un coup** : recaler aussi ses poses clés (« Animations des coups »), les tests disent lesquelles.
 - **Ajouter une zone** à un coup : une ligne dans `hitboxes`, placée dans la liste selon sa priorité.
 - **Spéciaux d'un nouveau personnage** : les trois emplacements sont exigés. Le moteur sait faire un déplacement
   imposé (`motion`), une chute impuissante (`helpless`), l'accroche pendant la récupération (`grabsLedge`), des coups
@@ -1440,8 +1505,15 @@ pour un autre, intangibilité vue d'un autre client).
   la tenant 0,2 s de trop, non (relevé en jeu). Le clavier simulé du MCP varie de cet ordre : pour tester une
   accroche en jeu, enchaîner plutôt une remontée (direction du stage tenue), puis repartir du bord à pied.
 
+- **Pose clé et tick affiché** : un coup de N ticks est affiché aux ticks 1 à N − 1, son dernier tick rend déjà la main. Une
+  clé posée sur N sert d'arrivée, personne ne la voit.
+- **Tibia sous le sol** : dans un accroupi profond, le bas d'un tibia en bloc dépasse sous la semelle d'un cinquième de stud,
+  pied à plat. Lever le talon (`rp` négatif) le réduit ; le test accepte 0,25.
+
 ## Limites connues
 
+- **Arrêt sur image des autres combattants** : leur coup est minuté sur l'horloge locale depuis l'annonce, il ne se fige pas à
+  l'impact comme celui du joueur local.
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
 - **Retour vers le stage** : un saut en l'air, 23,5 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le

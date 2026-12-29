@@ -80,8 +80,8 @@ local Novice: Types.AnimationSet = {
 		-- Impact recroquevillé, posé à la première image : l'état ne dure que 4 ticks
 		Land = { clip = "Land", fade = 0 },
 
-		-- États de combat : la piste sert de fond, les poses provisoires des coups tournent les articulations
-		-- par-dessus (Client.PoseController, docs/combat.md)
+		-- États de combat : la piste sert de fond, les animations de coups et les poses provisoires tournent les
+		-- articulations par-dessus (Client.PoseController, docs/combat.md)
 		Attack = { clip = "Idle", fade = 0.05 },
 		AirAttack = { clip = "Fall", fade = 0.05 },
 		AttackLand = { clip = "Idle", fade = 0.08 },
