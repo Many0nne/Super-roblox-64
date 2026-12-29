@@ -278,6 +278,19 @@ La riposte atteint un attaquant debout à 5,1 studs au plus (Coup d'élan : 5,4)
 | Chute à 34,4 studs/s, dérive à 21,9 | 24,7 plus bas, 13,2 plus loin | 12,5 et 4,1 | 24,7 et 13,2 |
 | Saut haut qui part, dérive à 21,9 | sommet +17,7, 13,2 plus loin | +17,7 et 4,1 | +17,7 et 13,2 |
 
+En jeu (playtest Studio du 2026-12-29, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
+
+| Vérification | Résultat |
+|---|---|
+| Coup d'élan du mannequin contré, 0 % | aucun dégât reçu, 16,9 points rendus, 35,8 studs/s à 32°, 10,2 studs (= simulation) |
+| Fusée du mannequin contrée à 14 studs | absorbée, 11,7 points à rendre, la riposte n'atteint pas le tireur |
+| Direct du joueur sur le mannequin qui contre | contré, 8 points rendus au joueur, 3 fois sur 3 |
+| Contre en l'air, après un double saut | chute tenue à 10,0 studs/s pendant la fenêtre, puis elle reprend |
+| `C` pendant un contre, une chute hors du stage, une prise | réapparition, vies et pourcentage inchangés, mannequin libéré |
+
+Non vérifié en jeu : deux joueurs réels (pose et riposte vues d'un autre client, latence), la manette, un vrai clavier pour `C`.
+Le contre demande un appui au bon moment : un clavier simulé à cadence fixe tombe le plus souvent à côté de la fenêtre.
+
 ## Entrées
 
 `Client.InputReader` ajoute `up` (haut tenu), `attack`, `attackPressed` et les impulsions de direction (`tapX`, `tapUp`,
