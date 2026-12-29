@@ -148,8 +148,29 @@ return function(T, Loader)
 			self.place(height)
 			parts.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(vx, 0, 0)
 		end
+		-- Cette méthode permet de lire le mouvement du bassin affiché lorsqu'un test le compare.
 		function self.pelvis(): CFrame
 			return joints.Root.Transform
+		end
+		-- Cette méthode permet de tourner le modèle lorsqu'un test le fait se retourner.
+		function self.face(side: number)
+			parts.HumanoidRootPart.CFrame = CFrame.Angles(0, -side * math.pi / 2, 0)
+		end
+		-- Cette méthode permet de retenir l'image affichée lorsqu'un test la compare à la suivante (`jump`, en degrés).
+		function self.pose(): { [string]: CFrame }
+			local shown = {}
+			for name, each in joints do
+				shown[name] = each.Transform
+			end
+			return shown
+		end
+		function self.jump(before: { [string]: CFrame }): number
+			local worst = 0
+			for name, each in joints do
+				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (before[name]:Inverse() * each.Transform):GetComponents()
+				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
+			end
+			return worst
 		end
 		function self.rest(): number
 			local worst = 0
@@ -248,6 +269,46 @@ return function(T, Loader)
 			s.attributes.CombatGrab = ""
 			s.advance(40)
 			T.expect(s.rest() < 0.5, "puis il revient : " .. s.rest())
+		end)
+
+		T.it("distingue la roulade avant de l'arrière au demi-tour du modèle, malgré l'élan d'avant", function()
+			local s = scene()
+			s.place(0)
+			s.fly(20, 0)
+			s.advance(20)
+			s.attributes.CombatMove = "1:DodgeRoll"
+			s.advance(12)
+			T.expect(s.gap("DodgeRoll", 12) < 0.5, "arrière, élan vers l'avant : " .. s.gap("DodgeRoll", 12))
+			s.advance(40)
+			s.attributes.CombatMove = "2:DodgeRoll"
+			s.advance(2)
+			s.face(-1)
+			s.advance(10)
+			T.expect(s.gap("DodgeRoll", 12) > 20, "avant : ce n'est pas la roulade arrière")
+		end)
+
+		T.it("fond deux petits coups enchaînés l'un dans l'autre", function()
+			local s = scene()
+			s.place(0)
+			s.attributes.CombatGrab = "1:Hold"
+			s.advance(10)
+			s.attributes.CombatMove = "2:Pummel"
+			s.advance(8)
+			local before = s.pose()
+			s.attributes.CombatMove = "3:Pummel"
+			s.advance(1)
+			local jump = s.jump(before)
+			T.expect(jump < 75, "pas de saut de pose : " .. jump)
+		end)
+
+		T.it("reçoit une esquive posée à quelques centièmes du sol", function()
+			local s = scene()
+			s.place(4)
+			s.attributes.CombatMove = "1:AirDodge"
+			s.advance(12)
+			s.place(0.04)
+			s.advance(4)
+			T.expect(s.stateGap("DodgeLand", 4) < 0.5, "réception : " .. s.stateGap("DodgeLand", 4))
 		end)
 
 		T.it("montre un coup bloqué quand la réserve change bouclier levé", function()

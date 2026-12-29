@@ -18,7 +18,7 @@ export type Flags = { [string]: boolean }
 
 -- Moment à montrer : clé du geste (nom d'état), tick depuis son début (1 = premier), durée si elle est connue, circonstances,
 -- et numéro qui change quand le même geste recommence
-export type Moment = { key: string, tick: number, duration: number?, flags: Flags, seq: number }
+export type Moment = { key: string, tick: number, duration: number?, flags: Flags, seq: unknown }
 
 -- Ce qu'il faut retenir d'une image à l'autre : dernier coup reçu (ticks restants et total, circonstances, numéro), façon de
 -- quitter le rebord, regard au tick précédent, coup en cours et s'il a commencé en se retournant
@@ -33,6 +33,8 @@ export type Memory = {
 	facing: number,
 	moveSeq: number,
 	turned: boolean,
+	-- Tick du petit coup du maintien : il repart de 1 quand un autre commence
+	pummel: number,
 }
 
 -- Cette méthode permet de créer la mémoire d'un combattant lorsqu'on commence à l'afficher.
@@ -47,6 +49,7 @@ function Gesture.newMemory(): Memory
 		facing = 0,
 		moveSeq = 0,
 		turned = false,
+		pummel = 0,
 	}
 end
 
@@ -100,6 +103,8 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 	end
 	memory.facing = body.facing
 	flags.turned = memory.turned
+	local pummel = memory.pummel
+	memory.pummel = state.pummelTick
 	if state.ledgeAction then
 		memory.ledge = state.ledgeAction
 	end
@@ -114,6 +119,9 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 		tick = state.holdTicks
 	elseif name == States.Pummel then
 		tick = state.pummelTick
+		if tick < pummel then
+			memory.seq += 1
+		end
 	elseif name == States.ShieldDrop then
 		duration = tuning.shield.dropLag
 	elseif name == States.AttackLand or name == States.DodgeLand then

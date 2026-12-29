@@ -150,6 +150,7 @@ local function newClient(names: { string }, localName: string?)
 		return list
 	end
 	loader:require("src/client/PoseController").start(STAGE)
+	-- Cette méthode permet de faire passer une image chez ce client lorsque la scène avance d'un tick.
 	function client.frame()
 		draw(DT)
 		step(DT)

@@ -468,13 +468,15 @@ local function advanceRemote(
 end
 
 -- Cette méthode permet de savoir si un autre combattant tient le gravity coil lorsqu'une image est rendue, d'après
--- l'annonce de son coup en cours : pendant la durée du coup qui le porte (sa redescente n'est pas annoncée).
-local function remoteCoil(remote: Remote, character: CharacterTypes.Character, now: number): boolean
+-- l'annonce de son coup en cours : pendant la durée du coup qui le porte, puis la chute impuissante annoncée
+-- (CombatHelpless).
+local function remoteCoil(model: Model, remote: Remote, character: CharacterTypes.Character, now: number): boolean
 	local move = if remote.slot then character.moves[remote.slot] else nil
 	if not move or move.prop ~= COIL_NAME then
 		return false
 	end
 	return (now - remote.at) * MovementConfig.TICK_RATE < Moves.duration(move)
+		or model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE) == true
 end
 
 -- Cette méthode permet de dessiner les effets des spéciaux lorsque le client démarre : à chaque image, après le
@@ -505,7 +507,7 @@ function SpecialDisplay.start(stage: StageTypes.Stage)
 				for _, entry in remote.flying do
 					table.insert(objects, entry.p)
 				end
-				showCoil(model, remoteCoil(remote, character, now))
+				showCoil(model, remoteCoil(model, remote, character, now))
 			end
 		end
 		DrawnObjects.begin()

@@ -242,6 +242,7 @@ return function(novice: any, _fighter: any): { any }
 	-- Séquence de combat à deux : B (rouge) prend une frappe lourde, vole hors du stage, revient par le coil et le rebord,
 	-- bloque un coup, saisit A (bleu), le frappe du genou et le projette hors du stage. Chacun réagit à ce qu'il voit
 	local step, since = 1, 0
+	-- Cette méthode permet de passer à l'étape suivante du combat lorsque `done` est vrai ; rend l'âge de l'étape.
 	local function follow(tick: number, done: boolean): number
 		if done then
 			step, since = step + 1, tick

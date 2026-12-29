@@ -43,11 +43,12 @@ local BLEND_TIME = 0.06
 local MAX_RENDER_STEP = 0.1
 -- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant distant est montré en l'air
 local AIRBORNE_HEIGHT = 0.25
--- Combattant distant : vitesse (studs/s) à partir de laquelle son mouvement dit d'où vient un coup ou où va une roulade,
--- temps (secondes) pendant lequel un demi-tour compte pour le début d'un coup, et écart toléré (studs) entre la cible tenue
--- et sa place devant son teneur
+-- Combattant distant : vitesse (studs/s) à partir de laquelle son mouvement dit d'où vient un coup, temps (secondes) avant et
+-- après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs) entre la cible tenue et
+-- sa place devant son teneur
 local MOVING_SPEED = 4
-local TURN_WINDOW = 0.15
+local TURN_EARLY = 0.05
+local TURN_LATE = 0.2
 -- Esquive aérienne lancée au ras du sol : ticks pendant lesquels le sol n'est pas encore une réception (l'annonce peut arriver
 -- avant la position)
 local DODGE_GRACE_TICKS = 10
@@ -70,6 +71,8 @@ type Playing = {
 	facing: number?,
 	-- Vrai : geste d'une cible tenue, mené par son teneur
 	held: boolean?,
+	-- Vrai : réaction à un coup reçu
+	hurt: boolean?,
 }
 
 -- Pose en cours d'un modèle : ses articulations (par nom), la pose jouée et son poids (0 : animation seule, 1 :
@@ -112,8 +115,6 @@ type Rig = {
 	-- encore su) ; circonstances du coup reçu et si son mouvement les a confirmées
 	look: number,
 	lookAt: number,
-	turned: boolean?,
-	before: number,
 	hurt: Gesture.Flags,
 	hurtSeen: boolean,
 	-- Vrai : il a été vu presque immobile depuis le coup ; son mouvement est alors celui de l'éjection, plus celui d'avant
@@ -195,8 +196,6 @@ local function rigOf(model: Model): Rig
 		memory = Gesture.newMemory(),
 		look = 0,
 		lookAt = -math.huge,
-		turned = nil,
-		before = 1,
 		hurt = {},
 		hurtSeen = false,
 		hurtStill = false,
@@ -264,9 +263,10 @@ local function stand(animation: Types.MoveAnimation, moment: Gesture.Moment): Pl
 		charge = 0,
 		charging = false,
 		duration = math.huge,
-		source = moment.key .. moment.seq .. tostring(variant),
+		source = moment.key .. tostring(moment.seq) .. tostring(variant),
 		prop = nil,
 		facing = nil,
+		hurt = moment.key == Fighter.States.Tumble or moment.key == Fighter.States.Stunned,
 	}
 end
 
@@ -536,7 +536,6 @@ local function readMove(model: Model, rig: Rig, character: CharacterTypes.Charac
 		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 		rig.riposteLag = Counter.parseSuffix(suffix)
 		rig.moveStart = now
-		rig.turned = nil
 		rig.flown = false
 	end
 end
@@ -558,12 +557,31 @@ local function readGrab(model: Model, rig: Rig, now: number)
 	end
 end
 
+-- Cette méthode permet de savoir si une prise finit parce que la cible vient d'être frappée lorsqu'on cherche pourquoi un teneur
+-- a lâché : il reprend alors la main aussitôt.
+local function targetStruck(model: Model, now: number): boolean
+	local root = model:FindFirstChild("HumanoidRootPart")
+	for other, rig in rigs do
+		local otherRoot = if other ~= model and root then other:FindFirstChild("HumanoidRootPart") else nil
+		if root and root:IsA("BasePart") and otherRoot and otherRoot:IsA("BasePart") then
+			local grab = CharacterRegistry.of(model).moves[Moves.Slots.Grab]
+			local reach = (grab and grab.holdDistance or 0) + 2 * HOLD_TOLERANCE
+			local near = math.abs(root.Position.X - otherRoot.Position.X) < reach
+			local stunned = other:GetAttribute(CombatConfig.STUN_ATTRIBUTE)
+			if near and stunned ~= nil and (stunned ~= rig.stunStamp or rig.stunStart == now) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- Cette méthode permet de déduire d'une annonce qui finit la récupération d'un combattant distant lorsqu'une image est rendue :
 -- prise lâchée, chute impuissante finie au sol. Lue avant tout le reste : un coup reçu ou un rebord y met fin sans récupération,
 -- et abandonne aussi le coup annoncé avant lui.
 local function readEnds(model: Model, rig: Rig, hurt: boolean, now: number)
 	local grounded = rig.clearance < AIRBORNE_HEIGHT
-	if rig.grabEnded and not hurt then
+	if rig.grabEnded and not hurt and not targetStruck(model, now) then
 		recover(rig, Fighter.States.GrabRelease, CombatTuning.current().grab.releaseLag, now)
 	end
 	if model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE) == true then
@@ -637,7 +655,7 @@ local function remotePose(
 	local own = (now - rig.moveStart) * tickRate + 1
 	local pummel = if rig.move == DefenseConfig.PUMMEL_MOVE then pummelOf(character) else nil
 	if pummel and pummel.animation and own <= pummel.startup + pummel.active + pummel.recovery then
-		local moment = { key = Fighter.States.Pummel, tick = own, duration = nil, flags = {}, seq = 0 }
+		local moment = { key = Fighter.States.Pummel, tick = own, duration = nil, flags = {}, seq = rig.moveStamp }
 		return nil, 0, stand(pummel.animation, moment)
 	end
 	local dodge = if character.animations then character.animations[Fighter.States.AirDodge] else nil
@@ -649,7 +667,11 @@ local function remotePose(
 		if own > duration then
 			-- Finie en l'air : ce qui suit, jusqu'au sol, n'est plus elle
 			rig.move = nil
-		elseif rig.clearance <= 0.01 and (rig.flown or own > DODGE_GRACE_TICKS) then
+		elseif
+			rig.clearance < AIRBORNE_HEIGHT
+			and (not root or math.abs(root.AssemblyLinearVelocity.Y) < 1)
+			and (rig.flown or own > DODGE_GRACE_TICKS)
+		then
 			-- L'atterrissage l'interrompt, sans annonce ; la réception suit
 			rig.move = nil
 			recover(rig, Fighter.States.DodgeLand, stats.airLandingLag, now)
@@ -668,19 +690,15 @@ local function remotePose(
 		local duration = Moves.duration(kitMove, rig.charge)
 		local tick = if rig.charging then elapsed else rig.charge + elapsed + 1
 		if (rig.charging and elapsed < chargeLimit) or (not rig.charging and tick < duration) then
-			-- Roulade : partie vers l'avant s'il va du côté où il regardait avant de se retourner
-			local vx = if root then root.AssemblyLinearVelocity.X else 0
-			if rig.turned == nil and math.abs(vx) > MOVING_SPEED then
-				rig.before = if rig.moveStart - rig.lookAt < TURN_WINDOW then -rig.look else rig.look
-				rig.turned = vx * rig.before > 0
-			end
+			-- Roulade avant : son modèle fait volte-face au départ. L'élan ne le dit pas : il peut être celui d'avant
+			local turned = rig.lookAt > rig.moveStart - TURN_EARLY and rig.lookAt < rig.moveStart + TURN_LATE
 			return nil,
 				0,
 				play(
 					kitMove,
 					animation,
-					{ air = rig.clearance > AIRBORNE_HEIGHT, turned = rig.turned == true },
-					if rig.turned then -rig.before else rig.look,
+					{ air = rig.clearance > AIRBORNE_HEIGHT, turned = turned },
+					rig.look,
 					tick,
 					if rig.charging then tick else rig.charge,
 					rig.charging,
@@ -789,7 +807,7 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	-- d'où il la tenait. Un nouveau geste ne l'attend pas, sauf pour cette cible
 	local source = if playing then playing.source else nil
 	if source ~= fade.source then
-		rig.frozen = rig.victim ~= nil and (rig.victim.leave or 0) > 0
+		rig.frozen = rig.victim ~= nil and (rig.victim.leave or 0) > 0 and playing ~= nil and playing.hurt == true
 		rig.leaving = if rig.victim then rig.victim.leave or 0 elseif not playing then rig.exit else 0
 	end
 	length = math.max(length, rig.leaving)
@@ -803,6 +821,8 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") and root.AssemblyLinearVelocity.Magnitude < 1 then
 			ticks = 0
+		else
+			rig.frozen = false
 		end
 	end
 	local image = MoveAnimation.fade(fade, source, target, length, ticks)
@@ -950,6 +970,11 @@ function PoseController.start(stage: StageTypes.Stage)
 			end
 			local shape, weight, playing
 			if own then
+				-- Ses propres coups reçus disent aussi pourquoi son teneur l'a lâché
+				local stunned = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE)
+				if stunned ~= rig.stunStamp then
+					rig.stunStamp, rig.stunStart = stunned, now
+				end
 				shape, weight, playing = localPose(rig, own, character)
 			else
 				shape, weight, playing = remotePose(model, rig, character, now)
