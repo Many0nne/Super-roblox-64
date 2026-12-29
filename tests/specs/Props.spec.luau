@@ -38,6 +38,16 @@ return function(T, Loader)
 				do
 					local name = string.format("%s %s %s", id, slot, place)
 
+					if prop.muzzle == 0 then
+						T.it(name .. " : l'objet prend la place de celui qu'il tient", function()
+							local held = at(move, animation, def.spawnTick - 1, 0)
+							T.expect(math.abs(held.X - def.x) <= 0.2, "avance : " .. held.X)
+							T.expect(math.abs(held.Y - def.y) <= 0.2, "hauteur : " .. held.Y)
+							T.expect(math.abs(held.Z) <= 0.3, "côté : " .. held.Z)
+						end)
+						continue
+					end
+
 					T.it(
 						name .. " : l'objet part dans l'axe du tube, et en sort avant que la bouche se lève",
 						function()
@@ -75,6 +85,9 @@ return function(T, Loader)
 					end)
 				end
 
+				if prop.muzzle == 0 then
+					continue
+				end
 				T.it(id .. " " .. slot .. " : chargé jusqu'au tir, flamme au tick du tir", function()
 					local function visible(tick: number): { [string]: boolean }
 						local seen = {}

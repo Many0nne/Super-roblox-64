@@ -36,6 +36,33 @@ export type Placed = { part: Part, size: Vector3, offset: CFrame, visible: boole
 local GREY, DARK, BLUE = { 163, 162, 165 }, { 45, 46, 52 }, { 13, 105, 172 }
 
 local PROPS: { [string]: Prop } = {
+	-- Bombe du Novice entre ses mains, jusqu'au tick où l'objet du coup prend sa place (Client.SpecialDisplay)
+	Bomb = {
+		limb = "RightHand",
+		grip = { 0.55, 0, -1.4 },
+		appear = 3,
+		vanish = 1,
+		muzzle = 0,
+		parts = {
+			{
+				name = "Body",
+				shape = "Ball",
+				size = { 1.6, 1.6, 1.6 },
+				at = { 0, 0, 0 },
+				color = { 27, 27, 30 },
+				to = 8,
+			},
+			{
+				name = "Spark",
+				shape = "Ball",
+				size = { 0.3, 0.3, 0.3 },
+				at = { 0, 1.1, 0 },
+				color = { 255, 230, 90 },
+				neon = true,
+				to = 8,
+			},
+		},
+	},
 	-- Lance-fusée du Novice, façon parties classiques à coups de briques : tube gris cerclé de bleu, viseur, fusée chargée
 	-- dont le nez dépasse jusqu'au tick du tir, flamme à la bouche et souffle à l'arrière
 	RocketLauncher = {

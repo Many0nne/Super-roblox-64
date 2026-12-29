@@ -24,6 +24,7 @@ local MoveAnimation = require(Shared.Combat.MoveAnimation)
 local MovementConfig = require(Shared.MovementConfig)
 local Moves = require(Shared.Combat.Moves)
 local ShieldConfig = require(Shared.ShieldConfig)
+local SpecialConfig = require(Shared.SpecialConfig)
 local StageGeometry = require(Shared.StageGeometry)
 local StageTypes = require(Shared.Stages.Types)
 local Types = require(Shared.Combat.Types)
@@ -117,6 +118,8 @@ type Rig = {
 	grabStamp: unknown,
 	grabStart: number,
 	helplessStart: number?,
+	-- Récupération déduite de la fin d'une annonce (réception, bouclier baissé, prise lâchée) : état, début, durée (ticks)
+	after: { key: string, at: number, duration: number }?,
 	-- Geste montré à cette image : la cible tenue y lit le sien
 	playing: Playing?,
 	-- Geste de cible tenue montré à l'image précédente, et ticks du fondu qui l'a suivi
@@ -186,6 +189,7 @@ local function rigOf(model: Model): Rig
 		grabStamp = nil,
 		grabStart = 0,
 		helplessStart = nil,
+		after = nil,
 		playing = nil,
 		victim = nil,
 		leaving = 0,
@@ -433,6 +437,14 @@ local function hurtMoment(model: Model, rig: Rig, root: BasePart?, now: number):
 	}
 end
 
+-- Cette méthode permet de retenir la récupération d'un combattant distant lorsqu'une annonce prend fin : le serveur ne la dit
+-- pas, mais la fin de ce qu'il faisait suffit à la connaître. Rien pour une durée nulle.
+local function recover(rig: Rig, key: string, duration: number, now: number)
+	if duration > 0 then
+		rig.after = { key = key, at = now, duration = duration }
+	end
+end
+
 -- Cette méthode permet de donner le moment du bouclier d'un combattant distant lorsqu'une image est rendue : cassé, levé, ou
 -- frappé (une nouvelle réserve annoncée pendant qu'il est levé est un coup bloqué). Nil sans bouclier.
 local function shieldMoment(model: Model, rig: Rig, character: CharacterTypes.Character, now: number): Gesture.Moment?
@@ -444,6 +456,9 @@ local function shieldMoment(model: Model, rig: Rig, character: CharacterTypes.Ch
 			rig.memory.seq += 1
 		elseif kind ~= rig.shieldKind then
 			rig.shieldStart = now
+			if rig.shieldKind == ShieldConfig.KIND_UP and not kind then
+				recover(rig, Fighter.States.ShieldDrop, CombatTuning.current().shield.dropLag, now)
+			end
 		end
 		rig.shieldStamp, rig.shieldKind = stamp, kind
 	end
@@ -463,13 +478,20 @@ end
 
 -- Cette méthode permet de retenir le coup annoncé par le serveur pour un combattant distant lorsqu'une image est rendue : son
 -- heure est celle de l'arrivée de l'annonce, même si autre chose (la fin d'une remontée) l'empêche encore de se voir.
-local function readMove(model: Model, rig: Rig, now: number)
+local function readMove(model: Model, rig: Rig, character: CharacterTypes.Character, now: number)
 	local tickRate = MovementConfig.TICK_RATE
 	local moveStamp = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
 	if moveStamp ~= rig.moveStamp then
 		rig.moveStamp = moveStamp
 		local announced = parse(moveStamp)
 		local slot, suffix = string.match(announced or "", "^([^:]+):?(.*)$")
+		-- Coup en l'air interrompu près du sol : il vient de se recevoir
+		local cut = if not slot and rig.move then character.moves[rig.move] else nil
+		if cut and rig.clearance < AIRBORNE_HEIGHT then
+			recover(rig, Fighter.States.AttackLand, cut.landingLag or 0, now)
+		elseif slot then
+			rig.after = nil
+		end
 		local released = rig.charging and slot == rig.move and suffix ~= CombatConfig.MOVE_CHARGE_SUFFIX
 		-- Le smash part de la pose où sa charge s'est arrêtée
 		rig.charge = if released
@@ -499,10 +521,13 @@ local function remotePose(
 	local tickRate = MovementConfig.TICK_RATE
 	local part = model:FindFirstChild("HumanoidRootPart")
 	local root = if part and part:IsA("BasePart") then part else nil
-	readMove(model, rig, now)
+	readMove(model, rig, character, now)
 	readLook(rig, root, now)
 	local hurt = hurtMoment(model, rig, root, now)
 	local shield = shieldMoment(model, rig, character, now)
+	if hurt or shield then
+		rig.after = nil
+	end
 	if hurt then
 		-- Sans gestes, un combattant étourdi n'a qu'une pose, au sol comme en l'air
 		if not character.animations then
@@ -519,6 +544,24 @@ local function remotePose(
 		return show(character, onLedge)
 	end
 
+	local grabStamp = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
+	if grabStamp ~= rig.grabStamp then
+		local throwing = rig.move ~= nil and Moves.THROWS[rig.move] == true and rig.moveStart > rig.grabStart
+		if parse(rig.grabStamp) and not parse(grabStamp) and not throwing then
+			recover(rig, Fighter.States.GrabRelease, CombatTuning.current().grab.releaseLag, now)
+		end
+		rig.grabStamp = grabStamp
+		rig.grabStart = now
+	end
+	local grab = parse(grabStamp)
+	local grabbed = grab == DefenseConfig.KIND_HOLD or grab == DefenseConfig.KIND_HELD
+	-- Une saisie qui réussit n'annonce pas la fin de son coup : le maintien, plus récent, l'emporte
+	if grabbed and character.animations and rig.grabStart >= rig.moveStart then
+		local key = if grab == DefenseConfig.KIND_HOLD then Fighter.States.Hold else Fighter.States.Held
+		local since = (now - rig.grabStart) * tickRate + 1
+		return show(character, { key = key, tick = since, duration = nil, flags = {}, seq = 0 })
+	end
+
 	-- Riposte d'un contre : sa pose, minutée depuis la fin de l'arrêt sur image
 	local riposte = if rig.riposteLag and rig.move then Counter.riposteOf(character.moves[rig.move]) else nil
 	local own = (now - rig.moveStart) * tickRate + 1
@@ -531,12 +574,14 @@ local function remotePose(
 	if dodge and (rig.move == DefenseConfig.AIR_DODGE_MOVE or rig.move == DefenseConfig.AIR_DODGE_DIRECTED_MOVE) then
 		local stats = CombatTuning.current().dodge
 		local directed = rig.move == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
-		-- L'atterrissage l'interrompt, sans annonce
+		-- L'atterrissage l'interrompt, sans annonce ; la réception suit
 		if own <= (if directed then stats.airDirectedDuration else stats.airDuration) and rig.clearance > 0.01 then
 			local moment = { key = Fighter.States.AirDodge, tick = own, duration = nil, flags = {}, seq = 0 }
 			return nil, 0, stand(dodge, moment)
+		elseif rig.clearance <= 0.01 then
+			rig.move = nil
+			recover(rig, Fighter.States.DodgeLand, stats.airLandingLag, now)
 		end
-		return nil, 0
 	end
 	local move = riposte or announcedMove(character, rig.move)
 	-- Smash en charge : sa pose tient jusqu'à l'annonce du départ du coup (au plus la charge pleine, marge comprise)
@@ -579,13 +624,7 @@ local function remotePose(
 		end
 	end
 
-	local grabStamp = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
-	if grabStamp ~= rig.grabStamp then
-		rig.grabStamp = grabStamp
-		rig.grabStart = now
-	end
-	local grab = parse(grabStamp)
-	if grab == DefenseConfig.KIND_HOLD or grab == DefenseConfig.KIND_HELD then
+	if grabbed then
 		local key = if grab == DefenseConfig.KIND_HOLD then Fighter.States.Hold else Fighter.States.Held
 		return show(
 			character,
@@ -603,7 +642,18 @@ local function remotePose(
 			seq = 0,
 		})
 	end
+	if rig.helplessStart and rig.clearance < AIRBORNE_HEIGHT then
+		recover(rig, Fighter.States.AttackLand, SpecialConfig.HELPLESS_LANDING_TICKS, now)
+	end
 	rig.helplessStart = nil
+	local after = rig.after
+	if after and character.animations then
+		local tick = (now - after.at) * tickRate + 1
+		if tick <= after.duration and rig.clearance < AIRBORNE_HEIGHT then
+			return show(character, { key = after.key, tick = tick, duration = after.duration, flags = {}, seq = 0 })
+		end
+		rig.after = nil
+	end
 	return nil, 0
 end
 
@@ -682,7 +732,8 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 		end
 	end
 	local image = MoveAnimation.fade(fade, source, target, length, ticks)
-	if rig.aerial then
+	-- Pendant un fondu aussi : entre des jambes libres et des pieds posés, le mélange plonge
+	if rig.aerial or fade.from then
 		image = MoveAnimation.aboveGround(image, rig.clearance, rig.whole)
 	end
 	for name, transform in image do

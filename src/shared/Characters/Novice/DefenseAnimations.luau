@@ -8,6 +8,7 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 type Pose = Types.BodyPose
 
 local GUARD, FALL, REBOUND = Stances.GUARD, Stances.FALL, Stances.REBOUND
+local BALL, RISING, STANDING = Stances.BALL, Stances.RISING, Stances.STANDING
 local with = Stances.with
 
 -- Bouclier : ramassé derrière ses avant-bras croisés, tout tient dans la bulle
@@ -82,74 +83,11 @@ local DIZZY: Pose = {
 	rp = -30,
 }
 
--- Boule : genoux contre la poitrine, menton rentré. Elle tourne autour de son milieu (`cf`, `cy`), qui est plus bas que les
--- hanches d'un corps debout puisqu'elle est au sol ;
--- décrite trop bas exprès, le moteur la pose sur le sol à chaque image (`whole`)
-local BALL: Pose = {
-	py = -1.25,
-	cf = 0.55,
-	cy = -0.8,
-	hip = 30,
-	lean = 74,
-	look = -120,
-	la = 40,
-	lz = -8,
-	lel = 66,
-	ra = 40,
-	rz = -8,
-	rel = 66,
-	lt = 118,
-	lk = 138,
-	lp = -40,
-	rt = 108,
-	rk = 134,
-	rp = -44,
-}
 -- Le bouclier, jambes libres : d'où part une roulade
 local CROUCHED: Pose = with(SHIELD, { lt = 56, lk = 70, lp = -6, rt = 8, rk = 60, rp = -40 })
 for _, key in { "lf", "rf" } do
 	CROUCHED[key] = nil
 end
--- Relevé d'une roulade : accroupi, une main au sol
-local RISING: Pose = {
-	py = -0.8,
-	hip = 18,
-	lean = 40,
-	look = -8,
-	la = 40,
-	lz = 8,
-	lel = 26,
-	ra = 10,
-	rz = 12,
-	rel = 40,
-	lt = 78,
-	lk = 92,
-	lp = -4,
-	rt = 14,
-	rk = 94,
-	rp = -66,
-}
-local STANDING: Pose = {
-	py = -0.3,
-	hip = 5,
-	hipy = -10,
-	lean = 12,
-	twist = -28,
-	look = -4,
-	looky = -6,
-	la = 44,
-	lz = 5,
-	lel = 76,
-	ra = -40,
-	rz = 8,
-	rel = 68,
-	lt = 40,
-	lk = 43,
-	rt = 0,
-	rk = 42,
-	rp = -20,
-}
-
 -- Esquive aérienne : il se ramasse de profil et pivote sur lui-même, puis se rouvre quand il redevient vulnérable
 local TWIST: Pose = {
 	hip = 4,

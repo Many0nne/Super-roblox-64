@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
 local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
 local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAnimations)
+local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.SpecialAnimations)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Moves: Types.MoveSet = {
@@ -298,15 +299,7 @@ local Moves: Types.MoveSet = {
 		-- Redescente : gravité × 0,35, chute plafonnée à 13 studs/s, contrôle en l'air × 0,4 (retour long, sans excès :
 		-- saut + coil ramènent de 45 studs du bord, contre 22,8 au saut seul)
 		float = { gravityScale = 0.35, maxFallSpeed = 13, driftScale = 0.4 },
-		pose = {
-			RightShoulder = { 175, 0, -5 },
-			RightElbow = { 5, 0, 0 },
-			LeftShoulder = { -25, 0, 10 },
-			Waist = { -8, 0, 0 },
-			Neck = { 15, 0, 0 },
-			LeftHip = { 10, 0, 0 },
-			RightHip = { 10, 0, 0 },
-		},
+		animation = SpecialAnimations.SpecialUp,
 	},
 	-- Bombe à retardement : posée devant soi au sol, ou lâchée en l'air (elle tombe et se pose), elle clignote de plus
 	-- en plus vite et explose au bout de 2 s, en touchant tout le monde dans sa zone, celui qui l'a posée compris. Une
@@ -343,17 +336,8 @@ local Moves: Types.MoveSet = {
 			-- Boule noire de 1,6 stud, mèche et étincelle sur le dessus, qui clignote en rouge
 			visual = { kind = "Bomb", size = { 1.6, 1.6, 1.6 }, color = { 27, 27, 30 } },
 		},
-		pose = {
-			Waist = { 30, 0, 0 },
-			Neck = { -15, 0, 0 },
-			RightShoulder = { 55, 0, 0 },
-			RightElbow = { 20, 0, 0 },
-			LeftShoulder = { 15, 0, 15 },
-			LeftHip = { 45, 0, 0 },
-			RightHip = { 35, 0, 0 },
-			LeftKnee = { -60, 0, 0 },
-			RightKnee = { -70, 0, 0 },
-		},
+		animation = SpecialAnimations.SpecialDown,
+		prop = "Bomb",
 	},
 	-- Prises et esquive (issue #30). Roulade : depuis le bouclier + direction, 9 studs ; intangible pendant la
 	-- fenêtre active (la récupération, vulnérable, se punit). Le réglage en vigueur (Shared.DefenseConfig.DODGE)

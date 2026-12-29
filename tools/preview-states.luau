@@ -49,7 +49,9 @@ local SET = lib:require("src/shared/Animations/Novice")
 local Shield = lib:require("src/shared/Combat/Shield")
 local ShieldConfig = lib:require("src/shared/ShieldConfig")
 
-local NOVICE = Characters.Novice
+-- `STATES_CHARACTER=Chud` : les mêmes scènes jouées par un autre personnage
+local CHARACTER = process.env.STATES_CHARACTER or "Novice"
+local NOVICE = Characters[CHARACTER]
 local TUNING = CombatConfig.TUNING
 local DT = MovementConfig.TICK_DURATION
 local STAGE = {
@@ -268,6 +270,11 @@ local function broadcast(actor: any, previous: any)
 	elseif state.pummelTick == 1 and previous.pummelTick ~= 1 then
 		announce(actor, CombatConfig.MOVE_ATTRIBUTE, DefenseConfig.PUMMEL_MOVE)
 	end
+	-- Coup interrompu avant son terme (Client.CombatController) ; une saisie réussie n'en dit rien
+	local cut = if previous.moveId and not state.moveId then NOVICE.moves[previous.moveId] else nil
+	if cut and not state.holding and previous.moveTick + 1 < Moves.duration(cut, previous.charge) then
+		announce(actor, CombatConfig.MOVE_ATTRIBUTE, nil)
+	end
 	local up, was = Fighter.isShielding(state), Fighter.isShielding(previous)
 	if up and not was then
 		announce(actor, ShieldConfig.ATTRIBUTE, ShieldConfig.KIND_UP .. ":" .. state.shield)
@@ -325,7 +332,7 @@ local function export(scene: any)
 		for name, actor in actors do
 			previous[name] = actor.state
 			local input = { moveX = 0, run = true, jump = false, down = false }
-			for key, value in (if actor.spec.input then actor.spec.input(index, actor.state) or {} else {}) do
+			for key, value in (if actor.spec.input then actor.spec.input(index, actor.state, actors) or {} else {}) do
 				input[key] = value
 			end
 			if actor.spec.set then
@@ -444,6 +451,7 @@ local function export(scene: any)
 					model.attributes[key] = value
 				end
 				model.attributes[MovementConfig.ROOT_HEIGHT_ATTRIBUTE] = 3
+				model.attributes[CombatConfig.CHARACTER_ATTRIBUTE] = CHARACTER
 				for joint, instance in model.joints do
 					instance.Transform = seen.pose[joint] or CFrame.new()
 				end
@@ -462,7 +470,7 @@ local function export(scene: any)
 			end
 			local rate = if index == 1 then 1 else 0.3
 			camera.x += (x / count - camera.x) * rate
-			camera.y += (math.max(y / count, scene.floor or 0) - camera.y) * rate
+			camera.y += (math.max(y / count, scene.floor or 0) + (scene.lift or 0) - camera.y) * rate
 		end
 		local shift = CFrame.new(-camera.x, -camera.y, 0)
 		local parts: { any } = {}
@@ -579,13 +587,14 @@ local function export(scene: any)
 			lowest = round(lowest),
 			x = round(actors.A.state.body.x),
 			y = round(actors.A.state.body.y),
+			other = if actors.B then { round(actors.B.state.body.x), round(actors.B.state.body.y) } else nil,
 		})
 	end
 	return { name = scene.name, title = scene.title, keys = scene.keys, frames = frames, hands = hands }
 end
 
 local exported = { scenes = {}, span = SPAN }
-for _, scene in scenes(NOVICE, Fighter) do
+for _, scene in scenes(Characters.Novice, Fighter) do
 	if not only or only == "" or string.find("," .. only .. ",", "," .. scene.name .. ",", 1, true) then
 		local result = export(scene)
 		table.insert(exported.scenes, result)

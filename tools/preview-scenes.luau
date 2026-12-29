@@ -171,6 +171,7 @@ return function(novice: any, _fighter: any): { any }
 			ticks = 150,
 			keys = { 4, 7, 9, 11, 16, 24, 45, 90, 146 },
 			follow = true,
+			lift = 1.6,
 			A = {
 				x = 0,
 				facing = 1,
@@ -183,6 +184,7 @@ return function(novice: any, _fighter: any): { any }
 			ticks = 60,
 			keys = { 4, 7, 9, 11, 14, 20, 28, 38, 55 },
 			follow = true,
+			lift = 1.6,
 			A = {
 				x = 0,
 				y = 10,
@@ -232,21 +234,85 @@ return function(novice: any, _fighter: any): { any }
 			keys = exit[4],
 			ticks = exit[5],
 			cx = -11.5,
-			cy = -4.5,
+			cy = -2.2,
 			A = { x = ledge.x, y = ledge.y, facing = 1, input = press({ { 44, 44, exit[3] } }) },
 		})
 	end
 
-	-- Séquence de combat à deux : coup reçu, éjection hors du stage, retour par le rebord, bouclier, prise, projection
+	-- Séquence de combat à deux : B (rouge) prend une frappe lourde, vole hors du stage, revient par le coil et le rebord,
+	-- bloque un coup, saisit A (bleu), le frappe du genou et le projette hors du stage. Chacun réagit à ce qu'il voit
+	local step, since = 1, 0
+	local function follow(tick: number, done: boolean): number
+		if done then
+			step, since = step + 1, tick
+		end
+		return tick - since
+	end
 	table.insert(list, {
 		name = "enchainement",
 		title = "Combat",
-		ticks = 640,
-		keys = { 20, 60, 120, 200, 280, 360, 440, 520, 600 },
+		ticks = 520,
+		keys = { 24, 36, 60, 110, 170, 230, 300, 340, 400 },
 		follow = true,
-		floor = -7,
-		A = { x = -5, facing = -1 },
-		B = { x = -7.2, facing = 1, percent = 35 },
+		floor = -6,
+		A = {
+			x = -9.4,
+			facing = -1,
+			input = function(tick: number, state: any, actors: any)
+				local other = actors.B.state
+				local gap = math.abs(other.body.x - state.body.x)
+				if tick == 12 then
+					return { tapX = -1, moveX = -1, attack = true, attackPressed = true }
+				elseif step == 6 and state.name ~= "Attack" and since > 0 then
+					-- Il s'approche du bouclier et frappe
+					if gap > 2.6 then
+						return { moveX = -1, run = false }
+					end
+					return { moveX = -1, run = false, attack = true, attackPressed = true }
+				end
+				return {}
+			end,
+		},
+		B = {
+			x = -11.8,
+			facing = 1,
+			percent = 30,
+			input = function(tick: number, state: any, actors: any)
+				local other, name = actors.A.state, state.name
+				if step == 1 then
+					follow(tick, state.hitstun > 0)
+				elseif step == 2 then
+					-- Éjecté : il attend de reprendre le contrôle, puis revient vers le stage
+					follow(tick, state.hitstun == 0 and state.pending == nil and state.body.y < -5)
+					return { moveX = if state.body.y < 6 then 1 else 0 }
+				elseif step == 3 then
+					local age = follow(tick, state.moveId == "SpecialUp")
+					return { moveX = 1, up = age > 2, special = age > 2 and age % 2 == 1 }
+				elseif step == 4 then
+					follow(tick, name == "LedgeHang" and state.ticksInState > 34)
+					-- Il redescend le long du bord, à portée du rebord
+					return { moveX = if name == "LedgeHang" then 0 else math.clamp((-15.4 - state.body.x) * 2, -1, 1) }
+				elseif step == 5 then
+					local age = follow(tick, name == "Idle" and state.body.grounded)
+					return { up = age < 3 }
+				elseif step == 6 then
+					-- Bouclier levé jusqu'au coup bloqué
+					follow(tick, name == "ShieldStun")
+					return { shield = true }
+				elseif step == 7 then
+					follow(tick, name == "Hold")
+					return { shield = true, grab = name == "Shield", grabPressed = name == "Shield" }
+				elseif step == 8 then
+					local age = follow(tick, state.moveId == "ThrowBack")
+					local back = -state.body.facing
+					if age == 26 or age == 46 then
+						return { attack = true, attackPressed = true }
+					end
+					return if age > 72 and other.held then { moveX = back, tapX = back } else {}
+				end
+				return {}
+			end,
+		},
 	})
 	return list
 end
