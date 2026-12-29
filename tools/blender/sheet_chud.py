@@ -130,10 +130,14 @@ def film(name, shots, frame=7.4, ahead=0.1, high=2.85, columns=6, videos=(), bla
     if DRAFT:
         shots, videos = [s for s in shots if s[3] is not None], ()
     stage.camera(scene, 90, (0, ahead, high), frame)
-    files, labelled = {}, []
+    files, labelled, made = {}, [], {}
     for key, pose, scroll, label in shots:
-        if key not in files:
-            files[key] = os.path.join(TMP, name + key + ".png")
+        # Une pose reprise plus loin dans la piste n'est rendue qu'une fois
+        same = repr((sorted(pose.items()), scroll % STRIPE))
+        if key not in files and same in made:
+            files[key] = made[same]
+        elif key not in files:
+            files[key] = made[same] = os.path.join(TMP, name + key + ".png")
             anims.RIG.apply(rig, pose)
             mover.location.y = -scroll % STRIPE
             stage.shoot(scene, files[key])
