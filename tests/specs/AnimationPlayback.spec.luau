@@ -283,6 +283,10 @@ return function(T, Loader)
 				-- Sans état d'atterrissage entre la chute et le freinage, la piste de chute ne doit pas continuer au sol
 				local stats = table.clone(STATS)
 				stats.landingTicks = 0
+				-- Personnage dont le saut garde l'élan de la course
+				stats.dashSpeed, stats.jumpDriftSpeed, stats.jumpSquatDeceleration = 0, 0, 0
+				stats.runSpeed, stats.walkSpeed = 24, 10
+				stats.groundAcceleration, stats.groundDeceleration = 120, 120
 				local runJump = { moveX = 1, run = true, jump = true, down = false }
 				local state = Movement.step(Movement.newState(-5, 0, 1, stats, STAGE), NEUTRAL, stats, STAGE)
 				local playing: string? = nil

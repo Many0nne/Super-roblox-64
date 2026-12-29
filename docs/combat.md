@@ -400,8 +400,8 @@ plateformes traversables).
 
 | Grandeur | Valeur | Réglage |
 |---|---|---|
-| Gravité | 75 % de celle du personnage (90 studs/s² pour `Novice`) | `TUMBLE_GRAVITY_SCALE` |
-| Vitesse de chute maximale | 110 studs/s (45 en temps normal) | `TUMBLE_MAX_FALL_SPEED` |
+| Gravité | 79,9 % de celle du personnage (90 studs/s² pour `Novice`) | `TUMBLE_GRAVITY_SCALE` |
+| Vitesse de chute maximale | 110 studs/s (34,4 en temps normal) | `TUMBLE_MAX_FALL_SPEED` |
 | Frottement horizontal | 40 studs/s² | `TUMBLE_DRAG` |
 | Influence de la direction tenue | contre l'élan : frottement + 14 studs/s² ; dans son sens : rien de plus | `TUMBLE_CONTROL` |
 | Dérive d'un combattant éjecté à la verticale | jusqu'à 8 studs/s | `TUMBLE_DRIFT_SPEED` |
@@ -1431,8 +1431,9 @@ pour un autre, intangibilité vue d'un autre client).
 - **Sauter depuis le rebord sans dériver fait retomber sur le coin du bloc** : le corps, collé au côté, recouvre le
   bord d'une demi-largeur et s'y pose. Il faut une pichenette vers l'extérieur pour se raccrocher (test
   « intangibilité de plus en plus courte »).
-- **On ne s'accroche pas en courant hors du bord** : à 24 studs/s le corps dépasse la portée avant d'être descendu à
-  hauteur d'accroche, comme dans le genre. En marchant (10 studs/s) et en relâchant la direction, on s'accroche ; en
+- **On ne s'accroche pas en courant hors du bord** : le corps dépasse la portée avant d'être descendu à hauteur
+  d'accroche, comme dans le genre. Depuis le 2026-12-29, la pleine marche (18,8 studs/s) dépasse aussi ; en marchant
+  lentement (9 à 10 studs/s) et en relâchant la direction, on s'accroche ; en
   la tenant 0,2 s de trop, non (relevé en jeu). Le clavier simulé du MCP varie de cet ordre : pour tester une
   accroche en jeu, enchaîner plutôt une remontée (direction du stage tenue), puis repartir du bord à pied.
 
@@ -1440,9 +1441,10 @@ pour un autre, intangibilité vue d'un autre client).
 
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
-- **Retour vers le stage** : un saut en l'air, 19 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le
-  gravity coil (issue #29). Parti au repos à hauteur du sol, on revient d'au plus 22,7 studs du bord au saut seul,
-  33,1 avec l'esquive, 45,5 avec le coil (section « Attaques spéciales »).
+- **Retour vers le stage** : un saut en l'air, 23,5 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le
+  gravity coil (issue #29, +21,2 studs contre +14,2 pour le saut en l'air). Parti au repos à hauteur du sol, on revient
+  d'au plus 34,2 studs du bord au saut seul, 45,9 avec l'esquive, 61,3 avec le coil (mesuré le 2026-12-29 ; les tableaux
+  plus haut datent des réglages d'avant : 22,7, 33,1 et 45,5).
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
 - **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas de poussée pour l'attaquant qui frappe un

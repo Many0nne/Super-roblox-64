@@ -41,6 +41,8 @@ export type State = {
 	jumpBuffer: number,
 	-- Ticks restants de l'état « atterrissage »
 	landing: number,
+	-- Ticks écoulés du départ de course en cours (0 : aucun)
+	dash: number,
 	-- Montée d'un saut du sol que relâcher la touche peut encore écourter
 	jumpCut: boolean,
 	-- Hauteur des pieds au décollage du dernier saut du sol
@@ -116,14 +118,19 @@ local function leaveGround(s: State)
 	s.platform = nil
 	s.jumpSquat = 0
 	s.landing = 0
+	s.dash = 0
 end
 
 -- Cette méthode permet de donner l'impulsion du saut lorsque sa préparation se termine : saut haut si la touche
--- est encore tenue (relâcher pendant la montée l'écourtera), saut court sinon.
+-- est encore tenue (relâcher pendant la montée l'écourtera), saut court sinon. L'élan est gardé, ou remplacé par la
+-- vitesse de saut dans la direction tenue si le personnage en a une.
 local function launch(s: State, input: Input, stats: Stats)
 	s.vy = if input.jump then stats.jumpSpeed else stats.shortHopSpeed
 	s.jumpCut = input.jump
 	s.jumpStartY = s.y
+	if stats.jumpDriftSpeed > 0 then
+		s.vx = stats.jumpDriftSpeed * math.clamp(input.moveX, -1, 1)
+	end
 	-- Un second appui pendant la préparation ne déclenche pas le saut en l'air dès le décollage
 	s.jumpBuffer = 0
 	leaveGround(s)
@@ -171,7 +178,8 @@ local function airControls(s: State, input: Input, stats: Stats, downPressed: bo
 		-- ralentir un élan plus fort ; à contresens, l'élan contraire est toujours annulé
 		local direction = directionOf(input.moveX)
 		local relaunch = stats.airJumpRelaunchSpeed * math.min(1, math.abs(input.moveX))
-		if direction ~= 0 and s.vx * direction < relaunch then
+		-- Personnage dont les sauts ne gardent pas l'élan (jumpDriftSpeed) : la direction tenue donne toute la vitesse
+		if stats.jumpDriftSpeed > 0 or (direction ~= 0 and s.vx * direction < relaunch) then
 			s.vx = direction * relaunch
 		end
 	end
@@ -194,10 +202,40 @@ local function airControls(s: State, input: Input, stats: Stats, downPressed: bo
 	end
 end
 
--- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est au sol :
--- accélération vers la marche ou la course, freinage sans direction, freinage propre au demi-tour.
+-- Cette méthode permet de jouer le départ de course lorsque la course est demandée depuis l'arrêt ou la marche :
+-- pleine vitesse au premier tick, tenue, freinée, puis vitesse de course. Retourne vrai s'il a fixé la vitesse du tick ;
+-- relâcher la direction, l'inverser ou préparer un saut l'interrompt.
+local function dashVelocity(s: State, input: Input, stats: Stats, direction: number, dt: number): boolean
+	local wanted = stats.dashSpeed > 0 and input.run and direction ~= 0 and s.jumpSquat == 0
+	if not wanted or s.vx * direction < 0 then
+		s.dash = 0
+		return false
+	end
+	if s.dash == 0 then
+		if math.abs(s.vx) > stats.walkSpeed then
+			return false
+		end
+		s.dash = 1
+		s.vx = direction * stats.dashSpeed
+		return true
+	end
+	s.dash += 1
+	if s.dash >= stats.dashTicks then
+		s.dash = 0
+		s.vx = direction * stats.runSpeed
+	elseif s.dash > stats.dashHoldTicks then
+		s.vx = approach(s.vx, 0, stats.dashDeceleration * dt)
+	end
+	return true
+end
+
+-- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est au sol : départ de
+-- course, accélération vers la marche ou la course, freinage sans direction, freinage propre au demi-tour.
 local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
 	local direction = directionOf(input.moveX)
+	if dashVelocity(s, input, stats, direction, dt) then
+		return
+	end
 	-- Pendant la préparation du saut, le freinage est celui du décollage : il peut garder l'élan de la course, que
 	-- la direction soit relâchée ou ramenée à la marche
 	local braking = if s.jumpSquat > 0 then stats.jumpSquatDeceleration else stats.groundDeceleration
@@ -356,6 +394,7 @@ function Movement.newState(x: number, y: number, facing: number, stats: Stats, s
 		jumpSquat = 0,
 		jumpBuffer = 0,
 		landing = 0,
+		dash = 0,
 		jumpCut = false,
 		jumpStartY = y,
 		airJumping = false,

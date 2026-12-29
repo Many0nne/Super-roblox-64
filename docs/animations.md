@@ -129,6 +129,35 @@ Application dans le jeu `Novice` :
 - mouvement secondaire de la tête : elle suit avec 1 à 2 images de retard (−6° au freinage, plongée de 8° à la
   réception), puis revient en 0,1 s.
 
+## Référence d'animation
+
+Modèle animé fourni par l'utilisateur (156 pistes à 60 images/s, d'un jeu du genre sur Nintendo 64), gardé sur le poste
+dans `references/etalon-animation/` (ignoré par git) : le fichier `.glb`, les scripts Blender qui le mesurent et le
+convertissent (`scripts/`), et l'affichage de test (`affichage/`). À consulter avant d'animer un nouveau personnage.
+
+- **Usage :** relever des durées, des poses tenues et des principes. Nos personnages et leurs animations restent
+  originaux : ne copier ni le modèle ni ses pistes, ne rien en publier sur Roblox, ne pas l'ajouter au dépôt.
+- **Le comparer en jeu :** copier `affichage/CalibrationModel.luau` et `affichage/CalibrationData/` dans
+  `src/client/Debug/`, appeler `task.spawn(CalibrationModel.start)` parmi les outils de debug de `Main.client.luau`, et
+  activer « Allow Mesh / Image APIs » (Experience Settings, Security). `N` l'échange avec le personnage. Ne pas commiter,
+  et désactiver l'option ensuite. Il manque les coups vers le haut et le bas, la dash attack et le balayage.
+
+Ce qu'il apprend :
+
+| Point | Relevé |
+|---|---|
+| Course | cycle de 25 images, 4,8 pas par seconde, lu à vitesse fixe : **les pieds glissent** |
+| Départ de course, freinage, demi-tour en course | 23, 23 et 22 images |
+| Réception, préparation du saut | 7 images |
+| Repos | boucle de 50 images |
+| Saut | piste **différente vers l'avant et vers l'arrière**, au sol comme en l'air (40 et 100 images ; 60 et 90 en l'air) |
+
+- **Saut selon la trajectoire :** apprécié par l'utilisateur, absent de notre moteur, où tous les sauts jouent la même
+  piste. À prévoir dans le format d'un jeu d'animations.
+- **Cadence des jambes :** caler la vitesse de lecture sur la vitesse au sol supprime le glissement mais emballe les
+  jambes. À 34,4 studs/s, la course de `Novice` fait 6,9 pas par seconde ; un modèle à petites foulées montait à 14 et
+  faussait tout jugement sur la vitesse. Le glissement se voit moins qu'une cadence trop haute.
+
 ## Fabriquer et publier les pistes originales
 
 Les pistes du jeu `Novice` sont fabriquées par code, pas dans l'éditeur d'animation : `lune run

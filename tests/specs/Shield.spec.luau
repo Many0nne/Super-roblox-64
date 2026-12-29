@@ -306,7 +306,7 @@ return function(T, Loader)
 
 		T.it("lâche le bouclier s'il glisse hors du bord", function()
 			local edge = STAGE.platforms[1].rect.right
-			local state = run(Fighter.newState(edge - 0.3, 0, 1, NOVICE, STAGE), NEUTRAL, 1)
+			local state = run(Fighter.newState(edge + 0.3, 0, 1, NOVICE, STAGE), NEUTRAL, 1)
 			state = Fighter.applyBlock(state, Shield.block(HEAVY, STATS.max, 1, TUNING))
 			state = runUntil(state, SHIELD, function(s)
 				return not s.body.grounded

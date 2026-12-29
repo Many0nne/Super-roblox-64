@@ -58,7 +58,8 @@ local CombatConfig = {
 	-- Vol pendant l'étourdissement : part de la gravité du personnage, frottement horizontal (studs/s²), influence de
 	-- la direction tenue (studs/s² ajoutés au frottement quand on tient contre l'élan) et vitesse de dérive (studs/s)
 	-- que la direction tenue peut donner à un combattant éjecté à la verticale
-	TUMBLE_GRAVITY_SCALE = 0.75,
+	-- 0,799 × 112,6 = 90 studs/s² : la gravité de vol d'avant le réglage du 2026-12-29, les éjections n'ont pas changé
+	TUMBLE_GRAVITY_SCALE = 0.799,
 	-- Vitesse de chute maximale pendant l'étourdissement : au-dessus de celle du personnage, sinon un coup vers le
 	-- bas n'enverrait pas plus vite qu'une chute ordinaire
 	TUMBLE_MAX_FALL_SPEED = 110,

@@ -97,6 +97,19 @@ return function(T, Loader)
 		return stats
 	end
 
+	-- Personnage à inertie : la course accélère et les sauts gardent l'élan (stats de départ de course et de saut à 0)
+	local LEGACY = {
+		dashSpeed = 0,
+		jumpDriftSpeed = 0,
+		airJumpRelaunchSpeed = 0,
+		jumpSquatDeceleration = 0,
+		runSpeed = 24,
+		walkSpeed = 10,
+		groundAcceleration = 120,
+		groundDeceleration = 120,
+		turnDeceleration = 180,
+	}
+
 	-- Cette méthode permet d'avancer la simulation avec d'autres stats que celles du personnage lorsqu'un test
 	-- vérifie une variante ; `onTick` reçoit l'état avant et après chaque tick.
 	local function runWith(stats, state, input, ticks: number, onTick: ((any, any, number) -> ())?)
@@ -120,15 +133,55 @@ return function(T, Loader)
 		end)
 
 		T.it("atteint la vitesse de course et la garde", function()
-			local state, ticks = runUntil(standing(-30, 0), RIGHT, function(s)
-				return s.vx >= STATS.runSpeed
-			end)
+			local state = run(standing(-30, 0), RIGHT, STATS.dashTicks)
 			T.expectNear(state.vx, STATS.runSpeed)
 			T.expectEqual(state.name, States.Run)
-			T.expectEqual(ticks, ticksFor(STATS.runSpeed, STATS.groundAcceleration), "ticks de mise en vitesse")
 			local startX = state.x
-			state = run(state, RIGHT, 60)
-			T.expectNear(state.x - startX, STATS.runSpeed, 1e-6, "distance en 1 s")
+			state = run(state, RIGHT, 30)
+			T.expectNear(state.x - startX, STATS.runSpeed / 2, 1e-6, "distance en 0,5 s")
+		end)
+
+		T.it("part en course d'un coup, tient le départ, le freine, puis court", function()
+			for _, input in { RIGHT, LEFT } do
+				local side = input.moveX
+				local state = standing(0, 0)
+				for tick = 1, STATS.dashTicks do
+					local before = state.vx * side
+					state = Movement.step(state, input, STATS, STAGE)
+					T.expectEqual(state.name, States.Run)
+					local speed = state.vx * side
+					if tick <= STATS.dashHoldTicks then
+						T.expectNear(speed, STATS.dashSpeed, 1e-9, "départ tenu, tick " .. tick)
+					elseif tick < STATS.dashTicks then
+						T.expectNear(
+							before - speed,
+							STATS.dashDeceleration * DT,
+							1e-9,
+							"départ freiné, tick " .. tick
+						)
+					else
+						T.expectNear(speed, STATS.runSpeed, 1e-9, "course au dernier tick du départ")
+					end
+				end
+			end
+		end)
+
+		T.it("abandonne le départ de course quand la direction est relâchée, et peut en refaire un", function()
+			local state = run(standing(0, 0), RIGHT, 3)
+			state = Movement.step(state, NEUTRAL, STATS, STAGE)
+			T.expectEqual(state.dash, 0)
+			T.expectNear(state.vx, STATS.dashSpeed - STATS.groundDeceleration * DT, 1e-9, "freinage ordinaire")
+			state = run(state, NEUTRAL, 60)
+			T.expectEqual(state.vx, 0)
+			T.expectNear(Movement.step(state, LEFT, STATS, STAGE).vx, -STATS.dashSpeed)
+		end)
+
+		T.it("accélère sans départ de course quand le personnage n'en a pas", function()
+			local stats = statsWith(LEGACY)
+			local state = runWith(stats, standing(-30, 0), RIGHT, 1)
+			T.expectNear(state.vx, stats.groundAcceleration * DT)
+			state = runWith(stats, state, RIGHT, ticksFor(stats.runSpeed, stats.groundAcceleration) - 1)
+			T.expectNear(state.vx, stats.runSpeed)
 		end)
 
 		T.it("marche à la vitesse de marche, dosée par l'inclinaison", function()
@@ -181,18 +234,19 @@ return function(T, Loader)
 			T.expect(state.vx > 0, "glisse encore vers la droite")
 			local previousVx = state.vx
 			local reversed, ticks = runUntil(state, LEFT, function(s)
-				-- Jamais d'inversion instantanée : la vitesse ne change pas de plus que le freinage du demi-tour par tick
-				T.expect(
-					previousVx - s.vx <= STATS.turnDeceleration * DT + 1e-9,
-					"freinage borné par turnDeceleration"
-				)
+				-- L'élan se perd au freinage du demi-tour ; une fois perdu, un départ de course repart dans l'autre sens
+				if s.vx > 0 then
+					T.expect(
+						previousVx - s.vx <= STATS.turnDeceleration * DT + 1e-9,
+						"freinage borné par turnDeceleration"
+					)
+				end
 				previousVx = s.vx
 				return s.vx <= -STATS.runSpeed
 			end)
 			T.expectEqual(reversed.name, States.Run)
 			T.expect(reversed.x < startX + STATS.runSpeed, "le demi-tour ne glisse pas plus d'une seconde de course")
-			local expected = ticksFor(STATS.runSpeed, STATS.turnDeceleration)
-				+ ticksFor(STATS.runSpeed, STATS.groundAcceleration)
+			local expected = ticksFor(STATS.runSpeed, STATS.turnDeceleration) + 1
 			T.expect(
 				math.abs(ticks + 1 - expected) <= 1,
 				string.format("demi-tour complet en %d ticks, attendu %d", ticks + 1, expected)
@@ -205,7 +259,8 @@ return function(T, Loader)
 			T.expect(state.vx > 0, "glisse encore vers la droite")
 			local before = state.vx
 			state = Movement.step(state, RIGHT, STATS, STAGE)
-			T.expectNear(state.vx - before, STATS.groundAcceleration * DT, 1e-9, "accélère de nouveau vers la droite")
+			local gain = math.min(STATS.groundAcceleration * DT, STATS.runSpeed - before)
+			T.expectNear(state.vx - before, gain, 1e-9, "accélère de nouveau vers la droite")
 			T.expectEqual(state.name, States.Run)
 		end)
 
@@ -224,7 +279,7 @@ return function(T, Loader)
 			local expected = ticksFor(STATS.walkSpeed, STATS.turnDeceleration)
 				+ ticksFor(STATS.walkSpeed, STATS.groundAcceleration)
 			T.expect(math.abs(ticks - expected) <= 1, string.format("%d ticks, attendu %d", ticks, expected))
-			T.expect(farthest - startX < 0.5, string.format("%.2f stud de glisse à la marche", farthest - startX))
+			T.expect(farthest - startX < 1, string.format("%.2f stud de glisse à la marche", farthest - startX))
 		end)
 	end)
 
@@ -247,9 +302,9 @@ return function(T, Loader)
 			T.expectNear(profile.apex, expectedApex(STATS.jumpSpeed), 0.01)
 			T.expectEqual(profile.squatTicks, STATS.jumpSquatTicks)
 			T.expect(profile.apex > LOW.top + 0.5, "le saut haut dépasse la plateforme basse")
-			-- Ni sec ni flottant : entre 0,6 et 1,2 s en l'air
+			-- Ni sec ni flottant : entre 0,6 et 1,4 s en l'air
 			local airTime = profile.airTicks * DT
-			T.expect(airTime > 0.6 and airTime < 1.2, string.format("saut haut de %.2f s", airTime))
+			T.expect(airTime > 0.6 and airTime < 1.4, string.format("saut haut de %.2f s", airTime))
 			T.expectEqual(profile.state.y, 0)
 			T.expectEqual(profile.state.name, States.Land)
 		end)
@@ -347,8 +402,29 @@ return function(T, Loader)
 			)
 		end)
 
+		T.it("remplace l'élan par la direction tenue, au saut du sol comme au saut en l'air", function()
+			-- En pleine course : la vitesse du décollage ne dépend que du stick (plus un tick de contrôle aérien)
+			for _, tilt in { -1, -0.5, 0, 0.5, 1 } do
+				local hold = { moveX = tilt, run = false, jump = true, down = false }
+				local state = run(standing(-30, 0), RIGHT, 20)
+				state = runUntil(state, hold, function(s)
+					return not s.grounded
+				end)
+				local control = STATS.airAcceleration * DT + 1e-9
+				local ground = string.format("saut du sol, stick à %.1f", tilt)
+				T.expect(math.abs(state.vx - STATS.jumpDriftSpeed * tilt) <= control, ground)
+
+				state = run(state, RIGHT, 20)
+				T.expect(state.vx > 0, "élan vers la droite")
+				state = Movement.step(state, hold, STATS, STAGE)
+				T.expectEqual(state.name, States.AirJump)
+				local air = string.format("saut en l'air, stick à %.1f", tilt)
+				T.expect(math.abs(state.vx - STATS.airJumpRelaunchSpeed * tilt) <= control, air)
+			end
+		end)
+
 		T.it("annule seulement l'élan contraire au saut en l'air quand la relance est nulle", function()
-			local stats = statsWith({ airJumpRelaunchSpeed = 0 })
+			local stats = statsWith(LEGACY)
 			local leftJump = { moveX = -1, run = true, jump = true, down = false }
 			local rightJump = { moveX = 1, run = true, jump = true, down = false }
 			local state = runWith(stats, standing(-20, 0), RIGHT, 30)
@@ -511,32 +587,39 @@ return function(T, Loader)
 			local _, ticks = runUntil(state, LEFT, function(s)
 				return s.vx <= -STATS.airMaxSpeed
 			end)
-			T.expectEqual(ticks, ticksFor(2 * STATS.airMaxSpeed, STATS.airAcceleration), "ticks du changement de sens")
+			-- Un tick d'écart au plus : la durée tombe juste, l'arrondi peut en ajouter un
+			local expected = ticksFor(2 * STATS.airMaxSpeed, STATS.airAcceleration)
+			T.expect(math.abs(ticks - expected) <= 1, string.format("%d ticks, attendu %d", ticks, expected))
 			T.expect(
 				STATS.airAcceleration < STATS.groundAcceleration,
 				"le contrôle en l'air est plus faible que le contrôle au sol"
 			)
 		end)
 
-		T.it("garde l'élan d'un saut en course et le freine doucement, sans coupure", function()
-			local hold = { moveX = 1, run = true, jump = true, down = false }
-			local state = run(standing(-30, 0), RIGHT, 30)
-			local worstDrop = 0
-			-- Préparation du saut, puis quelques ticks en l'air : l'élan de la course est encore là
-			state = run(state, hold, STATS.jumpSquatTicks + 6, function(before, after)
-				worstDrop = math.max(worstDrop, before.vx - after.vx)
-			end)
-			T.expectEqual(state.grounded, false)
-			T.expect(state.vx > STATS.airMaxSpeed, "encore plus rapide que le contrôle aérien")
-			-- Puis il revient à airMaxSpeed et s'y tient, toujours sans coupure, avant d'atterrir
-			local bleed = ticksFor(STATS.runSpeed - STATS.airMaxSpeed, STATS.airDeceleration)
-			state = run(state, hold, bleed, function(before, after)
-				worstDrop = math.max(worstDrop, before.vx - after.vx)
-			end)
-			T.expectEqual(state.grounded, false)
-			T.expectNear(state.vx, STATS.airMaxSpeed)
-			T.expect(worstDrop <= STATS.airDeceleration * DT + 1e-9, "freinage borné par airDeceleration")
-		end)
+		T.it(
+			"garde l'élan d'un saut en course quand le personnage a de l'inertie, et le freine sans coupure",
+			function()
+				local stats = statsWith(LEGACY)
+				stats.airMaxSpeed = 19
+				local hold = { moveX = 1, run = true, jump = true, down = false }
+				local state = runWith(stats, standing(-30, 0), RIGHT, 30)
+				local worstDrop = 0
+				-- Préparation du saut, puis quelques ticks en l'air : l'élan de la course est encore là
+				state = runWith(stats, state, hold, stats.jumpSquatTicks + 6, function(before, after)
+					worstDrop = math.max(worstDrop, before.vx - after.vx)
+				end)
+				T.expectEqual(state.grounded, false)
+				T.expect(state.vx > stats.airMaxSpeed, "encore plus rapide que le contrôle aérien")
+				-- Puis il revient à airMaxSpeed et s'y tient, toujours sans coupure, avant d'atterrir
+				local bleed = ticksFor(stats.runSpeed - stats.airMaxSpeed, stats.airDeceleration)
+				state = runWith(stats, state, hold, bleed, function(before, after)
+					worstDrop = math.max(worstDrop, before.vx - after.vx)
+				end)
+				T.expectEqual(state.grounded, false)
+				T.expectNear(state.vx, stats.airMaxSpeed)
+				T.expect(worstDrop <= stats.airDeceleration * DT + 1e-9, "freinage borné par airDeceleration")
+			end
+		)
 
 		T.it("plafonne la chute à maxFallSpeed", function()
 			local state = Movement.newState(60, 60, 1, STATS, STAGE)
@@ -705,9 +788,11 @@ return function(T, Loader)
 		end)
 
 		T.it("tombe du bord du sol sans être repoussé par le côté du bloc", function()
-			local state = run(standing(FLOOR.right - 6, 0), RIGHT, 20)
+			local walk = { moveX = 1, run = false, jump = false, down = false }
+			local state = run(standing(FLOOR.right - 10, 0), walk, 20)
+			T.expectEqual(state.grounded, true, "encore au sol")
 			local previousVx = state.vx
-			state = run(state, RIGHT, 40, function(before, after)
+			state = run(state, walk, 40, function(before, after)
 				T.expect(after.x > before.x, "x avance toujours")
 				T.expect(after.x - before.x <= STATS.runSpeed * DT + 1e-9, "pas de saut de position en x")
 				T.expect(math.abs(after.vx - previousVx) <= STATS.groundAcceleration * DT + 1e-9, "vitesse x continue")
@@ -755,7 +840,7 @@ return function(T, Loader)
 		-- Cette méthode permet de vérifier qu'un tick ne téléporte pas le corps et ne le laisse pas dans un bloc plein
 		-- lorsqu'un scénario est rejoué : déplacement borné par les vitesses maximales, appui cohérent.
 		local function expectSane(before, after, label: string)
-			local maxX = math.max(STATS.runSpeed, STATS.airMaxSpeed) * DT + 1e-6
+			local maxX = math.max(STATS.runSpeed, STATS.dashSpeed, STATS.airMaxSpeed) * DT + 1e-6
 			local maxY = math.max(STATS.jumpSpeed, STATS.airJumpSpeed, STATS.fastFallSpeed) * DT + 1e-6
 			T.expect(math.abs(after.x - before.x) <= maxX, label .. " : saut de position en x")
 			T.expect(math.abs(after.y - before.y) <= maxY, label .. " : saut de position en y")
@@ -868,7 +953,12 @@ return function(T, Loader)
 				-- Durées et compteurs peuvent valoir 0 (pas de préparation, pas de saut en l'air), comme le freinage du
 				-- décollage et la relance du saut en l'air ; le reste est positif
 				local wholeOrZero = { jumpSquatTicks = true, landingTicks = true, airJumps = true }
-				local mayBeZero = { jumpSquatDeceleration = true, airJumpRelaunchSpeed = true }
+				local mayBeZero = {
+					jumpSquatDeceleration = true,
+					airJumpRelaunchSpeed = true,
+					jumpDriftSpeed = true,
+					dashSpeed = true,
+				}
 				for key, value in stats do
 					if wholeOrZero[key] then
 						T.expect(

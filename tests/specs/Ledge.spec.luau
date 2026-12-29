@@ -151,7 +151,8 @@ return function(T, Loader)
 			T.expectEqual(state.body.facing, 1)
 
 			local walking = run(Fighter.newState(SOL.right - 2, 0, 1, NOVICE, STAGE), NEUTRAL, 1)
-			walking = runUntil(walking, input({ moveX = 1 }), function(s)
+			-- Marche lente : à pleine vitesse, l'élan emporte au-delà de la portée de l'accroche
+			walking = runUntil(walking, input({ moveX = 0.4 }), function(s)
 				return not s.body.grounded
 			end)
 			local caught = runUntil(walking, NEUTRAL, hanging, 60)
