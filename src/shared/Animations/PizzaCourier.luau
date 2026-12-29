@@ -23,10 +23,6 @@ for name, entry in Novice.states do
 		states[name] = copy
 	end
 end
--- La frappe finit sur la première image du repos : fondu court, la pose ne change pas
-local idle = table.clone(Novice.states.Idle)
-idle.fadeFrom = { Attack = 0.05 }
-states.Idle = idle
 
 local PizzaCourier: Types.AnimationSet = {
 	fade = Novice.fade,
@@ -35,11 +31,12 @@ local PizzaCourier: Types.AnimationSet = {
 	clips = clips,
 	states = states,
 	moves = {
-		-- La frappe part de la pose de charge ; sortie sans charge, un fondu un peu plus long y amène
+		-- La frappe part de la pose de charge et finit sur la première image du repos : fondus courts
 		SmashForward = {
 			clip = "SmashForward",
 			ticks = 48,
 			fade = 0.05,
+			release = 0.05,
 			charge = "SmashForwardCharge",
 			chargeFade = 0.08,
 		},

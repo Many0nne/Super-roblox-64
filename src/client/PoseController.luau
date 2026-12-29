@@ -317,11 +317,12 @@ local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 end
 
 -- Cette méthode permet de relever le corps d'un modèle 3D lorsque la piste ou la pose affichée, réglée sur un autre
--- squelette, enfonce ses pieds dans le sol. Le R15 en blocs n'est pas touché.
-local function plantFeet(rig: Rig, character: CharacterTypes.Character)
+-- squelette, enfonce ses pieds dans le sol. En l'air aussi : les pieds restent au bas de la boîte touchée, et la
+-- réception ne les enfonce pas. Accroché au rebord (`pose`), ce sont les mains qui comptent : rien n'est relevé.
+local function plantFeet(rig: Rig, character: CharacterTypes.Character, pose: Types.Pose?)
 	local model = character.model
 	local root = rig.joints.Root :: any
-	if not model or not root then
+	if not model or not root or (pose and pose == character.poses[Fighter.States.LedgeHang]) then
 		return
 	end
 	local lift = FootPlant.lift(model.rig, function(name)
@@ -344,14 +345,15 @@ function PoseController.start()
 			local rig = rigOf(model)
 			if next(rig.joints) ~= nil then
 				local character = CharacterRegistry.of(model)
+				local pose: Types.Pose?, weight = nil, 0
 				if model == localModel and localState then
-					local pose, weight = localPose(localState, character)
+					pose, weight = localPose(localState, character)
 					apply(rig, pose, weight, dt)
 				elseif model ~= player.Character then
-					local pose, weight = remotePose(model, rig, character, now)
+					pose, weight = remotePose(model, rig, character, now)
 					apply(rig, pose, weight, dt)
 				end
-				plantFeet(rig, character)
+				plantFeet(rig, character, pose)
 			end
 		end
 	end)

@@ -55,8 +55,10 @@ export type MoveAnimation = {
 	-- Nom de la piste (clé de `clips`), et sa durée en ticks : préparation + fenêtre active + récupération du coup
 	clip: string,
 	ticks: number,
-	-- Durée (secondes) du fondu vers cette piste ; par défaut celle du jeu
+	-- Durée (secondes) du fondu vers cette piste, par défaut celle du jeu ; et de celui vers la piste qui la suit, par
+	-- défaut celui de l'état d'arrivée (court si la piste finit sur la pose qui suit)
 	fade: number?,
+	release: number?,
 	-- Smash : piste bouclée tenue pendant la charge, et fondu vers elle
 	charge: string?,
 	chargeFade: number?,

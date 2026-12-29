@@ -122,7 +122,7 @@ pose provisoire (`docs/combat.md`, « Poses provisoires »). Rien d'autre à tou
 
 ```lua
 moves = {
-	SmashForward = { clip = "SmashForward", ticks = 48, fade = 0.05, charge = "SmashForwardCharge", chargeFade = 0.08 },
+	SmashForward = { clip = "SmashForward", ticks = 48, fade = 0.05, release = 0.05, charge = "SmashForwardCharge", chargeFade = 0.08 },
 }
 ```
 
@@ -133,7 +133,7 @@ moves = {
   figée sur l'image de l'impact.
 - **Charge :** la piste bouclée `charge` tourne tant que le smash charge, puis `clip` part de son début.
 - **Autres joueurs :** la piste passe par l'`Animator` ; `PoseController` ne pose rien sur un coup qui a sa piste.
-- **Fin :** faire finir la piste sur la première image du repos, et donner au repos un `fadeFrom.Attack` court.
+- **Fin :** faire finir la piste sur la première image du repos, avec un `release` court (fondu de sortie).
 
 Mesuré en jeu le 2026-12-29 (Livreur, charge de 19 ticks, mannequin touché) : image 15 atteinte 0,250 s après le départ de
 la frappe, tenue 10 ticks (l'arrêt sur image du coup), poing à 3,8 studs devant, pieds à 0,00 stud du sol, retour au repos

@@ -44,6 +44,17 @@ local function fadeInto(set: AnimationSet, entry: Types.StateAnimation, from: st
 	return byOrigin or entry.fade or set.fade
 end
 
+-- Cette méthode permet de donner le fondu de sortie de la piste d'un coup lorsque c'est elle qui joue ; nil sinon.
+local function moveRelease(set: AnimationSet, playing: string?): number?
+	local moves: { [string]: Types.MoveAnimation } = set.moves or {}
+	for _, entry in moves do
+		if entry.clip == playing then
+			return entry.release
+		end
+	end
+	return nil
+end
+
 -- Cette méthode permet de décider ce que joue un combattant lorsque son état du mouvement est connu : la piste
 -- d'entrée de l'état pendant ses premiers instants s'il en a une pour l'état d'origine, sinon la piste de l'état (ou
 -- la piste en cours si l'état la laisse continuer), sa vitesse de lecture, et s'il faut changer de piste ou la
@@ -86,7 +97,7 @@ function AnimationPlayback.next(
 		clip = name,
 		rate = AnimationPlayback.rate(set, clip, entry, groundSpeed),
 		-- Au bout de la piste d'entrée, le fondu de relâche
-		fade = if lead and lead.release then lead.release else fadeInto(set, entry, from),
+		fade = if lead and lead.release then lead.release else moveRelease(set, playing) or fadeInto(set, entry, from),
 		switch = switch,
 		syncPhase = switch and previous ~= nil and clip.cycle ~= nil and previous.cycle == clip.cycle,
 		restart = not switch and entered == true and entry.restart == true,
@@ -180,7 +191,7 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 				table.insert(problems, "coup " .. slot .. " : piste inconnue " .. tostring(name))
 			end
 		end
-		if entry.ticks <= 0 or (entry.fade or 0) < 0 or (entry.chargeFade or 0) < 0 then
+		if entry.ticks <= 0 or math.min(entry.fade or 0, entry.release or 0, entry.chargeFade or 0) < 0 then
 			table.insert(problems, "coup " .. slot .. " : durée ou fondu invalide")
 		end
 	end

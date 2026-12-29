@@ -14,7 +14,7 @@ local CharacterModel = {}
 local ROOT_NAME = "HumanoidRootPart"
 local ROOT_SIZE = Vector3.new(2, 2, 1)
 
--- Pièces déjà chargées de chaque personnage, clonées à chaque apparition
+-- Maillages déjà chargés de chaque personnage, clonés à chaque apparition ; une pièce qui a échoué n'y est pas
 local templates: { [string]: { [string]: BasePart } } = {}
 
 -- Cette méthode permet de convertir un triplet des données lorsqu'on place ou dimensionne une pièce.
@@ -23,8 +23,8 @@ local function vector(values: { number }): Vector3
 end
 
 -- Cette méthode permet de charger le maillage d'une pièce lorsque le modèle est préparé ; s'il ne se charge pas, un bloc
--- de la même taille le remplace et la console le dit, plutôt qu'un personnage incomplet.
-local function loadPart(model: CharacterTypes.Model3D, name: string, size: Vector3): BasePart
+-- de la même taille le remplace et la console le dit, plutôt qu'un personnage incomplet. Rend aussi s'il s'est chargé.
+local function loadPart(model: CharacterTypes.Model3D, name: string, size: Vector3): (BasePart, boolean)
 	local mesh = model.meshes[name]
 	local ok, result = false, "aucun maillage publié"
 	if mesh then
@@ -55,28 +55,32 @@ local function loadPart(model: CharacterTypes.Model3D, name: string, size: Vecto
 	part.CanQuery = false
 	part.CanTouch = false
 	part.Massless = true
-	return part
+	return part, ok
 end
 
--- Cette méthode permet de préparer les pièces d'un personnage lorsqu'il va apparaître pour la première fois : tous les
--- maillages sont demandés en même temps. Elle attend leur arrivée.
+-- Cette méthode permet de préparer les pièces d'un personnage lorsqu'il va apparaître : les maillages pas encore chargés
+-- (tous la première fois, ceux qui ont échoué ensuite) sont demandés en même temps. Elle attend leur arrivée.
 local function templateOf(character: CharacterTypes.Character, model: CharacterTypes.Model3D): { [string]: BasePart }
-	local ready = templates[character.id]
-	if ready then
-		return ready
-	end
-	local parts: { [string]: BasePart } = {}
-	local remaining = #model.rig.parts
+	local loaded = templates[character.id] or {}
+	templates[character.id] = loaded
+	local parts = table.clone(loaded)
+	local remaining = 0
 	for _, piece in model.rig.parts do
-		task.spawn(function()
-			parts[piece.name] = loadPart(model, piece.name, vector(piece.size))
-			remaining -= 1
-		end)
+		if not parts[piece.name] then
+			remaining += 1
+			task.spawn(function()
+				local part, ok = loadPart(model, piece.name, vector(piece.size))
+				parts[piece.name] = part
+				if ok then
+					loaded[piece.name] = part
+				end
+				remaining -= 1
+			end)
+		end
 	end
 	while remaining > 0 do
 		task.wait()
 	end
-	templates[character.id] = parts
 	return parts
 end
 

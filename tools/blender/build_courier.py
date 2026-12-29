@@ -259,8 +259,8 @@ if WRITE:
     lines += ["\t},", "\tsole = {"]
     lines += [f"\t\t{{ {y:g}, {round(z - model.ANKLE_Z, 4):g} }}," for y, z in model.SOLE]
     lines += ["\t},", "}", ""]
-    module = os.path.join(HERE, "..", "..", "src", "shared", "Characters", "PizzaCourier", "Rig.luau")
-    os.makedirs(os.path.dirname(module), exist_ok=True)
+    # Un essai dans un autre dossier ne touche pas au squelette du jeu
+    module = os.path.join(OUT if folders else os.path.join(HERE, "..", "..", "src", "shared", "Characters", "PizzaCourier"), "Rig.luau")
     with open(module, "w", encoding="utf-8", newline="\r\n") as file:
         file.write("\n".join(lines))
     # Fichiers rendus dans la pose de garde, piste de repos active

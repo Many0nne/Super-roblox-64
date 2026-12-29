@@ -17,6 +17,10 @@ local id = process.args[1] or "PizzaCourier"
 local loader = Loader.new()
 local Characters = loader:require("src/shared/Characters")
 local FootPlant = loader:require("src/shared/FootPlant")
+if not Characters[id] or not Characters[id].model then
+	print("Personnage inconnu ou sans modèle 3D : " .. id)
+	process.exit(1)
+end
 
 -- Cette méthode permet de décrire les jambes du R15 en blocs au format d'un modèle 3D lorsqu'on compare : seules elles
 -- touchent le sol.
@@ -24,7 +28,11 @@ local function noviceRig(): any
 	local parts = { { name = "LowerTorso", joint = "Root", parent = "HumanoidRootPart", offset = { 0, Rig.HIP_Y, 0 } } }
 	for side, sign in { Left = -1, Right = 1 } do
 		for _, link in
-			{ { "Hip", { sign * Rig.HIP_X, 0, 0 } }, { "Knee", { 0, -Rig.THIGH, 0 } }, { "Ankle", { 0, -Rig.SHIN, 0 } } }
+			{
+				{ "Hip", { sign * Rig.HIP_X, 0, 0 } },
+				{ "Knee", { 0, -Rig.THIGH, 0 } },
+				{ "Ankle", { 0, -Rig.SHIN, 0 } },
+			}
 		do
 			local joint = side .. link[1]
 			table.insert(
@@ -40,6 +48,7 @@ end
 -- Cette méthode permet de donner la hauteur du pied le plus bas, puis ce qu'il en reste une fois le corps relevé, lorsque
 -- les articulations sont dans une pose donnée.
 local function lowestFoot(rig: any, transforms: { [string]: any }): (number, number)
+	-- Cette méthode permet de donner la transformation d'une articulation lorsque le calcul la demande.
 	local function transformOf(joint: string): any
 		return transforms[joint]
 	end

@@ -346,6 +346,8 @@ function FighterSpawner.setCharacter(player: Player, character: CharacterTypes.C
 	chosen[player] = character
 	local model = player.Character
 	if model and not respawning[player] and CollectionService:HasTag(model, GameConfig.FIGHTER_TAG) then
+		-- Hors jeu le temps du chargement : l'ancien personnage peut sortir des limites sans coûter de vie
+		CollectionService:RemoveTag(model, GameConfig.FIGHTER_TAG)
 		CombatService.reset(combatantId(player), player)
 		FighterSpawner.spawn(player, stage)
 	end

@@ -106,11 +106,13 @@ return function(T, Loader)
 		local rig = COURIER.model.rig
 
 		T.it("ne relève pas un corps dont les pieds sont au sol ou en l'air", function()
+			-- Cette méthode permet de laisser toutes les articulations au repos lorsque les pieds sont à plat.
 			local function rest()
 				return nil
 			end
 			T.expectNear(FootPlant.lowest(rig, rest), 0, 1e-4)
 			T.expectNear(FootPlant.lift(rig, rest), 0)
+			-- Cette méthode permet de lever le bassin d'un stud lorsque le corps est en l'air.
 			local function raised(joint: string)
 				return if joint == "Root" then CFrame.new(0, 1, 0) else nil
 			end
@@ -119,11 +121,12 @@ return function(T, Loader)
 		end)
 
 		T.it("relève le corps de ce qui dépasse sous le sol, à la tolérance près", function()
+			-- Cette méthode permet de baisser le bassin d'un demi-stud lorsque les pieds s'enfoncent.
 			local function sunk(joint: string)
 				return if joint == "Root" then CFrame.new(0, -0.5, 0) else nil
 			end
 			T.expectNear(FootPlant.lift(rig, sunk), 0.45, 1e-4)
-			-- Pointe du pied droit vers le bas : c'est elle qui touche
+			-- Cette méthode permet de baisser la pointe du pied droit lorsque c'est elle qui touche.
 			local function pointed(joint: string)
 				return if joint == "RightAnkle" then CFrame.Angles(math.rad(-40), 0, 0) else nil
 			end
@@ -149,6 +152,14 @@ return function(T, Loader)
 			T.expectEqual(AnimationPlayback.moveClip(SET, "SmashUp", false), nil)
 			T.expectEqual(AnimationPlayback.moveClip(SET, nil, false), nil)
 			T.expectEqual(AnimationPlayback.moveClip(Animations.Novice, "SmashForward", false), nil)
+		end)
+
+		T.it("relâche la frappe vers le repos avec son propre fondu, pas les autres coups", function()
+			local step = AnimationPlayback.next(SET, "SmashForward", "Idle", 0, true, "Attack", 0)
+			T.expectEqual(step.clip, "Idle")
+			T.expectEqual(step.fade, SET.moves.SmashForward.release)
+			local other = AnimationPlayback.next(SET, "Guard", "Idle", 0, true, "Attack", 0)
+			T.expectEqual(other.fade, SET.states.Idle.fade)
 		end)
 
 		T.it("signale une piste de coup inconnue ou sans durée", function()
@@ -215,7 +226,6 @@ return function(T, Loader)
 
 		T.it("ne modifie pas le jeu du Novice", function()
 			T.expectEqual(Animations.Novice.states.Attack.clip, "Idle")
-			T.expectEqual(Animations.Novice.states.Idle.fadeFrom, nil)
 			T.expectEqual(Animations.Novice.moves, nil)
 		end)
 	end)

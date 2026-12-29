@@ -79,8 +79,12 @@ au joueur ; rien d'autre ne change selon le personnage.
 - **Articulations :** `AnimationConstraint` cinématiques aux noms du R15, plus `CapJoint` et `BagJoint`. L'`Animator` retrouve
   les pièces par leur nom : les pistes en rotations du Novice s'appliquent telles quelles.
 - **Pieds au sol :** les jambes du Livreur sont plus courtes, les pistes et poses du Novice enfonçaient ses pieds jusqu'à
-  0,69 stud. `Shared.FootPlant` relève le bassin de ce qui dépasse, à 0,05 stud près (modèles 3D seulement).
-- **Maillage qui ne se charge pas :** un bloc de la même taille le remplace et la console le dit.
+  0,69 stud. `Shared.FootPlant` relève le bassin de ce qui dépasse, à 0,05 stud près (modèles 3D seulement, sauf accroché
+  au rebord).
+- **Maillage qui ne se charge pas :** un bloc de la même taille le remplace, la console le dit, et l'apparition suivante
+  réessaie.
+- **Modèle reçu par morceaux :** le client voit le personnage avant toutes ses articulations. Une liste d'articulations
+  relevée une seule fois est incomplète (corps relevé de 0,4 stud à tort) : la compléter par `DescendantAdded`.
 
 ## Animations du prototype
 
