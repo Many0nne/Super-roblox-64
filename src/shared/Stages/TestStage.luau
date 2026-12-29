@@ -22,6 +22,8 @@ local TestStage: Types.Stage = {
 	},
 	visual = {
 		depth = 12,
+		-- Juste sous les pieds et leur ombre : plus avancée, la face avant cache un combattant suspendu au rebord (#90)
+		front = 1.5,
 		solidColor = { 92, 104, 128 },
 		passThroughColor = { 214, 160, 84 },
 	},

@@ -100,7 +100,17 @@ function StageGeometry.validate(stage: Types.Stage): { string }
 	end
 
 	check(stage.visual.depth > 0, "visual.depth doit être positif")
+	check(
+		stage.visual.front > 0 and stage.visual.front <= stage.visual.depth,
+		"visual.front : la face avant passe devant le plan de combat, sans dépasser la profondeur du bloc"
+	)
 	return problems
+end
+
+-- Cette méthode permet de donner le centre en Z d'un bloc, depuis le plan de combat, lorsqu'il est construit : sa face
+-- avant s'arrête à `front`, toute son épaisseur part derrière.
+function StageGeometry.centerDepth(visual: Types.Visual): number
+	return visual.front - visual.depth / 2
 end
 
 return StageGeometry

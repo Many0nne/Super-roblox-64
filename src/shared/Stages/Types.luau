@@ -23,9 +23,11 @@ export type SpawnPoint = {
 	facing: number,
 }
 
--- Rendu des blocs (sans effet sur la simulation) : profondeur en Z et couleurs RVB (0-255).
+-- Rendu des blocs (sans effet sur la simulation) : profondeur en Z, avancée de la face avant vers la caméra depuis le plan
+-- de combat, et couleurs RVB (0-255).
 export type Visual = {
 	depth: number,
+	front: number,
 	solidColor: { number },
 	passThroughColor: { number },
 }
