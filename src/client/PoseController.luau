@@ -47,6 +47,9 @@ local AIRBORNE_HEIGHT = 0.25
 -- l'éjection l'a fait partir (studs), délai (ticks) laissé au réseau pour qu'elle se voie, et poussée donnée pour lire son sens
 local STILL_STEP = 0.03
 local DEPART_DISTANCE = 0.15
+-- Distance (studs) à laquelle ce départ dit son sens, et écart de côté qu'il faut pour croire celui-ci
+local READ_DISTANCE = 0.6
+local SIDE_DISTANCE = 0.2
 local LATE_TICKS = 12
 local PUSH_SPEED = 10
 -- Temps (secondes) avant et après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs)
@@ -126,6 +129,8 @@ type Rig = {
 	hurtPosition: Vector3?,
 	stillPosition: Vector3?,
 	departAt: number?,
+	-- Vrai : le sens du coup a été lu dans l'éjection
+	hurtRead: boolean,
 	-- Vrai : il a été vu en l'air depuis le début du coup annoncé
 	flown: boolean,
 	-- Heure de réception des annonces du bouclier (levé, dernier coup bloqué), de la prise et de la chute impuissante
@@ -207,6 +212,7 @@ local function rigOf(model: Model): Rig
 		hurtPosition = nil,
 		stillPosition = nil,
 		departAt = nil,
+		hurtRead = false,
 		flown = false,
 		shieldStamp = nil,
 		shieldKind = nil,
@@ -436,7 +442,7 @@ end
 -- d'abord son élan d'avant, l'arrêt sur image l'immobilise, puis l'éjection part, plus tard que l'annonce (réseau). Son
 -- déplacement dit alors le sens du coup.
 local function followBody(rig: Rig, root: BasePart?, now: number)
-	if not root or rig.departAt then
+	if not root or rig.hurtRead then
 		return
 	end
 	local position = root.Position
@@ -447,10 +453,21 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 		if last and (position - last).Magnitude < STILL_STEP then
 			rig.stillPosition = position
 		end
-	elseif (position - from).Magnitude > DEPART_DISTANCE then
-		rig.departAt = now
-		local way = (position - from).Unit * PUSH_SPEED
-		rig.hurt = Gesture.hurtFlags(rig.stunTicks, way.X, way.Y, rig.look)
+	else
+		local way = position - from
+		if not rig.departAt and way.Magnitude > DEPART_DISTANCE then
+			rig.departAt = now
+		end
+		if way.Magnitude > READ_DISTANCE then
+			-- Envoyé presque droit vers le haut, son écart de côté ne dit rien de sûr : le côté de l'attaquant reste le meilleur
+			rig.hurtRead = true
+			local behind = rig.hurt.behind
+			local push = way.Unit * PUSH_SPEED
+			rig.hurt = Gesture.hurtFlags(rig.stunTicks, push.X, push.Y, rig.look)
+			if math.abs(way.X) < SIDE_DISTANCE then
+				rig.hurt.behind = behind
+			end
+		end
 	end
 end
 
@@ -472,6 +489,7 @@ local function hurtMoment(
 		local freeze = tonumber(parse(model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE))) or 0
 		rig.freeze = math.clamp(freeze, 0, rig.stunTicks)
 		rig.hurtPosition, rig.stillPosition, rig.departAt = nil, nil, nil
+		rig.hurtRead = false
 		rig.memory.seq += 1
 		rig.hurt = Gesture.hurtFlags(rig.stunTicks, pushedFrom(model, root) * PUSH_SPEED, 0, rig.look)
 	end

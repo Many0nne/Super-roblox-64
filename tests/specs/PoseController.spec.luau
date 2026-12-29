@@ -6,10 +6,12 @@ return function(T, Loader)
 
 	-- Cette méthode permet de monter une scène avec un seul combattant distant lorsqu'un test veut voir ce qu'il affiche.
 	-- `hook` : mouvement du bassin d'un combattant pendu à un hameçon (Client.HookedPrey).
-	local function scene(missing: { [string]: boolean }?, hook: CFrame?)
+	-- `rival` : place d'un autre combattant, à cette distance de lui (studs).
+	local function scene(missing: { [string]: boolean }?, hook: CFrame?, rival: number?)
 		local clock = 100
 		local step, draw
 		local parts = {}
+		local neighbour
 		local signal = { Connect = function() end }
 		local loader
 		loader = Loader.new({
@@ -80,7 +82,31 @@ return function(T, Loader)
 			AncestryChanged = signal,
 		}
 		loader.services.CollectionService.GetTagged = function()
-			return { model }
+			if not rival or not parts.HumanoidRootPart then
+				return { model }
+			end
+			local at = parts.HumanoidRootPart.Position + Vector3.new(rival, 0, 0)
+			neighbour = neighbour
+				or {
+					GetAttribute = function() end,
+					GetDescendants = function()
+						return {}
+					end,
+					DescendantAdded = signal,
+					FindFirstChild = function(_, name: string)
+						return if name == "HumanoidRootPart" then neighbour.root else nil
+					end,
+				}
+			neighbour.root = neighbour.root
+				or {
+					IsA = function()
+						return true
+					end,
+					CFrame = CFrame.new(),
+					Position = at,
+					AssemblyLinearVelocity = Vector3.new(),
+				}
+			return { neighbour, model }
 		end
 		if hook then
 			loader:require("src/client/HookedPrey").rootOf = function()
@@ -364,6 +390,20 @@ return function(T, Loader)
 				s.drift(-0.3, 0.05, 40)
 				T.expect(s.rest() < 0.5, "puis libre : " .. s.rest())
 			end
+		end)
+
+		T.it("n'inverse pas le sens d'un coup presque vertical sur un tremblement du réseau", function()
+			-- L'attaquant est derrière lui ; l'éjection monte, son corps affiché recule d'abord d'un rien
+			local s = scene(nil, nil, -2)
+			s.place(3)
+			s.advance(5)
+			s.attributes.CombatFreeze = "1:3"
+			s.attributes.CombatStun = "2:18"
+			s.advance(5)
+			s.drift(-0.06, 0.15, 1)
+			s.drift(0.03, 0.25, 8)
+			local gap = s.stateGap("Tumble", 12, { behind = true, air = true })
+			T.expect(gap < 6, "frappé de dos : " .. gap)
 		end)
 
 		T.it("ne cache pas ce qu'il fait après l'étourdissement, même si son corps affiché vole encore", function()
