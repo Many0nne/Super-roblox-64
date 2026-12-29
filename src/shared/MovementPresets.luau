@@ -17,7 +17,7 @@ export type Preset = {
 
 local MovementPresets = {
 	-- Ce que l'on compare, affiché avec le préréglage
-	title = "Appui bref gauche/droite",
+	title = "Réglage en place",
 	-- Préréglage appliqué au démarrage : le réglage en place (aucune stat remplacée)
 	default = "A",
 	-- Pour comparer des variantes : ajouter B, C… avec les stats qu'elles remplacent, par exemple
@@ -25,18 +25,8 @@ local MovementPresets = {
 	presets = {
 		{
 			id = "A",
-			label = "réglage actuel, longue glisse",
+			label = "réglage retenu",
 			overrides = {},
-		},
-		{
-			id = "B",
-			label = "pas plus court",
-			overrides = { dashReleaseDeceleration = 281.5 },
-		},
-		{
-			id = "C",
-			label = "petit pas",
-			overrides = { dashReleaseDeceleration = 1126 },
 		},
 	} :: { Preset },
 }

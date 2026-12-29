@@ -259,10 +259,11 @@ absent, c'est celui de la course lâchée.
 - **Piège :** les stats dérivées de `Fighter` qui imposent leur freinage (roulade, action, segment de coup, esquive)
   mettent `dashReleaseDeceleration` à 0, sinon une glisse en cours l'emporterait sur le leur.
 
-Préréglages à comparer (`P` en jeu), **choix de l'utilisateur en attente**. Distances depuis l'arrêt jusqu'à l'arrêt,
-simulation, identiques dans les deux sens ; « avant » est la colonne A.
+**Choisi en jeu par l'utilisateur le 2026-12-29 : B, 281,5 studs/s²**, parmi A (88, l'ancien), B et C (1126) ;
+les préréglages ont été retirés, la valeur est dans les stats du personnage (le Chud partage la table). Distances
+depuis l'arrêt jusqu'à l'arrêt, simulation, identiques dans les deux sens.
 
-| Appui | A : 88 (en place) | B : 281,5 | C : 1126 |
+| Appui | A : 88 (avant) | **B : 281,5 (retenu)** | C : 1126 (écarté) |
 |---|---|---|---|
 | 50 ms (3 ticks) | 11,9 studs, 0,53 s | 4,9 studs, 0,22 s | 2,6 studs, 0,10 s |
 | 83 ms (5) | 13,3, 0,57 s | 6,3, 0,25 s | 4,0, 0,13 s |
@@ -270,6 +271,9 @@ simulation, identiques dans les deux sens ; « avant » est la colonne A.
 | 166 ms (10) | 12,8, 0,55 s | 10,6, 0,42 s | 9,8, 0,38 s |
 | 233 ms (14, course) | 15,2, 0,63 s | 15,2, 0,63 s | 15,2, 0,63 s |
 | 500 ms (30) | 24,3, 0,90 s | 24,3, 0,90 s | 24,3, 0,90 s |
+
+**Pose à l'arrêt :** après un petit pas, le personnage se redresse sans tenir la pose de freinage (`docs/animations.md`,
+« Petit pas »).
 
 **Comparaison avec la référence.** Un appui de 5 images, aux valeurs relevées (départ à 54 unités tenu 6 images,
 freinage de course lâchée 1,875, 399 unités de haut), **si le relâchement freine aussitôt comme une course lâchée** :

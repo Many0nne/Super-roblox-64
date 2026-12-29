@@ -61,6 +61,7 @@ end
 -- `age` : secondes depuis que le déplacement en cours a commencé, plus grand que `elapsed` quand un coup l'a recouvert (un
 -- coup aérien fini pendant la montée d'un saut) ; la piste est reprise là où elle en serait, elle ne rejoue pas son début.
 -- `played` : position de lecture (secondes) de la piste en cours, pour laisser finir un mouvement qui ne se coupe pas.
+-- `brief` : le déplacement a été lancé puis relâché tôt, la variante courte de la piste d'entrée remplace celle-ci.
 -- Retourne nil pour un état sans animation.
 function AnimationPlayback.next(
 	set: AnimationSet,
@@ -72,7 +73,8 @@ function AnimationPlayback.next(
 	elapsed: number?,
 	backward: boolean?,
 	age: number?,
-	played: number?
+	played: number?,
+	brief: boolean?
 ): Step?
 	local entry = set.states[stateName]
 	if not entry then
@@ -96,6 +98,9 @@ function AnimationPlayback.next(
 		return nil
 	end
 	local lead = if from and entry.leads then entry.leads[from] else nil
+	if brief and lead and lead.brief then
+		lead = lead.brief
+	end
 	local leadName = if lead then (if backward and lead.backClip then lead.backClip else lead.clip) else nil
 	if lead and leadName and set.clips[leadName] and (elapsed or 0) < lead.duration then
 		local switch = leadName ~= playing
@@ -106,7 +111,7 @@ function AnimationPlayback.next(
 			switch = switch,
 			syncPhase = false,
 			restart = not switch and entered == true,
-			offset = 0,
+			offset = lead.offset or 0,
 		}
 	end
 	local name, clip = targetName, target
@@ -182,6 +187,16 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 			end
 			if lead.duration <= 0 or (lead.fade or 0) < 0 or (lead.release or 0) < 0 then
 				table.insert(problems, where .. " : durée ou fondu invalide")
+			end
+			local brief = lead.brief
+			if brief then
+				if not set.clips[brief.clip] then
+					table.insert(problems, where .. " : piste inconnue " .. tostring(brief.clip))
+				end
+				local negative = (brief.fade or 0) < 0 or (brief.release or 0) < 0 or (brief.offset or 0) < 0
+				if brief.duration <= 0 or negative then
+					table.insert(problems, where .. " : variante courte invalide")
+				end
 			end
 		end
 		for from, fade in entry.fadeFrom or {} do

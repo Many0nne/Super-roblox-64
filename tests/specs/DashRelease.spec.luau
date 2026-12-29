@@ -1,10 +1,9 @@
 -- Vérifie le freinage d'un départ de course relâché avant sa fin (dashReleaseDeceleration, issue #80) : distances
--- d'un appui bref sous chaque préréglage, dans les deux sens, et tout ce qui ne doit pas changer.
+-- d'un appui bref, dans les deux sens, et tout ce qui ne doit pas changer.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Movement = loader:require("src/shared/Movement")
 	local MovementConfig = loader:require("src/shared/MovementConfig")
-	local MovementPresets = loader:require("src/shared/MovementPresets")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local Characters = loader:require("src/shared/Characters")
 	local STAGE = loader:require("src/shared/Stages").Test
@@ -20,9 +19,12 @@ return function(T, Loader)
 	local WALK = { moveX = 1, run = false, jump = false, down = false }
 	local JUMP = { moveX = 0, run = false, jump = true, down = false }
 
-	-- Cette méthode permet de donner les stats du premier personnage sous un préréglage lorsqu'un test les compare.
-	local function preset(id: string)
-		return MovementPresets.apply(BASE, MovementPresets.find(id))
+	-- Cette méthode permet de donner les stats du premier personnage avec un autre freinage de départ relâché
+	-- lorsqu'un test le compare.
+	local function braking(deceleration: number)
+		local stats = table.clone(BASE)
+		stats.dashReleaseDeceleration = deceleration
+		return stats
 	end
 
 	-- Cette méthode permet de créer un combattant au repos au milieu du sol lorsqu'un scénario commence.
@@ -65,46 +67,33 @@ return function(T, Loader)
 	end
 
 	T.describe("Départ de course relâché", function()
-		T.it("donne les distances mesurées pour chaque préréglage, à l'identique dans les deux sens", function()
+		T.it("donne les distances mesurées du réglage retenu, à l'identique dans les deux sens", function()
 			-- Studs pour 50, 83, 116, 233 et 500 ms (docs/movement.md, « Appui bref »)
-			local expected = {
-				A = { 11.89, 13.30, 13.67, 15.15, 24.32 },
-				B = { 4.93, 6.33, 8.19, 15.15, 24.32 },
-				C = { 2.58, 3.99, 6.33, 15.15, 24.32 },
-			}
-			for id, distances in expected do
-				local stats = preset(id)
-				for index, held in { 3, 5, 7, 14, 30 } do
-					local where = string.format("%s, %d ticks", id, held)
-					T.expectNear(tap(stats, RIGHT, held), distances[index], 0.01, where)
-					T.expectNear(tap(stats, LEFT, held), -distances[index], 0.01, where .. " à gauche")
-				end
+			local distances = { 4.93, 6.33, 8.19, 15.15, 24.32 }
+			for index, held in { 3, 5, 7, 14, 30 } do
+				T.expectNear(tap(BASE, RIGHT, held), distances[index], 0.01, held .. " ticks")
+				T.expectNear(tap(BASE, LEFT, held), -distances[index], 0.01, held .. " ticks à gauche")
 			end
 		end)
 
-		T.it("va d'autant plus loin qu'on tient, sans reculer, pendant les préréglages B et C", function()
-			for _, id in { "B", "C" } do
-				local stats = preset(id)
-				for held = 2, stats.dashTicks do
-					T.expect(tap(stats, RIGHT, held) > tap(stats, RIGHT, held - 1), id .. " : " .. held .. " ticks")
-				end
+		T.it("va d'autant plus loin qu'on tient, sans reculer", function()
+			for held = 2, BASE.dashTicks do
+				T.expect(tap(BASE, RIGHT, held) > tap(BASE, RIGHT, held - 1), held .. " ticks")
 			end
 		end)
 
-		T.it("garde le comportement actuel quand la stat est absente, nulle ou égale à la course lâchée", function()
-			local zero = table.clone(BASE)
-			zero.dashReleaseDeceleration = 0
+		T.it("garde le freinage de la course quand la stat est absente, nulle ou égale à lui", function()
+			local same = braking(BASE.groundDeceleration)
 			for _, held in { 3, 5, 7, 13 } do
 				local script = { { RIGHT, held }, { NEUTRAL, 60 } }
-				expectSame(ABSENT, zero, script)
-				expectSame(ABSENT, preset("A"), script)
+				expectSame(ABSENT, braking(0), script)
+				expectSame(ABSENT, same, script)
 			end
 		end)
 
 		T.it("ne change ni la course, ni l'arrêt, ni le demi-tour, ni les sauts", function()
 			local run = BASE.dashTicks + 10
-			for _, id in { "B", "C" } do
-				local stats = preset(id)
+			for _, stats in { BASE, braking(1126) } do
 				expectSame(ABSENT, stats, { { RIGHT, run }, { NEUTRAL, 60 } })
 				expectSame(ABSENT, stats, { { RIGHT, run }, { LEFT, run }, { NEUTRAL, 60 } })
 				expectSame(ABSENT, stats, { { RIGHT, 5 }, { LEFT, 20 } })
@@ -115,7 +104,7 @@ return function(T, Loader)
 		end)
 
 		T.it("oublie le freinage dès une nouvelle direction, un saut ou l'arrêt", function()
-			local stats = preset("B")
+			local stats = BASE
 			local state = standing(stats)
 			for _ = 1, 5 do
 				state = Movement.step(state, RIGHT, stats, STAGE)
@@ -134,7 +123,8 @@ return function(T, Loader)
 		end)
 
 		T.it("laisse le freinage des coups et du bouclier à un combattant qui glisse encore", function()
-			local stats = preset("C")
+			-- Plus fort que le freinage des actions, pour les distinguer
+			local stats = braking(1126)
 			local character = table.clone(Characters.Novice)
 			character.movement = stats
 			local idle = { moveX = 0, run = false, jump = false, down = false }
