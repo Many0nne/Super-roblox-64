@@ -198,8 +198,8 @@ RISES = (
     ([(0.0, 0.0), (0.70, 0.98), (0.12, 1.28), (0.94, 2.26), (0.38, 2.56), (0.88, 3.24)], 0.54, (1.54, 1.00)),
 )
 # À l'impact (origine : la prise), sans charge puis à partir du palier 3
-SURGE = ([(-1.58, 1.70), (-0.84, 3.02), (0.06, 1.24), (0.74, 3.06)], 1.12, (2.70, 1.50))
-SURGE_FULL = ([(-1.96, 1.74), (-1.02, 3.52), (0.06, 1.30), (0.86, 3.54)], 1.28, (3.20, 1.80))
+SURGE = ([(0.0, 0.0), (0.88, 1.86), (-0.72, 1.72), (0.12, 3.36)], 1.34, (3.10, 1.72))
+SURGE_FULL = ([(0.0, 0.0), (0.96, 2.02), (-0.80, 1.86), (0.16, 3.70)], 1.48, (3.50, 1.94))
 
 
 # Courbe rouge portée sur le dos pendant la charge (origine : la prise, au départ de la courbe, qui tombe derrière lui).
@@ -268,6 +268,12 @@ def coal(c):
     c.plate([(0.62, -0.62), (0.94, -0.44), (0.80, -0.84)], "mark", "paper")
 
 
+# Traits de vitesse, derrière la chaise lancée (origine : au niveau de ses pieds, vers l'arrière).
+def speed(c):
+    for u, v, length in ((-0.30, 0.62, 1.30), (0.0, 0.10, 1.90), (-0.20, -0.44, 1.10), (-0.10, -1.10, 1.50)):
+        cord(c, [(u, v), (u - length / 2, v), (u - length, v)], 0.10)
+
+
 # Pièce -> dessin. Toutes attachées à la racine.
 DRAWN = {
     "Mouse": mouse,
@@ -290,6 +296,7 @@ DRAWN = {
     "Tube": tube_screen,
     "Cake": cake,
     "Coal": coal,
+    "Speed": speed,
 }
 
 

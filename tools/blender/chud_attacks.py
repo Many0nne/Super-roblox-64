@@ -97,9 +97,9 @@ RAM_WIND = show(hands({
     **FEET, "pf": -0.56, "pz": 1.20, "plean": 34, "clean": 40, "hnod": 2, "lf_f": -1.26, "lf_p": -46, "rf_y": 0.14, "rf_z": 0.90, "rf_p": -20,
 }, ra=(1.22, 2.30), la=(1.24, 2.06)), Chair=(2.62, 1.76, 0))
 RAM_HIT = show({
-    **FEET, "pf": -0.42, "pz": 2.16, "plean": 70, "clean": 52, "hnod": 74, "ra_sw": -104, "ra_el": 0, "la_sw": -88, "la_el": 0,
-    "rf_y": -1.56, "rf_z": 2.36, "rf_p": -112, "lf_y": -1.50, "lf_z": 2.00, "lf_p": -98,
-}, Chair=(-0.02, 1.76, 0))
+    **FEET, "pf": -0.40, "pz": 2.46, "plean": 64, "clean": 60, "hnod": 66, "ra_sw": -112, "ra_el": 0, "la_sw": -98, "la_el": 0,
+    "rf_y": -1.54, "rf_z": 2.20, "rf_p": -124, "lf_y": -1.44, "lf_z": 1.90, "lf_p": -116,
+}, Chair=(-0.06, 2.06, 20), Speed=(-2.30, 2.40, 0))
 RAM_FALL = show({
     **FEET, "pf": 0.44, "pz": 1.76, "plean": 104, "clean": 116, "hnod": 88, "ra_sw": -92, "ra_el": 0, "la_sw": -76, "la_el": 0,
     "rf_y": -0.62, "rf_z": 2.22, "rf_p": -130, "lf_y": -0.72, "lf_z": 1.86, "lf_p": -116,
@@ -177,8 +177,8 @@ SOAR_WIND = curves(hands({
     **FEET, "pf": -0.44, "pz": 0.64, "plean": 40, "clean": 66, "hnod": 34, "h_in": 0.20, "rf_f": -0.62, "rf_p": -14, "lf_f": 0.30,
 }, ra=(1.06, 0.62), la=(0.92, 0.56)), ("Rise",), (-30, (0, 0), BOTH))
 SOAR_HIT = curves(hands({
-    **FEET, "pf": 0.0, "pz": 1.58, "plean": -6, "clean": -8, "hnod": -44, "rf_f": -0.20, "rf_p": -44, "lf_f": 0.22, "lf_p": -36,
-}, ra=(0.34, 4.12), la=(0.18, 4.10)), ("Surge",), (0, (0.06, 0.62), BOTH))
+    **FEET, "pf": -0.46, "pz": 1.12, "plean": 2, "clean": 2, "hnod": -22, "rf_f": -0.90, "rf_p": -14, "lf_f": 0.32,
+}, ra=(0.54, 3.62), la=(0.38, 3.66)), ("Surge",), (2, (0.0, 0.04), BOTH))
 # Elle est partie : il la suit des yeux, puis tout retombe
 SOAR_GONE = {
     **FEET, "pf": -0.16, "pz": 1.10, "plean": -6, "clean": -10, "hnod": -52, "ra_sw": -34, "ra_el": 6, "la_sw": -14, "la_el": 6, "rf_f": -0.40, "lf_f": 0.36,
