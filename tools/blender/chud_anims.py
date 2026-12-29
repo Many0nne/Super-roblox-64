@@ -1,5 +1,6 @@
-# Les animations du Chud : très peu de dessins, tenus longtemps, sans rien entre deux (interpolation constante) ni pendant
-# une tenue. 1 image = 1 tick (60/s). Nombre de dessins et tenues : docs/characters.md, « Rythme du Chud ».
+# Les animations du Chud : des dessins tenus, sans rien entre deux (interpolation constante) ni pendant une tenue. Peu de
+# dessins et longues tenues pour les coups ; assez de dessins pour se lire comme un mouvement dans les déplacements.
+# 1 image = 1 tick (60/s). Règle complète : docs/characters.md, « Rythme du Chud ».
 # Conventions des poses : en tête de rigid_rig.py. Le corps reste dans le plan de combat : ni lacet, ni bras écartés.
 # Jetons : <pièce>_f, _h (avance et hauteur du bas de la pile), _r (bascule en degrés, négative vers l'avant), _on (visible).
 import math
@@ -24,20 +25,6 @@ class FlatRig(Rig):
             attach(prop, rot("X", g(prop + "_r")), Vector((0, g(prop + "_f"), g(prop + "_h", model.ROOT_Z) - model.ROOT_Z)))
         world["Head"] = Matrix.Translation(world["UpperTorso"].to_3x3() @ Vector((0, 0, -g("h_in")))) @ world["Head"]
         attach("Tear", world["Head"].to_3x3())
-
-    # Cette méthode permet de lever la main droite jusqu'à la branche des lunettes lorsqu'une pose les remonte. `short` :
-    # ce qui manque au bout des doigts pour atteindre la charnière (studs).
-    def touch_glasses(self, pose, version="A", short=0.0):
-        world = self.solve(pose)
-        target = world["Head"].translation + world["Head"].to_3x3() @ (Vector((0, *model.HINGE[version])) - self.pivot["Head"])
-        away = target - world["RightUpperArm"].translation
-        upper = model.SHOULDER[1] - model.ELBOW_Z + 0.58 * pose["ra_st"]
-        lower = model.ELBOW_Z - model.WRIST_Z + 0.42 * pose["ra_st"] + model.FINGERS
-        length = min(away.length - short, upper + lower - 0.002)
-        bend = math.pi - math.acos((upper**2 + lower**2 - length**2) / (2 * upper * lower))
-        inside = math.acos((upper**2 + length**2 - lower**2) / (2 * upper * length))
-        aim = math.atan2(away.y, -away.z)
-        return {**pose, "ra_sw": math.degrees(aim - inside), "ra_el": math.degrees(bend)}
 
     # Cette méthode permet de poser l'armature et de cacher les accessoires absents (os réduit à rien) lorsqu'on rend ou
     # enregistre une image. Dans le jeu, cette visibilité se pilotera par la transparence (rig.json, « props »).
@@ -74,16 +61,11 @@ STANCE = {
     "ra_sw": -8, "ra_el": 92, "ra_wr": 8, "la_sw": 26, "la_el": 78, "la_wr": 6,
     "rf_f": -0.34, "lf_f": 0.30,
 }
-# Contraste : il n'en peut plus. Cambré, bras jetés au ciel, tête renversée, jambes écartées
-FED_UP = {
-    **FEET,
-    "pf": 0.06, "pz": 1.14, "plean": -10, "clean": -26, "hnod": -34,
-    "ra_sw": -116, "ra_el": -8, "ra_wr": 30, "la_sw": 118, "la_el": 22, "la_wr": -20,
-    "rf_f": -0.62, "lf_f": 0.72, "lf_p": 0,
-}
-# Il remonte ses lunettes : tête rentrée, bout des doigts sur la branche, l'autre main sur la hanche (coude dans le dos)
-GLASSES = RIG.touch_glasses(but(STANCE, pz=1.20, pf=-0.10, clean=20, hnod=14, la_sw=-68, la_el=104, ra_wr=0, ra_st=0.15, h_in=0.12), short=0.06)
-IDLE = [(28, STANCE), (26, FED_UP), (28, STANCE), (26, GLASSES)]
+# Repos : il s'affaisse (épaules, puis tête, bras qui pendent), puis se redresse d'un soupir. Une respiration, aucun geste
+SINK = but(STANCE, pz=1.34, pf=-0.06, clean=25, hnod=18, ra_sw=-4, ra_el=54, la_sw=20, la_el=46)
+SLUMP = but(STANCE, pz=1.26, pf=-0.12, plean=8, clean=38, hnod=36, ra_sw=4, ra_el=14, ra_wr=0, la_sw=14, la_el=12, la_wr=0)
+INHALE = but(STANCE, pz=1.40, pf=-0.02, plean=0, clean=6, hnod=-6, ra_sw=-14, ra_el=74, la_sw=16, la_el=66)
+IDLE = [(28, STANCE), (8, SINK), (36, SLUMP), (14, INHALE)]
 
 
 # Cette méthode permet d'échanger la gauche et la droite d'une pose lorsque la seconde foulée reprend la première.
@@ -92,21 +74,21 @@ def swapped(pose):
     return {**{pairs.get(k[:3], k[:3]) + k[3:]: v for k, v in pose.items()}, **FEET}
 
 
-# Une foulée en deux dessins opposés : grand écart en l'air, puis ramassé sur le pied qui reçoit. Pendant la tenue au sol, le
-# pied avance avec le corps : à cette vitesse, un dessin tenu glisse forcément (mesuré par build_chud.py).
-LEAP = {
-    **FEET,
-    "pf": 0.0, "pz": 1.86, "plean": 2, "clean": -8, "hnod": -20,
-    "lf_y": 1.10, "lf_z": 1.72, "lf_p": 30, "rf_y": -1.10, "rf_z": 1.60, "rf_p": -96,
-    "ra_sw": 88, "ra_el": 10, "ra_wr": -50, "la_sw": -96, "la_el": 14, "la_wr": 50,
-}
-LAND = {
-    **FEET,
-    "pf": -0.10, "pz": 0.84, "plean": 24, "clean": 56, "hnod": 30,
-    "lf_f": 0.16, "lf_p": 0, "rf_y": -0.52, "rf_z": 0.70, "rf_p": -70,
-    "ra_sw": -34, "ra_el": 100, "ra_wr": 0, "la_sw": -10, "la_el": 96, "la_wr": 0,
-}
-STEP = [(5, LEAP), (4, LAND)]
+# Une foulée, pied gauche au sol : réception, poussée, envol, retombée. Entre les deux premières, le point d'appui recule
+# d'exactement deux ticks de course.
+CONTACT_TICKS = 2
+STEP = [
+    # Réception : tout le corps s'écrase, la tête plonge
+    (CONTACT_TICKS, {**FEET, "pf": 0.0, "pz": 1.22, "plean": 12, "clean": 34, "hnod": 20, "lf_f": 0.54, "lf_p": 0, "rf_y": -0.74, "rf_z": 0.92, "rf_p": -80,
+         "ra_sw": 70, "ra_el": 30, "ra_wr": -60, "la_sw": -62, "la_el": 14, "la_wr": 40}),
+    (2, {**FEET, "pf": 0.02, "pz": 1.38, "plean": 10, "clean": 24, "hnod": 4, "lf_f": 0.54 - CONTACT_TICKS * RUN_SPEED / 60, "lf_p": -28, "rf_y": 0.40, "rf_z": 0.94, "rf_p": -14,
+         "ra_sw": 20, "ra_el": 70, "ra_wr": -30, "la_sw": 20, "la_el": 74, "la_wr": -30}),
+    # Envol : jambes en grand écart, tête en arrière, un bras au ciel et l'autre loin derrière, poignets mous
+    (3, {**FEET, "pf": 0.04, "pz": 1.66, "plean": 0, "clean": 2, "hnod": -20, "lf_y": -0.90, "lf_z": 1.06, "lf_p": -84, "rf_y": 0.92, "rf_z": 1.30, "rf_p": 34,
+         "ra_sw": -86, "ra_el": 24, "ra_wr": 50, "la_sw": 76, "la_el": 22, "la_wr": -70}),
+    (2, {**FEET, "pf": 0.02, "pz": 1.50, "plean": 4, "clean": 12, "hnod": -8, "lf_y": -0.90, "lf_z": 1.22, "lf_p": -96, "rf_y": 0.88, "rf_z": 0.76, "rf_p": 30,
+         "ra_sw": -74, "ra_el": 16, "ra_wr": 40, "la_sw": 64, "la_el": 26, "la_wr": -60}),
+]
 RUN = STEP + [(n, swapped(pose)) for n, pose in STEP]
 
 
@@ -128,14 +110,54 @@ def place(**props):
     return pose
 
 
-# Charge : la pile dans les bras, posée sur les avant-bras. Un seul dessin : la pile qui grandit fait toute l'animation
+# Cette méthode permet de retirer les étages que la charge n'a pas atteints lorsqu'un smash part après `ticks` de charge.
+def at_level(pose, ticks):
+    missing = {prop + "_on": 0 for start, prop in LEVELS if ticks < start}
+    return {**pose, **missing}
+
+
+# Cette méthode permet de poser la pile sur les mains lorsqu'il la porte : le coin arrière du bas suit les poignets, la pile
+# bascule de `r` degrés (positif : vers lui).
+def carried(pose, r):
+    world = RIG.solve(pose)
+    hands = (world["RightHand"].translation + world["LeftHand"].translation) / 2
+    c, s = math.cos(math.radians(r)), math.sin(math.radians(r))
+    return {**pose, **pile(hands.y + 0.94 * c, hands.z - 0.04 + 0.94 * s, r)}
+
+
+# Charge : une piste de 60 images, la durée maximale dans le jeu. Pieds plantés ; à chaque palier la pile grandit, il force
+# davantage et change de dessin plus vite.
 HUG = {
     **FEET,
-    "pf": -0.34, "pz": 1.26, "plean": -6, "clean": -4, "hnod": -4,
+    "pf": -0.28, "pz": 1.27, "plean": -4, "clean": -2, "hnod": -2,
     "ra_sw": 12, "ra_el": 74, "ra_wr": 8, "la_sw": 20, "la_el": 68, "la_wr": 8,
-    "rf_f": -0.76, "lf_f": 0.32, **pile(1.18, 1.46, 0, -1.2),
+    "rf_f": -0.76, "lf_f": 0.32,
 }
-CHARGE = [(LEVELS[1][0], HUG)]
+# Palier 1 : léger rebond des genoux
+EASY = [carried(HUG, 0), carried(but(HUG, pz=1.19, clean=2, hnod=2), 0)]
+# Palier 2 : il ploie sous le poids, se redresse
+HEAVY = [
+    carried(but(HUG, pz=1.06, plean=4, clean=18, hnod=16, ra_sw=2, ra_el=72, la_sw=10, la_el=66), -5),
+    carried(but(HUG, pz=1.26, plean=-8, clean=-10, hnod=-10, ra_sw=16, ra_el=76, la_sw=24, la_el=70), 4),
+]
+# Palier 3 : genoux qui flageolent, dos qui se cambre, pile qui penche
+BUCKLING = [
+    carried(but(HUG, pf=-0.44, pz=1.10, plean=-18, clean=-28, hnod=-22, ra_sw=20, ra_el=78, la_sw=28, la_el=72), 11),
+    carried(but(HUG, pf=-0.12, pz=0.96, plean=8, clean=14, hnod=18, ra_sw=8, ra_el=70, la_sw=16, la_el=64), -8),
+]
+# Palier 4 : tout le corps force, la pile oscille
+STRAINING = [
+    carried(but(HUG, pf=-0.56, pz=0.98, plean=-28, clean=-42, hnod=-36, ra_sw=24, ra_el=80, la_sw=32, la_el=74), 18),
+    carried(but(HUG, pf=-0.02, pz=0.86, plean=16, clean=30, hnod=34, h_in=0.10, ra_sw=10, ra_el=66, la_sw=18, la_el=60), -12),
+    carried(but(HUG, pf=-0.30, pz=1.22, plean=-6, clean=-14, hnod=8, h_in=0.14, ra_sw=34, ra_el=66, la_sw=42, la_el=60), 6),
+]
+EFFORT = [
+    (8, EASY[0]), (7, EASY[1]),
+    (5, HEAVY[0]), (5, HEAVY[1]), (5, HEAVY[0]),
+    (4, BUCKLING[0]), (4, BUCKLING[1]), (4, BUCKLING[0]), (3, BUCKLING[1]),
+    (3, STRAINING[0]), (3, STRAINING[1]), (3, STRAINING[2]), (3, STRAINING[0]), (3, STRAINING[1]),
+]
+CHARGE = [(ticks, at_level(pose, sum(t for t, _ in EFFORT[:i]))) for i, (ticks, pose) in enumerate(EFFORT)]
 
 # Préparation : la pile hissée loin derrière la tête, corps cambré, jambe avant lancée
 HOIST = {
@@ -164,10 +186,13 @@ BROKE = {
 SMASH = [(STARTUP, HOIST), (ACTIVE + 15, SHOVE), (RECOVERY - 15, BROKE)]
 
 TRACKS = {"Idle": IDLE, "Run": RUN, "SmashForwardCharge": CHARGE, "SmashForward": SMASH}
-# Nombre de dessins différents au plus par piste, et tenue la plus courte admise au repos : le rythme du personnage
-DRAWINGS = {"Idle": 3, "Run": 4, "SmashForwardCharge": 1, "SmashForward": 4}
-IDLE_HOLD = (24, 30)
-LOOPS = {"Idle": True, "Run": True, "SmashForwardCharge": True, "SmashForward": False}
+# Nombre de dessins différents par piste (au moins, au plus) : peu pour un coup, assez pour un déplacement
+DRAWINGS = {"Idle": (3, 4), "Run": (8, 8), "SmashForwardCharge": (8, 9), "SmashForward": (3, 4)}
+# Pistes qui avancent : vitesse au sol (studs/s) à laquelle le pied posé ne glisse pas
+GROUND_SPEEDS = {"Run": RUN_SPEED}
+# Durée d'une boucle de repos (images)
+IDLE_LENGTH = (72, 96)
+LOOPS = {"Idle": True, "Run": True, "SmashForwardCharge": False, "SmashForward": False}
 
 
 # Cette méthode permet d'obtenir les instants où une piste change de dessin lorsqu'on n'enregistre que ceux-là.
@@ -191,9 +216,3 @@ def drawings(name):
 # Cette méthode permet d'obtenir les poses d'une piste, une par image, lorsqu'on la mesure ou la rend.
 def clip(name):
     return [pose for ticks, pose in TRACKS[name] for _ in range(ticks)]
-
-
-# Cette méthode permet de retirer les étages que la charge n'a pas atteints lorsqu'un smash part après `ticks` de charge.
-def at_level(pose, ticks):
-    missing = {prop + "_on": 0 for start, prop in LEVELS if ticks < start}
-    return {**pose, **missing}

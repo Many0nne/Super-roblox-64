@@ -125,21 +125,30 @@ console à cristaux liquides. Rien n'est branché dans le jeu.
 
 ### Rythme du Chud
 
-Règle pour toutes ses pistes, mesurée sur Mr. Game & Watch (Smash Ultimate) : très peu de dessins, tenus longtemps.
+Des dessins tenus, sans rien entre deux. Le principe vient de Mr. Game & Watch (Smash Ultimate), corrigé par le retour de
+l'utilisateur (2026-12-29) : **peu de dessins et longues tenues pour les coups, assez de dessins pour se lire comme un
+mouvement dans les déplacements**.
 
 | Piste | Dessins | Tenues (images) |
 |---|---|---|
-| Coup | 3 ou 4 : une préparation, un impact, un ou deux retours | la préparation et l'impact couvrent toute leur phase ; l'impact reste figé 10 à 15 images après la fenêtre active |
-| Charge d'un smash | 1 | rien ne tremble : l'accessoire qui grandit fait l'animation |
-| Repos | 3 : pose de base, contraste, geste ; la base revient entre les deux autres | 24 à 30 |
-| Course | 4 par cycle, deux silhouettes opposées par foulée | 4 à 5 |
+| Coup | 3 ou 4 : une préparation, un impact, un ou deux retours | l'impact reste figé 10 à 15 images après la fenêtre active |
+| Charge d'un smash | 2 ou 3 par palier | 8, puis 5, 4 et 3 : **l'effort monte avec l'accessoire**, en ampleur et en cadence |
+| Repos | 3 ou 4 : une respiration | boucle de 1,2 à 1,6 s |
+| Course | 8 | 2 ou 3 |
 
-- Aucun dessin intermédiaire, et **rien ne bouge pendant une tenue**.
-- D'un dessin à l'autre, la silhouette change d'au moins 25 % (part des pixels qui diffèrent dans la réunion des deux).
-- Chaque dessin se comprend seul, en noir : une ligne de force, des membres détachés du corps. Seule exception connue, les
-  lunettes au repos : le bras, trop court, reste devant la tête et ne se lit qu'en couleur.
-- `build_chud.py` échoue si une piste dépasse son nombre de dessins (`DRAWINGS`), si une tenue du repos sort de 24 à 30
-  images, si quelque chose bouge pendant une tenue ou si un changement de dessin est trop faible.
+- Rien ne bouge pendant une tenue.
+- **Aucun geste sans référence au mème ou sans fonction évidente.** On doit comprendre ce qu'il fait sans explication.
+- Chaque dessin se comprend seul, en noir : une ligne de force, des membres détachés du corps.
+- Pour un coup, la silhouette change d'au moins 25 % d'un dessin à l'autre (part des pixels qui diffèrent dans la réunion
+  des deux) ; 10 % pour les autres pistes.
+- `build_chud.py` contrôle tout cela : nombre de dessins (`DRAWINGS`), durée du repos, cadence et ampleur de la charge.
+
+Pistes rejetées par l'utilisateur (2026-12-29), à ne pas refaire :
+
+- course à 4 dessins : « alterne entre deux images, on dirait pas qu'il court, pas assez de frames » ;
+- charge sur un seul dessin : « il bouge littéralement pas, alors que le smash devient de plus en plus fort » ;
+- repos avec bras au ciel et lunettes remontées : « je comprends pas ce qu'il est supposé faire, il n'y a pas de
+  référence ».
 
 ### Fabriquer
 
@@ -178,12 +187,14 @@ pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limit
 | Triangles du corps, tête A / tête B | 5 048 / 5 560 | 6 000 (plus que les 2 500 visés : chaque trait est un volume) |
 | Triangles des accessoires | 3 412 | aucune |
 | Endroits où un aplat clair touche le fond sans trait, toutes poses, des deux côtés | 0 | 0 |
-| `Idle` | 108 images, 3 dessins : garde 28, « j'en peux plus » 26, garde 28, lunettes 26 | 3 dessins, 24 à 30 images |
-| `Run` | 18 images, 4 dessins : grand écart 5, ramassé 4, puis l'autre pied ; `groundSpeed` 24 | 4 dessins |
-| `Run`, recul du pied pendant la tenue au sol (4 images) | 1,2 stud, accepté : un dessin tenu glisse à cette vitesse | 1,6 (5 images) |
-| `SmashForwardCharge` | 1 dessin ; étages aux ticks 0, 15, 30, 45 | 1 dessin, 3 paliers au moins |
+| `Idle` | 86 images, 4 dessins : garde 28, épaules qui tombent 8, tête basse 36, soupir 14 | 3 ou 4 dessins, 72 à 96 images |
+| `Run` | 18 images, 8 dessins, `groundSpeed` 24 | 8 dessins |
+| `Run`, écart du point d'appui d'un dessin au suivant / recul pendant une tenue | 0,004 / 0,40 stud | 0,02 / 0,42 |
+| `SmashForwardCharge` | 60 images (la durée maximale dans le jeu), 9 dessins ; paliers aux ticks 0, 15, 30, 45 | 8 ou 9 dessins |
+| Charge, images par dessin, palier par palier | 7,5 / 5 / 3,8 / 3 | en baisse à chacun |
+| Charge, trajet de la tête d'un dessin au suivant | 0,19 / 1,14 / 1,99 / 2,5 stud | + 20 % à chacun |
 | Surface de la pile par palier | 1,1 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |
-| `SmashForward` | 3 dessins : préparation 15, impact 3 + 15, effondrement 15 | 4 dessins, 15 / 3 / 30 imposé |
+| `SmashForward` | 3 dessins : préparation 15, impact 3 + 15, effondrement 15 | 3 ou 4 dessins, 15 / 3 / 30 imposé |
 | Avant de la silhouette à l'impact, pleine charge et sans charge | 5,52 studs, maximum de la piste | 4,7 au moins |
 | Zone avancée couverte à l'impact, pleine charge / sans charge | 70 % / 53 % | 64 % / 40 % |
 | Sans charge, impact | un seul volume tenant au corps, plus 2 jetons détachés | 3 détachés au plus |
@@ -193,9 +204,9 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 
 | Passage | Changement |
 |---|---|
-| Garde ↔ « j'en peux plus » / garde ↔ lunettes | 78 % / 35 % |
-| Grand écart ↔ ramassé | 93 % |
-| Charge → préparation | 87 % |
+| Repos, d'un dessin au suivant | 32 à 75 % |
+| Course, d'un dessin au suivant | 51 à 75 % |
+| Charge → préparation | 94 % |
 | Préparation → impact | 98 % |
 | Impact → effondrement | 70 % |
 | Effondrement → garde | 95 % |
@@ -213,8 +224,8 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 - **Noir qui dépasse :** un trait sous une feuille plus petite que lui laisse un arc parasite (épaule, manche). Le
   contrôle de contour ne le voit pas : regarder la planche `modele`, lignes « pli ».
 - **Larme :** gardée dans le verre, elle passe pour un iris bleu à la taille du jeu. Elle doit couler sous la monture.
-- **Appui en course :** pose tenue, le pied avance avec le corps (0,4 stud par image). C'est assumé : ne pas ajouter de
-  dessins pour l'éviter, la course redeviendrait une animation fluide échantillonnée.
-- **Dessins de trop :** la première version (10 poses au smash, 12 au repos, 8 en course) a été rejetée pour cette raison.
-- **Bras courts, grosse tête :** à l'impact, basculer la tête en arrière, sinon elle couvre les mains. Au repos, la main
-  n'atteint la branche des lunettes que tête rentrée et bras étiré (`touch_glasses`) ; plus bas, on croit qu'il s'essuie.
+- **Appui en course :** pose tenue, le pied avance avec le corps. Tenir une pose d'appui 2 ticks au plus, et reculer le
+  pied d'exactement `ticks × 0,4` stud à la suivante.
+- **Charge :** les mains portent la pile (`carried` la recalcule depuis les poignets). Déplacer la pile à la main la
+  détache dès que la pose change.
+- **Bras courts, grosse tête :** à l'impact, basculer la tête en arrière, sinon elle couvre les mains.

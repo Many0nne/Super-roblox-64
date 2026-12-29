@@ -163,7 +163,7 @@ def reach_of(kind):
     return round(Y0 + columns[0] * STEP, 2), round(Y0 + columns[-1] * STEP, 2)
 
 
-# Contour : chaque pose des quatre pistes, des deux côtés, corps seul puis avec les jetons ; planéité au passage
+# Contour : chaque dessin de chaque piste, des deux côtés, corps seul puis avec les jetons ; planéité au passage
 holes, tilt, crossed, moved = {}, 0.0, 0, 0.0
 for name in anims.TRACKS:
     show(name)
@@ -186,7 +186,7 @@ for name in anims.TRACKS:
             if count:
                 holes[f"{name} {frame} {'droite' if side > 0 else 'gauche'}"] = count
 
-# Rythme : rien ne bouge pendant une tenue, et la silhouette change beaucoup d'un dessin au suivant (part des pixels qui
+# Rythme : rien ne bouge pendant une tenue, et la silhouette change nettement d'un dessin au suivant (part des pixels qui
 # diffèrent dans la réunion des deux silhouettes). Le smash enchaîne sur la charge et rend la main au repos.
 ink = {}
 for name in anims.TRACKS:
@@ -210,29 +210,36 @@ for name in anims.TRACKS:
     count = len(anims.TRACKS[name])
     pairs = [(i, (i + 1) % count) for i in range(count if anims.LOOPS[name] else count - 1)] if count > 1 else []
     changes[name] = [change((name, a), (name, b)) for a, b in pairs]
-changes["charge -> SmashForward"] = change(("SmashForwardCharge", 0), ("SmashForward", 0))
+changes["charge -> SmashForward"] = change(("SmashForwardCharge", len(anims.TRACKS["SmashForwardCharge"]) - 1), ("SmashForward", 0))
 changes["SmashForward -> Idle"] = change(("SmashForward", len(anims.TRACKS["SmashForward"]) - 1), ("Idle", 0))
 
-# Course : place du pied posé dans le monde, dessin par dessin. Tenu, il avance avec le corps (recul admis, imprimé) ; si le
-# même pied reste posé au dessin suivant, il doit retomber au même point
-show("Run")
-slips, jumps, lowest, before = [], [], 9, {}
-for index, (start, _) in enumerate(anims.keys("Run")[0]):
-    scene.frame_set(start)
-    ticks, down = anims.TRACKS["Run"][index][0], {}
-    for side in ("Left", "Right"):
-        bone = rig.pose.bones[side + "Foot"]
-        world = bone.matrix @ bone.bone.matrix_local.inverted()
-        low = min((world @ Vector((0, y, z))).z for y, z in model.SOLE)
-        lowest = min(lowest, low)
-        if low < 0.02:
-            # Point de contact : l'avant de la plante, sur lequel le pied roule
-            down[side] = (world @ Vector((0, 0.42, 0))).y + start * anims.RUN_SPEED / 60
-            slips.append(((ticks - 1) * anims.RUN_SPEED / 60, ticks))
-            if side in before:
-                jumps.append(abs(down[side] - before[side]))
-    before = down
-tracks["Run"].update(groundSpeed=anims.RUN_SPEED, contactTicks=max(t for _, t in slips), slipWhileHeld=round(max(s for s, _ in slips), 3), slipBetweenPoses=round(max(jumps, default=0), 4), lowestFoot=round(lowest, 3))
+
+
+# Cette méthode permet de suivre le pied posé dans le monde, dessin par dessin, lorsqu'une piste avance à `speed` studs/s.
+# Tenu, il avance avec le corps (recul imprimé) ; s'il reste posé au dessin suivant, il doit retomber au même point.
+def footing(name, speed):
+    show(name)
+    slips, jumps, lowest, before = [], [], 9, {}
+    for index, (start, _) in enumerate(anims.keys(name)[0]):
+        scene.frame_set(start)
+        ticks, down = anims.TRACKS[name][index][0], {}
+        for side in ("Left", "Right"):
+            bone = rig.pose.bones[side + "Foot"]
+            world = bone.matrix @ bone.bone.matrix_local.inverted()
+            low = min((world @ Vector((0, y, z))).z for y, z in model.SOLE)
+            lowest = min(lowest, low)
+            if low < 0.02:
+                # Point de contact : l'avant de la plante, sur lequel le pied roule
+                down[side] = (world @ Vector((0, 0.42, 0))).y + start * speed / 60
+                slips.append((ticks - 1) * speed / 60)
+                if side in before:
+                    jumps.append(abs(down[side] - before[side]))
+        before = down
+    tracks[name].update(groundSpeed=speed, slipWhileHeld=round(max(slips), 3), slipBetweenPoses=round(max(jumps, default=0), 4), lowestFoot=round(lowest, 3))
+
+
+for name, speed in anims.GROUND_SPEEDS.items():
+    footing(name, speed)
 
 # Smash : étendue de la silhouette et zone couverte, pose par pose, à pleine charge et sans charge
 show("SmashForward")
@@ -250,15 +257,27 @@ wind = min((r for r in rows if r["frame"] < anims.STARTUP), key=lambda r: r["bod
 after = next(f for f, _ in anims.keys("SmashForward")[0] if f > anims.STARTUP)
 tracks["SmashForward"].update(rows=rows)
 
-# Charge : surface de la pile à chaque palier
+# Charge, palier par palier : surface de la pile, cadence, et trajet du milieu de la tête d'un dessin au suivant (l'effort
+# doit se voir sans regarder la pile). Pieds plantés, pile d'un seul tenant avec le corps.
 show("SmashForwardCharge")
-scene.frame_set(0)
-levels = []
-for count in range(1, len(anims.LEVELS) + 1):
-    kind = raster([prop for _, prop in anims.LEVELS[:count]], 1)
-    top = np.nonzero((kind > 0).any(axis=1))[0][-1]
-    levels.append({"from": anims.LEVELS[count - 1][0], "area": round(float((kind > 0).sum()) * STEP**2, 2), "top": round(Z0 + top * STEP, 2), "extent": reach_of(kind)})
-tracks["SmashForwardCharge"]["levels"] = levels
+levels, feet, loose = [], [], 0
+starts = [tick for tick, _ in anims.LEVELS] + [anims.CHARGE_MAX]
+drawn = anims.keys("SmashForwardCharge")[0]
+for low, high in zip(starts, starts[1:]):
+    inside = [i for i, (frame, _) in enumerate(drawn) if low <= frame < high]
+    skull = []
+    for i in inside:
+        scene.frame_set(drawn[i][0])
+        skull.append(rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted() @ Vector((0, model.NECK[0] + 0.4, model.NECK[1] + 1.4)))
+    moves = [(a - b).length for a, b in zip(skull, skull[1:])]
+    scene.frame_set(low)
+    levels.append({"from": low, "area": round(float((raster(model.CHIPS, 1) > 0).sum()) * STEP**2, 2), "drawings": len(inside), "ticksPerDrawing": round((high - low) / len(inside), 1), "headTravel": round(sum(moves) / len(moves), 2)})
+for frame, _ in drawn:
+    scene.frame_set(frame)
+    feet.append([list(row) for part in ("LeftFoot", "RightFoot") for row in rig.pose.bones[part].matrix])
+    loose = max(loose, len(volumes(raster(model.JOINTS, 1))) - 1)
+planted = float(np.abs(np.array(feet) - np.array(feet[0])).max())
+tracks["SmashForwardCharge"].update(levels=levels, feetMove=round(planted, 5), looseChips=loose)
 
 joints = {name: list(model.JOINTS[name][2]) for name in model.BODY}
 CHECKS = {
@@ -270,11 +289,15 @@ CHECKS = {
     "corps toujours dans le plan": tilt < 1e-5,
     "contour sans trou": not holes,
     "durées 15 / 3 / 30, impact figé pendant toute la fenêtre active": tracks["SmashForward"]["frames"] == 48 and rows[1]["frame"] == anims.STARTUP and after >= anims.STARTUP + anims.ACTIVE,
-    "nombre de dessins par piste": all(tracks[name]["drawings"] <= most for name, most in anims.DRAWINGS.items()) and set(anims.DRAWINGS) == set(anims.TRACKS),
-    "repos : dessins tenus 24 à 30 images": all(anims.IDLE_HOLD[0] <= ticks <= anims.IDLE_HOLD[1] for ticks in tracks["Idle"]["holds"]),
+    "nombre de dessins par piste": set(anims.DRAWINGS) == set(anims.TRACKS) and all(least <= tracks[name]["drawings"] <= most for name, (least, most) in anims.DRAWINGS.items()),
+    "repos : boucle de 1,2 à 1,6 s": anims.IDLE_LENGTH[0] <= tracks["Idle"]["frames"] <= anims.IDLE_LENGTH[1],
     "rien ne bouge pendant une tenue": moved < 1e-6,
-    "silhouette : 25 % de changement au moins à chaque dessin": all(c >= 0.25 for value in changes.values() for c in (value if isinstance(value, list) else [value])),
-    "larme : seulement dans l'effondrement": [i for i, (_, pose) in enumerate(anims.TRACKS["SmashForward"]) if pose.get("Tear_on")] == [len(anims.TRACKS["SmashForward"]) - 1] and not anims.RIG.tear and not any(pose.get("Tear_on") for name in ("Idle", "Run", "SmashForwardCharge") for _, pose in anims.TRACKS[name]),
+    "coup : 25 % de silhouette changée au moins à chaque dessin": min(*changes["SmashForward"], changes["charge -> SmashForward"], changes["SmashForward -> Idle"]) >= 0.25,
+    "autres pistes : 10 % au moins": all(c >= 0.10 for name in anims.TRACKS for c in changes[name]),
+    "charge : 60 images, un changement de dessin à chaque palier": tracks["SmashForwardCharge"]["frames"] == anims.CHARGE_MAX and {tick for tick, _ in anims.LEVELS} <= {frame for frame, _ in drawn},
+    "charge : cadence et amplitude croissantes": all(b["ticksPerDrawing"] < a["ticksPerDrawing"] and b["headTravel"] > a["headTravel"] * 1.2 for a, b in zip(levels, levels[1:])),
+    "charge : pieds plantés, pile tenue": planted < 1e-4 and loose == 0,
+    "larme : seulement dans l'effondrement": [i for i, (_, pose) in enumerate(anims.TRACKS["SmashForward"]) if pose.get("Tear_on")] == [len(anims.TRACKS["SmashForward"]) - 1] and not anims.RIG.tear and not any(pose.get("Tear_on") for name in anims.TRACKS if name != "SmashForward" for _, pose in anims.TRACKS[name]),
     "impact : plus grande extension de la piste": all(impact[k]["extent"][1] >= max(r[k]["extent"][1] for r in rows) for k in ("full", "quick")),
     "impact : silhouette jusqu'à 4,7 studs devant": min(impact[k]["extent"][1] for k in ("full", "quick")) >= 4.7,
     "armement : corps 0,9 stud plus en arrière qu'à l'impact": impact["body"][0] - wind["body"][0] >= 0.9,
@@ -283,10 +306,9 @@ CHECKS = {
     "masse d'un seul volume avec le corps": len(impact["quick"]["volumes"]) <= 4 and all(v < 0.5 for v in impact["quick"]["volumes"][1:]),
     "zone proche couverte à 60 %": impact["quick"]["zones"][1] >= 0.60,
     "au moins trois paliers, 20 % de surface en plus à chacun": len(levels) >= 3 and all(b["area"] >= a["area"] * 1.2 for a, b in zip(levels, levels[1:])),
-    "pied posé : revient au même point d'une pose à l'autre": tracks["Run"]["slipBetweenPoses"] <= 0.02,
-    # Le pied glisse avec le dessin tenu : c'est le style. La limite empêche d'allonger la tenue au sol
-    "pied posé : tenue de 5 ticks au plus, 1,6 stud de recul": tracks["Run"]["contactTicks"] <= 5 and tracks["Run"]["slipWhileHeld"] <= 1.62,
-    "pieds au-dessus du sol": lowest >= -0.01,
+    "pied posé : revient au même point d'une pose à l'autre": all(tracks[name]["slipBetweenPoses"] <= 0.02 for name in anims.GROUND_SPEEDS),
+    "pied posé : 0,42 stud de recul au plus pendant une tenue": all(tracks[name]["slipWhileHeld"] <= 0.42 for name in anims.GROUND_SPEEDS),
+    "pieds au-dessus du sol": all(tracks[name]["lowestFoot"] >= -0.01 for name in anims.GROUND_SPEEDS),
     "jambes à portée": not any(t["overReach"] for t in tracks.values()),
     "jetons d'un même plan sans recouvrement": crossed <= 3,
 }

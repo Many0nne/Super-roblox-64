@@ -66,8 +66,6 @@ JOINTS["Tear"] = ("TearJoint", "Head", (0, *NECK))
 # Semelle vue de profil, de l'arrière vers la pointe (y, z depuis le sol)
 SOLE = [(-0.30, 0.05), (-0.22, 0.0), (0.42, 0.0), (0.60, 0.05), (0.68, 0.13)]
 FIST_CENTER = (0, 0.02, -0.17)
-# Du poignet au bout des doigts
-FINGERS = 0.36
 
 PLAYER_COLORS = [(74, 144, 226), (240, 180, 60), (96, 190, 110), (170, 110, 220)]
 COLORS = {
@@ -105,8 +103,6 @@ def sketch(anchor, origin, scale, turn=0):
 # Croquis des deux têtes. A : le coin entre la mâchoire et le cou tombe à l'aplomb de l'avant du cou.
 SIDE = sketch((163, 841), (NECK[0] + NECK_R - HEAD_LINE / 2, 2.79), 0.0050, 10)
 FRONT = sketch((84, 226), (0.12, 2.60), 0.0122)
-# Charnière de la branche des lunettes : ce que la main va chercher au repos
-HINGE = {"A": SIDE((244, 592)), "B": FRONT((40, 118))}
 
 
 # Cette méthode permet de poser un contour fermé (feuille noire) et son remplissage lorsqu'une forme est dessinée.
