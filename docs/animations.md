@@ -31,9 +31,8 @@ serveur et aux autres joueurs.
 
 ## Correspondance état → piste (`Novice`)
 
-Pistes refaites le 2026-12-29 (lot 1, déplacements) d'après 12 personnages de référence, tempérament équilibré. Les
-identifiants du jeu sont ceux des **anciennes** pistes tant que les nouvelles ne sont pas publiées ; `JumpBack`,
-`AirJumpBack` et `TurnRun` empruntent d'ici là ceux des sauts avant et du départ de course.
+Pistes refaites le 2026-12-29 (lot 1, déplacements) d'après 12 personnages de référence, tempérament équilibré ;
+identifiants dans `src/shared/Animations/Novice.luau`.
 
 | État | Piste | Fondu | Vitesse de lecture | Pose |
 |---|---|---|---|---|
@@ -284,7 +283,7 @@ n'annule le glissement sur tout l'appui.
 | `Novice` `Run` | 0,417 s | 34,4 studs/s (appui 13 % du cycle, 3 images) | 34,41 studs/s : × 1, 4,8 pas par seconde, glissement 0 % |
 
 Les quatre lignes `Novice` sont calculées par `tools/build-animations.luau` et les vitesses du personnage ; les deux
-dernières restent à mesurer en jeu.
+dernières sont mesurées en jeu ci-dessous.
 
 Dans chaque jeu, les deux cycles posent le même pied au même instant (`DefaultR15` : pied gauche à 0,125 s ;
 `Novice` : pied gauche au début du cycle, pied droit à la moitié) : ils partagent `cycle = "Stride"`, et passer de
@@ -329,7 +328,23 @@ Playtest Studio du 2026-12-06 (clavier simulé par le MCP), personnage `Novice`.
 | Hauteur de la racine vue du serveur, en déplacement au sol | 3,0000 | 3,0000 sur 992 images |
 | Écart au plan de combat vu du serveur | 0,0000 stud | 0,0000 stud |
 
-Mesures des **anciennes** pistes du jeu `Novice` (refaites depuis, à remesurer après publication), playtest Studio du
+Pistes du jeu `Novice` refaites, playtest Studio du 2026-12-29 (clavier simulé) :
+
+| Mesure | En jeu |
+|---|---|
+| Course à 34,4 studs/s | lue à × 1,00 (4,8 pas par seconde) ; pied à plat : recul 33,7 (2 % de glissement) ; sonde au milieu de l'appui : 1 à 13 % |
+| Marche à 18,8 studs/s | lue à × 1,00 (4,4 pas par seconde) ; milieu de l'appui : recul 12,4 (34 % de glissement) |
+| Demi-tour, dans les deux sens | `Skid` → `TurnRun` (0,24 à 0,26 s) → `Run`, client et serveur |
+| Freinage repris dans le même sens | `Skid` → `RunStart` → `Run` |
+| Saut arrière, double saut arrière | `JumpBack`, `AirJumpBack`, regard gardé ; vers l'avant `Jump`, `AirJump` |
+| Coup aérien fini en montée | `JumpBack` reprise à 0,53 s, tour déjà fini |
+| Saut arrière écourté (montée de 0,26 s) | `JumpBack` continue 0,10 s dans la chute, puis `Fall` |
+| Poses, 13 instants de 13 pistes comparés à l'aperçu sans Studio | 0,05 stud d'écart au plus, 0,16 sur `RunStart` |
+
+L'appui de la course ne dure que 3 images : la sonde y mêle les images où le pied commence à se lever, d'où son
+glissement plus fort que celui du pied à plat.
+
+Mesures des **anciennes** pistes, playtest Studio du
 2026-12-07 (sonde, clavier simulé), relevés à vitesse constante :
 
 | Mesure | `DefaultR15` | `Novice` |
