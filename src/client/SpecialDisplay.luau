@@ -3,7 +3,8 @@
 -- combat à coups de briques) : la fusée en vol (corps blanc, nez et ailerons bleus, flamme et fumée derrière), la
 -- bombe posée (boule noire à mèche qui clignote de plus en plus vite), les explosions (sphère qui grandit et
 -- s'efface, plus l'explosion classique de Roblox, sans effet physique) et le gravity coil tenu dans la main droite
--- pendant le spécial haut et sa redescente. Chud (issue #75) : la bombe du Truth Nuke. Ce qui vient du joueur local suit sa simulation ; ce qui vient des autres
+-- pendant le spécial haut et sa redescente. Chud : la bombe du Truth Nuke et son champignon, dessinés
+-- (Client.DrawnObjects), en blocs le temps de les charger. Ce qui vient du joueur local suit sa simulation ; ce qui vient des autres
 -- combattants suit les annonces du serveur (coup en cours, explosion), minutées sur l'horloge locale ; leurs objets
 -- sont rejoués ici en fonctions pures (Shared.Combat.Projectile). Voir docs/combat.md, « Attaques spéciales ».
 local CollectionService = game:GetService("CollectionService")
@@ -28,6 +29,7 @@ local StageTypes = require(Shared.Stages.Types)
 local Types = require(Shared.Combat.Types)
 
 local CombatController = require(script.Parent.CombatController)
+local DrawnObjects = require(script.Parent.DrawnObjects)
 local MovementController = require(script.Parent.MovementController)
 
 local SpecialDisplay = {}
@@ -53,6 +55,8 @@ type Visual = { size: { number }, color: { number } }
 
 -- Explosion dessinée : sphère, heure locale de départ, durée et rayon
 type Burst = { part: Part, at: number, duration: number, radius: number }
+-- Explosion d'un personnage dessiné : centre, heure locale de départ, et ses dessins
+type DrawnBurst = { position: Vector3, at: number, drawings: string }
 
 local remotes: { [Model]: Remote } = setmetatable({}, { __mode = "k" }) :: any
 -- Gravity coil de chaque combattant (ressort visible entre deux points de sa main droite)
@@ -60,6 +64,7 @@ local coils: { [Model]: SpringConstraint } = setmetatable({}, { __mode = "k" }) 
 -- Objets dessinés, par sorte, réutilisés d'une image à l'autre ; explosions en cours
 local pools: { [string]: { Model } } = {}
 local bursts: { Burst } = {}
+local drawnBursts: { DrawnBurst } = {}
 
 -- Cette méthode permet de créer une pièce de rendu ancrée, sans collision ni ombre, hors de la physique, lorsqu'un
 -- effet est dessiné pour la première fois.
@@ -215,7 +220,10 @@ local function drawProjectiles(folder: Folder, objects: { Projectile.State }, no
 	for _, p in objects do
 		local kind = p.def.visual.kind
 		local look = LOOKS[kind]
-		if look then
+		local drawings = p.def.visual.drawings
+		if drawings and DrawnObjects.isReady(drawings) then
+			DrawnObjects.bomb(drawings, Vector3.new(p.x, p.y, GameConfig.PLANE_Z), p.facing, folder)
+		elseif look then
 			local pool = pools[kind] or {}
 			pools[kind] = pool
 			local index = (used[kind] or 0) + 1
@@ -244,6 +252,11 @@ end
 -- explose : une sphère qui grandit jusqu'au rayon de la zone et s'efface, et l'explosion classique de Roblox (pression
 -- nulle, aucune jointure cassée : rien que l'image).
 local function startBurst(folder: Folder, x: number, y: number, def: Types.ExplosionDef, now: number)
+	local drawings = def.visual.drawings
+	if drawings and DrawnObjects.isReady(drawings) then
+		table.insert(drawnBursts, { position = Vector3.new(x, y, GameConfig.PLANE_Z), at = now, drawings = drawings })
+		return
+	end
 	local sphere = createPart("Blast", rgb(def.visual.color), Enum.Material.Neon)
 	sphere.Shape = Enum.PartType.Ball
 	sphere.Position = Vector3.new(x, y, GameConfig.PLANE_Z)
@@ -259,8 +272,9 @@ local function startBurst(folder: Folder, x: number, y: number, def: Types.Explo
 end
 
 -- Cette méthode permet d'animer les explosions en cours lorsqu'une image est rendue : la sphère grandit vite jusqu'au
--- double du rayon de la zone (son diamètre), devient transparente, puis disparaît.
-local function drawBursts(now: number)
+-- double du rayon de la zone (son diamètre), devient transparente, puis disparaît. Celle d'un personnage dessiné suit ses
+-- dessins.
+local function drawBursts(folder: Folder, now: number)
 	for index = #bursts, 1, -1 do
 		local burst = bursts[index]
 		local t = (now - burst.at) / burst.duration
@@ -271,6 +285,13 @@ local function drawBursts(now: number)
 			local diameter = burst.radius * 2 * (0.35 + 0.65 * math.sqrt(t))
 			burst.part.Size = Vector3.new(diameter, diameter, diameter)
 			burst.part.Transparency = 0.15 + 0.85 * t
+		end
+	end
+	for index = #drawnBursts, 1, -1 do
+		local burst = drawnBursts[index]
+		local ticks = math.floor((now - burst.at) * MovementConfig.TICK_RATE)
+		if not DrawnObjects.blast(burst.drawings, burst.position, ticks, folder) then
+			table.remove(drawnBursts, index)
 		end
 	end
 end
@@ -454,8 +475,10 @@ function SpecialDisplay.start(stage: StageTypes.Stage)
 				showCoil(model, remoteCoil(remote, character, now))
 			end
 		end
+		DrawnObjects.begin()
 		drawProjectiles(folder, objects, now)
-		drawBursts(now)
+		drawBursts(folder, now)
+		DrawnObjects.finish()
 	end)
 end
 

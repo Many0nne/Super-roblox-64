@@ -2,8 +2,8 @@
 
 Modèles originaux des combattants, fabriqués par script Blender : style, contraintes, fabrication et pièges. Premier
 modèle : le **Livreur de pizza** (`PizzaCourier`, issue #59), à l'état de **prototype** ; second : le **Chud** (issue #62),
-plat et au trait, décrit dans sa propre section en fin de document. Rien n'est encore branché dans
-le jeu ; `Novice` reste le R15 en blocs (`docs/movement.md`, « Rig »).
+plat et au trait, décrit dans sa propre section en fin de document, **publié et affiché en jeu** depuis l'issue #81. Le
+Livreur n'est pas branché ; `Novice` reste le R15 en blocs (`docs/movement.md`, « Rig »).
 
 ## Style retenu
 
@@ -104,10 +104,75 @@ Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à 
   gauche, il montrera son dos ; à juger à l'intégration.
 - **Dépassements :** l'interpolation ne dépasse jamais une clé. Un dépassement voulu est une clé de plus.
 
-## Chud (issue #62, prototype)
+## Chud (issue #62)
 
 Personnage du mème, dessiné au trait noir et blanc et **plat**, animé par poses tenues, dans l'esprit d'un personnage de
-console à cristaux liquides. Rien n'est branché dans le jeu.
+console à cristaux liquides. Affiché chez tous les joueurs depuis l'issue #81 (« Du modèle au jeu »).
+
+### Du modèle au jeu
+
+Seule la **géométrie** est publiée sur Roblox, une fois, en maillages ; les **dessins** (poses, tenues, pièces visibles) sont des
+données du dépôt. Chaque client dessine tous les Chud. Aucune interpolation possible, une pièce se cache vraiment, et une pose
+se retouche sans rien republier.
+
+| Module | Rôle |
+|---|---|
+| `tools/blender/bake_chud.py` | Du `.blend` aux données : dessins dans `src/shared/Drawings/Chud/`, maillages à publier dans `out/` |
+| `Shared.Drawings` | Registre des jeux de dessins ; un personnage désigne le sien par `drawings` |
+| `Shared.Drawn.Choice` | Pur : ce que fait le combattant à un tick → piste, image, pièces montrées |
+| `Shared.Drawn.Remote` | Pur : ce que fait un combattant simulé ailleurs, d'après les annonces du serveur et la piste de son `Animator` |
+| `Shared.Drawn.Placement`, `Shared.Drawn.NeonColor` | Purs : place d'une pièce, ombre, corps pendu ; couleur Neon qui s'affiche comme voulu |
+| `Shared.DrawnConfig` | Réglages d'affichage : ombre, plans, chargement, hameçon |
+| `Client.DrawnMeshes` | Charge les maillages ; tant qu'il en manque un, le rig en blocs reste à l'écran |
+| `Client.DrawnFighters` | Pose les pièces de chaque combattant, son ombre, sa couleur ; cache son rig |
+| `Client.DrawnObjects` | Bombe, champignon, titre (appelé par `Client.SpecialDisplay`) |
+| `Client.HookedPrey` | Proie pendue à l'hameçon, quel que soit son personnage |
+| `tools/publish/` | Publication des maillages et rangement de leurs identifiants |
+
+- **Pièces :** une par pièce du modèle, ses couleurs dans les sommets, plus une à part pour ce qui prend la couleur du joueur (8).
+  88 en tout au lieu de 210, une par couleur, dans l'essai local.
+- **Joueur local :** le dessin suit sa simulation. **Autres joueurs :** le rig, caché, joue toujours les pistes du `Novice`, que
+  l'`Animator` réplique : la piste dit l'état de déplacement (`Remote.movementTracks`), donc **le jeu d'animations du
+  personnage doit donner un asset distinct à chaque état**. Le reste vient des attributs du serveur (`docs/combat.md`, « Réseau »).
+  **Mannequin :** sans `Animator`, repos, chute et réception se lisent à ses pieds.
+- **Déduit, pas annoncé :** figement d'un coup bloqué (d'après la réserve perdue), récupération d'un coup aérien ou d'une esquive
+  qui touche le sol, baisse du bouclier, libération d'une prise. Un déplacement libre y met fin.
+- **Plans :** deux Chud au même endroit mêleraient leurs couches. Le joueur local est devant, les autres 0,6 stud plus loin chacun.
+- **Ombre :** un disque sur le bloc sous lui, plus petit et plus pâle avec la hauteur, absent au-delà de 20 studs et dans le vide.
+
+#### Retoucher
+
+```bash
+B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"
+"$B" -b --factory-startup --python-exit-code 1 -P tools/blender/build_chud.py  # après un changement dans chud_*.py
+"$B" -b --factory-startup --python-exit-code 1 -P tools/blender/bake_chud.py   # données du jeu, et maillages dans out/
+```
+
+- **Une pose, une tenue, une piste** (`chud_anims.py`, `chud_attacks.py`, `chud_states.py`) : ces deux commandes, puis commiter
+  `src/shared/Drawings/Chud/`. **Rien à publier.**
+- **Une forme ou une couleur** (`chud_model.py`, `chud_props.py`, `chud_front.py`, `chud_objects.py`) : les deux commandes, puis
+  « Publier les pièces ». Un test échoue tant qu'une pièce n'a pas de maillage publié.
+- **Un accessoire en plus** : pareil ; rien à changer dans le code du jeu, qui lit les pièces par leur nom.
+
+#### Publier les pièces
+
+L'outil compare l'empreinte de chaque pièce cuite à celle de `Meshes.json` et n'envoie que ce qui a changé. Roblox ne sait pas
+mettre à jour un asset `Mesh` : une pièce changée reçoit un nouvel identifiant, les autres gardent le leur.
+
+1. Permission `asset:write` du MCP Studio (Assistant Settings → MCP Permissions), Studio réservé et en mode Edit.
+2. Servir `rojo serve publish.project.json` sur le port du worktree à la place du projet habituel : il ajoute l'outil et `out/`
+   dans `ServerStorage`.
+3. Par `execute_luau` (Edit), répéter jusqu'à `remaining = 0` :
+   `require(game.ServerStorage.DrawingPublisher).run("Chud", { limit = 20, done = … })` (`only = { "Keyboard" }` : une seule
+   pièce ; `done` : ce que les appels précédents ont rendu).
+4. Écrire les `published` rendus dans un fichier JSON, puis `lune run tools/publish/record.luau Chud <fichier>`.
+5. Revenir au projet habituel et supprimer `DrawingPublisher` et `DrawingMeshes` de `ServerStorage`.
+
+**Un refus arrête tout** (`refused` : message exact). Ne pas renvoyer la pièce, ne pas la maquiller : demander à l'utilisateur.
+Les assets appartiennent au créateur de l'expérience ; accord de l'utilisateur du 2026-12-29 pour le Chud, visage actuel, en
+connaissance du risque de modération. Aucune image de référence n'est envoyée.
+
+@@MESURES@@
 
 ### Style
 
@@ -416,7 +481,8 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 - **Couleurs franches dans le jeu :** une matière éclairée bleuit les blancs et grise les noirs. `Neon` les garde francs,
   mais le blanc pur déclenche le bloom : visage brûlé, noirs lavés. Un gris `Neon` de 0,61 s'affiche blanc sans halo ; la
   courbe est raide (0,20 → 27, 0,32 → 90, 0,40 → 153, 0,48 → 203, 0,60 → 241 sur 255) : convertir chaque couleur, t-shirt
-  compris. À refaire si l'éclairage ou le bloom de la place change.
+  compris (`Shared.Drawn.NeonColor`). Si l'éclairage ou le bloom de la place change, refaire la courbe **et republier** : les
+  couleurs fixes sont dans les maillages.
 - **Couches vues de loin :** aux écarts du modèle, aucun mélange de couches visible sur des captures à 41 et 124 studs (zoom
   le plus serré et le plus large). Non jugé en mouvement.
 - **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent. Les étages 1 et 3 partagent un

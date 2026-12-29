@@ -158,6 +158,9 @@ local CombatConfig = {
 	MOVE_ATTRIBUTE = "CombatMove",
 	MOVE_CHARGE_SUFFIX = "Charge",
 	STUN_ATTRIBUTE = "CombatStun",
+	-- Arrêt sur image d'un coup porté ou reçu, vu par le serveur (« numéro:ticks ») : les autres clients figent aussi le
+	-- dessin d'un personnage dessiné (Shared.Drawn.Remote)
+	FREEZE_ATTRIBUTE = "CombatFreeze",
 	-- Nom du ForceField posé sur un combattant invulnérable (réapparition)
 	SPAWN_SHIELD_NAME = "SpawnShield",
 

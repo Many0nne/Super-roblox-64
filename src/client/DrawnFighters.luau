@@ -1,0 +1,372 @@
+-- Affiche les personnages dessinés (Shared.Drawings) à la place de leur rig, pour tous les combattants : le joueur local d'après
+-- sa simulation, les autres d'après ce qui est déjà répliqué (Shared.Drawn.Remote). À chaque tick un dessin est choisi
+-- (Shared.Drawn.Choice), à chaque image ses pièces sont posées aux pieds du combattant, sans rien interpoler. Tant que les
+-- maillages chargent, le rig en blocs reste visible. Voir docs/characters.md, « Du modèle au jeu ».
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Animations = require(Shared.Animations)
+local CharacterRegistry = require(Shared.CharacterRegistry)
+local CharacterTypes = require(Shared.Characters.Types)
+local Choice = require(Shared.Drawn.Choice)
+local CombatConfig = require(Shared.CombatConfig)
+local CombatTuning = require(Shared.CombatTuning)
+local DefenseConfig = require(Shared.DefenseConfig)
+local DrawingTypes = require(Shared.Drawings.Types)
+local Drawings = require(Shared.Drawings)
+local DrawnConfig = require(Shared.DrawnConfig)
+local Fighter = require(Shared.Combat.Fighter)
+local FixedTimestep = require(Shared.FixedTimestep)
+local GameConfig = require(Shared.GameConfig)
+local LedgeConfig = require(Shared.LedgeConfig)
+local MovementConfig = require(Shared.MovementConfig)
+local NeonColor = require(Shared.Drawn.NeonColor)
+local Placement = require(Shared.Drawn.Placement)
+local Remote = require(Shared.Drawn.Remote)
+local ShieldConfig = require(Shared.ShieldConfig)
+local StageGeometry = require(Shared.StageGeometry)
+local StageTypes = require(Shared.Stages.Types)
+
+local DrawnMeshes = require(script.Parent.DrawnMeshes)
+local HookedPrey = require(script.Parent.HookedPrey)
+local MovementController = require(script.Parent.MovementController)
+
+local DrawnFighters = {}
+
+local RENDER_STEP_NAME = "DrawnFighters"
+local FOLDER_NAME = "DrawnFighters"
+local PARKED = CFrame.new(0, DrawnConfig.PARK_HEIGHT, 0)
+
+-- Exemplaire des pièces d'un personnage, son ombre et la couleur de joueur qu'il porte ; rendu à la réserve quand son
+-- combattant quitte le jeu
+type Copy = { id: string, parts: { BasePart }, shadow: Part, color: Color3? }
+
+-- Combattant affiché : modèle répliqué, personnage, pièces du rig à cacher, dessin en cours et ce qu'il faut retenir
+type Shown = {
+	model: Model,
+	character: CharacterTypes.Character,
+	set: DrawingTypes.Set,
+	copy: Copy,
+	plane: number,
+	rig: { any },
+	watcher: RBXScriptConnection,
+	memory: Choice.Memory,
+	remote: Remote.State,
+	drawing: Choice.Shown,
+	-- Pièces montrées en ce moment (rang -> place dans le repère du personnage)
+	placed: { [number]: CFrame },
+	key: string,
+}
+
+local shown: { [Model]: Shown } = {}
+local spares: { Copy } = {}
+-- Pistes de déplacement par jeu d'animations : ce que montre l'Animator d'un autre joueur
+local movementTracks: { [string]: { [string]: { state: string, backwards: boolean } } } = {}
+-- États du joueur local simulés depuis la dernière image
+local localTicks: { Fighter.State } = {}
+
+-- Cette méthode permet de créer l'ombre d'un personnage lorsqu'il en faut un exemplaire de plus : un disque plat, hors de la
+-- physique.
+local function createShadow(): Part
+	local part = Instance.new("Part")
+	part.Name = "Shadow"
+	part.Shape = Enum.PartType.Cylinder
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = DrawnConfig.SHADOW_COLOR
+	part.CFrame = PARKED
+	return part
+end
+
+-- Cette méthode permet de fournir un exemplaire des pièces lorsqu'un combattant dessiné arrive : un rendu, sinon un nouveau.
+local function takeCopy(id: string, bank: DrawnMeshes.Bank, folder: Folder): Copy
+	for index, spare in spares do
+		if spare.id == id then
+			table.remove(spares, index)
+			return spare
+		end
+	end
+	local parts = {}
+	for index, template in bank.body do
+		local part = template.part:Clone()
+		part.CFrame = PARKED
+		part.Parent = folder
+		parts[index] = part
+	end
+	local shadow = createShadow()
+	shadow.Parent = folder
+	return { id = id, parts = parts, shadow = shadow, color = nil }
+end
+
+-- Cette méthode permet de trouver un plan libre lorsqu'un combattant dessiné arrive : le joueur local devant, les autres
+-- derrière, un chacun.
+local function freePlane(isLocal: boolean): number
+	if isLocal then
+		return 0
+	end
+	local taken = {}
+	for _, entry in shown do
+		taken[entry.plane] = true
+	end
+	local plane = 1
+	while taken[plane] do
+		plane += 1
+	end
+	return plane
+end
+
+-- Cette méthode permet de noter une pièce du rig à cacher lorsqu'elle est là ou qu'elle arrive.
+local function noteRig(rig: { any }, instance: Instance)
+	if instance:IsA("BasePart") or instance:IsA("Decal") then
+		table.insert(rig, instance)
+	end
+end
+
+-- Cette méthode permet de commencer à dessiner un combattant lorsque ses dessins sont prêts.
+local function begin(model: Model, character: CharacterTypes.Character, isLocal: boolean, folder: Folder): Shown?
+	local id = character.drawings
+	local bank = DrawnMeshes.get(id)
+	if not id or not bank then
+		return nil
+	end
+	local rig = {}
+	for _, descendant in model:GetDescendants() do
+		noteRig(rig, descendant)
+	end
+	local watcher = model.DescendantAdded:Connect(function(instance)
+		noteRig(rig, instance)
+	end)
+	local entry: Shown = {
+		model = model,
+		character = character,
+		set = Drawings[id],
+		copy = takeCopy(id, bank, folder),
+		plane = freePlane(isLocal),
+		rig = rig,
+		watcher = watcher,
+		memory = Choice.newMemory(),
+		remote = Remote.new(),
+		drawing = { track = Fighter.States.Idle, frame = 1 },
+		placed = {},
+		key = "",
+	}
+	shown[model] = entry
+	return entry
+end
+
+-- Cette méthode permet d'arrêter de dessiner un combattant lorsqu'il quitte le jeu ou change de personnage (`reveal` : son rig
+-- se montre à nouveau) ; ses pièces retournent à la réserve.
+local function finish(entry: Shown, reveal: boolean)
+	entry.watcher:Disconnect()
+	if reveal then
+		for _, instance in entry.rig do
+			instance.LocalTransparencyModifier = 0
+		end
+	end
+	for index in entry.placed do
+		entry.copy.parts[index].CFrame = PARKED
+	end
+	entry.copy.shadow.CFrame = PARKED
+	table.insert(spares, entry.copy)
+	shown[entry.model] = nil
+end
+
+-- Cette méthode permet de lire le déplacement que montre l'Animator d'un autre joueur lorsqu'un tick passe : la piste vers
+-- laquelle il va (la plus lourde à terme) ; nil sans Animator ou sans piste connue.
+local function movementOf(model: Model, character: CharacterTypes.Character): (string?, boolean)
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		return nil, false
+	end
+	local setId = character.animationSet
+	local known = movementTracks[setId]
+	if not known then
+		known = Remote.movementTracks(Animations[setId])
+		movementTracks[setId] = known
+	end
+	local best, weight = nil, 0
+	for _, track in animator:GetPlayingAnimationTracks() do
+		local animation = track.Animation
+		local found = if animation then known[animation.AnimationId] else nil
+		if found and track.WeightTarget > weight then
+			best, weight = found, track.WeightTarget
+		end
+	end
+	if best then
+		return best.state, best.backwards
+	end
+	return nil, false
+end
+
+-- Cette méthode permet de réunir ce qui est répliqué d'un autre combattant lorsqu'une image est rendue.
+local function signalsOf(entry: Shown, height: number, rise: number): Remote.Signals
+	local model = entry.model
+	local base, backwards = movementOf(model, entry.character)
+	return {
+		move = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE),
+		stun = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE),
+		shield = model:GetAttribute(ShieldConfig.ATTRIBUTE),
+		ledge = model:GetAttribute(LedgeConfig.ATTRIBUTE),
+		grab = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE),
+		helpless = model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE),
+		freeze = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
+		base = base,
+		backwards = backwards,
+		grounded = height <= DrawnConfig.GROUND_TOLERANCE and rise <= DrawnConfig.GROUND_MAX_RISE,
+	}
+end
+
+-- Cette méthode permet de peindre un personnage à la couleur du joueur lorsqu'elle change : celle du rig qu'il remplace, ou du
+-- torse du mannequin.
+local function paint(entry: Shown, bank: DrawnMeshes.Bank)
+	local torso = entry.model:FindFirstChild("UpperTorso") or entry.model:FindFirstChild("Torso")
+	if not torso or not torso:IsA("BasePart") or torso.Color == entry.copy.color then
+		return
+	end
+	entry.copy.color = torso.Color
+	for index, template in bank.body do
+		if template.piece.tint then
+			entry.copy.parts[index].Color = NeonColor.of(torso.Color)
+		end
+	end
+end
+
+-- Cette méthode permet de changer les pièces montrées lorsque le dessin change : celles qui n'en sont plus sont garées.
+local function place(entry: Shown, bank: DrawnMeshes.Bank, hooked: boolean)
+	local drawing = entry.drawing
+	local number = Choice.poseOf(entry.set, drawing)
+	local key = string.format("%d:%d:%s", number, drawing.charge or -1, tostring(hooked))
+	if key == entry.key then
+		return
+	end
+	entry.key = key
+	local pose = entry.set.poses[number]
+	for index, template in bank.body do
+		local piece = template.piece
+		local at = Placement.piece(pose, piece)
+		if at and Choice.isVisible(entry.set, piece.owner, drawing, hooked) then
+			entry.placed[index] = at
+		elseif entry.placed[index] then
+			entry.placed[index] = nil
+			entry.copy.parts[index].CFrame = PARKED
+		end
+	end
+end
+
+-- Cette méthode permet de poser l'ombre d'un personnage lorsqu'une image est rendue : sur le bloc sous lui, `height` studs plus
+-- bas que ses pieds.
+local function placeShadow(shadow: Part, x: number, y: number, z: number, height: number)
+	local scale, transparency = Placement.shadow(height)
+	if not scale then
+		shadow.CFrame = PARKED
+		return
+	end
+	local thickness = DrawnConfig.SHADOW_THICKNESS
+	shadow.Size = Vector3.new(thickness, DrawnConfig.SHADOW_DEPTH * scale, DrawnConfig.SHADOW_WIDTH * scale)
+	-- L'axe d'un cylindre est X : couché, sa hauteur devient la profondeur du disque
+	shadow.CFrame = CFrame.new(x, y - height + thickness / 2, z)
+		* CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, Vector3.zAxis, Vector3.xAxis)
+	shadow.Transparency = transparency
+end
+
+-- Cette méthode permet de dessiner les personnages lorsque le client démarre : à chaque image, juste après le déplacement, pour
+-- tous les combattants en jeu. `stage` : le stage en cours.
+function DrawnFighters.start(stage: StageTypes.Stage)
+	local folder = Instance.new("Folder")
+	folder.Name = FOLDER_NAME
+	folder.Parent = Workspace
+	local accumulator = 0
+	local parts: { BasePart } = {}
+	local cframes: { CFrame } = {}
+
+	MovementController.onFighterTick(function(_, current: Fighter.State)
+		table.insert(localTicks, current)
+		return nil
+	end)
+
+	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Input.Value + 3, function(dt: number)
+		local localState, localModel = MovementController.getState()
+		local ticks
+		ticks, accumulator =
+			FixedTimestep.advance(accumulator, dt, MovementConfig.TICK_DURATION, MovementConfig.MAX_TICKS_PER_FRAME)
+		if localState and #localTicks > 0 then
+			-- Le combat a pu remplacer le dernier état après nous (coup porté, coup reçu)
+			localTicks[#localTicks] = localState
+		end
+		table.clear(parts)
+		table.clear(cframes)
+		local present = {}
+		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
+			local character = CharacterRegistry.of(model)
+			local entry = shown[model]
+			if entry and entry.character ~= character then
+				finish(entry, true)
+				entry = nil :: any
+			end
+			local bank = DrawnMeshes.get(character.drawings)
+			local root = model:FindFirstChild("HumanoidRootPart")
+			local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
+			if not bank or not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
+				continue
+			end
+			local isLocal = model == localModel and localState ~= nil
+			entry = entry or begin(model, character, isLocal, folder) :: any
+			present[model] = true
+
+			local x, y = root.Position.X, root.Position.Y - rootHeight
+			local height = StageGeometry.heightAbove(stage, x, y, character.movement.bodyHalfWidth)
+			local facing
+			if isLocal and localState then
+				-- Le regard de la simulation, pas la rotation du modèle : le demi-tour se fait en une image
+				facing = localState.body.facing
+				for _, state in localTicks do
+					entry.drawing = Choice.next(entry.memory, Choice.viewOf(state), entry.set)
+				end
+			else
+				facing = if root.CFrame.LookVector.X < 0 then -1 else 1
+				if ticks > 0 then
+					local signals = signalsOf(entry, height, root.AssemblyLinearVelocity.Y)
+					local tuning = CombatTuning.current()
+					for _ = 1, ticks do
+						local view = Remote.step(entry.remote, signals, character, tuning)
+						entry.drawing = Choice.next(entry.memory, view, entry.set)
+					end
+				end
+			end
+
+			for _, instance in entry.rig do
+				if instance.LocalTransparencyModifier ~= 1 then
+					instance.LocalTransparencyModifier = 1
+				end
+			end
+			paint(entry, bank)
+			place(entry, bank, HookedPrey.hookOf(model) ~= nil)
+			local z = GameConfig.PLANE_Z - entry.plane * DrawnConfig.DEPTH_STEP
+			local position = Vector3.new(x, y, z)
+			local feet = CFrame.lookAt(position, position + Vector3.new(facing, 0, 0))
+			for index, at in entry.placed do
+				table.insert(parts, entry.copy.parts[index])
+				table.insert(cframes, feet * at)
+			end
+			placeShadow(entry.copy.shadow, x, y, GameConfig.PLANE_Z, height)
+		end
+		table.clear(localTicks)
+		Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+		-- Combattants sortis du jeu (hors limites, éliminés, partis)
+		for model, entry in shown do
+			if not present[model] then
+				finish(entry, false)
+			end
+		end
+	end)
+end
+
+return DrawnFighters

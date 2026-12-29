@@ -47,10 +47,11 @@ function Shield.fraction(reserve: number, stats: Stats): number
 end
 
 -- Cette méthode permet de donner le rayon de la bulle (studs) lorsqu'on la dessine : il suit la réserve, du rayon
--- minimal (vide) au rayon maximal (pleine).
-function Shield.radius(reserve: number, stats: Stats): number
-	local fraction = Shield.fraction(reserve, stats)
-	return ShieldConfig.BUBBLE_MIN_RADIUS + (ShieldConfig.BUBBLE_MAX_RADIUS - ShieldConfig.BUBBLE_MIN_RADIUS) * fraction
+-- minimal (vide) au rayon maximal (pleine). `least` : rayon sous lequel un personnage dépasserait de sa bulle ; elle va alors
+-- de là au rayon maximal. L'affichage seul en dépend, pas les règles.
+function Shield.radius(reserve: number, stats: Stats, least: number?): number
+	local low = math.max(ShieldConfig.BUBBLE_MIN_RADIUS, least or 0)
+	return low + math.max(ShieldConfig.BUBBLE_MAX_RADIUS - low, 0) * Shield.fraction(reserve, stats)
 end
 
 -- Cette méthode permet de créer la réserve vue par le serveur lorsqu'un combattant entre en jeu : pleine, baissée.

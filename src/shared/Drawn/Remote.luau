@@ -1,0 +1,410 @@
+-- Ce que fait un combattant simulé ailleurs (un autre joueur, le mannequin), déduit tick par tick de ce qui est déjà répliqué :
+-- annonces du serveur sur son modèle (coup, étourdissement, bouclier, rebord, prise, chute impuissante, arrêt sur image) et,
+-- pour le déplacement, piste que joue son Animator. Fonctions pures : le client lit, ici on interprète. Rend la même vue que
+-- la simulation du joueur local (Shared.Drawn.Choice). Voir docs/characters.md, « Du modèle au jeu ».
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AnimationTypes = require(ReplicatedStorage.Shared.Animations.Types)
+local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local Choice = require(ReplicatedStorage.Shared.Drawn.Choice)
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
+local Counter = require(ReplicatedStorage.Shared.Combat.Counter)
+local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
+local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
+local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
+local Movement = require(ReplicatedStorage.Shared.Movement)
+local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
+local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
+
+local States = Fighter.States
+local Slots = Moves.Slots
+local LedgeKinds = LedgeConfig.Kinds
+
+-- Ce que le client lit à un tick : attributs du modèle tels quels, état de déplacement montré par son Animator (nil : il n'en a
+-- pas) et s'il va dos à son regard, pieds posés sur un bloc
+export type Signals = {
+	move: unknown,
+	stun: unknown,
+	shield: unknown,
+	ledge: unknown,
+	grab: unknown,
+	helpless: unknown,
+	freeze: unknown,
+	base: string?,
+	backwards: boolean,
+	grounded: boolean,
+}
+
+-- Suivi d'un combattant : dernières annonces lues, et compteurs en ticks. `moveTick` : tick du coup annoncé (1 : le premier ;
+-- nul ou négatif : il attend la fin d'un arrêt sur image) ; `flew` : il a quitté le sol depuis le début de ce coup ;
+-- `landing` : récupération d'atterrissage restante, `landingState` son état ; `airborne` et `landed` : déplacement de celui
+-- qui n'a pas d'Animator.
+export type State = {
+	started: boolean,
+	stamps: { [string]: unknown },
+	frozen: number,
+	move: string?,
+	charging: boolean,
+	charge: number,
+	riposting: boolean,
+	moveTick: number,
+	moveNewerThanLedge: boolean,
+	flew: boolean,
+	landing: number,
+	landingState: string,
+	stun: number,
+	hitstun: number,
+	shield: string?,
+	reserve: number,
+	shieldStun: number,
+	shieldDrop: number,
+	shieldBreak: number,
+	ledge: string?,
+	ledgeTicks: number,
+	grab: string?,
+	release: number,
+	airborne: boolean,
+	landed: number,
+}
+
+local Remote = {}
+
+-- États de déplacement qui prouvent qu'il a repris la main : une récupération supposée s'arrête là
+local FREE = {
+	[States.Walk] = true,
+	[States.Run] = true,
+	[States.JumpSquat] = true,
+	[States.Jump] = true,
+	[States.AirJump] = true,
+}
+
+local LEDGE_STATES = {
+	[LedgeKinds.Hang] = States.LedgeHang,
+	[LedgeKinds.Climb] = States.LedgeClimb,
+	[LedgeKinds.Attack] = States.LedgeClimb,
+	[LedgeKinds.Roll] = States.LedgeRoll,
+	[LedgeKinds.Jump] = States.LedgeJump,
+}
+
+-- Cette méthode permet de créer le suivi d'un combattant lorsque ce client le voit apparaître.
+function Remote.new(): State
+	return {
+		started = false,
+		stamps = {},
+		frozen = 0,
+		move = nil,
+		charging = false,
+		charge = 0,
+		riposting = false,
+		moveTick = 0,
+		moveNewerThanLedge = false,
+		flew = false,
+		landing = 0,
+		landingState = States.AttackLand,
+		stun = 0,
+		hitstun = 0,
+		shield = nil,
+		reserve = 0,
+		shieldStun = 0,
+		shieldDrop = 0,
+		shieldBreak = 0,
+		ledge = nil,
+		ledgeTicks = 0,
+		grab = nil,
+		release = 0,
+		airborne = false,
+		landed = 0,
+	}
+end
+
+-- Cette méthode permet de savoir quel état de déplacement montre chaque piste d'un jeu d'animations lorsqu'on lit l'Animator
+-- d'un autre joueur : identifiant de la piste -> état, et vrai pour sa variante arrière. Les états de combat, qui n'ont pas de
+-- piste à eux, n'y sont pas.
+function Remote.movementTracks(set: AnimationTypes.AnimationSet): { [string]: { state: string, backwards: boolean } }
+	local result = {}
+	-- Cette méthode permet de noter l'état d'une piste lorsqu'elle existe et qu'aucun état ne l'a encore prise.
+	local function add(clipName: string?, state: string, backwards: boolean)
+		local clip = if clipName then set.clips[clipName] else nil
+		if clip and not result[clip.id] then
+			result[clip.id] = { state = state, backwards = backwards }
+		end
+	end
+	for _, name in Movement.States do
+		local entry = set.states[name]
+		add(entry.clip, name, false)
+		add(entry.backClip, name, true)
+	end
+	for _, name in Movement.States do
+		for _, lead in (set.states[name].leads or {}) :: { [string]: AnimationTypes.Lead } do
+			add(lead.clip, name, false)
+			add(lead.backClip, name, false)
+		end
+	end
+	return result
+end
+
+-- Cette méthode permet de lire la valeur d'une annonce (« numéro:valeur ») lorsqu'elle vient de changer ; nil si elle est vide.
+local function valueOf(raw: unknown): string?
+	return if type(raw) == "string" then string.match(raw, "^%d+:(.+)$") else nil
+end
+
+-- Cette méthode permet de savoir si une annonce est nouvelle lorsqu'un tick la lit.
+local function changed(state: State, name: string, raw: unknown): boolean
+	if state.stamps[name] == raw then
+		return false
+	end
+	state.stamps[name] = raw
+	return true
+end
+
+-- Cette méthode permet de lire l'arrêt sur image, puis le coup reçu, lorsqu'ils viennent d'être annoncés : l'étourdissement
+-- annoncé compte l'arrêt sur image.
+local function readStrike(state: State, signals: Signals)
+	local freeze = 0
+	if changed(state, "freeze", signals.freeze) then
+		freeze = tonumber(valueOf(signals.freeze)) or 0
+		state.frozen = math.max(state.frozen, freeze)
+	end
+	if changed(state, "stun", signals.stun) then
+		state.stun = tonumber(valueOf(signals.stun)) or 0
+		state.hitstun = math.max(state.stun - freeze, 0)
+		state.move = nil
+		state.landing, state.release = 0, 0
+		state.shieldStun, state.shieldDrop, state.shieldBreak = 0, 0, 0
+	end
+end
+
+-- Cette méthode permet de lire le coup annoncé lorsqu'il change : un smash relâché garde les ticks de charge vus ici, une
+-- riposte attend la fin de son arrêt sur image. Une annonce vide arrête le coup.
+local function readMove(state: State, signals: Signals)
+	if not changed(state, "move", signals.move) then
+		return
+	end
+	local slot, suffix = string.match(valueOf(signals.move) or "", "^([^:]+):?(.*)$")
+	local released = state.charging and slot == state.move and suffix ~= CombatConfig.MOVE_CHARGE_SUFFIX
+	local lag = Counter.parseSuffix(suffix)
+	state.charge = if released then math.clamp(state.moveTick, 0, CombatConfig.SMASH_CHARGE_MAX_TICKS) else 0
+	state.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
+	state.riposting = lag ~= nil
+	state.move = slot
+	state.moveTick = 1 - (lag or 0)
+	state.moveNewerThanLedge = true
+	state.flew = false
+	if slot then
+		state.stun, state.landing, state.release = 0, 0, 0
+		state.shieldStun, state.shieldDrop, state.shieldBreak = 0, 0, 0
+	end
+end
+
+-- Cette méthode permet de lire le bouclier lorsqu'il change. Annoncé levé alors qu'il l'était déjà, il vient de bloquer : la
+-- réserve perdue donne les dégâts du coup, donc le figement. Baissé sans rien d'autre, il passe par sa baisse.
+local function readShield(state: State, signals: Signals, stats: CombatTypes.ShieldStats)
+	if not changed(state, "shield", signals.shield) then
+		return
+	end
+	local kind, value = Shield.parseAnnouncement(signals.shield)
+	local wasUp = state.shield == ShieldConfig.KIND_UP
+	state.shieldStun, state.shieldDrop, state.shieldBreak = 0, 0, 0
+	if kind == ShieldConfig.KIND_UP then
+		if wasUp then
+			local damage = math.max(state.reserve - (value or 0), 0) / stats.damageScale
+			state.shieldStun = math.floor(stats.stunBase + stats.stunPerDamage * damage + 0.5)
+		end
+		state.reserve = value or 0
+	elseif kind == ShieldConfig.KIND_BREAK then
+		state.shieldBreak = value or 0
+	elseif wasUp and not state.move and state.stun <= 0 and signals.grounded then
+		state.shieldDrop = stats.dropLag
+	end
+	state.shield = kind
+end
+
+-- Cette méthode permet de lire le rebord et la prise lorsqu'ils changent ; une prise finie sans projection ni coup reçu laisse
+-- les deux combattants un instant sans contrôle.
+local function readHolds(state: State, signals: Signals, grabStats: CombatTypes.GrabStats)
+	if changed(state, "ledge", signals.ledge) then
+		state.ledge = if type(signals.ledge) == "string" then string.match(signals.ledge, "^%d+:(%a+)") else nil
+		state.ledgeTicks = 0
+		state.moveNewerThanLedge = false
+	end
+	if changed(state, "grab", signals.grab) then
+		local kind = valueOf(signals.grab)
+		local throwing = state.move ~= nil and Moves.THROWS[state.move] == true
+		if state.grab and not kind and not throwing and state.stun <= 0 then
+			state.release = grabStats.releaseLag
+		end
+		if kind then
+			-- La saisie a pris (ou il est pris) : son coup en cours s'arrête là
+			state.move = nil
+		end
+		state.grab = kind
+	end
+end
+
+-- Cette méthode permet de faire avancer d'un tick les compteurs d'un combattant lorsqu'il n'est pas figé.
+local function advance(state: State, stats: CombatTypes.ShieldStats)
+	for _, name in { "landing", "shieldStun", "shieldDrop", "shieldBreak", "release", "landed" } do
+		(state :: any)[name] = math.max((state :: any)[name] - 1, 0)
+	end
+	state.moveTick += 1
+	state.ledgeTicks += 1
+	if state.shield == ShieldConfig.KIND_UP then
+		state.reserve = math.max(state.reserve - stats.holdDrain, 0)
+	end
+end
+
+-- Cette méthode permet de donner l'état de déplacement lorsque rien d'autre ne le retient : celui que montre son Animator,
+-- sinon repos, chute ou réception d'après ses pieds.
+local function movementState(state: State, signals: Signals, landingTicks: number): string
+	if not signals.grounded then
+		state.airborne = true
+	elseif state.airborne then
+		state.airborne = false
+		state.landed = landingTicks
+	end
+	if signals.base then
+		return signals.base
+	elseif not signals.grounded then
+		return States.Fall
+	end
+	return if state.landed > 0 then States.Land else States.Idle
+end
+
+-- Cette méthode permet de nommer l'état d'un combattant dont le coup annoncé se déroule encore ; nil s'il est fini. Un coup
+-- aérien ou une esquive qui touche le sol passe à sa récupération.
+local function moveState(
+	state: State,
+	signals: Signals,
+	character: CharacterTypes.Character,
+	dodge: CombatTypes.DodgeStats
+): string?
+	local slot = state.move
+	if not slot then
+		return nil
+	end
+	state.flew = state.flew or not signals.grounded
+	local touched = state.flew and signals.grounded
+	if slot == DefenseConfig.PUMMEL_MOVE then
+		local pummel = (character.moves[Slots.Grab] :: any).pummel
+		local length = pummel.startup + pummel.active + pummel.recovery
+		return if state.moveTick <= length then States.Pummel else nil
+	elseif slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE then
+		local directed = slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
+		local length = if directed then dodge.airDirectedDuration else dodge.airDuration
+		if touched then
+			state.move = nil
+			state.landing, state.landingState = dodge.airLandingLag, States.DodgeLand
+			return States.DodgeLand
+		end
+		return if state.moveTick <= length then States.AirDodge else nil
+	end
+	local base = character.moves[slot]
+	local move = if state.riposting then Counter.riposteOf(base) else base
+	if not move then
+		return nil
+	elseif state.charging then
+		local limit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
+		return if state.moveTick <= limit then States.Attack else nil
+	elseif move.air and not move.anywhere and touched then
+		state.move = nil
+		state.landing, state.landingState = move.landingLag or 0, States.AttackLand
+		return if state.landing > 0 then States.AttackLand else nil
+	elseif state.moveTick > Moves.duration(move) then
+		return nil
+	elseif slot == Slots.DodgeRoll then
+		return States.Roll
+	elseif slot == Slots.Grab then
+		return States.Grab
+	elseif Moves.THROWS[slot] then
+		return States.Throw
+	end
+	return if signals.grounded then States.Attack else States.AirAttack
+end
+
+-- Cette méthode permet de déduire ce que fait un combattant simulé ailleurs lorsqu'un tick passe : à appeler une fois par
+-- tick. Ordre des priorités : coup reçu, bouclier, rebord (sauf un coup annoncé depuis), coup, récupération, prise, chute
+-- impuissante, déplacement.
+function Remote.step(
+	state: State,
+	signals: Signals,
+	character: CharacterTypes.Character,
+	tuning: CombatTypes.Tuning
+): Choice.View
+	local fresh = not state.started
+	state.started = true
+	local frozen = state.frozen > 0
+	if frozen then
+		state.frozen -= 1
+	else
+		advance(state, tuning.shield)
+	end
+	-- L'étourdissement annoncé compte l'arrêt sur image : il s'écoule toujours
+	state.stun = math.max(state.stun - 1, 0)
+	readStrike(state, signals)
+	readMove(state, signals)
+	readShield(state, signals, tuning.shield)
+	readHolds(state, signals, tuning.grab)
+	if fresh then
+		-- Premier regard : un coup ou une réaction annoncés avant ne se rejouent pas ; bouclier, rebord et prise durent
+		state.move, state.charging, state.riposting = nil, false, false
+		state.stun, state.frozen, state.shieldBreak, state.release = 0, 0, 0, 0
+	end
+
+	local base = movementState(state, signals, character.movement.landingTicks)
+	if FREE[base] then
+		state.landing, state.shieldDrop, state.release = 0, 0, 0
+	end
+	local onLedge = if state.ledge then LEDGE_STATES[state.ledge] else nil
+	if onLedge and state.ledge ~= LedgeKinds.Hang then
+		onLedge = if state.ledgeTicks < Ledge.actionTicks(state.ledge :: string, tuning.ledge) then onLedge else nil
+	end
+
+	local name
+	if state.stun > 0 then
+		name = if signals.grounded and state.frozen <= 0 then States.Stunned else States.Tumble
+	elseif state.shieldBreak > 0 then
+		name = States.ShieldBreak
+	elseif state.shield == ShieldConfig.KIND_UP then
+		name = if state.shieldStun > 0 then States.ShieldStun else States.Shield
+	elseif onLedge and not (state.move and state.moveNewerThanLedge) then
+		name = onLedge
+	else
+		name = moveState(state, signals, character, tuning.dodge)
+		if not name then
+			state.move = nil
+			name = if state.landing > 0
+				then state.landingState
+				elseif state.grab == DefenseConfig.KIND_HOLD then States.Hold
+				elseif state.grab == DefenseConfig.KIND_HELD then States.Held
+				elseif state.shieldDrop > 0 then States.ShieldDrop
+				elseif state.release > 0 then States.GrabRelease
+				elseif signals.helpless == true then States.Helpless
+				else base
+		end
+	end
+
+	local acting = name == States.Attack
+		or name == States.AirAttack
+		or name == States.Roll
+		or name == States.Grab
+		or name == States.Throw
+	return {
+		name = name,
+		grounded = signals.grounded,
+		moveId = if acting then state.move else nil,
+		moveTick = math.max(state.moveTick, 1),
+		charge = if state.charging then math.max(state.moveTick, 1) else state.charge,
+		charging = state.charging and acting,
+		riposting = state.riposting and acting,
+		pummelTick = if name == States.Pummel then math.max(state.moveTick, 1) else 0,
+		frozen = state.frozen > 0,
+		hitstun = state.hitstun,
+		ledgeAttack = state.ledge == LedgeKinds.Attack,
+		backwards = signals.backwards,
+	}
+end
+
+return Remote
