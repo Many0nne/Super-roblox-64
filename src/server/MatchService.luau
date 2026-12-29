@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local CharacterChoice = require(ReplicatedStorage.Shared.CharacterChoice)
 local Match = require(ReplicatedStorage.Shared.Combat.Match)
 
 local MatchService = {}
@@ -111,6 +112,17 @@ end
 -- Cette méthode permet de savoir si les coups comptent : vrai pendant une partie, faux entre deux parties.
 function MatchService.isPlaying(): boolean
 	return not ended
+end
+
+-- Cette méthode permet de donner l'enjeu de la partie lorsqu'un joueur demande un autre personnage : finie, pas commencée
+-- (un seul combattant compte), ou disputée.
+function MatchService.phase(): string
+	local count = 0
+	for _, isCounted in counted do
+		count += if isCounted then 1 else 0
+	end
+	local Phases = CharacterChoice.Phases
+	return if ended then Phases.Ended elseif count < 2 then Phases.Alone else Phases.Contested
 end
 
 -- Cette méthode permet de savoir si un combattant peut donner et recevoir des coups : il est dans la partie et il

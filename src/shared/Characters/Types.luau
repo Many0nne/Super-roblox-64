@@ -86,8 +86,26 @@ export type Appearance = {
 	classicFace: string?,
 }
 
+-- Forme d'une vignette (Client.CharacterPicker) : un rectangle posé dans un carré de 100 × 100, y vers le bas ; les suivantes
+-- passent devant. Le carré se dessine en 34 pixels environ : une vingtaine de formes au plus, aucun détail sous 4.
+export type PortraitShape = {
+	-- Centre et taille
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	-- Couleur RVB (0-255), ou celle du joueur
+	color: { number }?,
+	player: boolean?,
+	-- Arrondi des coins, en part du petit côté (0,5 : ovale), et rotation en degrés, sens horaire
+	round: number?,
+	rotation: number?,
+}
+
 export type Character = {
 	id: string,
+	-- Vignette sur le bouton de choix ; sans elle, un buste aux couleurs de l'apparence (CharacterRegistry.portrait)
+	portrait: { PortraitShape }?,
 	movement: MovementStats,
 	-- Apparence du rig
 	appearance: Appearance,

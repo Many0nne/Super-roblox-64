@@ -2,7 +2,7 @@
 -- Tous les joueurs reçoivent le même rig R15 en blocs (pas leur avatar), habillé selon l'apparence de leur personnage ;
 -- seul le haut du corps prend la couleur de leur point d'apparition.
 -- Sortir des limites coûte une vie (Server.MatchService) : le joueur réapparaît invulnérable un court instant, ou
--- reste spectateur jusqu'à la partie suivante s'il n'a plus de vie.
+-- reste spectateur jusqu'à la partie suivante s'il n'a plus de vie. Le personnage de chacun vient de Server.CharacterService.
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
@@ -10,14 +10,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local CharacterChoice = require(ReplicatedStorage.Shared.CharacterChoice)
+local CharacterRegistry = require(ReplicatedStorage.Shared.CharacterRegistry)
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
-local Characters = require(ReplicatedStorage.Shared.Characters)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local SelectionConfig = require(ReplicatedStorage.Shared.SelectionConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
+local CharacterService = require(script.Parent.CharacterService)
 local CombatService = require(script.Parent.CombatService)
 local EffectsService = require(script.Parent.EffectsService)
 local MatchService = require(script.Parent.MatchService)
@@ -32,8 +36,10 @@ local respawning: { [Player]: boolean } = {}
 local loading: { [Player]: boolean } = {}
 -- Heure (os.clock) de la dernière apparition de chaque joueur : les limites ne sont contrôlées qu'un peu après
 local spawnedAt: { [Player]: number } = {}
--- Personnage choisi par chaque joueur (celui par défaut sinon), et son combattant déclaré au combat
-local chosen: { [Player]: CharacterTypes.Character } = {}
+-- Heure (os.clock) à laquelle finit l'invulnérabilité de réapparition, et depuis laquelle chaque joueur est posé sur un bloc
+local shieldedUntil: { [Player]: number } = {}
+local groundedSince: { [Player]: number } = {}
+-- Combattant de chaque joueur, déclaré au combat
 local fighters: { [Player]: CombatService.Combatant } = {}
 
 -- Nom de l'attache et de la force qui annulent la gravité du moteur sur un personnage
@@ -45,12 +51,7 @@ local CLASSIC_HEAD_MESH_SCALE = Vector3.new(1.2, 1.2, 1.2)
 
 -- Cette méthode permet de donner l'identifiant de combattant d'un joueur lorsque la partie ou le combat le désigne.
 local function combatantId(player: Player): string
-	return "Player" .. player.UserId
-end
-
--- Cette méthode permet de donner le personnage qu'un joueur a choisi lorsqu'il apparaît.
-local function characterFor(player: Player): CharacterTypes.Character
-	return chosen[player] or Characters[GameConfig.DEFAULT_CHARACTER]
+	return CombatConfig.PLAYER_ID_PREFIX .. player.UserId
 end
 
 -- Cette méthode permet d'attribuer à un joueur le premier point d'apparition libre lorsqu'il rejoint la partie ;
@@ -234,7 +235,9 @@ local function knockOut(player: Player, stage: Types.Stage)
 			EffectsService.knockOut(root.Position.X, root.Position.Y, slotColor(slots[player] or 1))
 		end
 	end
+	groundedSince[player] = nil
 	local respawns = MatchService.knockOut(combatantId(player))
+	CombatService.startLife(combatantId(player))
 	task.delay(GameConfig.RESPAWN_DELAY, function()
 		if player.Parent then
 			if respawns then
@@ -252,7 +255,8 @@ end
 
 -- Cette méthode permet de charger le rig d'un joueur et de le placer sur son point d'apparition lorsqu'il
 -- rejoint la partie ou réapparaît ; le tag Fighter, posé en dernier, donne la main à la simulation du client.
--- `shielded` : il est invulnérable un court instant (réapparition après une vie perdue).
+-- `shielded` : il est invulnérable un court instant (réapparition après une vie perdue) ; sinon il garde ce qui lui restait
+-- d'invulnérabilité, sans rien y gagner.
 function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: boolean?)
 	-- Un seul chargement à la fois par joueur : au démarrage du serveur, le même joueur peut arriver à la fois par
 	-- PlayerAdded et par la boucle sur les joueurs déjà présents, et deux chargements simultanés prépareraient deux
@@ -262,11 +266,14 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	end
 	loading[player] = true
 	local slot = slots[player] or claimSlot(player, stage)
-	local played = characterFor(player)
+	local played = CharacterService.take(player)
 	local appearance = played.appearance
 	-- Le chargement échoue si le joueur part pendant qu'il dure
 	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, buildDescription(appearance))
 	loading[player] = nil
+	if not player.Parent then
+		return
+	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -283,10 +290,16 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 		fighter.character = played
 	end
 	character:SetAttribute(CombatConfig.COMBATANT_ATTRIBUTE, combatantId(player))
+	local now = os.clock()
 	if shielded then
-		CombatService.shield(character)
+		shieldedUntil[player] = now + CombatConfig.RESPAWN_INVULNERABILITY
 	end
-	spawnedAt[player] = os.clock()
+	local protection = (shieldedUntil[player] or now) - now
+	if protection > 0 then
+		CombatService.shield(character, protection)
+	end
+	spawnedAt[player] = now
+	groundedSince[player] = nil
 	CollectionService:AddTag(character, GameConfig.FIGHTER_TAG)
 
 	humanoid.Died:Once(function()
@@ -297,22 +310,42 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	end)
 end
 
--- Cette méthode permet de changer le personnage d'un joueur lorsqu'un outil de debug le demande : en jeu, il réapparaît
--- aussitôt sans perdre de vie ni de pourcentage ; en attente de réapparition ou éliminé, son choix vaudra à la prochaine
--- apparition. Prise, contre, coup et rebord en cours sont oubliés. Retourne faux si un personnage se charge déjà.
-function FighterSpawner.setCharacter(player: Player, character: CharacterTypes.Character, stage: Types.Stage): boolean
-	if loading[player] then
-		return false
-	end
-	chosen[player] = character
+-- Cette méthode permet de savoir si le personnage d'un joueur est en jeu lorsqu'on contrôle les limites ou une demande : ni en
+-- attente de réapparition, ni éliminé, ni en chargement. Retourne son modèle, ou nil.
+local function modelInPlay(player: Player): Model?
 	local model = player.Character
 	if model and not respawning[player] and CollectionService:HasTag(model, GameConfig.FIGHTER_TAG) then
+		return model
+	end
+	return nil
+end
+
+-- Cette méthode permet de décrire la situation d'un joueur lorsqu'il demande un autre personnage (Shared.CharacterChoice).
+local function situationOf(player: Player): CharacterChoice.Situation
+	local id = combatantId(player)
+	local now = os.clock()
+	return {
+		phase = MatchService.phase(),
+		loading = loading[player] == true,
+		inPlay = modelInPlay(player) ~= nil,
+		sinceSpawn = now - (spawnedAt[player] or now),
+		percent = MatchService.percent(id),
+		engaged = CombatService.isEngaged(id),
+		occupation = CombatService.occupation(id, player),
+		grounded = now - (groundedSince[player] or now) >= SelectionConfig.GROUND_SETTLE,
+	}
+end
+
+-- Cette méthode permet de faire réapparaître un joueur avec son nouveau personnage lorsque le changement est immédiat : ni vie
+-- ni pourcentage ne changent. Prise, contre, coup et rebord en cours sont oubliés.
+local function respawnAs(player: Player, stage: Types.Stage)
+	local model = modelInPlay(player)
+	if model and not loading[player] then
 		-- Hors jeu le temps du chargement : l'ancien personnage peut sortir des limites sans coûter de vie
 		CollectionService:RemoveTag(model, GameConfig.FIGHTER_TAG)
 		CombatService.reset(combatantId(player), player)
 		FighterSpawner.spawn(player, stage)
 	end
-	return true
 end
 
 -- Cette méthode permet de faire entrer un joueur dans la partie et dans le combat lorsqu'il rejoint le jeu, puis de
@@ -325,7 +358,8 @@ local function addPlayer(player: Player, stage: Types.Stage)
 		local fighter: CombatService.Combatant = {
 			id = id,
 			name = player.DisplayName,
-			character = characterFor(player),
+			-- Remplacé à chaque apparition par celui qui apparaît
+			character = CharacterRegistry.find(GameConfig.DEFAULT_CHARACTER) :: CharacterTypes.Character,
 			model = function()
 				return player.Character
 			end,
@@ -370,15 +404,26 @@ end
 local function checkBlastZone(stage: Types.Stage)
 	local now = os.clock()
 	for _, player in Players:GetPlayers() do
-		local character = player.Character
+		local character = modelInPlay(player)
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local inPlay = character ~= nil
-			and CollectionService:HasTag(character, GameConfig.FIGHTER_TAG)
-			and now - (spawnedAt[player] or now) >= GameConfig.SPAWN_GRACE
-		if root and root:IsA("BasePart") and inPlay and not respawning[player] then
+		local judged = now - (spawnedAt[player] or now) >= GameConfig.SPAWN_GRACE
+		if root and root:IsA("BasePart") and judged then
 			if StageGeometry.isOutsideBlastZone(stage, root.Position.X, root.Position.Y) then
 				knockOut(player, stage)
 			end
+		end
+	end
+end
+
+-- Cette méthode permet de suivre depuis quand chaque joueur est posé sur un bloc lorsqu'une image serveur passe : changer de
+-- personnage tout de suite le demande.
+local function trackGround(stage: Types.Stage)
+	for player, fighter in fighters do
+		local x, y = fighter.position()
+		if modelInPlay(player) and Ledge.isGrounded(stage, x, y, fighter.character.movement) then
+			groundedSince[player] = groundedSince[player] or os.clock()
+		else
+			groundedSince[player] = nil
 		end
 	end
 end
@@ -401,6 +446,13 @@ function FighterSpawner.start(stage: Types.Stage)
 	Players.CharacterAutoLoads = false
 	registerCollisionGroup()
 
+	CharacterService.start({
+		situation = situationOf,
+		respawn = function(player)
+			respawnAs(player, stage)
+		end,
+	})
+
 	Players.PlayerAdded:Connect(function(player)
 		addPlayer(player, stage)
 	end)
@@ -410,8 +462,10 @@ function FighterSpawner.start(stage: Types.Stage)
 		respawning[player] = nil
 		loading[player] = nil
 		spawnedAt[player] = nil
-		chosen[player] = nil
+		shieldedUntil[player] = nil
+		groundedSince[player] = nil
 		fighters[player] = nil
+		CharacterService.forget(player)
 		CombatService.unregister(id, player)
 		MatchService.leave(id)
 	end)
@@ -421,12 +475,15 @@ function FighterSpawner.start(stage: Types.Stage)
 
 	MatchService.onRestart(function()
 		for _, player in Players:GetPlayers() do
+			CombatService.startLife(combatantId(player))
+			shieldedUntil[player] = nil
 			task.spawn(FighterSpawner.spawn, player, stage)
 		end
 	end)
 
 	RunService.Heartbeat:Connect(function()
 		checkBlastZone(stage)
+		trackGround(stage)
 	end)
 end
 

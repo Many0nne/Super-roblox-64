@@ -40,6 +40,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Shared.Combat.Counter` | Pur : contre (dégâts rendus, fenêtre vue par le serveur, intangibilité de la riposte, ralentissement en l'air, annonce aux autres clients) |
 | `Shared.CharacterRegistry` | Personnage joué par un modèle (attribut `CharacterId`, celui par défaut sinon) : tout module qui a besoin du kit ou de la boîte d'un combattant passe par `CharacterRegistry.of(modèle)` |
 | `Shared.Combat.Match` | Pur : vies, élimination, fin de partie, vainqueur |
+| `Shared.CharacterChoice`, `Shared.SelectionConfig` | Pur : changement de personnage permis tout de suite ou à la prochaine apparition, état des boutons ; délais et noms (section « Choix du personnage ») |
 | `Shared.Combat.EjectionMeter` | Pur : relevé d'une éjection (sonde, outil de mesure) |
 | `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
 | `Client.MovementController` | Fait tourner `Fighter.step` pour le joueur local et pose son personnage |
@@ -48,6 +49,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Client.DrawnFighters`, `Client.HookedPrey` | Personnages dessinés à la place de leur rig, proie pendue à l'hameçon (`docs/characters.md`, « Du modèle au jeu ») |
 | `Client.RigJoints` | Articulations d'un personnage par nom, complétées à mesure qu'elles arrivent |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
+| `Client.CharacterPicker` | Boutons de choix du personnage |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
 | `Client.EffectsController`, `Server.EffectsService` | Éclats des coups, traînée, perte de vie (`docs/effects.md`) |
 | `Shared.Characters.Novice.StateAnimations` et voisins | Gestes du Novice hors de ses attaques : coups reçus (`StateAnimations`), défense (`DefenseAnimations`), prises (`GrabAnimations`), spéciaux (`SpecialAnimations`), rebord (`LedgeAnimations`) ; postures communes (`Stances`) |
@@ -57,6 +59,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Client.SpecialDisplay` | Effets des spéciaux : fusée en vol, bombe qui clignote, explosions, gravity coil dans la main |
 | `Server.CombatService` | Reçoit les annonces, les valide, calcule dégâts et éjection |
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
+| `Server.CharacterService` | Personnage choisi par chaque joueur : reçoit les demandes, les juge, les publie |
 | `Server.FighterSpawner` | Vie perdue hors limites, réapparition invulnérable, spectateur une fois éliminé |
 
 `Fighter.step(état, entrées, personnage, stage)` enveloppe `Movement.step` : sans attaque ni coup reçu, un combattant se
@@ -968,6 +971,50 @@ Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
   moitié monte), avec une marge de 1e-6 qui absorbe les erreurs de flottant (0,1 + 0,2 → 0,3) :
   `Shared.PercentFormat.split`, testé sous Lune. La couleur suit la valeur réelle, non arrondie.
 
+## Choix du personnage
+
+Issue #83. Un bouton par personnage du registre, utilisable avant et pendant la partie. Changer fait réapparaître : en plein
+combat ce serait un moyen d'échapper à un KO ou à une prise, donc **le serveur décide** (`Shared.CharacterChoice`, pur, appliqué
+par `Server.CharacterService`).
+
+| Situation du joueur | Changement |
+|---|---|
+| Partie disputée (deux combattants qui comptent, ou plus), vie intacte, au sol et libre | tout de suite |
+| Partie disputée, vie intacte, mais en l'air, occupé ou tout juste apparu | dès qu'il est au sol et libre, si sa vie est toujours intacte |
+| Partie disputée, vie entamée | à la prochaine apparition |
+| Seul en jeu (partie pas commencée) | dès qu'il est au sol et libre, même abîmé : il ne se sauve pas d'une chute |
+| Partie finie | tout de suite ; éliminé, à la partie suivante |
+
+- **Vie intacte** : 0 %, et aucun coup ni prise, donné ou reçu, depuis le début de cette vie (`CombatService.isEngaged`). Bloqué ou
+  contré, un coup compte pour les deux ; dans le vide, non.
+- **Libre** (`CombatService.occupation`) : ni prise (des deux côtés), ni rebord, ni étourdissement, ni bouclier levé, ni coup,
+  contre ou esquive en cours, ni objet en vol, le sien (il disparaîtrait) ou celui d'un autre (il serait esquivé).
+- **Au sol** : vu par le serveur au ras d'un bloc depuis `GROUND_SETTLE` (0,1 s).
+- **Rien à gagner** : vies et pourcentage ne changent pas, et l'invulnérabilité de réapparition garde sa fin d'origine. Pendant un
+  chargement on ne peut pas être touché : il faut donc `MIN_TIME_IN_PLAY` (1,5 s) en jeu entre deux changements.
+- **En attente d'un instant** (saut, coup dans le vide, objet en vol, délai de 1,5 s), une demande est rejugée à chaque image
+  serveur : appliquée à la première occasion, ou retenue pour la prochaine apparition au premier coup donné ou reçu. Retenue,
+  redevenir libre ne l'applique plus. Précisé le 2026-12-29 : un clic fait un instant trop tôt ne doit pas
+  attendre toute une vie.
+- Une demande qui attend se remplace, ou s'annule en demandant le personnage joué. Répétée ou inconnue, elle est ignorée.
+- Le choix dure d'une vie et d'une partie à l'autre, tant que le joueur reste connecté ; `Novice` au début.
+- État publié en attributs du `Player` : `CharacterPlayed`, `CharacterRequested` (absent sans demande), `CharacterHeld` (vrai
+  si elle est retenue pour la prochaine apparition).
+
+Interface (`Client.CharacterPicker`) :
+
+- **Place** : à droite dans la barre du haut de Roblox (`ScreenInsets.TopbarSafeInsets`), que le combat, les vies, la liste des
+  joueurs et de futurs contrôles tactiles n'occupent pas, encoche comprise. Sans place pour les noms, vignettes seules.
+- **États** : joué, fond et liseré à la couleur du joueur ; demandé, liseré blanc qui bat et horloge ; disponible, éteint.
+- **Explication** : une demande retenue montre 4 s sous son bouton « Prochaine vie », ou « Prochaine partie » si le joueur est
+  éliminé, joue sa dernière vie ou que la partie est finie (`CharacterChoice.delayOf`). Pas dans le bouton : sous le nom il
+  reste 56 points de large, et « Prochaine partie » n'y tiendrait qu'en dessous d'une taille lisible.
+- **Commandes** : clic ou doigt sur un bouton (sur celui déjà demandé : annule) ; manette, `Select` passe au suivant, et revenir sur
+  le personnage joué annule. Les boutons ne sont pas sélectionnables et la navigation de Roblox dans l'interface est coupée
+  (`GuiNavigationEnabled`) : ouverte par `Select`, elle prendrait la croix et `R2` au combat.
+- **Vignette** : des rectangles, sans image à publier (`Characters.Types.PortraitShape`, `Characters/<id>/Portrait.luau`). Un
+  personnage sans la sienne reçoit un buste aux couleurs de son apparence (`CharacterRegistry.portrait`).
+
 ## Réseau
 
 Le déplacement reste simulé par chaque client (issue #7). Le serveur est la référence des pourcentages, des vies et
@@ -1018,6 +1065,9 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
 - `grab`, `pummel`, `mash`, projections, roulade, `airdodge`, cible intangible : voir « Prises » et « Esquives ».
 - Départ d'un contre, coup contré, riposte : voir « Contre ».
 - Chaque argument est contrôlé en type ; une annonce refusée est ignorée (et écrite dans la console par la sonde).
+
+Le choix du personnage a le sien, `ReplicatedStorage.CharacterChoice` (client → serveur, l'identifiant demandé ; section « Choix du
+personnage »).
 
 Les effets visuels ont leurs propres messages (`Effects`, `MotionEffects` : `docs/effects.md`).
 
@@ -1254,7 +1304,7 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
 | `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien ; toutes les 1,5 s vers le joueur le plus proche, `attack` (un Coup d'élan) ou `projectile` (son spécial neutre, issue #75) ; `counter` (il joue le Chud et contre sans arrêt, blanc pendant sa fenêtre) |
-| `C` | Jouer le personnage suivant (Chud, Novice) : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
+| `C` | Jouer le personnage suivant (Chud, Novice), sans les règles des boutons (« Choix du personnage ») : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
@@ -1287,6 +1337,14 @@ la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
 - Regarder le rendu, pas seulement les mesures : `PrintWindow` (option 2) photographie les fenêtres « Place1 » des deux clients même
   en arrière-plan ; noter l'heure (`DateTime.now().UnixTimestampMillis`) au début de chaque geste pour retrouver ses images. Mettre
   l'attribut `HitboxDisplay` de `Workspace` à faux pour cacher les boîtes.
+
+### Manette et doigt, sans matériel (issue #83)
+
+- **Manette :** les boutons envoyés par le clavier simulé du MCP arrivent comme des touches de clavier et ne déclenchent aucune
+  `InputAction` de manette. Ouvrir plutôt l'émulateur de contrôleur de Studio (`open_plugin`, `ControlsEmulator`) pendant le
+  playtest : il branche une vraie `Gamepad1`, et ses boutons se cliquent par `user_mouse_input` avec son `plugin_gui_id`.
+- **Doigt :** simulateur d'appareil sur un téléphone, le clic simulé devient un toucher. Viser un bouton par `instance_path` tombe trop
+  à gauche de la largeur de l'encoche (62 px sur iPhone 16 Pro) : donner `x` et `y`, encoche ajoutée.
 
 ### Comparer des réglages en jeu
 
@@ -1664,7 +1722,8 @@ pour un autre, intangibilité vue d'un autre client).
 - **Nouveau personnage** : `moves` (roulade, saisie et projections comprises), `hurtbox` et `poses` dans sa table
   (`Characters.Types.Character`), poses des états `Hold`, `Held`, `GrabRelease`, `AirDodge`, `Helpless`,
   `DodgeLand` et celles du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`) comprises, et
-  l'attaque de remontée (`LedgeAttack`) et les trois spéciaux dans son kit. Le moteur ne change pas.
+  l'attaque de remontée (`LedgeAttack`) et les trois spéciaux dans son kit. Le moteur ne change pas. Son bouton de choix
+  apparaît tout seul ; `portrait` lui donne sa vignette.
 
 ## Pièges
 

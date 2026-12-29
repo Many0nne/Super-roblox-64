@@ -34,6 +34,9 @@ local InputConfig = {
 		shield = { Enum.KeyCode.ButtonR1, Enum.KeyCode.ButtonL1 },
 		grab = { Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL2 },
 	},
+	-- Manette : demander le personnage suivant (Client.CharacterPicker). Le seul bouton, avec les clics des sticks, que le combat
+	-- n'utilise pas ; ceux-là partent tout seuls en donnant un smash
+	GAMEPAD_NEXT_CHARACTER = Enum.KeyCode.ButtonSelect,
 
 	-- Stick gauche : inclinaison (0 à 1) sous laquelle il est tenu pour relâché, à partir de laquelle on court
 	-- (entre les deux on marche, d'autant plus vite qu'il est incliné), et vers le bas ou vers le haut à partir de

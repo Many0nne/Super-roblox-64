@@ -22,6 +22,7 @@ local Types = require(ReplicatedStorage.Shared.Characters.Types)
 
 local Novice: Types.Character = {
 	id = "Novice",
+	portrait = require(ReplicatedStorage.Shared.Characters.Novice.Portrait),
 	movement = {
 		-- Proportions relevées sur une référence du genre et ramenées à la taille du rig (2026-12-29) : calculs dans
 		-- docs/movement.md, « Réglage du 2026-12-29 »
