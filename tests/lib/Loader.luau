@@ -129,4 +129,9 @@ function Loader:require(target: any)
 	return self.cache[file]
 end
 
+-- Cette méthode permet de lire un fichier de src/ qui n'est pas un module (ex. *.model.json) lorsqu'un test le contrôle.
+function Loader.readFile(path: string): string
+	return fs.readFile(path)
+end
+
 return Loader

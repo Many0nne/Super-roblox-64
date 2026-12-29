@@ -70,9 +70,9 @@ au joueur ; rien d'autre ne change selon le personnage.
 
 1. Fabriquer (ci-dessus), puis `lune run tools/build-animations.luau PizzaCourier`.
 2. Publier par `open_cloud_invoke` (`docs/animations.md`, « Fabriquer et publier ») : le `.glb` en `Model`, la texture en
-   `Image` (pas `Decal`, dont l'id ne se charge pas dans `TextureID`), chaque piste en `Animation`.
+   `Image` (pas `Decal`, dont l'id ne se charge pas dans `ColorMap`), chaque piste en `Animation`.
 3. Lire les `MeshId` du modèle publié en mode Edit (`InsertService:LoadAsset`, sans le mettre dans la place) et les reporter
-   dans `Model.luau` ; les ids des pistes vont dans `Animations/PizzaCourier.luau`. Un test échoue tant qu'il en manque.
+   dans `Model.luau` ; l'id de la texture va dans `texture` **et** dans `ColorMap` de `Palette.model.json` ; les ids des pistes vont dans `Animations/PizzaCourier.luau`. Un test échoue tant qu'il en manque.
 4. Mesurer les pistes empruntées à un autre personnage : `lune run tools/measure-rig.luau`.
 
 - **Même circuit que le R15 :** le `HumanoidRootPart` a la taille de celui du Novice et porte seul la masse (2,8) ; les pièces

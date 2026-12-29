@@ -88,6 +88,12 @@ return function(T, Loader)
 			T.expect(string.match(model3d.texture, "^rbxassetid://[1-9]%d*$"), "texture non publiée")
 		end)
 
+		T.it("affiche en jeu la texture déclarée, en superposition sur la couleur du joueur", function()
+			local palette = Loader.readFile("src/shared/Characters/PizzaCourier/Palette.model.json")
+			T.expectEqual(string.match(palette, '"ColorMap": "([^"]+)"'), COURIER.model.texture)
+			T.expectEqual(string.match(palette, '"AlphaMode": "([^"]+)"'), "Overlay")
+		end)
+
 		T.it("pose les pieds au sol et le sommet de la casquette à 5,47 studs", function()
 			local joints = { HumanoidRootPart = 0 }
 			local low, high = math.huge, -math.huge
