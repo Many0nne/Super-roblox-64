@@ -1,5 +1,5 @@
 # Fabrique le Chud : .blend, .fbx (modèle, squelette, pistes), texture, pivots et accessoires (rig.json), mesures.
-# blender -b --factory-startup -P tools/blender/build_chud.py -- [dossier de sortie] [--mesures] [--tete B]
+# blender -b --factory-startup -P tools/blender/build_chud.py -- [dossier de sortie] [--mesures] [--tete B] [--charge B]
 # `--mesures` : mesure sans écrire les fichiers. Code de sortie 1 si une mesure sort des limites.
 import json
 import math
@@ -17,6 +17,9 @@ import chud_model as model
 
 args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 VERSION = args.pop(args.index("--tete") + 1) if "--tete" in args else "A"
+# Dosage de la charge du smash : provisoire, le temps que l'utilisateur choisisse entre A et B
+DOSE = args.pop(args.index("--charge") + 1) if "--charge" in args else "A"
+anims.TRACKS["SmashForwardCharge"] = anims.charge_track(DOSE)
 WRITE = "--mesures" not in args
 folders = [a for a in args if not a.startswith("--")]
 OUT = os.path.normpath(os.path.abspath(folders[0]) if folders else os.path.join(HERE, "..", "..", "assets", "characters", "Chud"))
@@ -265,27 +268,29 @@ wind = min((r for r in rows if r["frame"] < anims.STARTUP), key=lambda r: r["bod
 after = next(f for f, _ in anims.keys("SmashForward")[0] if f > anims.STARTUP)
 tracks["SmashForward"].update(rows=rows)
 
-# Charge, palier par palier : surface de la pile, cadence, et trajet du milieu de la tête d'un dessin au suivant (l'effort
-# doit se voir sans regarder la pile). Pieds plantés, pile d'un seul tenant avec le corps.
+# Charge, palier par palier : surface de la pile, cadence, et trajet du milieu de la tête d'un dessin au suivant : il monte
+# avec la charge sans devenir un tremblement, y compris d'un palier à l'autre. Pieds plantés, pile tenue.
 show("SmashForwardCharge")
-levels, feet, loose = [], [], 0
-starts = [tick for tick, _ in anims.LEVELS] + [anims.CHARGE_MAX]
+levels, feet, loose, skull = [], [], 0, []
 drawn = anims.keys("SmashForwardCharge")[0]
-for low, high in zip(starts, starts[1:]):
-    inside = [i for i, (frame, _) in enumerate(drawn) if low <= frame < high]
-    skull = []
-    for i in inside:
-        scene.frame_set(drawn[i][0])
-        skull.append(rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted() @ Vector((0, model.NECK[0] + 0.4, model.NECK[1] + 1.4)))
-    moves = [(a - b).length for a, b in zip(skull, skull[1:])]
-    scene.frame_set(low)
-    levels.append({"from": low, "area": round(float((raster(model.CHIPS, 1) > 0).sum()) * STEP**2, 2), "drawings": len(inside), "ticksPerDrawing": round((high - low) / len(inside), 1), "headTravel": round(sum(moves) / len(moves), 2)})
+bodies = anims.charge_drawings(DOSE)
+for at, _, _ in bodies:
+    scene.frame_set(at)
+    skull.append(rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted() @ Vector((0, model.NECK[0] + 0.4, model.NECK[1] + 1.4)))
+moves = [(a - b).length for a, b in zip(skull, skull[1:])]
+ends = [at for at, _, _ in bodies[1:]] + [anims.CHARGE_MAX]
+for step, (tick, _) in enumerate(anims.LEVELS):
+    inside = [i for i, (_, level, _) in enumerate(bodies) if level == step]
+    travel = [moves[i] for i in inside[:-1]]
+    scene.frame_set(tick)
+    levels.append({"from": tick, "area": round(float((raster(model.CHIPS, 1) > 0).sum()) * STEP**2, 2), "ticksPerDrawing": round(sum(ends[i] - bodies[i][0] for i in inside) / len(inside), 1), "headTravel": round(sum(travel) / len(travel), 2)})
+between = [(moves[i], bodies[i + 1][1]) for i in range(len(moves)) if bodies[i][1] != bodies[i + 1][1]]
 for frame, _ in drawn:
     scene.frame_set(frame)
     feet.append([list(row) for part in ("LeftFoot", "RightFoot") for row in rig.pose.bones[part].matrix])
     loose = max(loose, len(volumes(raster(model.JOINTS, 1))) - 1)
 planted = float(np.abs(np.array(feet) - np.array(feet[0])).max())
-tracks["SmashForwardCharge"].update(levels=levels, feetMove=round(planted, 5), looseChips=loose)
+tracks["SmashForwardCharge"].update(dose=DOSE, levels=levels, travelBetweenLevels=[round(m, 2) for m, _ in between], bodyDrawings=len(bodies), feetMove=round(planted, 5), looseChips=loose)
 
 joints = {name: list(model.JOINTS[name][2]) for name in model.BODY}
 CHECKS = {
@@ -305,6 +310,8 @@ CHECKS = {
     "états courts : durée fixée par la simulation": all(tracks[name]["frames"] == ticks for name, ticks in anims.STATE_TICKS.items()),
     "saut, chute et chute rapide : silhouettes distinctes (40 % au moins)": min(airborne.values()) >= 0.40,
     "charge : 60 images, un changement de dessin à chaque palier": tracks["SmashForwardCharge"]["frames"] == anims.CHARGE_MAX and {tick for tick, _ in anims.LEVELS} <= {frame for frame, _ in drawn},
+    "charge : 1,2 stud de tête au plus entre deux dessins, 4 images au moins par dessin": max(moves) <= 1.2 and levels[-1]["ticksPerDrawing"] >= 4,
+    "charge : pas d'à-coup d'un palier à l'autre": all(move <= levels[step]["headTravel"] * 1.1 for move, step in between),
     "charge : cadence et amplitude croissantes": all(b["ticksPerDrawing"] < a["ticksPerDrawing"] and b["headTravel"] > a["headTravel"] * 1.2 for a, b in zip(levels, levels[1:])),
     "charge : pieds plantés, pile tenue": planted < 1e-4 and loose == 0,
     "larme : seulement dans l'effondrement": [i for i, (_, pose) in enumerate(anims.TRACKS["SmashForward"]) if pose.get("Tear_on")] == [len(anims.TRACKS["SmashForward"]) - 1] and not anims.RIG.tear and not any(pose.get("Tear_on") for name in anims.TRACKS if name != "SmashForward" for _, pose in anims.TRACKS[name]),

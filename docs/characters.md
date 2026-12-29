@@ -132,7 +132,7 @@ mouvement dans les déplacements**.
 | Piste | Dessins | Tenues (images) |
 |---|---|---|
 | Coup | 3 ou 4 : une préparation, un impact, un ou deux retours | l'impact reste figé 10 à 15 images après la fenêtre active |
-| Charge d'un smash | 2 ou 3 par palier | 8, puis 5, 4 et 3 : **l'effort monte avec l'accessoire**, en ampleur et en cadence |
+| Charge d'un smash | 2 à 4 par palier, il porte puis il plie | 8, puis 7, 6 et 5 : **l'effort monte avec l'accessoire**, sans trembler |
 | Repos | 3 ou 4 : une respiration | boucle de 1,2 à 1,6 s |
 | Course, marche | 8 | 2 ou 3 |
 | Chute (boucle) | 4 | 4 ou 5 |
@@ -151,6 +151,9 @@ mouvement dans les déplacements**.
 Pistes rejetées par l'utilisateur (2026-12-29), à ne pas refaire :
 
 - course à 4 dessins : « alterne entre deux images, on dirait pas qu'il court, pas assez de frames » ;
+- charge qui bascule d'avant en arrière (trajet de la tête 0,19 / 1,14 / 1,99 / 2,5 studs par dessin, 7,5 / 5 / 3,8 / 3
+  images) : « le tremblement est un peu abusé ». L'effort se lit dans les genoux, le dos qui se tasse et la pile qui penche,
+  pas dans de grandes bascules du buste ;
 - charge sur un seul dessin : « il bouge littéralement pas, alors que le smash devient de plus en plus fort » ;
 - repos avec bras au ciel et lunettes remontées : « je comprends pas ce qu'il est supposé faire, il n'y a pas de
   référence ».
@@ -207,9 +210,9 @@ dans le dossier temporaire du système, puis posé image par image. Lancer les r
 | `Fall` | boucle de 18 images, 4 dessins : bras aspirés vers le haut, jambes qui pédalent | 4 à 8 dessins |
 | `FastFall` | 2 dessins : bascule 3, puis plongeon tête la première, tenu | 3 dessins |
 | Silhouettes tenues en l'air, part qui diffère : saut / chute, saut / chute rapide, chute / chute rapide | 60 % / 77 % / 75 % | 40 % |
-| `SmashForwardCharge` | 60 images (la durée maximale dans le jeu), 9 dessins ; paliers aux ticks 0, 15, 30, 45 | 8 ou 9 dessins |
-| Charge, images par dessin, palier par palier | 7,5 / 5 / 3,8 / 3 | en baisse à chacun |
-| Charge, trajet de la tête d'un dessin au suivant | 0,19 / 1,14 / 1,99 / 2,5 stud | + 20 % à chacun |
+| `SmashForwardCharge` | 60 images (la durée maximale dans le jeu), étages aux ticks 0, 15, 30, 45 | 60 images |
+| Charge A (par défaut), images par dessin / trajet de la tête, palier par palier | 7,5 · 7 · 5,7 · 4,7 / 0,15 · 0,24 · 0,37 · 0,53 stud | cadence et trajet croissants, 4 images au moins, 1,2 stud au plus |
+| Charge B (`--charge B`, provisoire), idem | 7,5 · 7 · 5 · 4 / 0,20 · 0,45 · 0,76 · 1,08 stud | idem |
 | Surface de la pile par palier | 1,1 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |
 | `SmashForward` | 3 dessins : préparation 15, impact 3 + 15, effondrement 15 | 3 ou 4 dessins, 15 / 3 / 30 imposé |
 | Avant de la silhouette à l'impact, pleine charge et sans charge | 5,52 studs, maximum de la piste | 4,7 au moins |
@@ -224,7 +227,7 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 | Repos, d'un dessin au suivant | 32 à 75 % |
 | Course, d'un dessin au suivant | 51 à 75 % |
 | Marche / chute, d'un dessin au suivant | 24 à 40 % / 35 % |
-| Charge → préparation | 94 % |
+| Charge → préparation (A / B) | 90 % / 86 % |
 | Préparation → impact | 98 % |
 | Impact → effondrement | 70 % |
 | Effondrement → garde | 95 % |

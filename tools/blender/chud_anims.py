@@ -236,39 +236,63 @@ def carried(pose, r):
     return {**pose, **pile(hands.y + 0.94 * c, hands.z - 0.04 + 0.94 * s, r)}
 
 
-# Charge : une piste de 60 images, la durée maximale dans le jeu. Pieds plantés ; à chaque palier la pile grandit, il force
-# davantage et change de dessin plus vite.
+# Charge : une piste de 60 images, la durée maximale dans le jeu. Pieds plantés, il alterne entre « il porte » et « il
+# plie » ; à chaque palier la pile grandit, il plie davantage et change de dessin un peu plus vite.
 HUG = {
     **FEET,
     "pf": -0.28, "pz": 1.27, "plean": -4, "clean": -2, "hnod": -2,
     "ra_sw": 12, "ra_el": 74, "ra_wr": 8, "la_sw": 20, "la_el": 68, "la_wr": 8,
     "rf_f": -0.76, "lf_f": 0.32,
 }
-# Palier 1 : léger rebond des genoux
-EASY = [carried(HUG, 0), carried(but(HUG, pz=1.19, clean=2, hnod=2), 0)]
-# Palier 2 : il ploie sous le poids, se redresse
-HEAVY = [
-    carried(but(HUG, pz=1.06, plean=4, clean=18, hnod=16, ra_sw=2, ra_el=72, la_sw=10, la_el=66), -5),
-    carried(but(HUG, pz=1.26, plean=-8, clean=-10, hnod=-10, ra_sw=16, ra_el=76, la_sw=24, la_el=70), 4),
-]
-# Palier 3 : genoux qui flageolent, dos qui se cambre, pile qui penche
-BUCKLING = [
-    carried(but(HUG, pf=-0.44, pz=1.10, plean=-18, clean=-28, hnod=-22, ra_sw=20, ra_el=78, la_sw=28, la_el=72), 11),
-    carried(but(HUG, pf=-0.12, pz=0.96, plean=8, clean=14, hnod=18, ra_sw=8, ra_el=70, la_sw=16, la_el=64), -8),
-]
-# Palier 4 : tout le corps force, la pile oscille
-STRAINING = [
-    carried(but(HUG, pf=-0.56, pz=0.98, plean=-28, clean=-42, hnod=-36, ra_sw=24, ra_el=80, la_sw=32, la_el=74), 18),
-    carried(but(HUG, pf=-0.02, pz=0.86, plean=16, clean=30, hnod=34, h_in=0.10, ra_sw=10, ra_el=66, la_sw=18, la_el=60), -12),
-    carried(but(HUG, pf=-0.30, pz=1.22, plean=-6, clean=-14, hnod=8, h_in=0.14, ra_sw=34, ra_el=66, la_sw=42, la_el=60), 6),
-]
-EFFORT = [
-    (8, EASY[0]), (7, EASY[1]),
-    (5, HEAVY[0]), (5, HEAVY[1]), (5, HEAVY[0]),
-    (4, BUCKLING[0]), (4, BUCKLING[1]), (4, BUCKLING[0]), (3, BUCKLING[1]),
-    (3, STRAINING[0]), (3, STRAINING[1]), (3, STRAINING[2]), (3, STRAINING[0]), (3, STRAINING[1]),
-]
-CHARGE = [(ticks, at_level(pose, sum(t for t, _ in EFFORT[:i]))) for i, (ticks, pose) in enumerate(EFFORT)]
+
+
+# Cette méthode permet de plier le corps sous la pile : bassin qui descend (`sink`, studs) et recule, dos qui s'arrondit
+# (`hunch`, degrés), tête rentrée dans les épaules (`duck`, studs), pile qui penche (`tilt`, degrés, positif : vers lui).
+def strain(sink, hunch, duck, tilt):
+    return carried(but(HUG, pz=1.27 - sink, pf=-0.28 - 0.25 * sink, clean=-2 + hunch, hnod=-2 + 0.7 * hunch, h_in=duck), tilt)
+
+
+# Deux dosages à comparer (2026-12-29), A par défaut ; le perdant sera retiré après le choix de l'utilisateur. Par palier :
+# le corps qui porte, puis qui plie ; `holds` : durée de chaque dessin, `steps` : palier de chaque dessin.
+CHARGES = {
+    "A": {
+        "bodies": [
+            (strain(0.0, 0, 0.0, 0), strain(0.12, 1.5, 0.02, -0.5)),
+            (strain(0.06, 1, 0.02, 0.5), strain(0.24, 5, 0.05, -1.5)),
+            (strain(0.12, 1, 0.04, 1.5), strain(0.35, 9, 0.09, -2.5)),
+            (strain(0.14, 0, 0.05, 2.5), strain(0.41, 13, 0.14, -4)),
+        ],
+        "holds": (8, 7, 7, 7, 6, 6, 5, 5, 5, 4),
+        "steps": (0, 0, 1, 1, 2, 2, 2, 3, 3, 3),
+    },
+    "B": {
+        "bodies": [
+            (strain(0.0, 0, 0.0, 0), strain(0.15, 2.5, 0.03, -0.5)),
+            (strain(0.05, 0, 0.02, 1), strain(0.32, 10, 0.08, -2.5)),
+            (strain(0.08, -2, 0.03, 2.5), strain(0.41, 18, 0.16, -4.5)),
+            (strain(0.08, -5, 0.04, 4), strain(0.41, 27, 0.24, -7)),
+        ],
+        "holds": (8, 7, 7, 7, 5, 5, 5, 4, 4, 4, 4),
+        "steps": (0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3),
+    },
+}
+
+
+# Cette méthode permet de lister les dessins du corps d'un dosage : (premier tick, palier, pose), une fois sur deux plié.
+def charge_drawings(dose):
+    data, at, result = CHARGES[dose], 0, []
+    for index, (ticks, step) in enumerate(zip(data["holds"], data["steps"])):
+        result.append((at, step, data["bodies"][step][index % 2]))
+        at += ticks
+    return result
+
+
+# Cette méthode permet de monter la piste de charge : un étage de jetons apparaît à son tick, même au milieu d'une tenue.
+def charge_track(dose):
+    drawn = charge_drawings(dose)
+    edges = sorted({at for at, _, _ in drawn} | {tick for tick, _ in LEVELS} | {CHARGE_MAX})
+    return [(b - a, at_level([pose for at, _, pose in drawn if at <= a][-1], a)) for a, b in zip(edges, edges[1:])]
+
 
 # Préparation : la pile hissée loin derrière la tête, corps cambré, jambe avant lancée
 HOIST = {
@@ -298,12 +322,12 @@ SMASH = [(STARTUP, HOIST), (ACTIVE + 15, SHOVE), (RECOVERY - 15, BROKE)]
 
 TRACKS = {
     "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "AirJump": AIR_JUMP, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,
-    "SmashForwardCharge": CHARGE, "SmashForward": SMASH,
+    "SmashForwardCharge": charge_track("A"), "SmashForward": SMASH,
 }
 # Nombre de dessins différents par piste (au moins, au plus) : peu pour un coup, assez pour un déplacement
 DRAWINGS = {
     "Idle": (3, 4), "Walk": (8, 8), "Run": (8, 8), "Skid": (1, 2), "JumpSquat": (1, 1), "Jump": (1, 3), "AirJump": (1, 3), "Fall": (4, 8), "FastFall": (1, 3), "Land": (1, 3),
-    "SmashForwardCharge": (8, 9), "SmashForward": (3, 4),
+    "SmashForwardCharge": (8, 12), "SmashForward": (3, 4),
 }
 # États dont la simulation fixe la durée (images) ; les autres pistes d'état sont tenues sur leur dernier dessin
 STATE_TICKS = {"JumpSquat": 3, "Land": 4}
