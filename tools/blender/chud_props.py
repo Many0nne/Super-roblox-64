@@ -111,6 +111,7 @@ def mouse_cord(c):
 KEYBOARD_W, KEYBOARD_H = 3.55, 1.72
 
 
+# Cette méthode permet de dessiner le clavier : boîtier, fond noir, touches blanches.
 def keyboard(c):
     c.stroke([(0.10, 0.0), (-0.34, 0.10), (-0.52, -0.30), (-0.88, -0.24)], 0.12, "ink")
     c.shape(rounded(KEYBOARD_W / 2, 0, KEYBOARD_W, KEYBOARD_H, 0.16), line=0.11)
@@ -157,6 +158,7 @@ def side_mouse(c, u, v, size=1.0, turn=0):
     c.plate(place(rounded(-0.44, 0.86, 0.34, 0.26, 0.11, 2)), "core", "ink")
 
 
+# Cette méthode permet de dessiner le fouet à l'impact : le fil ondule jusqu'à la souris.
 def whip(c):
     cord(c, [(-0.10, 0.0), (0.12, 0.46), (0.44, 0.44), (0.48, -0.30), (0.66, -0.62), (0.88, -0.34), (0.94, 0.36), (1.20, 0.48), (1.40, 0.10), (1.38, -0.50), (1.70, -0.60)])
     side_mouse(c, 2.24, FLOOR + 0.06, 1.06)

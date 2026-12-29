@@ -214,7 +214,10 @@ SEATED = show(hands({
     **FEET, "pf": -0.24, "pz": 1.96, "plean": -4, "clean": 4, "hnod": -2,
     "rf_y": 0.46, "rf_z": 2.04, "rf_p": 0, "lf_y": 0.20, "lf_z": 2.06, "lf_p": 0,
 }, ra=(0.40, 2.26), la=(0.26, 2.26)), Chair=(0.0, 1.70, 0))
+# Centre de la silhouette assise, où il reste pendant le tour, et degrés d'un dessin au suivant
 WHIRL_CENTER, WHIRL_AT, WHIRL_STEP = (0.0, 2.62), (0.0, 2.10), 60
+
+
 # Cette méthode permet d'obtenir la chaise et lui, tournés de `angle` degrés vers l'avant.
 def whirl(angle):
     return spun(SEATED, WHIRL_CENTER, -angle, WHIRL_AT)
