@@ -193,6 +193,9 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 				if not set.clips[brief.clip] then
 					table.insert(problems, where .. " : piste inconnue " .. tostring(brief.clip))
 				end
+				if brief.backClip and not set.clips[brief.backClip] then
+					table.insert(problems, where .. " : variante arrière inconnue " .. brief.backClip)
+				end
 				local negative = (brief.fade or 0) < 0 or (brief.release or 0) < 0 or (brief.offset or 0) < 0
 				if brief.duration <= 0 or negative then
 					table.insert(problems, where .. " : variante courte invalide")

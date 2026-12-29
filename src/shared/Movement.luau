@@ -260,9 +260,8 @@ local function dashVelocity(s: State, input: Input, stats: Stats, direction: num
 	return true
 end
 
--- Cette méthode permet de donner le freinage d'un départ de course relâché après `held` ticks : celui du départ tant
--- que sa vitesse est tenue, puis de plus en plus proche de la course lâchée (glisse proportionnelle, sans marche à la
--- fin du départ).
+-- Cette méthode permet de donner le freinage d'un départ de course relâché après `held` ticks : plein tant que sa
+-- vitesse est tenue, puis de plus en plus proche de la course lâchée (sans marche à la fin du départ).
 local function dashReleaseBraking(stats: Stats, release: number, held: number): number
 	local run = stats.groundDeceleration
 	local progress = math.clamp((held - stats.dashHoldTicks) / (stats.dashTicks - stats.dashHoldTicks), 0, 1)
@@ -280,7 +279,10 @@ local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
 		return
 	end
 	local release = stats.dashReleaseDeceleration or 0
-	if direction ~= 0 or s.jumpSquat > 0 or release <= 0 then
+	-- Marcher dans le sens d'un élan encore plus rapide que la marche n'est pas une nouvelle direction : un stick qui
+	-- revient au centre passe par là
+	local easing = direction ~= 0 and not input.run and s.vx * direction > 0 and math.abs(s.vx) > stats.walkSpeed
+	if (direction ~= 0 and not easing) or s.jumpSquat > 0 or release <= 0 then
 		s.releaseBraking = 0
 	elseif dashTick > 0 and release ~= stats.groundDeceleration then
 		s.releaseBraking = dashReleaseBraking(stats, release, dashTick)

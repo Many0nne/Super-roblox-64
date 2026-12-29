@@ -103,6 +103,23 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("garde le freinage quand le stick repasse par la marche en revenant au centre", function()
+			local tilted = { moveX = 0.5, run = false, jump = false, down = false }
+			local state = standing(BASE)
+			for _ = 1, 5 do
+				state = Movement.step(state, RIGHT, BASE, STAGE)
+			end
+			state = Movement.step(state, tilted, BASE, STAGE)
+			local before = state.vx
+			state = Movement.step(state, NEUTRAL, BASE, STAGE)
+			T.expectNear(before - state.vx, BASE.dashReleaseDeceleration * DT, 1e-9)
+			-- Tenue jusqu'à la vitesse de marche, l'inclinaison rend le freinage de la course lâchée
+			for _ = 1, 40 do
+				state = Movement.step(state, tilted, BASE, STAGE)
+			end
+			T.expectEqual(state.releaseBraking, 0)
+		end)
+
 		T.it("oublie le freinage dès une nouvelle direction, un saut ou l'arrêt", function()
 			local stats = BASE
 			local state = standing(stats)
@@ -111,7 +128,7 @@ return function(T, Loader)
 			end
 			local released = Movement.step(state, NEUTRAL, stats, STAGE)
 			T.expectNear(released.vx, stats.dashSpeed - 281.5 * DT, 1e-9)
-			T.expectEqual(Movement.step(released, WALK, stats, STAGE).releaseBraking, 0)
+			T.expectEqual(Movement.step(released, RIGHT, stats, STAGE).releaseBraking, 0)
 			T.expectEqual(Movement.step(released, LEFT, stats, STAGE).releaseBraking, 0)
 			T.expectEqual(Movement.step(released, JUMP, stats, STAGE).releaseBraking, 0)
 			T.expectEqual(Movement.launch(released, 0, 30).releaseBraking, 0)

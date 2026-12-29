@@ -250,7 +250,8 @@ Au clavier une direction demande la course : un simple appui lance donc le dépa
 absent, c'est celui de la course lâchée.
 
 - **Retenu jusqu'à l'arrêt** (`state.releaseBraking`), oublié à une nouvelle direction, un saut, une éjection ou tout
-  déplacement imposé. La course tenue, son arrêt, le demi-tour, les sauts, les coups et le bouclier sont inchangés.
+  déplacement imposé. Exception : marcher dans le même sens tant que l'élan dépasse la marche ne l'oublie pas, sinon un
+  stick qui revient au centre en passant par la zone de marche retrouvait la longue glisse (non vérifié à la manette). La course tenue, son arrêt, le demi-tour, les sauts, les coups et le bouclier sont inchangés.
 - **Fondu vers la course lâchée :** plein freinage tant que la vitesse de départ est tenue (6 ticks), puis la glisse
   s'allonge à parts égales jusqu'au 14e (l'inverse du freinage est interpolé). Sans fondu, un appui de 13 ticks allait à
   9,5 studs (B) ou 8,7 (C) contre 15,2 à 14 ticks.

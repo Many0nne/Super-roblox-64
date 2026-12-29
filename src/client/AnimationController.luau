@@ -95,6 +95,12 @@ local function movementAge(stateName: string): number
 	return fighter.body.ticksInState * MovementConfig.TICK_DURATION
 end
 
+-- Cette méthode permet de borner la position de départ d'une piste non bouclée lorsqu'elle n'est pas lue du début :
+-- jamais au-delà de sa dernière pose.
+local function startPosition(track: AnimationTrack, offset: number): number
+	return math.min(offset, math.max(track.Length - AnimationConfig.HOLD_MARGIN, 0))
+end
+
 -- Cette méthode permet de passer d'une piste à une autre lorsque l'état du mouvement l'exige : fondu croisé, reprise du
 -- cycle en cours quand les deux pistes sont en phase (marche et course), ou d'une piste non bouclée là où elle en serait.
 local function switchTrack(session: Session, step: AnimationPlayback.Step)
@@ -109,7 +115,7 @@ local function switchTrack(session: Session, step: AnimationPlayback.Step)
 	end
 	track:Play(step.fade, 1, step.rate)
 	track.TimePosition = if step.offset > 0 and not track.Looped
-		then math.min(step.offset, math.max(track.Length - AnimationConfig.HOLD_MARGIN, 0))
+		then startPosition(track, step.offset)
 		else phase * track.Length
 	session.playing = step.clip
 	session.rate = step.rate
@@ -125,7 +131,7 @@ local function restartTrack(session: Session, step: AnimationPlayback.Step)
 	else
 		track:Play(0, 1, step.rate)
 	end
-	track.TimePosition = step.offset
+	track.TimePosition = if step.offset > 0 then startPosition(track, step.offset) else 0
 	session.rate = step.rate
 	session.held = false
 end
