@@ -345,9 +345,9 @@ local Moves: Types.MoveSet = {
 			explosion = {
 				radius = 3.5,
 				hit = { damage = 9, angle = 50, baseKnockback = 20, knockbackGrowth = 38, hitlag = 6, away = true },
-				visual = { color = { 255, 214, 90 }, duration = 0.5 },
+				visual = { color = { 255, 214, 90 }, duration = 0.5, drawings = "Chud" },
 			},
-			visual = { kind = "Nuke", size = { 2.2, 1, 1 }, color = { 60, 66, 58 } },
+			visual = { kind = "Nuke", size = { 2.2, 1, 1 }, color = { 60, 66, 58 }, drawings = "Chud" },
 		},
 		pose = {
 			RightShoulder = { 90, 0, 0 },

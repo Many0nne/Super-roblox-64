@@ -87,9 +87,11 @@ local function createModel(): (Model, Part)
 	model.PrimaryPart = root
 	for _, body in BODY_PARTS do
 		local part = createPart(body.name, body.size, body.offset, 0)
-		local weld = Instance.new("WeldConstraint")
+		-- Une soudure à décalage : un client peut le pendre à un hameçon (Client.HookedPrey)
+		local weld = Instance.new("Weld")
 		weld.Part0 = root
 		weld.Part1 = part
+		weld.C0 = CFrame.new(body.offset)
 		weld.Parent = part
 		part.Parent = model
 	end
