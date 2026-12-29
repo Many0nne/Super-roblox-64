@@ -104,7 +104,8 @@ return function(T, Loader)
 					return true
 				end,
 				Position = { X = (ground.left + ground.right) / 2, Y = ground.top + rootHeight + height },
-				AssemblyLinearVelocity = { Y = 0 },
+				CFrame = CFrame.Angles(0, -math.pi / 2, 0),
+				AssemblyLinearVelocity = { X = 0, Y = 0 },
 			}
 		end
 		function self.arrive(name: string)
@@ -115,7 +116,7 @@ return function(T, Loader)
 		end
 		-- Cette méthode permet de donner l'écart (degrés) entre l'image affichée et un tick d'un coup du kit.
 		function self.gap(slot: string, tick: number, charge: number?, charging: boolean?, airborne: boolean?): number
-			local animation = MoveAnimation.variant(kit[slot].animation, airborne == true)
+			local animation = MoveAnimation.pick(kit[slot].animation, { air = airborne == true })
 			local worst = 0
 			for name, wanted in BodyPose.solve(MoveAnimation.sample(animation, tick, charge, charging), animation.legs) do
 				local shown = joints[name].Transform

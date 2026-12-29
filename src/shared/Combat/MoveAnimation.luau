@@ -35,6 +35,10 @@ local EASES: { [string]: (number) -> number } = {
 }
 MoveAnimation.EASES = table.freeze(EASES)
 
+-- Circonstances qui choisissent une variante (Types.MoveAnimation.cases) : en l'air ; coup reçu fort, reçu dans le dos, reçu
+-- vers le haut ; coup commencé en se retournant
+MoveAnimation.FLAGS = table.freeze({ air = true, heavy = true, behind = true, upward = true, turned = true })
+
 -- Cette méthode permet de lire une suite de poses clés à un tick donné lorsqu'on déroule un geste ; avant la première et
 -- après la dernière, la pose tient. `first` : pose d'où part le geste au tick 0 (celle de la charge), s'il y en a une.
 local function read(keys: { Types.PoseKey }, tick: number, first: Types.BodyPose?): Types.BodyPose
@@ -69,13 +73,40 @@ function MoveAnimation.sample(
 	if chargeKeys and charging then
 		return read(chargeKeys, tick)
 	end
-	return read(animation.keys, tick - held, if chargeKeys and held > 0 then read(chargeKeys, held) else nil)
+	local own = tick - held
+	local start = animation.loop
+	if start then
+		-- Passé sa dernière pose clé, le geste reprend au tick `loop`
+		local last = animation.keys[#animation.keys].at
+		if own > last then
+			own = start + (own - start) % (last - start)
+		end
+	end
+	return read(animation.keys, own, if chargeKeys and held > 0 then read(chargeKeys, held) else nil)
 end
 
--- Cette méthode permet de choisir l'animation d'un coup utilisable au sol comme en l'air lorsqu'une image est rendue : sa
--- variante en l'air s'il en a une et que le combattant n'est pas au sol.
-function MoveAnimation.variant(animation: Types.MoveAnimation, airborne: boolean): Types.MoveAnimation
-	return if airborne and animation.air then animation.air else animation
+-- Cette méthode permet de choisir la variante d'un geste lorsque les circonstances sont connues : la première dont toutes les
+-- conditions sont réunies, sinon le geste lui-même.
+function MoveAnimation.pick(animation: Types.MoveAnimation, flags: { [string]: boolean }): Types.MoveAnimation
+	local cases: { Types.GestureCase } = animation.cases or {}
+	for _, case in cases do
+		local met = true
+		for _, need in case.needs do
+			met = met and flags[need] == true
+		end
+		if met then
+			return case.animation
+		end
+	end
+	return animation
+end
+
+-- Cette méthode permet de donner le tick à lire dans un geste lorsqu'il s'étire sur la durée réelle de son état.
+function MoveAnimation.tickIn(animation: Types.MoveAnimation, tick: number, duration: number?): number
+	if animation.stretch and duration and duration > 0 then
+		return tick * animation.keys[#animation.keys].at / duration
+	end
+	return tick
 end
 
 -- Cette méthode permet de donner le poids de l'animation d'un coup sur celle de fond à un tick donné (charge comprise) : le
@@ -97,9 +128,14 @@ end
 
 -- Cette méthode permet de relever le corps lorsqu'un coup aérien descend sous les pieds (talon tendu) près du sol : le pied
 -- se pose sur le dessus du bloc au lieu d'y entrer. `clearance` : hauteur du combattant au-dessus du sol. Loin du sol, les
--- transformations sont rendues telles quelles.
-function MoveAnimation.aboveGround(joints: { [string]: CFrame }, clearance: number): { [string]: CFrame }
-	local lift = -SOLE_MARGIN - clearance - BodyPose.lowestFoot(joints)
+-- transformations sont rendues telles quelles. `whole` : la tête et les mains comptent aussi (corps qui culbute).
+function MoveAnimation.aboveGround(
+	joints: { [string]: CFrame },
+	clearance: number,
+	whole: boolean?
+): { [string]: CFrame }
+	local lowest = if whole then BodyPose.lowest(joints) else BodyPose.lowestFoot(joints)
+	local lift = -SOLE_MARGIN - clearance - lowest
 	if lift <= 0 then
 		return joints
 	end

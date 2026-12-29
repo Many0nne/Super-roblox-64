@@ -4,6 +4,7 @@
 # tools/preview-montage.py la retrouve pour monter vidéos et planches. `NOVICE_PARTS=clips,poses` limite le rendu.
 # Exports de tools/preview-moves.luau : `NOVICE_PARTS=keys` (images des planches), `moves` (coups entiers), `duel`
 # (enchaînement), avant et après, avec un cadre plus large, `NOVICE_VIEW=480,13,3.3` (pixels, studs couverts, hauteur du centre).
+# Exports de tools/preview-states.luau : `scenes` (toutes les images), `scenekeys` (celles des planches), même cadre.
 # Après les 15 pièces du corps, une pose peut porter d'autres pièces (accessoire, objet lancé) : [forme, couleur, taille et place].
 import hashlib
 import json
@@ -84,6 +85,21 @@ def solid(shape, color):
     return obj
 
 
+# Cette méthode permet de dessiner un second combattant (haut de couleur `color`) lorsqu'une scène en a deux ; rend ses pièces.
+def second(values, color, shift):
+    pieces = []
+    for number, (size, own) in enumerate(PARTS):
+        x, y, z, *r = values[number * 12 : number * 12 + 12]
+        obj = box(size, (0, 0, 0), color if own == SHIRT else own)
+        obj.matrix_world = shift @ TO_BLENDER @ Matrix(((*r[0:3], x), (*r[3:6], y), (*r[6:9], z), (0, 0, 0, 1)))
+        pieces.append(obj)
+    for size, center, own in HEAD:
+        obj = box(size, center, own, 0)
+        obj.matrix_world = pieces[2].matrix_world
+        pieces.append(obj)
+    return pieces
+
+
 # Cette méthode permet de préparer la caméra de profil et le moteur de rendu lorsqu'un rendu commence.
 def studio():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -150,6 +166,8 @@ if __name__ == "__main__":
             "moves": lambda: [parts for move in data["moves"] for parts in both(move["frames"])],
             "keys": lambda: [parts for move in data["moves"] for parts in both([f for f in move["frames"] if f["key"]])],
             "duel": lambda: both(data["reel"]),
+            "scenes": lambda: [frame["parts"] for scene in data["scenes"] for frame in scene["frames"]],
+            "scenekeys": lambda: [scene["frames"][tick - 1]["parts"] for scene in data["scenes"] for tick in scene["keys"]],
         }
         for group in wanted:
             for parts in groups[group]():
@@ -185,9 +203,13 @@ if __name__ == "__main__":
                 obj.matrix_world = shift @ TO_BLENDER @ Matrix(((*r[0:3], x), (*r[3:6], y), (*r[6:9], z), (0, 0, 0, 1)))
             for obj in head:
                 obj.matrix_world = body[2].matrix_world
-            for shape, color, (sx, sy, sz, x, y, z, *r) in parts[len(PARTS) * 12 :]:
+            for shape, color, values in parts[len(PARTS) * 12 :]:
+                if shape == "Body":
+                    extras += second(values, color, shift)
+                    continue
+                sx, sy, sz, x, y, z, *r = values
                 # Hors de sa case, elle déborderait sur la voisine
-                if abs(x) + max(sx, sy, sz) / 2 > SPAN / 2:
+                if abs(x) + (sx if shape == "Block" else max(sx, sy, sz)) / 2 > SPAN / 2:
                     continue
                 piece = solid(shape, color)
                 piece.matrix_world = shift @ TO_BLENDER @ Matrix(((*r[0:3], x), (*r[3:6], y), (*r[6:9], z), (0, 0, 0, 1))) @ Matrix.Diagonal((sx, sy, sz, 1))

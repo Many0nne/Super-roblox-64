@@ -198,8 +198,8 @@ return function(T, Loader)
 					)
 				end
 
-				local aloft = animation.air
-				if aloft then
+				local aloft = MoveAnimation.pick(animation, { air = true })
+				if aloft ~= animation then
 					T.it(name .. " : en l'air, mêmes ticks qu'au sol, sans plus de 90 degrés par image", function()
 						local ground, air = {}, {}
 						for _, key in animation.keys do
@@ -297,10 +297,14 @@ return function(T, Loader)
 			local kit = table.clone(Characters.Novice.moves)
 			local jab = table.clone(kit.GroundNeutral)
 			jab.animation = table.clone(jab.animation)
-			jab.animation.air = { legs = "ground", keys = { { at = 1, pose = {} } } }
+			jab.animation.cases = {
+				{ needs = { "air", "mouille" }, animation = { legs = "eau", keys = { { at = 1, pose = {} } } } },
+			}
 			kit.GroundNeutral = jab
 			local problems = table.concat(Moves.validate(kit), " ; ")
-			for _, expected in { "réservée à un coup utilisable partout", "attendue avec des jambes libres" } do
+			for _, expected in
+				{ "réservée à un coup utilisable partout", "jambes inconnues eau", "circonstance inconnue mouille" }
+			do
 				T.expect(string.find(problems, expected, 1, true) ~= nil, expected .. " absent de : " .. problems)
 			end
 		end)

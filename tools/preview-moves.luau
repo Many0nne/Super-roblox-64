@@ -180,7 +180,7 @@ local function render(
 	statePose: any,
 	airborne: boolean?
 ): { [string]: any }
-	local animation = move and move.animation and MoveAnimation.variant(move.animation, airborne == true)
+	local animation = move and move.animation and MoveAnimation.pick(move.animation, { air = airborne == true })
 	local target, weight = nil, 0
 	if animation then
 		state.weight, state.pose = 0, nil

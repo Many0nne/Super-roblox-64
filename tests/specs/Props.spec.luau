@@ -33,7 +33,9 @@ return function(T, Loader)
 				end
 				local half = def.visual.size[1] / 2
 				local speed = def.vx * MovementConfig.TICK_DURATION
-				for place, animation in { ["au sol"] = move.animation, ["en l'air"] = move.animation.air } do
+				for place, animation in
+					{ ["au sol"] = move.animation, ["en l'air"] = MoveAnimation.pick(move.animation, { air = true }) }
+				do
 					local name = string.format("%s %s %s", id, slot, place)
 
 					T.it(

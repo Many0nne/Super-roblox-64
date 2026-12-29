@@ -96,6 +96,8 @@ export type Character = {
 	moves: CombatTypes.MoveSet,
 	-- Poses provisoires des états de combat sans coup (clé : état de Shared.Combat.Fighter.States)
 	poses: { [string]: CombatTypes.Pose },
+	-- Gestes des mêmes états, en poses clés (Shared.Combat.Gesture) : un état qui en a un ne montre plus sa pose provisoire
+	animations: { [string]: CombatTypes.MoveAnimation }?,
 }
 
 return {}

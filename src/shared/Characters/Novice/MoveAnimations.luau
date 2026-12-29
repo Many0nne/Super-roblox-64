@@ -6,57 +6,13 @@
 -- La caméra voit le côté droit : le bras et la jambe droits frappent.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Pose = Types.BodyPose
 
--- Cette méthode permet de décrire une pose clé par ce qui la distingue d'une autre lorsqu'un geste ne change que
--- quelques parties du corps.
-local function with(base: Pose, changes: Pose): Pose
-	local result = table.clone(base)
-	for key, value in changes do
-		result[key] = value
-	end
-	return result
-end
-
--- Garde au repos et chute (tools/animations/Novice.luau), décrites de profil : là où finissent les coups
-local GUARD: Pose = {
-	py = -0.3,
-	hip = 5,
-	hipy = -10,
-	lean = 12,
-	twist = -28,
-	look = -4,
-	looky = -6,
-	la = 44,
-	lz = 5,
-	lel = 76,
-	ra = -40,
-	rz = 8,
-	rel = 68,
-	lf = 0.6,
-	rf = -0.65,
-	rp = -20,
-}
-local FALL: Pose = {
-	lean = 9,
-	look = -24,
-	la = 71,
-	lz = 12,
-	lel = 12,
-	ra = -83,
-	rz = 16,
-	rel = 12,
-	lt = -10,
-	lk = 32,
-	lp = -72,
-	rt = 56,
-	rk = 78,
-	rp = -42,
-}
--- Fin d'un retour au sol : le corps se redresse un peu plus haut que la garde avant de s'y poser
-local REBOUND: Pose = with(GUARD, { py = -0.14, lean = 3, look = 4, la = 52, lel = 60, ra = -24, rel = 56 })
+local GUARD, FALL, REBOUND = Stances.GUARD, Stances.FALL, Stances.REBOUND
+local with, aloft = Stances.with, Stances.aloft
 
 -- Direct : coup de poing droit en fente. Le poing part de la hanche, l'épaule et le bassin tournent derrière lui
 local JAB_ARMED: Pose = with(GUARD, {
@@ -740,16 +696,6 @@ local ROCKET_LOWER: Pose = with(GUARD, {
 	rp = -24,
 })
 
--- Cette méthode permet de donner la version en l'air d'une pose de tir lorsque le combattant n'est pas au sol : même buste,
--- donc même tube, jambes libres.
-local function aloft(pose: Pose, legs: Pose): Pose
-	local result = with(pose, legs)
-	for _, key in { "lf", "lh", "rf", "rh" } do
-		result[key] = nil
-	end
-	return result
-end
-
 local MoveAnimations: { [string]: Types.MoveAnimation } = {
 	GroundNeutral = {
 		legs = "ground",
@@ -1280,55 +1226,85 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 36, pose = GUARD },
 		},
 		-- En l'air : mêmes bustes et mêmes ticks, donc même tube ; au tir, les jambes partent devant et le buste derrière
-		air = {
-			legs = "air",
-			enter = 7,
-			leave = 8,
-			keys = {
-				{
-					at = 4,
-					pose = aloft(ROCKET_HEAVE, { py = 0.1, lt = 40, lk = 54, lp = -30, rt = -20, rk = 40, rp = -70 }),
+		cases = {
+			{
+				needs = { "air" },
+				animation = {
+					legs = "air",
+					enter = 7,
+					leave = 8,
+					keys = {
+						{
+							at = 4,
+							pose = aloft(
+								ROCKET_HEAVE,
+								{ py = 0.1, lt = 40, lk = 54, lp = -30, rt = -20, rk = 40, rp = -70 }
+							),
+						},
+						{
+							at = 9,
+							pose = aloft(ROCKET_AIM, {
+								py = -0.84,
+								hip = 6,
+								lean = 20,
+								look = -4,
+								ra = 38,
+								rel = 56,
+								rwr = -10,
+								lt = 112,
+								lk = 110,
+								lp = -6,
+								rt = -18,
+								rk = 62,
+								rp = -86,
+							}),
+							ease = "in",
+						},
+						{
+							at = 12,
+							pose = aloft(ROCKET_AIM, { lt = 106, lk = 104, lp = -6, rt = -24, rk = 56, rp = -86 }),
+						},
+						{
+							at = 14,
+							pose = aloft(ROCKET_AIM, { lt = 106, lk = 104, lp = -6, rt = -24, rk = 56, rp = -86 }),
+						},
+						{
+							at = 15,
+							pose = aloft(ROCKET_KICK, { lt = 106, lk = 90, lp = 4, rt = -8, rk = 78, rp = -78 }),
+						},
+						{
+							at = 17,
+							pose = aloft(ROCKET_KICK_END, { lt = 106, lk = 62, lp = 20, rt = 26, rk = 98, rp = -46 }),
+						},
+						{
+							at = 20,
+							pose = aloft(ROCKET_RECOIL, { lt = 104, lk = 30, lp = 44, rt = 74, rk = 78, rp = 0 }),
+							ease = "out",
+						},
+						{
+							at = 24,
+							pose = aloft(ROCKET_RECOIL, {
+								px = -0.68,
+								lean = -23,
+								ra = 74,
+								lt = 96,
+								lk = 36,
+								lp = 32,
+								rt = 68,
+								rk = 80,
+								rp = -8,
+							}),
+						},
+						{
+							at = 30,
+							pose = aloft(
+								ROCKET_LOWER,
+								{ py = -0.15, lt = 24, lk = 48, lp = -36, rt = 52, rk = 80, rp = -36 }
+							),
+						},
+						{ at = 36, pose = with(FALL, { ra = -50, rel = 40 }) },
+					},
 				},
-				{
-					at = 9,
-					pose = aloft(ROCKET_AIM, {
-						py = -0.84,
-						hip = 6,
-						lean = 20,
-						look = -4,
-						ra = 38,
-						rel = 56,
-						rwr = -10,
-						lt = 112,
-						lk = 110,
-						lp = -6,
-						rt = -18,
-						rk = 62,
-						rp = -86,
-					}),
-					ease = "in",
-				},
-				{ at = 12, pose = aloft(ROCKET_AIM, { lt = 106, lk = 104, lp = -6, rt = -24, rk = 56, rp = -86 }) },
-				{ at = 14, pose = aloft(ROCKET_AIM, { lt = 106, lk = 104, lp = -6, rt = -24, rk = 56, rp = -86 }) },
-				{ at = 15, pose = aloft(ROCKET_KICK, { lt = 106, lk = 90, lp = 4, rt = -8, rk = 78, rp = -78 }) },
-				{ at = 17, pose = aloft(ROCKET_KICK_END, { lt = 106, lk = 62, lp = 20, rt = 26, rk = 98, rp = -46 }) },
-				{
-					at = 20,
-					pose = aloft(ROCKET_RECOIL, { lt = 104, lk = 30, lp = 44, rt = 74, rk = 78, rp = 0 }),
-					ease = "out",
-				},
-				{
-					at = 24,
-					pose = aloft(
-						ROCKET_RECOIL,
-						{ px = -0.68, lean = -23, ra = 74, lt = 96, lk = 36, lp = 32, rt = 68, rk = 80, rp = -8 }
-					),
-				},
-				{
-					at = 30,
-					pose = aloft(ROCKET_LOWER, { py = -0.15, lt = 24, lk = 48, lp = -36, rt = 52, rk = 80, rp = -36 }),
-				},
-				{ at = 36, pose = with(FALL, { ra = -50, rel = 40 }) },
 			},
 		},
 	},
