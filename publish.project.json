@@ -1,0 +1,14 @@
+{
+  "name": "SuperRoblox64",
+  "tree": {
+    "$path": "default.project.json",
+    "ServerStorage": {
+      "DrawingPublisher": {
+        "$path": "tools/publish/Publisher.luau"
+      },
+      "DrawingMeshes": {
+        "$path": "out/drawings"
+      }
+    }
+  }
+}

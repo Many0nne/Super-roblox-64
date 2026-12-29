@@ -148,6 +148,12 @@ local function announce(model: Model?, attribute: string, value: string | number
 	end
 end
 
+-- Cette méthode permet d'annoncer l'arrêt sur image d'un combattant lorsqu'il porte ou reçoit un coup (`ticks`) : les autres
+-- clients figent son dessin autant que lui. Pour une cible, à annoncer avant son étourdissement, qui le compte.
+local function announceFreeze(model: Model?, ticks: number)
+	announce(model, CombatConfig.FREEZE_ATTRIBUTE, math.floor(ticks))
+end
+
 -- Cette méthode permet de savoir si un combattant peut donner ou recevoir un coup : en jeu (tag Fighter), encore
 -- dans la partie ; retourne son modèle, ou nil.
 local function modelInPlay(combatant: Combatant): Model?
@@ -727,6 +733,7 @@ local function applyStrike(
 		else
 			CombatService.announceShield(model, ShieldConfig.KIND_UP, block.shield)
 		end
+		announceFreeze(model, block.hitlag)
 		probe(
 			string.format(
 				"%s bloqué par %s : réserve %.1f -> %.1f%s",
@@ -757,6 +764,7 @@ local function applyStrike(
 		end
 	end
 	MatchService.setPercent(target.id, percent)
+	announceFreeze(model, launch.hitlag)
 	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local described = string.format("%s sur %s à %d %%", label, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", described, before, percent, launch.hitstun))
@@ -859,6 +867,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local effect = { predictedBy = player, shape = shape }
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.facing, attackerX, label, effect)
 	attack.hitlag += hitlag
+	announceFreeze(attackerModel, hitlag)
 end
 
 -- Cette méthode permet de retrouver l'objet d'un lanceur qui explose lorsque son client l'annonce : le plus ancien
@@ -996,7 +1005,8 @@ function CombatService.serverHit(
 		return false
 	end
 	local attackerX = attacker.position()
-	applyStrike(attacker, target, model, hit, facing, attackerX, label)
+	local _, hitlag = applyStrike(attacker, target, model, hit, facing, attackerX, label)
+	announceFreeze(attacker.model(), hitlag)
 	return true
 end
 
@@ -1249,6 +1259,8 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 		entry.guard.stunnedUntil = nowTicks() + launch.hitlag + launch.hitstun
 	end
 	MatchService.setPercent(target.id, percent)
+	announceFreeze(holder.model(), launch.hitlag)
+	announceFreeze(target.model(), launch.hitlag)
 	announce(target.model(), CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local label = string.format("%s de %s sur %s à %d %%", move.label, holder.name, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))

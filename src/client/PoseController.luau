@@ -27,6 +27,7 @@ local StageGeometry = require(Shared.StageGeometry)
 local StageTypes = require(Shared.Stages.Types)
 local Types = require(Shared.Combat.Types)
 
+local HookedPrey = require(script.Parent.HookedPrey)
 local MovementController = require(script.Parent.MovementController)
 local RigJoints = require(script.Parent.RigJoints)
 local ShieldDisplay = require(script.Parent.ShieldDisplay)
@@ -47,6 +48,8 @@ type Rig = {
 	joints: { [string]: Instance },
 	pose: { [string]: CFrame }?,
 	weight: number,
+	-- Mouvement du bassin d'une proie pendue à un hameçon, tant que sa pose se voit
+	hang: CFrame?,
 	move: string?,
 	-- Vrai tant que le coup annoncé est un smash en charge ; `charge` : ticks de charge faits quand il est parti
 	charging: boolean,
@@ -103,6 +106,7 @@ local function rigOf(model: Model): Rig
 		joints = RigJoints.track(model),
 		pose = nil,
 		weight = 0,
+		hang = nil,
 		move = nil,
 		charging = false,
 		charge = 0,
@@ -432,6 +436,7 @@ local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 	local playing = rig.pose
 	if not playing or rig.weight <= 0 then
 		rig.pose = if pose then rig.pose else nil
+		rig.hang = if pose then rig.hang else nil
 		return
 	end
 	for name, transform in playing do
@@ -440,6 +445,23 @@ local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 			joint.Transform = (joint.Transform :: CFrame):Lerp(transform, rig.weight)
 		end
 	end
+	local pelvis = if rig.hang then rig.joints.Root :: any else nil
+	if pelvis and rig.hang then
+		pelvis.Transform = (pelvis.Transform :: CFrame):Lerp(rig.hang, rig.weight)
+	end
+end
+
+-- Cette méthode permet de pendre un combattant tenu par un hameçon lorsqu'une image est rendue : sa pose de proie remplace celle
+-- d'un combattant tenu à la main, et son bassin suit l'hameçon.
+local function hangPose(model: Model, rig: Rig, character: CharacterTypes.Character, pose: Types.Pose?): Types.Pose?
+	if not pose or pose ~= character.poses[Fighter.States.Held] then
+		if pose then
+			rig.hang = nil
+		end
+		return pose
+	end
+	rig.hang = HookedPrey.rootOf(model)
+	return if rig.hang then character.poses.Hooked or pose else pose
 end
 
 -- Cette méthode permet de jouer les poses de combat lorsque le client démarre : à chaque image, juste après
@@ -462,11 +484,13 @@ function PoseController.start(stage: StageTypes.Stage)
 				local character = CharacterRegistry.of(model)
 				if model == localModel and localState then
 					local pose, weight, playing = localPose(localState, character)
+					pose = hangPose(model, rig, character, pose)
 					-- Une animation part de la pose provisoire telle qu'affichée : sans temps écoulé, elle ne faiblit pas
 					apply(rig, pose, weight, if playing then 0 else dt)
 					applyPlaying(rig, playing, dt)
 				elseif model ~= player.Character then
 					local pose, weight, playing = remotePose(model, rig, character, now)
+					pose = hangPose(model, rig, character, pose)
 					apply(rig, pose, weight, if playing then 0 else dt)
 					applyPlaying(rig, playing, dt)
 				end

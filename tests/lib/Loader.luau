@@ -1,5 +1,6 @@
 -- Charge les modules de src/ sous Lune en simulant l'arborescence Rojo (game:GetService + require d'Instance).
 local fs = require("@lune/fs")
+local serde = require("@lune/serde")
 local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
 
@@ -75,7 +76,7 @@ end
 
 -- Cette méthode permet de trouver le fichier source d'un nœud lorsque require reçoit une pseudo-Instance.
 local function resolveFile(path: string): string
-	for _, candidate in { path .. ".luau", path .. "/init.luau" } do
+	for _, candidate in { path .. ".luau", path .. "/init.luau", path .. ".json" } do
 		if fs.isFile(candidate) then
 			return candidate
 		end
@@ -98,7 +99,10 @@ function Loader:require(target: any)
 		target = pathNode(target)
 	end
 	local file = resolveFile(target.__path)
-	if self.cache[file] == nil then
+	if self.cache[file] == nil and string.match(file, "%.json$") then
+		-- Données : Rojo en fait un module qui rend la table
+		self.cache[file] = serde.decode("json", fs.readFile(file))
+	elseif self.cache[file] == nil then
 		local env = {
 			game = self.game,
 			require = function(t)

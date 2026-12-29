@@ -13,6 +13,7 @@ return function(T, Loader)
 		loader = Loader.new({
 			Players = { LocalPlayer = {} },
 			UserInputService = {},
+			AssetService = {},
 			Workspace = {},
 			RunService = {
 				PreSimulation = {

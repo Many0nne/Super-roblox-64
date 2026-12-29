@@ -136,6 +136,17 @@ local Novice: Types.Character = {
 			LeftKnee = { -20, 0, 0 },
 			RightKnee = { -20, 0, 0 },
 		},
+		-- Pendu à un hameçon par la poitrine (Client.HookedPrey, qui bascule aussi son bassin) : tête et bras en arrière, jambes
+		-- qui pendent sans toucher le sol
+		Hooked = {
+			Neck = { 25, 0, 0 },
+			LeftShoulder = { -30, 0, -8 },
+			RightShoulder = { -45, 0, 8 },
+			LeftHip = { 48, 0, 0 },
+			RightHip = { 30, 0, 0 },
+			LeftKnee = { -85, 0, 0 },
+			RightKnee = { -80, 0, 0 },
+		},
 		GrabRelease = {
 			Waist = { -15, 0, 0 },
 			LeftShoulder = { 40, 0, -40 },

@@ -1,5 +1,5 @@
--- Point d'entrée du client : démarre la caméra, les contrôles, le combat, les animations, le rendu des boucliers et
--- des spéciaux, les effets visuels et l'interface.
+-- Point d'entrée du client : démarre la caméra, les contrôles, le combat, les animations, les personnages dessinés, le rendu
+-- des boucliers et des spéciaux, les effets visuels et l'interface.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -14,8 +14,11 @@ local CameraController = require(script.Parent.CameraController)
 local CharacterSwitcher = require(script.Parent.Debug.CharacterSwitcher)
 local CombatController = require(script.Parent.CombatController)
 local DummyControls = require(script.Parent.Debug.DummyControls)
+local DrawnFighters = require(script.Parent.DrawnFighters)
+local DrawnMeshes = require(script.Parent.DrawnMeshes)
 local EffectsController = require(script.Parent.EffectsController)
 local HitboxDisplay = require(script.Parent.Debug.HitboxDisplay)
+local HookedPrey = require(script.Parent.HookedPrey)
 local HudController = require(script.Parent.HudController)
 local MovementController = require(script.Parent.MovementController)
 local MovementProbe = require(script.Parent.Debug.MovementProbe)
@@ -23,6 +26,9 @@ local PoseController = require(script.Parent.PoseController)
 local PresetSwitcher = require(script.Parent.Debug.PresetSwitcher)
 local ShieldDisplay = require(script.Parent.ShieldDisplay)
 local SpecialDisplay = require(script.Parent.SpecialDisplay)
+
+-- Avant d'attendre le stage : ce sont des téléchargements
+DrawnMeshes.start()
 
 -- Le serveur construit le stage et l'identifie par un attribut du dossier
 local stageFolder = Workspace:WaitForChild(GameConfig.STAGE_FOLDER)
@@ -32,6 +38,8 @@ CameraController.start(stage)
 MovementController.start(stage)
 AnimationController.start()
 PoseController.start(stage)
+DrawnFighters.start(stage)
+HookedPrey.start()
 ShieldDisplay.start()
 SpecialDisplay.start(stage)
 -- Ils attendent ce que le serveur publie (RemoteEvent du combat, état de la partie) : sans bloquer le reste

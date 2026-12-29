@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CharacterRegistry = require(Shared.CharacterRegistry)
 local CombatTuning = require(Shared.CombatTuning)
 local Fighter = require(Shared.Combat.Fighter)
+local Drawings = require(Shared.Drawings)
 local GameConfig = require(Shared.GameConfig)
 local MovementConfig = require(Shared.MovementConfig)
 local Shield = require(Shared.Combat.Shield)
@@ -102,11 +103,15 @@ local function draw(model: Model, folder: Folder, kind: string?, reserve: number
 		return
 	end
 	local feet = root.Position.Y - rootHeight
-	local height = CharacterRegistry.of(model).hurtbox.height
+	local character = CharacterRegistry.of(model)
+	local height = character.hurtbox.height
 	local visual = visualOf(model)
 	if kind == ShieldConfig.KIND_UP then
 		local stats = CombatTuning.current().shield
-		local diameter = Shield.radius(reserve, stats) * 2
+		-- Un personnage dessiné ne dépasse jamais de sa bulle, même presque vide
+		local drawings = if character.drawings then Drawings[character.drawings] else nil
+		local least = if drawings then drawings.bubbleRadius + ShieldConfig.BUBBLE_MARGIN else nil
+		local diameter = Shield.radius(reserve, stats, least) * 2
 		local bubble = visual.bubble
 		bubble.Size = Vector3.new(diameter, diameter, diameter)
 		bubble.Position = Vector3.new(root.Position.X, feet + height * ShieldConfig.BUBBLE_CENTER, GameConfig.PLANE_Z)

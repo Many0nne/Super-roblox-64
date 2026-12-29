@@ -30,6 +30,8 @@ local ShieldConfig = {
 	BUBBLE_CENTER = 0.5,
 	BUBBLE_MIN_RADIUS = 1.3,
 	BUBBLE_MAX_RADIUS = 3.3,
+	-- Place laissée autour d'un personnage dessiné dans sa plus petite bulle
+	BUBBLE_MARGIN = 0.1,
 	BUBBLE_TRANSPARENCY = 0.6,
 	-- Transparence pendant le figement d'un coup bloqué : la bulle s'éclaire à l'impact
 	BUBBLE_HIT_TRANSPARENCY = 0.3,
