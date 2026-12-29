@@ -147,6 +147,58 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("Choix du personnage : enjeu de la partie", function()
+		T.it("pas commencée seul, disputée à deux, finie, puis relancée", function()
+			local restart
+			local loader = Loader.new({
+				Workspace = {
+					GetServerTimeNow = function()
+						return 0
+					end,
+				},
+			}, {
+				task = {
+					delay = function(_, callback)
+						restart = callback
+					end,
+					spawn = function(callback)
+						callback()
+					end,
+				},
+				Instance = {
+					new = function()
+						local attributes = {}
+						return {
+							SetAttribute = function(_, name, value)
+								attributes[name] = value
+							end,
+							GetAttribute = function(_, name)
+								return attributes[name]
+							end,
+							Destroy = function() end,
+						}
+					end,
+				},
+			})
+			local Match = loader:require("src/server/MatchService")
+			Match.start()
+			Match.join("A", "A", nil, true)
+			T.expectEqual(Match.phase(), "Alone")
+			Match.join("M", "Mannequin de mesure", nil, false)
+			T.expectEqual(Match.phase(), "Alone", "hors partie")
+			Match.join("B", "B", nil, true)
+			T.expectEqual(Match.phase(), "Contested")
+			for _ = 1, 3 do
+				Match.knockOut("B")
+			end
+			T.expectEqual(Match.phase(), "Ended")
+			restart()
+			T.expectEqual(Match.phase(), "Contested")
+			Match.leave("B")
+			T.expectEqual(Match.phase(), "Alone", "il ne reste que lui")
+		end)
+	end)
+
 	-- Cette méthode permet de monter le combat avec deux joueurs, A (Novice) et B (Chud), à 3 studs.
 	local function newCombat()
 		local world = { now = 100, percents = {} }

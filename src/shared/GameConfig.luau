@@ -14,7 +14,7 @@ local GameConfig = {
 	-- Tag CollectionService des modèles de combattants en jeu : la caméra cadre ceux qui le portent
 	FIGHTER_TAG = "Fighter",
 
-	-- Personnage joué par tous en attendant la sélection (clé du registre `Shared.Characters`)
+	-- Personnage joué tant qu'on n'en a pas choisi un autre (clé du registre `Shared.Characters`)
 	DEFAULT_CHARACTER = "Novice",
 	-- Échelles du rig commun à tous les joueurs (HumanoidDescription) : proportions classiques du R15 en blocs
 	RIG_SCALES = {

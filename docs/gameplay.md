@@ -82,6 +82,10 @@ Décisions de l'utilisateur (2026-12-06) :
   ouverture ; la saisie passe au travers ; en l'air, il ralentit sa chute une fois. Le contre avait été retiré du kit du
   Novice, il revient en brique générique du moteur. Mêmes déplacements, durées et dégâts que le Novice pour l'instant.
   Le Novice reste le personnage par défaut ; dans Studio, `C` échange les deux. Détail dans `docs/combat.md`.
+- **Choix du personnage à l'écran** (issue #83, décision de l'utilisateur du 2026-12-29) : de petits boutons, un par personnage,
+  avant et pendant la partie. Le changement est immédiat si le joueur ne risque rien (vie intacte, au sol et libre, ou partie
+  finie ou pas commencée), sinon il vaut pour sa prochaine apparition et peut être annulé d'ici là. Un vrai écran de sélection
+  viendra plus tard. Manette : `Select` passe au personnage suivant. Détail dans `docs/combat.md`, « Choix du personnage ».
 
 Choix techniques qui en découlent :
 

@@ -146,6 +146,13 @@ return function(T, Loader)
 	end)
 
 	T.describe("Choix du personnage : boutons", function()
+		T.it("le bouton de la manette ne sert à rien d'autre", function()
+			local Input = loader:require("src/shared/InputConfig")
+			for action, keys in Input.GAMEPAD do
+				T.expectEqual(table.find(keys, Input.GAMEPAD_NEXT_CHARACTER), nil, action)
+			end
+		end)
+
 		T.it("distingue joué, demandé et disponible", function()
 			T.expectEqual(Choice.stateOf("Novice", "Novice", nil), States.Played)
 			T.expectEqual(Choice.stateOf("Chud", "Novice", nil), States.Available)
