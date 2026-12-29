@@ -2,6 +2,9 @@
 # Deux têtes : « A » (trois quarts, celle qui a un sens du regard) et « B » (de face). Outils de dessin : lineart.py.
 import math
 
+from mathutils import Vector
+
+import chud_props
 from lineart import Sheet, disc, grow, limb, ribbon, shake, smooth
 from lowpoly import Atlas, flat_material
 
@@ -58,10 +61,15 @@ BODY = tuple(JOINTS)
 # Accessoires, tous masquables : la pile de jetons en quatre étages, l'éclat de l'impact et les jetons tombés au sol,
 # attachés à la racine (les pistes donnent leur place dans le repère du personnage), et la larme, attachée à la tête.
 CHIPS = ("ChipsA", "ChipsB", "ChipsC", "ChipsD", "ChipsBurst", "ChipsFloor")
-PROPS = (*CHIPS, "Tear")
-for prop in CHIPS:
+# Accessoires des coups (chud_props.py), attachés eux aussi à la racine ; `HeadBig`, la tête grossie du coup de tête, remplace
+# la tête le temps d'un dessin et tourne sur la même articulation
+ROOTED = (*CHIPS, *chud_props.DRAWN)
+PROPS = (*ROOTED, "Tear", "HeadBig")
+HEAD_BIG = 1.36
+for prop in ROOTED:
     JOINTS[prop] = (prop + "Joint", "HumanoidRootPart", (0, 0, ROOT_Z))
 JOINTS["Tear"] = ("TearJoint", "Head", (0, *NECK))
+JOINTS["HeadBig"] = ("HeadBigJoint", "UpperTorso", (0, *NECK))
 
 # Semelle vue de profil, de l'arrière vers la pointe (y, z depuis le sol)
 SOLE = [(-0.30, 0.05), (-0.22, 0.0), (0.42, 0.0), (0.60, 0.05), (0.68, 0.13)]
@@ -75,6 +83,9 @@ COLORS = {
     "rim": (255, 255, 255),
     "tear": (52, 176, 244),
     "red": (208, 48, 44),
+    "green": (38, 172, 84),
+    "orange": (246, 140, 36),
+    "screen": (62, 128, 226),
 }
 
 
@@ -218,6 +229,21 @@ def head_front(part):
 def head(atlas, version):
     part = Sheet(atlas, "Head", JOINTS["Head"][2])
     (head_side if version == "A" else head_front)(part)
+    return part
+
+
+# Cette méthode permet d'obtenir la tête grossie du coup de tête : le même dessin, agrandi autour de l'articulation du cou.
+def head_big(atlas, version):
+    small, part = head(atlas, version), Sheet(atlas, "HeadBig", JOINTS["HeadBig"][2])
+    for verts, faces in small.shells:
+        part.shells.append(([Vector((v.x, NECK[0] + (v.y - NECK[0]) * HEAD_BIG, NECK[1] + (v.z - NECK[1]) * HEAD_BIG)) for v in verts], faces))
+    return part
+
+
+# Cette méthode permet de dessiner un accessoire de coup, pièce à part pour pouvoir la masquer.
+def drawn(atlas, name):
+    part = Sheet(atlas, name, JOINTS[name][2])
+    chud_props.draw(part, name, (0, ROOT_Z))
     return part
 
 
@@ -428,6 +454,7 @@ def build(collection, texture_path, version="A"):
     for right in (upper_arm(atlas), lower_arm(atlas), hand(atlas), thigh, shin, foot(atlas)):
         parts += [right, right.twin(right.name.replace("Right", "Left"))]
     parts += [chips(atlas, name) for name in CHIPS]
+    parts += [drawn(atlas, name) for name in chud_props.DRAWN] + [head_big(atlas, version)]
     objects = {part.name: part.build(materials, collection) for part in parts}
     for obj in objects.values():
         # Des feuilles à un dixième de stud l'une de l'autre se font de l'ombre : à couper aussi dans le jeu (CastShadow)

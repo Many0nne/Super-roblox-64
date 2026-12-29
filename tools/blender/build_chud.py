@@ -13,6 +13,7 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import chud_anims as anims
+import chud_attacks as attacks
 import chud_model as model
 
 args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -84,42 +85,54 @@ def flat_faces(name, side):
 
 
 FACES = {(name, side): flat_faces(name, side) for name in objects for side in (1, -1)}
+# Les mêmes, en tableaux : sommets de chaque triangle, et sa nature
+TRIANGLES = {key: (np.array([corners for corners, _ in faces]), [nature for _, nature in faces]) for key, faces in FACES.items()}
 CORNERS = {name: np.array([[*v.co, 1] for v in obj.data.vertices]) for name, obj in objects.items()}
 STEP = 0.02
-Y0, Z0, COLS, ROWS = -4.6, -0.2, 520, 350
+Y0, Z0, COLS, ROWS = -6.0, -2.8, 620, 600
 
 
-# Cette méthode permet de dessiner la pose affichée sur une grille, vue de profil sans perspective : nature du dessus.
-def raster(names, side):
-    depth = np.full((ROWS, COLS), -9.0)
-    kind = np.zeros((ROWS, COLS), dtype=np.int8)
-    for name in names:
-        bone = rig.pose.bones[name]
-        if bone.scale.x < 0.5:
-            continue
-        matrix = bone.matrix @ bone.bone.matrix_local.inverted() @ objects[name].matrix_basis
-        points = (CORNERS[name] @ np.array(matrix).T).tolist()
-        for corners, nature in FACES[name, side]:
-            (ax, ay, az, _), (_, by, bz, _), (_, cy, cz, _) = (points[i] for i in corners)
-            area = (by - ay) * (cz - az) - (cy - ay) * (bz - az)
-            if abs(area) < 1e-9:
-                continue
-            c0 = max(math.ceil((min(ay, by, cy) - Y0) / STEP), 0)
-            c1 = min(math.floor((max(ay, by, cy) - Y0) / STEP), COLS - 1)
-            r0 = max(math.ceil((min(az, bz, cz) - Z0) / STEP), 0)
-            r1 = min(math.floor((max(az, bz, cz) - Z0) / STEP), ROWS - 1)
-            if c1 < c0 or r1 < r0:
-                continue
-            y = Y0 + np.arange(c0, c1 + 1) * STEP - ay
-            z = (Z0 + np.arange(r0, r1 + 1) * STEP - az)[:, None]
-            u = (y * (cz - az) - (cy - ay) * z) / area
-            v = ((by - ay) * z - y * (bz - az)) / area
-            x = side * ax
-            view = depth[r0 : r1 + 1, c0 : c1 + 1]
-            hit = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (x > view)
-            view[hit] = x
-            kind[r0 : r1 + 1, c0 : c1 + 1][hit] = nature
-    return kind
+# Cette méthode permet de dessiner la pose affichée sur une grille, vue de profil sans perspective : nature du dessus. `under` :
+# grille (profondeur, nature) déjà dessinée, sur laquelle ajouter des pièces ; `layers` rend les deux grilles.
+def raster(names, side, under=None, layers=False):
+    shown = [(name, rig.pose.bones[name]) for name in names if rig.pose.bones[name].scale.x >= 0.5]
+    places = {name: np.array(bone.matrix @ bone.bone.matrix_local.inverted() @ objects[name].matrix_basis) for name, bone in shown}
+    # Un dessin déjà tracé (mêmes pièces aux mêmes places) est repris tel quel
+    key = (side, under[2] if under else None, frozenset((name, place.tobytes()) for name, place in places.items()))
+    if key not in DONE:
+        DONE[key] = (*trace(places, side, under), key)
+    return DONE[key] if layers else DONE[key][1]
+
+
+DONE = {}
+
+
+# Cette méthode permet de tracer des pièces placées (`places` : pièce -> matrice) lorsque le dessin n'existe pas encore.
+def trace(places, side, under):
+    depth = under[0].copy() if under else np.full((ROWS, COLS), -9.0)
+    kind = under[1].copy() if under else np.zeros((ROWS, COLS), dtype=np.int8)
+    for name, place in places.items():
+        index, natures = TRIANGLES[name, side]
+        # Coins en cases de la grille ; les triangles qui ne contiennent aucun centre de case sont sautés
+        points = (CORNERS[name] @ place.T)[:, :3]
+        y, z, x = (points[:, 1] - Y0) / STEP, (points[:, 2] - Z0) / STEP, points[:, 0] * side
+        ty, tz = y[index], z[index]
+        area = (ty[:, 1] - ty[:, 0]) * (tz[:, 2] - tz[:, 0]) - (ty[:, 2] - ty[:, 0]) * (tz[:, 1] - tz[:, 0])
+        c0, c1 = np.maximum(np.ceil(ty.min(axis=1)), 0).astype(int), np.minimum(np.floor(ty.max(axis=1)), COLS - 1).astype(int)
+        r0, r1 = np.maximum(np.ceil(tz.min(axis=1)), 0).astype(int), np.minimum(np.floor(tz.max(axis=1)), ROWS - 1).astype(int)
+        kept = np.nonzero((np.abs(area) > 1e-9 / STEP**2) & (c1 >= c0) & (r1 >= r0))[0]
+        for i, a, b, c, d, twice, height, (ay, by, cy), (az, bz, cz) in zip(kept.tolist(), c0[kept].tolist(), c1[kept].tolist(), r0[kept].tolist(), r1[kept].tolist(), area[kept].tolist(), x[index[kept, 0]].tolist(), ty[kept].tolist(), tz[kept].tolist()):
+            across, up = GRID_Y[a : b + 1] - ay, GRID_Z[c : d + 1] - az
+            u = (across * (cz - az) - (cy - ay) * up) / twice
+            v = ((by - ay) * up - across * (bz - az)) / twice
+            view = depth[c : d + 1, a : b + 1]
+            hit = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (height > view)
+            view[hit] = height
+            kind[c : d + 1, a : b + 1][hit] = natures[i]
+    return depth, kind
+
+
+GRID_Y, GRID_Z = np.arange(COLS, dtype=float), np.arange(ROWS, dtype=float)[:, None]
 
 
 # Cette méthode permet de compter les endroits où un aplat clair touche le fond sans trait entre les deux : un trou.
@@ -133,30 +146,52 @@ def open_outline(kind):
     return int(touch.sum())
 
 
-# Cette méthode permet de mesurer la part d'un cercle couverte par ce qui est dessiné lorsqu'on juge la zone de frappe.
-def covered(kind, circle):
+# Cette méthode permet de mesurer la part d'une zone de frappe couverte par ce qui est dessiné : cercle (avance, hauteur,
+# rayon) ou boîte (avance, hauteur, demi-largeur, demi-hauteur).
+def covered(kind, zone):
     y = Y0 + np.arange(COLS) * STEP
     z = (Z0 + np.arange(ROWS) * STEP)[:, None]
-    inside = (y - circle[0]) ** 2 + (z - circle[1]) ** 2 <= circle[2] ** 2
+    if len(zone) == 3:
+        inside = (y - zone[0]) ** 2 + (z - zone[1]) ** 2 <= zone[2] ** 2
+    else:
+        inside = (np.abs(y - zone[0]) <= zone[2]) & (np.abs(z - zone[1]) <= zone[3])
     return round(float((kind[inside] > 0).mean()), 2)
+
+
+# Cette méthode permet de lister les pièces visibles après `ticks` de charge : celles d'un autre palier sont retirées.
+def charged(ticks):
+    hidden = {prop for prop, (start, until) in attacks.CHARGED.items() if not start <= ticks < until}
+    return [part for part in model.JOINTS if part not in hidden]
 
 
 # Cette méthode permet de séparer un dessin en volumes d'un seul tenant lorsqu'on juge si la masse tient au corps : surface
 # de chacun (studs carrés), du plus grand au plus petit.
 def volumes(kind):
-    left = {(int(r), int(c)) for r, c in np.argwhere(kind > 0)}
-    sizes = []
-    while left:
-        stack, count = [left.pop()], 0
-        while stack:
-            r, c = stack.pop()
-            count += 1
-            for near in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-                if near in left:
-                    left.remove(near)
-                    stack.append(near)
-        sizes.append(round(count * STEP**2, 2))
-    return sorted(sizes, reverse=True)
+    drawn, sizes, runs, parent = kind > 0, {}, [], []
+
+    # Cette méthode permet de retrouver le premier segment du volume auquel appartient un segment.
+    def root(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    # Segments continus de chaque ligne, réunis à ceux de la ligne du dessous qu'ils touchent
+    below = []
+    for row in drawn:
+        edges = np.flatnonzero(np.diff(np.concatenate(([0], row.view(np.int8), [0])))).tolist()
+        current = []
+        for start, stop in zip(edges[::2], edges[1::2]):
+            index = len(parent)
+            parent.append(index)
+            runs.append(stop - start)
+            current.append((start, stop, index))
+            for low, high, other in below:
+                if low < stop and high > start:
+                    parent[root(other)] = root(index)
+        below = current
+    for index, length in enumerate(runs):
+        sizes[root(index)] = sizes.get(root(index), 0) + length
+    return sorted((round(count * STEP**2, 2) for count in sizes.values()), reverse=True)
 
 
 # Cette méthode permet de lire l'étendue vers l'avant et vers l'arrière d'un dessin sur la grille.
@@ -167,39 +202,61 @@ def reach_of(kind):
 
 # Pistes jouées en l'air, et piste dont chacune suit la durée
 JUMPS = {"Jump": "Jump", "JumpBack": "Jump", "AirJump": "AirJump", "AirJumpBack": "AirJump"}
-AIRBORNE = (*JUMPS, "Fall", "FastFall")
+AIRBORNE = (*JUMPS, "Fall", "FastFall", *(name for name in attacks.STRIKES if attacks.MOVES[name]["air"]))
+# Accessoires qui cachent ou complètent le dessin du corps
+EXTRAS = [part for part in model.JOINTS if part not in model.BODY and part != "Tear"]
 
 # Contour : chaque dessin de chaque piste, des deux côtés, corps seul puis avec les jetons ; planéité au passage
-holes, tilt, crossed, moved, ground = {}, 0.0, 0, 0.0, 9.0
+holes, tilt, crossed, moved, ink = {}, 0.0, 0, 0.0, {}
+# Point le plus bas de chaque piste au sol, et silhouettes, piste par piste, à pleine charge ; `quick` : les mêmes sans charge, pour les smashes à courbe
+quick_ink, lowest = {}, {}
 for name in anims.TRACKS:
     show(name)
     seen = []
-    for frame, pose in anims.keys(name)[0]:
+    for index, (frame, pose) in enumerate(anims.keys(name)[0]):
         # Une pose reprise plus loin dans la piste ne se contrôle qu'une fois
         if pose in seen:
+            ink[name, index] = ink[name, seen.index(pose)]
+            seen.append(pose)
             continue
         seen.append(pose)
         scene.frame_set(frame)
         for part in model.BODY:
-            tilt = max(tilt, abs(rig.pose.bones[part].matrix.to_3x3().col[0].x - 1))
+            if rig.pose.bones[part].scale.x > 0.5:
+                tilt = max(tilt, abs(rig.pose.bones[part].matrix.to_3x3().col[0].x - 1))
         # Rien ne s'enfonce dans le sol, sauf les pistes en l'air, où il n'y en a pas
         if name not in AIRBORNE:
-            for part in model.BODY:
+            for part in (*model.BODY, *(EXTRAS if name in attacks.TRACKS else ())):
                 bone = rig.pose.bones[part]
-                ground = min(ground, float((CORNERS[part] @ np.array(bone.matrix @ bone.bone.matrix_local.inverted() @ objects[part].matrix_basis).T)[:, 2].min()))
-        props = any(rig.pose.bones[prop].scale.x > 0.5 for prop in model.CHIPS)
-        if props:
+                if bone.scale.x < 0.5:
+                    continue
+                lowest[name] = min(lowest.get(name, 9.0), float((CORNERS[part] @ np.array(bone.matrix @ bone.bone.matrix_local.inverted() @ objects[part].matrix_basis).T)[:, 2].min()))
+        props = any(rig.pose.bones[prop].scale.x > 0.5 for prop in EXTRAS)
+        if any(rig.pose.bones[prop].scale.x > 0.5 for prop in model.CHIPS):
             for pair in (("ChipsA", "ChipsC"), ("ChipsB", "ChipsD")):
                 a, b = (raster([prop], 1) == 2 for prop in pair)
                 crossed = max(crossed, int((a & b).sum()))
         for side in (1, -1):
-            count = open_outline(raster((*model.BODY, "Tear"), side)) + (open_outline(raster(model.JOINTS, side)) if props else 0)
+            under = raster((*model.BODY, "Tear"), side, layers=True)
+            count = 0 if pose.get("HeadBig_on") else open_outline(under[1])
+            full = under[1]
+            if props:
+                full = raster([part for part in (charged(anims.CHARGE_MAX) if name in attacks.CHARGES else EXTRAS) if part in EXTRAS], side, under)
+                count += open_outline(full)
+                if name in attacks.CHARGES:
+                    bare = raster([part for part in charged(0) if part in EXTRAS], side, under)
+                    count += open_outline(bare)
+                    if side > 0:
+                        quick_ink[name, index] = bare > 0
+            if side > 0:
+                ink[name, index] = full > 0
             if count:
                 holes[f"{name} {frame} {'droite' if side > 0 else 'gauche'}"] = count
 
+ground = min(lowest.values())
+
 # Rythme : rien ne bouge pendant une tenue, et la silhouette change nettement d'un dessin au suivant (part des pixels qui
 # diffèrent dans la réunion des deux silhouettes). Le smash enchaîne sur la charge et rend la main au repos.
-ink = {}
 for name in anims.TRACKS:
     show(name)
     for index, (start, _) in enumerate(anims.keys(name)[0]):
@@ -208,12 +265,11 @@ for name in anims.TRACKS:
             scene.frame_set(frame)
             held.append([list(row) for part in model.JOINTS for row in rig.pose.bones[part].matrix])
         moved = max(moved, float(np.abs(np.array(held[0]) - np.array(held[1])).max()))
-        ink[name, index] = raster(model.JOINTS, 1) > 0
 
 
 # Cette méthode permet de comparer deux silhouettes lorsqu'on juge un changement de dessin (0 : identiques, 1 : disjointes).
-def change(a, b):
-    return round(float((ink[a] ^ ink[b]).sum() / (ink[a] | ink[b]).sum()), 2)
+def change(a, b, among=ink):
+    return round(float((among[a] ^ among[b]).sum() / (among[a] | among[b]).sum()), 2)
 
 
 changes = {}
@@ -264,6 +320,15 @@ for origin, lead in anims.LEADS["Idle"].items():
     path = [(origin, len(anims.TRACKS[origin]) - 1), *((lead, i) for i in range(len(anims.TRACKS[lead]))), ("Idle", 0)]
     returns[lead] = [[change(a, b) for a, b in zip(path, path[1:])], change(path[0], path[-1])]
 changes["charge -> SmashForward"] = change(("SmashForwardCharge", len(anims.TRACKS["SmashForwardCharge"]) - 1), ("SmashForward", 0))
+# Coups : chaque dessin change nettement, jusqu'au retour au repos ; ceux en l'air finissent sur la chute, sans saut
+for name in attacks.STRIKES:
+    last = len(anims.TRACKS[name]) - 1
+    if name in attacks.CHARGES:
+        plain = {**ink, **quick_ink}
+        changes[name + " sans charge"] = [change((name, i), (name, i + 1), plain) for i in range(last)]
+        changes["charge -> " + name] = change((attacks.CHARGES[name], len(anims.TRACKS[attacks.CHARGES[name]]) - 1), (name, 0))
+    if not attacks.MOVES[name]["air"]:
+        changes[name + " -> Idle"] = change((name, last), ("Idle", 0))
 changes["SmashForward -> Idle"] = change(("SmashForward", len(anims.TRACKS["SmashForward"]) - 1), ("Idle", 0))
 
 
@@ -314,32 +379,91 @@ wind = min((r for r in rows if r["frame"] < anims.STARTUP), key=lambda r: r["bod
 after = next(f for f, _ in anims.keys("SmashForward")[0] if f > anims.STARTUP)
 tracks["SmashForward"].update(rows=rows)
 
-# Charge, palier par palier : surface de la pile, cadence, et trajet du milieu de la tête d'un dessin au suivant : il monte
-# avec la charge sans devenir un tremblement, y compris d'un palier à l'autre. Pieds plantés, pile tenue.
-show("SmashForwardCharge")
-levels, feet, loose, skull = [], [], 0, []
-drawn = anims.keys("SmashForwardCharge")[0]
-bodies = anims.charge_drawings()
-for at, _, _ in bodies:
-    scene.frame_set(at)
-    skull.append(rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted() @ Vector((0, model.NECK[0] + 0.4, model.NECK[1] + 1.4)))
-moves = [(a - b).length for a, b in zip(skull, skull[1:])]
-ends = [at for at, _, _ in bodies[1:]] + [anims.CHARGE_MAX]
-for step, (tick, _) in enumerate(anims.LEVELS):
-    inside = [i for i, (_, level, _) in enumerate(bodies) if level == step]
-    travel = [moves[i] for i in inside[:-1]]
-    scene.frame_set(tick)
-    levels.append({"from": tick, "area": round(float((raster(model.CHIPS, 1) > 0).sum()) * STEP**2, 2), "ticksPerDrawing": round(sum(ends[i] - bodies[i][0] for i in inside) / len(inside), 1), "headTravel": round(sum(travel) / len(travel), 2)})
-between = [(moves[i], bodies[i + 1][1]) for i in range(len(moves)) if bodies[i][1] != bodies[i + 1][1]]
-for frame, _ in drawn:
-    scene.frame_set(frame)
-    feet.append([list(row) for part in ("LeftFoot", "RightFoot") for row in rig.pose.bones[part].matrix])
-    loose = max(loose, len(volumes(raster(model.JOINTS, 1))) - 1)
-planted = float(np.abs(np.array(feet) - np.array(feet[0])).max())
-tracks["SmashForwardCharge"].update(levels=levels, travelBetweenLevels=[round(m, 2) for m, _ in between], bodyDrawings=len(bodies), feetMove=round(planted, 5), looseChips=loose)
+# Cette méthode permet de mesurer une charge, palier par palier : surface de l'accessoire, cadence, et trajet du milieu de la
+# tête d'un dessin au suivant, qui monte avec la charge sans devenir un tremblement, y compris d'un palier à l'autre. Pieds
+# plantés, accessoire tenu. Rend les valeurs et les écarts aux limites.
+def charge_report(name, steps):
+    show(name)
+    begins = [sum(ticks for ticks, _ in anims.EFFORT[:i]) for i in range(len(anims.EFFORT) + 1)]
+    levels, feet, loose, skull = [], [], 0, []
+    for at in begins[:-1]:
+        scene.frame_set(at)
+        skull.append(rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted() @ Vector((0, model.NECK[0] + 0.4, model.NECK[1] + 1.4)))
+    moves = [(a - b).length for a, b in zip(skull, skull[1:])]
+    of = [step for _, step in anims.EFFORT]
+    for step, tick in enumerate(steps):
+        inside = [i for i, level in enumerate(of) if level == step]
+        travel = [moves[i] for i in inside[:-1]]
+        scene.frame_set(tick)
+        levels.append({"from": tick, "area": round(float((raster(EXTRAS, 1) > 0).sum()) * STEP**2, 2), "ticksPerDrawing": round(sum(begins[i + 1] - begins[i] for i in inside) / len(inside), 1), "headTravel": round(sum(travel) / len(travel), 2)})
+    between = [(moves[i], of[i + 1]) for i in range(len(moves)) if of[i] != of[i + 1]]
+    drawn = [frame for frame, _ in anims.keys(name)[0]]
+    for frame in drawn:
+        scene.frame_set(frame)
+        feet.append([list(row) for part in ("LeftFoot", "RightFoot") for row in rig.pose.bones[part].matrix])
+        # Un éclat de deux cases n'est pas une pièce détachée
+        loose = max(loose, sum(1 for size in volumes(raster(model.JOINTS, 1)) if size > 2 * STEP**2) - 1)
+    planted = float(np.abs(np.array(feet) - np.array(feet[0])).max())
+    tracks[name].update(levels=levels, travelBetweenLevels=[round(m, 2) for m, _ in between], bodyDrawings=len(of), feetMove=round(planted, 5), loose=loose)
+    return {
+        "60 images, un changement de dessin à chaque palier": tracks[name]["frames"] == anims.CHARGE_MAX and set(steps) <= set(drawn),
+        "1,2 stud de tête au plus entre deux dessins, 4 images au moins par dessin": max(moves) <= 1.2 and levels[-1]["ticksPerDrawing"] >= 4,
+        "pas d'à-coup d'un palier à l'autre": all(move <= levels[step]["headTravel"] * 1.1 for move, step in between),
+        "cadence et amplitude croissantes": all(b["ticksPerDrawing"] < a["ticksPerDrawing"] and b["headTravel"] > a["headTravel"] * 1.2 for a, b in zip(levels, levels[1:])),
+        "pieds plantés, accessoire tenu": planted < 1e-4 and loose == 0,
+        "20 % de surface en plus à chaque palier": len(levels) >= 3 and all(b["area"] >= a["area"] * 1.2 for a, b in zip(levels, levels[1:])),
+    }
+
+
+charge_checks = {"SmashForwardCharge": charge_report("SmashForwardCharge", [tick for tick, _ in anims.LEVELS])}
+charge_checks |= {name: charge_report(name, attacks.STEPS[:-1]) for name in attacks.CHARGES.values()}
+
+
+# Coups : l'impact apparaît au premier tick actif, reste figé après la fenêtre active, et couvre la zone de frappe. Une zone est
+# jugée sur le dessin montré à son premier tick ; `early` : zone secondaire de début de fenêtre, relevée sans limite
+strikes = {}
+for name in attacks.STRIKES:
+    move, starts = attacks.MOVES[name], [frame for frame, _ in anims.keys(name)[0]]
+    show(name)
+    held = tracks[name]["frames"] - move["startup"]
+    rest = [frame for frame in starts if frame >= move["startup"] + move["active"]]
+    entry = {"drawings": tracks[name]["drawings"], "startup": move["startup"], "impactFrom": next(f for f in starts if f > 0), "heldAfterActive": rest[0] - move["startup"] - move["active"], "zones": []}
+    for number, zone in enumerate(move["zones"]):
+        area = (zone["x"], zone["y"], zone["radius"]) if zone["shape"] == "circle" else (zone["x"], zone["y"], zone["halfWidth"], zone["halfHeight"])
+        first, last = int(zone["from"]) - 1, int(zone["to"]) - 1
+        shares = {}
+        for ticks in (0, anims.CHARGE_MAX) if name in attacks.CHARGES else (0,):
+            kinds = []
+            for frame in [f for f in starts if first < f <= last] + [max(f for f in starts if f <= first)]:
+                scene.frame_set(frame)
+                kinds.append(raster(charged(ticks), 1) > 0)
+            shares[ticks] = {"least": min(covered(kind, area) for kind in kinds), "swept": covered(np.any(kinds, axis=0), area)}
+        entry["zones"].append({"ticks": [first + 1, last + 1], "early": number > 0 and last < move["startup"] + move["active"] - 1, "shares": shares})
+    strikes[name] = entry
+
+
+# Cette méthode permet de juger la couverture d'un coup : 60 % à chaque dessin actif, ou sur toute la rotation s'il tourne.
+def covers(name):
+    key = "swept" if name == "AirNeutral" else "least"
+    return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())
+
+
+# Impacts deux à deux : la part de silhouette qui diffère dit si deux coups se confondent
+IMPACT_AT = {name: 1 for name in (*attacks.STRIKES, "SmashForward")}
+alike = {f"{a} / {b}": change((a, 1), (b, 1)) for i, a in enumerate(IMPACT_AT) for b in list(IMPACT_AT)[i + 1 :]}
+closest = sorted(alike.items(), key=lambda item: item[1])[:5]
 
 joints = {name: list(model.JOINTS[name][2]) for name in model.BODY}
 CHECKS = {
+    **{f"{name} : {label}": passed for name, checks in charge_checks.items() for label, passed in checks.items()},
+    **{f"{name} : durées du kit": tracks[name]["frames"] == sum(attacks.MOVES[name][key] for key in ("startup", "active", "recovery")) for name in attacks.STRIKES},
+    **{f"{name} : impact au premier tick actif": strikes[name]["impactFrom"] == strikes[name]["startup"] for name in attacks.STRIKES},
+    # Le direct n'a que 9 images de récupération : il garde 4 images pour son retour
+    **{f"{name} : impact figé 8 à 15 images après la fenêtre active": min(8, attacks.MOVES[name]["recovery"] - 4) <= strikes[name]["heldAfterActive"] <= 15 for name in attacks.STRIKES if name != "AirNeutral"},
+    **{f"{name} : zone de frappe couverte à 60 %": covers(name) for name in attacks.STRIKES},
+    **{f"{name} : 25 % de silhouette changée à chaque dessin": min(c for key, value in changes.items() if name in key.replace(" sans charge", "").split(" -> ") for c in (value if isinstance(value, list) else [value])) >= 0.25 for name in attacks.STRIKES},
+    "coups en l'air : finis sur le premier dessin de la chute": all(anims.TRACKS[name][-1][1] == anims.FALLING[0] for name in attacks.STRIKES if attacks.MOVES[name]["air"]),
+    "impacts : deux coups diffèrent d'au moins 40 % de silhouette": closest[0][1] >= 0.40,
     "hauteur entre 5 et 5,5 studs": 5.0 <= shape["height"] <= 5.5,
     "épaisseur de 0,55 stud au plus": shape["thickness"] <= 0.55,
     "6 000 triangles au plus pour le corps": shape["bodyTriangles"] <= 6000,
@@ -361,11 +485,6 @@ CHECKS = {
     "saltos : 2,8 studs balayés au plus": all(e["sweep"] <= 2.8 for e in spins.values() if "turns" in e),
     # Retour au repos : chaque dessin de la transition mène au suivant, sans saut plus grand que celui qu'on évite
     "réception et freinage : retour au repos progressif": all(max(path) < direct for path, direct in returns.values()),
-    "charge : 60 images, un changement de dessin à chaque palier": tracks["SmashForwardCharge"]["frames"] == anims.CHARGE_MAX and {tick for tick, _ in anims.LEVELS} <= {frame for frame, _ in drawn},
-    "charge : 1,2 stud de tête au plus entre deux dessins, 4 images au moins par dessin": max(moves) <= 1.2 and levels[-1]["ticksPerDrawing"] >= 4,
-    "charge : pas d'à-coup d'un palier à l'autre": all(move <= levels[step]["headTravel"] * 1.1 for move, step in between),
-    "charge : cadence et amplitude croissantes": all(b["ticksPerDrawing"] < a["ticksPerDrawing"] and b["headTravel"] > a["headTravel"] * 1.2 for a, b in zip(levels, levels[1:])),
-    "charge : pieds plantés, pile tenue": planted < 1e-4 and loose == 0,
     "larme : seulement dans l'effondrement": [i for i, (_, pose) in enumerate(anims.TRACKS["SmashForward"]) if pose.get("Tear_on")] == [len(anims.TRACKS["SmashForward"]) - 1] and not anims.RIG.tear and not any(pose.get("Tear_on") for name in anims.TRACKS if name != "SmashForward" for _, pose in anims.TRACKS[name]),
     "impact : plus grande extension de la piste": all(impact[k]["extent"][1] >= max(r[k]["extent"][1] for r in rows) for k in ("full", "quick")),
     "impact : silhouette jusqu'à 4,7 studs devant": min(impact[k]["extent"][1] for k in ("full", "quick")) >= 4.7,
@@ -374,14 +493,13 @@ CHECKS = {
     # La masse poussée est d'un seul tenant avec le corps ; trois jetons détachés au plus
     "masse d'un seul volume avec le corps": len(impact["quick"]["volumes"]) <= 4 and all(v < 0.5 for v in impact["quick"]["volumes"][1:]),
     "zone proche couverte à 60 %": impact["quick"]["zones"][1] >= 0.60,
-    "au moins trois paliers, 20 % de surface en plus à chacun": len(levels) >= 3 and all(b["area"] >= a["area"] * 1.2 for a, b in zip(levels, levels[1:])),
     "pied posé : revient au même point d'une pose à l'autre": all(tracks[name]["slipBetweenPoses"] <= 0.02 for name in anims.GROUND_SPEEDS),
     "pied posé : 0,42 stud de recul au plus pendant une tenue": all(tracks[name]["slipWhileHeld"] <= 0.42 for name in anims.GROUND_SPEEDS),
     "pieds au-dessus du sol": all(tracks[name]["lowestFoot"] >= -0.01 for name in anims.GROUND_SPEEDS) and ground >= -0.03,
     "jambes à portée": not any(t["overReach"] for t in tracks.values()),
     "jetons d'un même plan sans recouvrement": crossed <= 3,
 }
-print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "changes": changes, "airborne": airborne, "spins": spins, "returns": returns, "clips": tracks}, ensure_ascii=False))
+print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "lowestByTrack": {name: round(low, 3) for name, low in lowest.items()}, "changes": changes, "airborne": airborne, "spins": spins, "returns": returns, "strikes": strikes, "closestImpacts": closest, "clips": tracks}, ensure_ascii=False))
 
 if WRITE:
     # Cette méthode permet de donner une position (repère Blender) dans le repère de Roblox lorsqu'on écrit les pivots.
@@ -399,15 +517,18 @@ if WRITE:
         "fistCenterFromWrist": roblox(model.FIST_CENTER),
         "joints": {},
         "props": {
-            "comment": "Pièces masquables, cachées par défaut. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe. visible : images de SmashForward où la pièce existe (un étage non chargé reste caché). La larme (Tear) ne se montre que dans l'effondrement du smash.",
-            "chargeLevels": [{"fromTick": tick, "part": prop} for tick, prop in anims.LEVELS],
-            "visible": {},
+            "comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses images (première, dernière). chargeLevels : pièce visible à partir de fromTick ticks de charge (et avant untilTick, s'il est donné), pendant la charge et jusqu'à la fin de la frappe. HeadBig remplace Head.",
+            "chargeLevels": [{"fromTick": tick, "part": prop} for tick, prop in anims.LEVELS] + [{"fromTick": start, "untilTick": until, "part": prop} for prop, (start, until) in attacks.CHARGED.items()],
+            "visible": {prop: {} for prop in model.PROPS},
         },
     }
-    smash = anims.clip("SmashForward")
-    for prop in model.PROPS:
-        shown = [i for i, pose in enumerate(smash) if pose.get(prop + "_on")]
-        data["props"]["visible"][prop] = [shown[0], shown[-1]]
+    for name in anims.TRACKS:
+        clip = anims.clip(name)
+        for prop in model.PROPS:
+            shown = [i for i, pose in enumerate(clip) if pose.get(prop + "_on")]
+            if shown:
+                assert shown == list(range(shown[0], shown[-1] + 1)), (name, prop)
+                data["props"]["visible"][prop][name] = [shown[0], shown[-1]]
     root = Vector((0, 0, model.ROOT_Z))
     for part, (joint, parent, pivot) in model.JOINTS.items():
         corners = [v.co for v in objects[part].data.vertices]
