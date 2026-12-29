@@ -329,16 +329,16 @@ return function(T, Loader)
 		end)
 
 		T.it("choisit les coups au sol (fonction pure)", function()
-			T.expectEqual(Moves.select(true, 1, false, false, 1, false, true), Slots.DashAttack)
-			T.expectEqual(Moves.select(true, 1, false, false, 1, false, false), Slots.TiltForward)
-			T.expectEqual(Moves.select(true, 0, false, false, 1, false, true), Slots.GroundNeutral)
-			T.expectEqual(Moves.select(true, 1, true, false, 1, false, true), Slots.TiltUp)
+			T.expectEqual(Moves.select(true, 1, false, false, 1, true), Slots.DashAttack)
+			T.expectEqual(Moves.select(true, 1, false, false, 1, false), Slots.TiltForward)
+			T.expectEqual(Moves.select(true, 0, false, false, 1, true), Slots.GroundNeutral)
+			T.expectEqual(Moves.select(true, 1, true, false, 1, true), Slots.TiltUp)
 			local tap = { kind = Moves.TapKinds.Side, sign = -1, aim = false }
-			local slot, facing = Moves.select(true, 1, false, false, 1, false, true, tap)
+			local slot, facing = Moves.select(true, 1, false, false, 1, true, tap)
 			T.expectEqual(slot, Slots.SmashForward)
 			T.expectEqual(facing, -1)
 			T.expectEqual(
-				Moves.select(false, 1, false, false, 1, false, false, tap),
+				Moves.select(false, 1, false, false, 1, false, tap),
 				Slots.AirForward,
 				"en l'air sans stick d'attaque, l'impulsion ne compte pas"
 			)

@@ -186,8 +186,8 @@ Quatre pistes, sur les principes de la référence d'animation (`docs/animations
   tournée autour du bassin balaierait 3,9 studs.
 - **Régler les angles sur la tête**, qu'on suit des yeux : 60° au plus d'un dessin au suivant, toujours dans le même sens. Les
   angles du corps seuls trompent, la tête n'ayant pas la même inclinaison d'une pose à l'autre.
-- **Noms provisoires :** `JumpBack` et `AirJumpBack` attendent le choix de piste dans le moteur (issue #67). Les vidéos
-  supposent un personnage qui garde son regard et recule ; aujourd'hui le moteur le tourne vers la direction tenue.
+- **Noms provisoires :** `JumpBack` et `AirJumpBack` attendent le choix de piste dans le moteur (issue #67). Le moteur
+  garde le regard en l'air depuis le 2026-12-29 (`docs/movement.md`, « Regard et saut arrière ») : le personnage recule bien.
 
 ### Fabriquer
 

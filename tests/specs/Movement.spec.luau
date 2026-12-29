@@ -381,10 +381,10 @@ return function(T, Loader)
 			state = Movement.step(state, { moveX = -1, run = true, jump = true, down = false }, stats, STAGE)
 			T.expectEqual(state.name, States.AirJump)
 			T.expectNear(state.vx, -stats.airJumpRelaunchSpeed)
-			T.expectEqual(state.facing, -1)
+			T.expectEqual(state.facing, 1, "saut en l'air arrière : le regard reste")
 		end)
 
-		T.it("se retourne au saut en l'air sans jamais inverser sa vitesse d'un coup", function()
+		T.it("recule au saut en l'air arrière sans jamais inverser sa vitesse d'un coup", function()
 			-- Avec les stats du personnage : à contresens, la vitesse après le saut en l'air ne dépasse pas la relance
 			-- du personnage, plus un tick de contrôle aérien
 			local state = run(standing(-20, 0), RIGHT, 30)
@@ -394,7 +394,7 @@ return function(T, Loader)
 			state = Movement.step(state, LEFT, STATS, STAGE)
 			state = Movement.step(state, { moveX = -1, run = true, jump = true, down = false }, STATS, STAGE)
 			T.expectEqual(state.name, States.AirJump)
-			T.expectEqual(state.facing, -1)
+			T.expectEqual(state.facing, 1)
 			T.expect(state.vx <= 0, "l'élan contraire est annulé")
 			T.expect(
 				-state.vx <= STATS.airJumpRelaunchSpeed + STATS.airAcceleration * DT + 1e-9,
@@ -557,6 +557,131 @@ return function(T, Loader)
 			end)
 			T.expectEqual(state.y, HIGH.top)
 			T.expectEqual(STAGE.platforms[state.platform].name, "PlateformeHaute")
+		end)
+	end)
+
+	T.describe("Movement, regard", function()
+		local WINDOW = MovementConfig.BACK_JUMP_TURN_TICKS
+		local BACK_WALK = { moveX = -1, run = false, jump = false, down = false }
+		local BACK_JUMP = { moveX = -1, run = true, jump = true, down = false }
+
+		-- Cette méthode permet d'avancer jusqu'au décollage, touches tenues, lorsqu'un test juge le regard d'un saut :
+		-- il vérifie qu'il ne change plus dès que le saut se prépare.
+		local function takeOff(state, input)
+			local facing: number? = nil
+			return runUntil(state, input, function(s)
+				if s.name == States.JumpSquat then
+					facing = facing or s.facing
+					T.expectEqual(s.facing, facing, "regard fixe pendant la préparation")
+				end
+				return not s.grounded
+			end, STATS.jumpSquatTicks + 1)
+		end
+
+		T.it("ne change jamais en l'air, quelle que soit la direction tenue", function()
+			for _, facing in { 1, -1 } do
+				local state = takeOff(standing(0, 0, facing), JUMP)
+				for tick = 1, 400 do
+					-- Direction qui alterne, sauts en l'air et chute rapide compris
+					local input = {
+						moveX = if tick // 7 % 2 == 0 then -facing else facing,
+						run = true,
+						jump = tick % 11 < 4,
+						down = tick % 23 > 20,
+					}
+					state = Movement.step(state, input, STATS, STAGE)
+					if state.grounded then
+						break
+					end
+					T.expectEqual(state.facing, facing)
+				end
+			end
+		end)
+
+		T.it("se tourne au premier tick au sol quand la direction est tenue à l'atterrissage", function()
+			local state = takeOff(standing(0, 0), JUMP)
+			state = runUntil(state, LEFT, function(s)
+				return s.grounded
+			end)
+			T.expectEqual(state.facing, 1, "encore le regard du saut au contact")
+			T.expectEqual(Movement.step(state, LEFT, STATS, STAGE).facing, -1)
+		end)
+
+		T.it("donne un saut arrière quand arrière est pressé juste avant le saut", function()
+			for _, hold in { LEFT, BACK_WALK } do
+				for gap = 0, WINDOW do
+					-- `gap` ticks entre le demi-tour et l'appui sur saut
+					local state = if gap > 0 then run(standing(0, 0), hold, gap) else standing(0, 0)
+					local x = state.x
+					T.expectEqual(state.facing, if gap > 0 then -1 else 1)
+					state = takeOff(state, { moveX = -1, run = hold.run, jump = true, down = false })
+					T.expectEqual(state.facing, 1, "écart de " .. gap .. " ticks : regard d'avant le demi-tour")
+					T.expect(state.vx < 0 and state.x < x, "il part en arrière")
+				end
+			end
+		end)
+
+		T.it("donne un saut arrière quand arrière est pressé pendant la préparation du saut", function()
+			for delay = 1, STATS.jumpSquatTicks do
+				local state = run(standing(0, 0), JUMP, delay)
+				state = takeOff(state, BACK_JUMP)
+				T.expectEqual(state.facing, 1, "arrière " .. delay .. " ticks après le saut")
+				T.expect(state.vx < 0, "il part en arrière")
+			end
+		end)
+
+		T.it("donne un saut avant après un demi-tour voulu", function()
+			for _, hold in { LEFT, BACK_WALK } do
+				local state = takeOff(run(standing(0, 0), hold, WINDOW + 1), BACK_JUMP)
+				T.expectEqual(state.facing, -1)
+				T.expect(state.vx < 0)
+			end
+		end)
+
+		T.it("donne un saut avant depuis la course, même juste après un demi-tour", function()
+			local running = run(standing(-20, 0), RIGHT, 30)
+			T.expectEqual(takeOff(running, { moveX = 1, run = true, jump = true, down = false }).facing, 1)
+			-- Demi-tour contre l'élan de la course : il est voulu, le saut part vers l'avant de l'autre côté
+			local state = takeOff(run(running, LEFT, 2), BACK_JUMP)
+			T.expectEqual(state.facing, -1)
+			T.expect(state.vx < 0)
+		end)
+
+		T.it("n'annule rien quand la direction est revenue au regard de départ", function()
+			for _, isRunning in { true, false } do
+				local back = { moveX = -1, run = isRunning, jump = false, down = false }
+				local forward = { moveX = 1, run = isRunning, jump = false, down = false }
+				local state = run(run(standing(0, 0), back, 1), forward, 1)
+				state = takeOff(state, { moveX = 1, run = isRunning, jump = true, down = false })
+				T.expectEqual(state.facing, 1)
+			end
+		end)
+
+		T.it("enchaîne les sauts arrière en tenant arrière, saut pressé juste avant ou après le sol", function()
+			for offset = -MovementConfig.JUMP_BUFFER_TICKS + 1, WINDOW do
+				local state = takeOff(standing(0, 0), BACK_JUMP)
+				state.airJumpsLeft = 0
+				local _, ticks = runUntil(state, LEFT, function(s)
+					return s.grounded
+				end)
+				state = run(state, LEFT, ticks + offset)
+				state = runUntil(state, BACK_JUMP, function(s)
+					return s.name == States.JumpSquat
+				end, MovementConfig.JUMP_BUFFER_TICKS + 1)
+				T.expectEqual(takeOff(state, BACK_JUMP).facing, 1, "saut pressé " .. offset .. " ticks après le sol")
+			end
+		end)
+
+		T.it("suit la même règle au stick, incliné peu à peu", function()
+			local state = standing(0, 0)
+			for _, tilt in { 0.2, 0.5, 1 } do
+				state =
+					Movement.step(state, { moveX = -tilt, run = tilt == 1, jump = false, down = false }, STATS, STAGE)
+			end
+			T.expectEqual(state.facing, -1)
+			state = takeOff(state, BACK_JUMP)
+			T.expectEqual(state.facing, 1)
+			T.expect(state.vx < 0)
 		end)
 	end)
 

@@ -54,6 +54,9 @@ export type State = {
 	fastFallArmed: boolean,
 	-- Plateforme traversable que l'on est en train de descendre : elle ne retient plus tant que les pieds sont dedans
 	dropPlatform: number?,
+	-- Ticks écoulés depuis un demi-tour au sol qu'un saut annulerait (plafonnés juste au-dessus de la fenêtre
+	-- BACK_JUMP_TURN_TICKS : rien à annuler)
+	turnTicks: number,
 	-- Touches tenues au tick précédent
 	jumpHeld: boolean,
 	downHeld: boolean,
@@ -79,6 +82,8 @@ local States = Movement.States
 
 -- Tolérance (studs) des comparaisons de contact : un corps posé contre un bord y est à un arrondi près
 local EPSILON = 1e-6
+-- Valeur de `turnTicks` quand aucun demi-tour n'est à annuler
+local NO_TURN = MovementConfig.BACK_JUMP_TURN_TICKS + 1
 
 -- Cette méthode permet de rapprocher une valeur de sa cible d'au plus maxDelta, sans la dépasser, lorsqu'une
 -- vitesse accélère ou freine.
@@ -136,6 +141,33 @@ local function launch(s: State, input: Input, stats: Stats)
 	leaveGround(s)
 end
 
+-- Cette méthode permet de tourner un combattant au sol vers la direction tenue, et de retenir ce demi-tour lorsqu'un
+-- saut pressé juste après doit l'annuler (saut arrière) : fait à l'arrêt, en marchant ou dans le sens de l'élan, pas
+-- contre l'élan d'une course. Revenir sur un demi-tour tout juste fait ne laisse rien à annuler.
+local function turnOnGround(s: State, direction: number, stats: Stats)
+	if direction == 0 or direction == s.facing then
+		return
+	end
+	local undone = s.turnTicks < NO_TURN
+	local againstRun = s.vx * direction < 0 and math.abs(s.vx) > stats.walkSpeed
+	s.facing = direction
+	s.turnTicks = if undone or againstRun then NO_TURN else 0
+end
+
+-- Cette méthode permet de lancer la préparation d'un saut lorsqu'un appui est servi au sol : un demi-tour fait juste
+-- avant est annulé, le combattant saute alors en arrière.
+local function prepareJump(s: State, input: Input, stats: Stats)
+	if s.turnTicks < NO_TURN then
+		s.facing = -s.facing
+		s.turnTicks = NO_TURN
+	end
+	if stats.jumpSquatTicks > 0 then
+		s.jumpSquat = stats.jumpSquatTicks
+	else
+		launch(s, input, stats)
+	end
+end
+
 -- Cette méthode permet de traiter les actions d'un combattant au sol lorsqu'un tick commence : descendre de la
 -- plateforme traversable (bas), préparer un saut puis décoller, écouler l'atterrissage.
 local function groundControls(s: State, input: Input, stats: Stats, stage: Stage, downPressed: boolean)
@@ -155,16 +187,12 @@ local function groundControls(s: State, input: Input, stats: Stats, stage: Stage
 	elseif s.jumpBuffer > 0 then
 		s.jumpBuffer = 0
 		s.landing = 0
-		if stats.jumpSquatTicks > 0 then
-			s.jumpSquat = stats.jumpSquatTicks
-		else
-			launch(s, input, stats)
-		end
+		prepareJump(s, input, stats)
 	end
 end
 
 -- Cette méthode permet de traiter les actions d'un combattant en l'air lorsqu'un tick commence : saut en l'air
--- (avec changement de direction), saut écourté quand la touche est relâchée, chute rapide.
+-- (avec changement de direction, sans demi-tour), saut écourté quand la touche est relâchée, chute rapide.
 local function airControls(s: State, input: Input, stats: Stats, downPressed: boolean)
 	if s.jumpBuffer > 0 and s.airJumpsLeft > 0 then
 		s.jumpBuffer = 0
@@ -401,6 +429,7 @@ function Movement.newState(x: number, y: number, facing: number, stats: Stats, s
 		fastFalling = false,
 		fastFallArmed = false,
 		dropPlatform = nil,
+		turnTicks = NO_TURN,
 		jumpHeld = true,
 		downHeld = true,
 	}
@@ -424,6 +453,7 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 	end
 	s.jumpHeld = input.jump
 	s.downHeld = input.down
+	s.turnTicks = math.min(s.turnTicks + 1, NO_TURN)
 	if jumpPressed then
 		s.jumpBuffer = MovementConfig.JUMP_BUFFER_TICKS
 	end
@@ -434,12 +464,11 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 		airControls(s, input, stats, downPressed)
 	end
 
-	local direction = directionOf(input.moveX)
-	if direction ~= 0 and (s.grounded or MovementConfig.AIR_TURN) then
-		s.facing = direction
-	end
-
 	if s.grounded then
+		-- Le regard ne change qu'au sol, et plus dès que le saut se prépare
+		if s.jumpSquat == 0 then
+			turnOnGround(s, directionOf(input.moveX), stats)
+		end
 		groundVelocity(s, input, stats, dt)
 	else
 		airVelocity(s, input, stats, dt)

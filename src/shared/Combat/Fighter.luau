@@ -87,8 +87,6 @@ export type State = {
 	-- Ticks pendant lesquels un appui sur attaque reste à servir
 	attackBuffer: number,
 	attackHeld: boolean,
-	-- Ticks écoulés depuis le dernier demi-tour fait en l'air (plafonnés à la fenêtre du coup arrière)
-	airTurnTicks: number,
 	-- Vrai depuis un coup lancé bas tenu, jusqu'à ce que bas soit relâché : ce bas-là a servi à choisir le coup, il
 	-- ne déclenche ni chute rapide ni descente de plateforme
 	downLock: boolean,
@@ -474,12 +472,10 @@ local function tryStartMove(s: State, input: Input, character: Character)
 	if body.grounded and body.jumpSquat > 0 and not up and not tap then
 		return
 	end
-	local turnedRecently = s.airTurnTicks < CombatConfig.AIR_BACK_WINDOW_TICKS
 	local running = body.name == Movement.States.Run
-	local slot, facing =
-		Moves.select(body.grounded, input.moveX, up, input.down, body.facing, turnedRecently, running, tap)
+	local slot, facing = Moves.select(body.grounded, input.moveX, up, input.down, body.facing, running, tap)
 	if not character.moves[slot] and tap then
-		slot, facing = Moves.select(body.grounded, input.moveX, up, input.down, body.facing, turnedRecently, running)
+		slot, facing = Moves.select(body.grounded, input.moveX, up, input.down, body.facing, running)
 	end
 	if not character.moves[slot] then
 		return
@@ -575,7 +571,6 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 			stats = Special.floatStats(character.movement, move.float, specialStats)
 		end
 		local body = Movement.step(before, driftInput(input, s.downLock), stats, stage)
-		body.facing = before.facing
 		s.body = body
 		if body.grounded and (move.air or move.landingLag) then
 			endMove(s)
@@ -651,7 +646,6 @@ local function stepTumble(s: State, input: Input, character: Character, stage: S
 	local before = s.body
 	local stats = Knockback.tumbleStats(character.movement)
 	local body = Movement.step(before, tumbleInput(input, before.grounded), stats, stage)
-	body.facing = before.facing
 	if not before.grounded and body.grounded and -before.vy >= CombatConfig.BOUNCE_MIN_SPEED then
 		body =
 			Movement.launch(body, body.vx * CombatConfig.BOUNCE_FRICTION, -before.vy * CombatConfig.BOUNCE_RESTITUTION)
@@ -660,20 +654,9 @@ local function stepTumble(s: State, input: Input, character: Character, stage: S
 	s.hitstun -= 1
 end
 
--- Cette méthode permet d'avancer d'un tick un combattant libre de ses mouvements, et de retenir depuis combien de
--- ticks il s'est retourné en l'air (fenêtre du coup arrière).
+-- Cette méthode permet d'avancer d'un tick un combattant libre de ses mouvements.
 local function stepFree(s: State, input: Input, character: Character, stage: Stage)
-	local before = s.body
-	local body = Movement.step(before, freeInput(input, s.downLock), controlStats(s, character), stage)
-	s.body = body
-	local window = CombatConfig.AIR_BACK_WINDOW_TICKS
-	if body.grounded then
-		s.airTurnTicks = window
-	elseif not before.grounded and body.facing ~= before.facing then
-		s.airTurnTicks = 0
-	else
-		s.airTurnTicks = math.min(s.airTurnTicks + 1, window)
-	end
+	s.body = Movement.step(s.body, freeInput(input, s.downLock), controlStats(s, character), stage)
 end
 
 -- Cette méthode permet de nommer l'état d'un combattant éjecté ou étourdi lorsqu'un tick se termine : en vol (ou
@@ -864,7 +847,6 @@ local function stepAirDodge(s: State, input: Input, character: Character, stage:
 		-- Dérive : la direction tenue agit comme d'habitude en l'air ; ni saut ni chute rapide
 		body = Movement.step(before, driftInput(input, true), controlStats(s, character), stage)
 	end
-	body.facing = before.facing
 	s.body = body
 	if body.grounded then
 		s.airDodgeTick = 0
@@ -1107,7 +1089,6 @@ function Fighter.newState(
 		landingLag = 0,
 		attackBuffer = 0,
 		attackHeld = true,
-		airTurnTicks = CombatConfig.AIR_BACK_WINDOW_TICKS,
 		downLock = false,
 		shield = stats.max,
 		shieldStun = 0,

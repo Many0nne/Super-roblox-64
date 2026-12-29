@@ -103,12 +103,37 @@ réplique aux autres.
   l'air. À 0, les sauts gardent l'élan et le saut en l'air annule seulement l'élan contraire.
 - **Tampon de saut :** un appui fait jusqu'à `JUMP_BUFFER_TICKS` ticks avant d'atterrir part à l'atterrissage (utile
   quand le saut en l'air est déjà pris).
-- **Orientation :** le personnage se tourne vers la direction tenue, au sol comme en l'air (`AIR_TURN`).
+- **Orientation :** le personnage se tourne vers la direction tenue **au sol seulement** ; en l'air il garde son regard
+  (section « Regard et saut arrière »).
 - **Accroche au rebord (issue #22) :** automatique en tombant près du bord d'un bloc plein, bas non tenu. Accroché :
   direction du stage (ou stick vers le haut) remonte, saut saute, bas ou direction opposée lâche, attaque donne
   l'attaque de remontée, bouclier la roulade de remontée. Tout est dans `Shared.Combat.Fighter` et
   `Shared.Combat.Ledge` : `Movement.step` n'est pas appelé tant que le corps pend ou suit le trajet de la remontée,
   et le déplacement libre est inchangé (détail et valeurs : `docs/combat.md`, « Accroche au rebord »).
+
+### Regard et saut arrière
+
+Décision du 2026-12-29 (issue #70), pour tous les personnages, **à confirmer en jeu par l'utilisateur** : un combattant
+garde son regard en l'air et ne se retourne qu'au sol. Avant, il se tournait vers la direction tenue même en l'air : un saut
+arrière était impossible, et le coup aérien arrière tenait à une fenêtre de 8 ticks.
+
+- **Saut arrière au sol :** au clavier, tenir l'arrière retourne le personnage dès le premier tick. Un demi-tour fait depuis
+  au plus `BACK_JUMP_TURN_TICKS` (4 ticks, 67 ms) est donc annulé quand la préparation du saut commence, et le regard ne
+  change plus jusqu'au décollage. « Arrière puis saut » et « saut puis arrière » (pendant les 3 ticks de préparation)
+  donnent tous deux un saut arrière, au clavier, à la croix et au stick.
+- **Ce qui donne un saut avant :** un demi-tour plus ancien que la fenêtre ; un demi-tour **contre l'élan d'une course**
+  (plus vite que la marche), même tout récent : il est voulu. Revenir au regard de départ dans la fenêtre n'annule rien.
+- **Atterrissage :** direction tenue dans le dos, il se tourne au premier tick au sol. Un saut pressé juste avant
+  (`JUMP_BUFFER_TICKS`) ou juste après (la fenêtre) repart en arrière : on enchaîne des sauts arrière sans se retourner.
+- **Saut en l'air :** direction dans le dos, il part en arrière, regard gardé.
+- **Coups aériens :** devant la Fauchée, dans le dos la Ruade, quelle que soit la durée d'appui (`docs/combat.md`).
+- **Gardent le regard :** esquive aérienne, chute impuissante, étourdissement et reprise de contrôle après un coup,
+  récupération à l'atterrissage, descente d'une plateforme.
+- **Changent encore le regard, parce que ce sont des actions :** un spécial neutre ou haut lancé avec une direction de côté
+  (au sol comme en l'air), un coup au sol vers la direction tenue, la fin d'une roulade, l'accroche au rebord (tourné vers le
+  stage), être saisi (tourné vers son teneur).
+- **Limite visible :** quand arrière est pressé avant saut, le demi-tour s'affiche pendant ces 1 à 4 images, puis s'annule.
+  Le cacher demanderait de retarder tous les demi-tours.
 
 ## Rig
 
@@ -280,7 +305,8 @@ Ce qui n'a pas changé, et pourquoi :
 
 - **Accélérations constantes.** Mise en vitesse et arrêt restent linéaires ; l'« élan brièvement conservé » à
   l'arrêt vient de la glisse (2,2 studs), pas d'un délai avant le freinage.
-- **`airMaxSpeed` (19) et le sens du regard**, qui se retourne toujours en un tick, au sol comme en l'air.
+- **`airMaxSpeed` (19) et le sens du regard**, qui se retourne toujours en un tick (depuis le 2026-12-29, au sol seulement :
+  « Regard et saut arrière »).
 - **Chute rapide** : 70 pour 45 (× 1,56), en descente seulement, stat à part de la gravité. Déjà conforme.
 - **Hauteur des sauts** : à revoir avec la taille du stage (issue #10).
 

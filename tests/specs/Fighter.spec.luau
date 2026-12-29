@@ -291,18 +291,54 @@ return function(T, Loader)
 			local state = Fighter.step(airborne(0), input({ attack = true, jump = true, moveX = -1 }), NOVICE, STAGE)
 			T.expectEqual(state.moveId, Slots.AirBack)
 			T.expectEqual(state.body.facing, 1)
-			-- Juste avant l'attaque : le combattant s'est retourné, le coup arrière reprend l'ancien regard
-			state = run(airborne(0), input({ jump = true, moveX = -1 }), 3)
-			T.expectEqual(state.body.facing, -1, "retourné en l'air")
-			state = Fighter.step(state, input({ attack = true, jump = true, moveX = -1 }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.AirBack)
-			T.expectEqual(state.body.facing, 1)
+			-- Tenue depuis plus ou moins longtemps : toujours le coup arrière, regard gardé
+			for _, held in { 1, 3, 9, 20, 40 } do
+				state = run(airborne(0), input({ jump = true, moveX = -1 }), held)
+				T.expectEqual(state.body.facing, 1, "ne se retourne pas en l'air")
+				state = Fighter.step(state, input({ attack = true, jump = true, moveX = -1 }), NOVICE, STAGE)
+				T.expectEqual(state.moveId, Slots.AirBack, "direction tenue " .. held .. " ticks")
+				T.expectEqual(state.body.facing, 1)
+			end
 		end)
 
-		T.it("donne le coup avant quand le demi-tour en l'air est ancien", function()
-			local state = run(airborne(0), input({ jump = true, moveX = -1 }), CombatConfig.AIR_BACK_WINDOW_TICKS + 1)
-			state = Fighter.step(state, input({ attack = true, jump = true, moveX = -1 }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.AirForward)
+		T.it("donne le coup arrière en sautant en arrière, dans les deux ordres d'appui", function()
+			local back = input({ moveX = -1, run = true })
+			local backJump = input({ moveX = -1, run = true, jump = true })
+			for _, first in { back, JUMP } do
+				local state = runUntil(run(standing(0, 0), first, 2), backJump, function(s)
+					return not s.body.grounded
+				end)
+				T.expectEqual(state.body.facing, 1)
+				T.expect(state.body.vx < 0, "il recule")
+				state = run(state, backJump, 5)
+				state = Fighter.step(state, input({ attack = true, moveX = -1, jump = true }), NOVICE, STAGE)
+				T.expectEqual(state.moveId, Slots.AirBack)
+			end
+		end)
+
+		T.it("garde le regard en chute impuissante, en esquive aérienne et une fois le contrôle repris", function()
+			local falling = airborne(0)
+			falling.helpless = true
+			local dodging = Fighter.step(airborne(0), input({ shield = true, moveX = -1 }), NOVICE, STAGE)
+			T.expectEqual(dodging.name, States.AirDodge)
+			local launched = Fighter.applyHit(airborne(0), { vx = 5, vy = 60, hitstun = 10, hitlag = 0 })
+			for label, start in { impuissante = falling, esquive = dodging, ["éjection"] = launched } do
+				local state = start
+				for _ = 1, 60 do
+					state = Fighter.step(state, LEFT, NOVICE, STAGE)
+					if state.body.grounded then
+						break
+					end
+					T.expectEqual(state.body.facing, 1, label)
+				end
+			end
+		end)
+
+		T.it("se tourne avec un spécial neutre lancé vers l'arrière, puis garde ce regard", function()
+			local state = Fighter.step(airborne(0), input({ special = true, moveX = -1, jump = true }), NOVICE, STAGE)
+			T.expectEqual(state.moveId, Slots.SpecialNeutral)
+			T.expectEqual(state.body.facing, -1, "le spécial part vers la direction tenue")
+			state = run(state, RIGHT, 20)
 			T.expectEqual(state.body.facing, -1)
 		end)
 
