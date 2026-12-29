@@ -43,10 +43,14 @@ local BLEND_TIME = 0.06
 local MAX_RENDER_STEP = 0.1
 -- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant distant est montré en l'air
 local AIRBORNE_HEIGHT = 0.25
--- Combattant distant : vitesse (studs/s) à partir de laquelle son mouvement dit d'où vient un coup, temps (secondes) avant et
--- après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs) entre la cible tenue et
--- sa place devant son teneur
-local MOVING_SPEED = 4
+-- Combattant distant frappé : déplacement par image sous lequel son corps affiché est immobile, distance à partir de laquelle
+-- l'éjection l'a fait partir (studs), délai (ticks) laissé au réseau pour qu'elle se voie, et poussée donnée pour lire son sens
+local STILL_STEP = 0.03
+local DEPART_DISTANCE = 0.15
+local LATE_TICKS = 12
+local PUSH_SPEED = 10
+-- Temps (secondes) avant et après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs)
+-- entre la cible tenue et sa place devant son teneur
 local TURN_EARLY = 0.05
 local TURN_LATE = 0.2
 -- Esquive aérienne lancée au ras du sol : ticks pendant lesquels le sol n'est pas encore une réception (l'annonce peut arriver
@@ -116,10 +120,12 @@ type Rig = {
 	look: number,
 	lookAt: number,
 	hurt: Gesture.Flags,
-	hurtSeen: boolean,
-	-- Vrai : il a été vu presque immobile depuis le coup ; son mouvement est alors celui de l'éjection, plus celui d'avant
-	hurtStill: boolean,
-	hurtVelocity: Vector3?,
+	-- Son arrêt sur image (ticks), et le corps affiché depuis le coup : sa dernière place, celle où il s'est immobilisé, et
+	-- l'heure où l'éjection l'en a fait partir
+	freeze: number,
+	hurtPosition: Vector3?,
+	stillPosition: Vector3?,
+	departAt: number?,
 	-- Vrai : il a été vu en l'air depuis le début du coup annoncé
 	flown: boolean,
 	-- Heure de réception des annonces du bouclier (levé, dernier coup bloqué), de la prise et de la chute impuissante
@@ -197,9 +203,10 @@ local function rigOf(model: Model): Rig
 		look = 0,
 		lookAt = -math.huge,
 		hurt = {},
-		hurtSeen = false,
-		hurtStill = false,
-		hurtVelocity = nil,
+		freeze = 0,
+		hurtPosition = nil,
+		stillPosition = nil,
+		departAt = nil,
 		flown = false,
 		shieldStamp = nil,
 		shieldKind = nil,
@@ -425,44 +432,73 @@ local function pushedFrom(model: Model, root: BasePart?): number
 	return sign
 end
 
+-- Cette méthode permet de suivre le corps affiché d'un combattant distant depuis un coup reçu lorsqu'une image est rendue : il a
+-- d'abord son élan d'avant, l'arrêt sur image l'immobilise, puis l'éjection part, plus tard que l'annonce (réseau). Son
+-- déplacement dit alors le sens du coup.
+local function followBody(rig: Rig, root: BasePart?, now: number)
+	if not root or rig.departAt then
+		return
+	end
+	local position = root.Position
+	local last = rig.hurtPosition
+	rig.hurtPosition = position
+	local from = rig.stillPosition
+	if not from then
+		if last and (position - last).Magnitude < STILL_STEP then
+			rig.stillPosition = position
+		end
+	elseif (position - from).Magnitude > DEPART_DISTANCE then
+		rig.departAt = now
+		local way = (position - from).Unit * PUSH_SPEED
+		rig.hurt = Gesture.hurtFlags(rig.stunTicks, way.X, way.Y, rig.look)
+	end
+end
+
 -- Cette méthode permet de donner le moment d'un combattant distant étourdi lorsqu'une image est rendue : force d'après la durée
--- annoncée, sens d'après le côté de l'attaquant, puis d'après son vol dès qu'il part. Nil s'il n'est pas étourdi.
-local function hurtMoment(model: Model, rig: Rig, root: BasePart?, now: number): Gesture.Moment?
+-- annoncée, sens d'après le côté de l'attaquant, puis d'après son vol dès qu'il part. L'arrêt sur image dure jusqu'à ce départ :
+-- la culbute se voit en vol, pas au sol pendant le délai du réseau. Nil s'il n'est pas étourdi.
+local function hurtMoment(
+	model: Model,
+	rig: Rig,
+	character: CharacterTypes.Character,
+	root: BasePart?,
+	now: number
+): Gesture.Moment?
 	local stunStamp = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE)
 	if stunStamp ~= rig.stunStamp then
 		rig.stunStamp = stunStamp
 		rig.stunTicks = tonumber(parse(stunStamp)) or 0
 		rig.stunStart = now
-		rig.hurtSeen, rig.hurtStill, rig.hurtVelocity = false, false, nil
+		local freeze = tonumber(parse(model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE))) or 0
+		rig.freeze = math.clamp(freeze, 0, rig.stunTicks)
+		rig.hurtPosition, rig.stillPosition, rig.departAt = nil, nil, nil
 		rig.memory.seq += 1
-		rig.hurt = Gesture.hurtFlags(rig.stunTicks, pushedFrom(model, root) * 10, 0, rig.look)
+		rig.hurt = Gesture.hurtFlags(rig.stunTicks, pushedFrom(model, root) * PUSH_SPEED, 0, rig.look)
 	end
-	local elapsed = (now - rig.stunStart) * MovementConfig.TICK_RATE
-	if rig.stunTicks <= 0 or elapsed >= rig.stunTicks then
-		return nil
-	end
-	if root and not rig.hurtSeen then
-		-- À l'arrivée de l'annonce, il a encore son élan d'avant ; l'arrêt sur image l'annule, puis l'éjection part
-		local velocity = root.AssemblyLinearVelocity
-		local moving = math.abs(velocity.X) + math.abs(velocity.Y) > MOVING_SPEED
-		local before = rig.hurtVelocity or velocity
-		rig.hurtVelocity = before
-		-- Arrêt trop court pour être vu : un élan inversé, ou bien plus vif, est aussi celui de l'éjection
-		rig.hurtStill = rig.hurtStill
-			or not moving
-			or velocity.X * before.X < 0
-			or velocity.Magnitude > before.Magnitude + 2 * MOVING_SPEED
-		if moving and rig.hurtStill then
-			rig.hurtSeen = true
-			rig.hurt = Gesture.hurtFlags(rig.stunTicks, velocity.X, velocity.Y, rig.look)
+	local rate = MovementConfig.TICK_RATE
+	local elapsed = (now - rig.stunStart) * rate
+	local tick = elapsed + 1
+	if character.animations and rig.stunTicks > 0 then
+		followBody(rig, root, now)
+		if rig.departAt then
+			tick = rig.freeze + 1 + (now - rig.departAt) * rate
+		elseif elapsed < rig.stunTicks + LATE_TICKS then
+			tick = math.min(tick, rig.freeze + 1)
 		end
+		-- Ce qu'il fait ensuite est annoncé avant que son corps y arrive : l'étourdissement ne le cache pas
+		if elapsed >= rig.stunTicks and math.max(rig.moveStart, rig.ledgeStart, rig.shieldStart) > rig.stunStart then
+			return nil
+		end
+	end
+	if rig.stunTicks <= 0 or tick >= rig.stunTicks + 1 then
+		return nil
 	end
 	local airborne = rig.clearance > AIRBORNE_HEIGHT
 	local flags = table.clone(rig.hurt)
 	flags.air = airborne
 	return {
 		key = if airborne then Fighter.States.Tumble else Fighter.States.Stunned,
-		tick = elapsed + 1,
+		tick = tick,
 		duration = rig.stunTicks,
 		flags = flags,
 		seq = rig.memory.seq,
@@ -613,7 +649,7 @@ local function remotePose(
 	readMove(model, rig, character, now)
 	readLook(rig, root, now)
 	readGrab(model, rig, now)
-	local hurt = hurtMoment(model, rig, root, now)
+	local hurt = hurtMoment(model, rig, character, root, now)
 	local shield = shieldMoment(model, rig, character, now)
 	if character.animations then
 		readEnds(model, rig, hurt ~= nil, now)

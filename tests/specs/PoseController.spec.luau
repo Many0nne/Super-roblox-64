@@ -111,7 +111,7 @@ return function(T, Loader)
 				IsA = function()
 					return true
 				end,
-				Position = { X = (ground.left + ground.right) / 2, Y = ground.top + rootHeight + height },
+				Position = Vector3.new((ground.left + ground.right) / 2, ground.top + rootHeight + height, 0),
 				CFrame = CFrame.Angles(0, -math.pi / 2, 0),
 				AssemblyLinearVelocity = Vector3.new(),
 			}
@@ -151,6 +151,14 @@ return function(T, Loader)
 		-- Cette méthode permet de lire le mouvement du bassin affiché lorsqu'un test le compare.
 		function self.pelvis(): CFrame
 			return joints.Root.Transform
+		end
+		-- Cette méthode permet de déplacer le corps affiché de `dx`, `dy` studs par tick lorsqu'un test le fait partir.
+		function self.drift(dx: number, dy: number, ticks: number)
+			for _ = 1, ticks do
+				local root = parts.HumanoidRootPart
+				root.Position += Vector3.new(dx, dy, 0)
+				self.advance(1)
+			end
 		end
 		-- Cette méthode permet de tourner le modèle lorsqu'un test le fait se retourner.
 		function self.face(side: number)
@@ -325,27 +333,50 @@ return function(T, Loader)
 		end)
 
 		T.it("lit le sens d'un coup reçu dans l'éjection, pas dans l'élan d'avant", function()
-			-- Élan au moment du coup, puis éjection : tourné vers +X, poussé vers +X il est frappé de dos
-			for _, case in { { 0, 30, true }, { 0, -30, false }, { 25, -30, false }, { -25, 30, true } } do
-				for _, frozen in { 4, 0 } do
-					local s = scene()
-					s.place(0)
-					s.fly(case[1], 5)
-					s.advance(5)
-					s.attributes.CombatStun = "1:20"
-					s.advance(1)
-					s.fly(0, 5)
-					s.advance(frozen)
-					s.fly(case[2], 5)
-					s.advance(4)
-					local flags = { behind = case[3], air = true }
-					local gap = s.stateGap("Tumble", 5 + frozen, flags)
-					T.expect(
-						gap < 0.5,
-						string.format("élan %d, éjection %d, figé %d : %.1f", case[1], case[2], frozen, gap)
-					)
-				end
+			-- Élan affiché à l'annonce, puis éjection (studs par tick) : tourné vers +X, poussé vers +X il est frappé de dos
+			for _, case in { { 0, 0.5, true }, { 0, -0.5, false }, { 0.4, -0.5, false }, { -0.4, 0.5, true } } do
+				local s = scene()
+				s.place(6)
+				s.advance(5)
+				s.attributes.CombatFreeze = "1:5"
+				s.attributes.CombatStun = "2:25"
+				s.drift(case[1], 0, 6)
+				s.drift(0, 0, 5)
+				s.drift(case[2], 0, 6)
+				local gap = s.stateGap("Tumble", 11, { behind = case[3], air = true })
+				T.expect(gap < 6, string.format("élan %.1f, éjection %.1f : %.1f", case[1], case[2], gap))
 			end
+		end)
+
+		T.it("fait partir la culbute quand le corps affiché part, même longtemps après l'annonce", function()
+			for _, late in { 0, 13 } do
+				local s = scene()
+				s.place(0)
+				s.advance(5)
+				s.attributes.CombatFreeze = "1:10"
+				s.attributes.CombatStun = "2:40"
+				s.advance(11 + late)
+				local held = s.stateGap("Stunned", 11, { heavy = true })
+				T.expect(held < 0.5, "figé jusqu'au départ, retard " .. late .. " : " .. held)
+				s.drift(-0.6, 0.4, 20)
+				local gap = s.stateGap("Tumble", 30, { heavy = true, air = true })
+				T.expect(gap < 12, "en vol, retard " .. late .. " : " .. gap)
+				s.drift(-0.3, 0.05, 40)
+				T.expect(s.rest() < 0.5, "puis libre : " .. s.rest())
+			end
+		end)
+
+		T.it("ne cache pas ce qu'il fait après l'étourdissement, même si son corps affiché vole encore", function()
+			local s = scene()
+			s.place(6)
+			s.advance(5)
+			s.attributes.CombatFreeze = "1:4"
+			s.attributes.CombatStun = "2:20"
+			s.advance(17)
+			s.drift(-0.5, 0.3, 5)
+			s.attributes.CombatMove = "3:AirForward"
+			s.drift(-0.5, 0, 8)
+			T.expect(s.gap("AirForward", 8) < 0.5, "coup aérien : " .. s.gap("AirForward", 8))
 		end)
 
 		T.it(
@@ -381,7 +412,7 @@ return function(T, Loader)
 				s.advance(10)
 				s.attributes.CombatGrab = ""
 				s.attributes.CombatStun = "2:10"
-				s.advance(18)
+				s.advance(30)
 				T.expect(s.rest() < 0.5, "projeté, puis libre : " .. s.rest())
 				s.place(8)
 				s.attributes.CombatHelpless = true

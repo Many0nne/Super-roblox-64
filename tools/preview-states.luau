@@ -363,6 +363,9 @@ local function export(scene: any)
 				target.percent = Knockback.percentAfter(target.percent, hit)
 				local launch = Knockback.launch(hit, target.percent, NOVICE.movement.weight, facing, side, TUNING)
 				target.state = Fighter.applyHit(target.state, launch, TUNING)
+				if CombatConfig.FREEZE_ATTRIBUTE then
+					announce(target, CombatConfig.FREEZE_ATTRIBUTE, tostring(launch.hitlag))
+				end
 				announce(target, CombatConfig.STUN_ATTRIBUTE, tostring(launch.hitlag + launch.hitstun))
 				announce(target, CombatConfig.MOVE_ATTRIBUTE, nil)
 			end
