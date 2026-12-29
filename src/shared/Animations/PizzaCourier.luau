@@ -9,11 +9,11 @@ local clips: { [string]: Types.Clip } = table.clone(Novice.clips)
 -- Garde du Novice, fond des poses provisoires des coups : elles ne tournent que quelques articulations et sont réglées
 -- par-dessus elle (les bras très pliés du repos du Livreur les déformeraient)
 clips.Guard = Novice.clips.Idle
-clips.Idle = { id = "rbxassetid://0" }
+clips.Idle = { id = "rbxassetid://122253793296911" }
 -- Pied gauche posé au début du cycle, comme la marche du Novice
-clips.Run = { id = "rbxassetid://0", groundSpeed = 24, cycle = "Stride" }
-clips.SmashForwardCharge = { id = "rbxassetid://0" }
-clips.SmashForward = { id = "rbxassetid://0" }
+clips.Run = { id = "rbxassetid://109365648022435", groundSpeed = 24, cycle = "Stride" }
+clips.SmashForwardCharge = { id = "rbxassetid://78309155457754" }
+clips.SmashForward = { id = "rbxassetid://81302530825120" }
 
 local states: { [string]: Types.StateAnimation } = table.clone(Novice.states)
 for name, entry in Novice.states do

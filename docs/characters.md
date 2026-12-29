@@ -33,8 +33,9 @@ Articulations et hiérarchie de `tools/animations/Rig.luau`, avec les positions 
 `assets/characters/PizzaCourier/rig.json` (repère Roblox). Deux articulations en plus : `CapJoint` (sur `Head`) et
 `BagJoint` (sur `UpperTorso`). Les bretelles appartiennent à `UpperTorso`, pas au sac, qui bouge dans le dos.
 
-Deux matériaux : `Palette` (texture) et `PlayerColor`. Dans la texture, les cases du joueur sont transparentes : l'idée
-est de laisser voir la couleur de la `MeshPart` et de n'utiliser qu'une texture. **À vérifier à l'intégration.**
+Deux matériaux dans Blender : `Palette` (texture) et `PlayerColor`. En jeu, une seule texture : ses cases du joueur sont
+transparentes et laissent voir la couleur de la `MeshPart`, grâce à un `SurfaceAppearance` en `AlphaMode.Overlay` (vérifié
+le 2026-12-29).
 
 ## Fabriquer
 
@@ -76,6 +77,11 @@ au joueur ; rien d'autre ne change selon le personnage.
 
 - **Même circuit que le R15 :** le `HumanoidRootPart` a la taille de celui du Novice et porte seul la masse (2,8) ; les pièces
   sont `Massless`, sans collision. `RootHeight` 3, `Animator` créé par le serveur, propriété réseau donnée au joueur.
+- **Texture :** pas de `TextureID`. Roblox n'y applique la transparence que sur les pièces du R15 : la casquette sortait
+  blanche. Le `SurfaceAppearance` est déclaré dans `Palette.model.json` (Rojo le synchronise, un script ne peut pas le
+  créer avec un id d'image) et cloné sur chaque pièce.
+- **Orientation :** l'import du `.glb` tourne les maillages d'un demi-tour ; `meshYaw` les remet face à -Z. Vérifier avec une
+  pièce de gauche : `LeftFoot` doit être en x négatif.
 - **Articulations :** `AnimationConstraint` cinématiques aux noms du R15, plus `CapJoint` et `BagJoint`. L'`Animator` retrouve
   les pièces par leur nom : les pistes en rotations du Novice s'appliquent telles quelles.
 - **Pieds au sol :** les jambes du Livreur sont plus courtes, les pistes et poses du Novice enfonçaient ses pieds jusqu'à
@@ -83,6 +89,11 @@ au joueur ; rien d'autre ne change selon le personnage.
   au rebord).
 - **Maillage qui ne se charge pas :** un bloc de la même taille le remplace, la console le dit, et l'apparition suivante
   réessaie.
+- **Lumière du jeu :** le soleil vient de derrière le personnage. Peau et crème sortent plus sombres et plus froides que dans
+  les rendus Blender ; formes, facettes et poses sont identiques.
+- **Ce qui rend mal avec les poses du Novice** (à refaire avec des pistes à lui) : au rebord, visage et visière dans le bloc,
+  mains invisibles ; bras levés (Montant, Coup de bélier, bouclier, Coup d'élan), poings dans la tête ou devant le visage ;
+  réception, poings dans le sol.
 - **Modèle reçu par morceaux :** le client voit le personnage avant toutes ses articulations. Une liste d'articulations
   relevée une seule fois est incomplète (corps relevé de 0,4 stud à tort) : la compléter par `DescendantAdded`.
 

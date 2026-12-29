@@ -174,7 +174,9 @@ de `tools/animations/Builder.luau`.
 - **Publier :** `open_cloud_invoke` du MCP Studio, `POST /assets/v1/assets` (`assetType` `Animation`, fichier `.rbxm`
   en `model/x-rbxm`, créateur = propriétaire de l'expérience), puis lire l'opération pour l'id. Il faut les scopes
   `asset:read` et `asset:write`, et le dossier du fichier dans les dossiers d'envoi approuvés (Assistant Settings →
-  MCP Permissions). Republier une piste modifiée : `PATCH` de l'asset existant (nouvelle révision) plutôt qu'un
+  MCP Permissions). Depuis un worktree T3 (`~\.t3\worktrees\SuperRoblox64`), l'envoi est refusé même si ce dossier est
+  dans la liste ; le même fichier passe depuis le checkout principal. Le point de `.t3` est soupçonné, pas prouvé.
+  Copier un fichier ailleurs pour l'envoyer demande l'accord de l'utilisateur, fichier par fichier. Republier une piste modifiée : `PATCH` de l'asset existant (nouvelle révision) plutôt qu'un
   nouvel asset, pour garder l'id.
 - **Vérifier sans publier :** synchroniser le `.rbxm` dans Studio (par exemple une entrée temporaire de
   `default.project.json` vers `ServerStorage`, à ne pas commiter), puis
@@ -274,6 +276,11 @@ Piste jouée par état, relevée image par image côté client et côté serveur
 le serveur, pas sur l'écran d'un autre client).
 
 ## Pièges
+
+- **Première lecture chez les autres joueurs :** un client ne télécharge une piste que lorsqu'il la voit jouer ; elle reste
+  alors sans effet environ 0,25 s (un smash y perd sa préparation). `AnimationController` précharge les pistes de tous les
+  personnages au démarrage. Vérifié à deux clients le 2026-12-29 : repos, course, charge, frappe et arrêt sur image du
+  Livreur sont vus par l'autre joueur.
 
 - **Le script `Animate` de Roblox doit être remplacé, pas supprimé après coup.** Chargé avec le personnage, il joue
   ses propres pistes (repos, marche…) par-dessus celles du jeu. Un script du même nom dans `StarterCharacterScripts`

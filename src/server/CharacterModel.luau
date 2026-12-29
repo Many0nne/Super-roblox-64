@@ -38,7 +38,8 @@ local function loadPart(model: CharacterTypes.Model3D, name: string, size: Vecto
 	local part: BasePart
 	if ok then
 		local meshPart = (result :: any) :: MeshPart
-		meshPart.TextureID = model.texture
+		-- TextureID seule ne laisse voir la couleur que sur les pièces du R15 : opaque sur la casquette
+		model.surface:Clone().Parent = meshPart
 		part = meshPart
 	else
 		warn(string.format("Modèle 3D : pièce %s remplacée par un bloc (%s)", name, tostring(result)))
@@ -85,10 +86,10 @@ local function templateOf(character: CharacterTypes.Character, model: CharacterT
 end
 
 -- Cette méthode permet de créer une attache d'articulation lorsqu'on relie deux pièces.
-local function attach(part: BasePart, joint: string, position: Vector3): Attachment
+local function attach(part: BasePart, joint: string, frame: CFrame): Attachment
 	local attachment = Instance.new("Attachment")
 	attachment.Name = joint .. "RigAttachment"
-	attachment.Position = position
+	attachment.CFrame = frame
 	attachment.Parent = part
 	return attachment
 end
@@ -111,15 +112,17 @@ function CharacterModel.build(
 	root.Parent = rig
 	rig.PrimaryPart = root
 
-	-- Pièces posées, et place de l'articulation de chacune par rapport à son centre
-	local placed: { [string]: { part: BasePart, joint: Vector3 } } =
-		{ [ROOT_NAME] = { part = root, joint = Vector3.zero } }
+	-- Pièces posées, et repère de l'articulation de chacune dans la pièce : tous alignés sur le personnage au repos, même
+	-- quand le maillage est tourné dans sa pièce
+	local turn = CFrame.Angles(0, math.rad(model.meshYaw), 0)
+	local placed: { [string]: { part: BasePart, joint: CFrame } } =
+		{ [ROOT_NAME] = { part = root, joint = CFrame.new() } }
 	for _, piece in model.rig.parts do
 		local parent = placed[piece.parent]
 		local part = parts[piece.name]:Clone()
-		local own = -vector(piece.center)
-		local onParent = parent.joint + vector(piece.offset)
-		part.CFrame = parent.part.CFrame * CFrame.new(onParent - own)
+		local own = (CFrame.new(vector(piece.center)) * turn):Inverse()
+		local onParent = parent.joint * CFrame.new(vector(piece.offset))
+		part.CFrame = parent.part.CFrame * onParent * own:Inverse()
 		if table.find(model.playerColorParts, piece.name) then
 			part.Color = color
 		end

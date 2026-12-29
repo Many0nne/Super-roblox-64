@@ -3,6 +3,7 @@
 -- sa piste la joue calée sur les ticks de la simulation. Les
 -- autres joueurs voient ces animations par la réplication de l'Animator. Voir docs/animations.md.
 local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +14,7 @@ local AnimationPlayback = require(Shared.AnimationPlayback)
 local AnimationTypes = require(Shared.Animations.Types)
 local Animations = require(Shared.Animations)
 local CharacterRegistry = require(Shared.CharacterRegistry)
+local Characters = require(Shared.Characters)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local MovementConfig = require(Shared.MovementConfig)
@@ -222,11 +224,26 @@ local function update(session: Session, dt: number)
 	holdLastPose(session, track)
 end
 
+-- Cette méthode permet de télécharger d'avance les pistes de tous les personnages lorsque le client démarre : sans cela,
+-- la première lecture d'une piste par un autre joueur se voit environ 0,25 s trop tard. Elle attend leur arrivée.
+local function preloadClips()
+	local animations = {}
+	for _, character in Characters do
+		for _, clip in Animations[character.animationSet].clips do
+			local animation = Instance.new("Animation")
+			animation.AnimationId = clip.id
+			table.insert(animations, animation)
+		end
+	end
+	ContentProvider:PreloadAsync(animations)
+end
+
 -- Cette méthode permet d'animer le personnage du joueur lorsque le client démarre : à chaque image, juste après le
 -- contrôleur de déplacement, elle joue la piste de l'état en cours.
 function AnimationController.start()
 	local player = Players.LocalPlayer
 	local session: Session? = nil
+	task.spawn(preloadClips)
 
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Input.Value + 2, function(dt: number)
 		-- Seul le personnage en jeu (tag Fighter) est animé ; sorti des limites, il garde sa dernière piste

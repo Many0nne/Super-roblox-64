@@ -99,6 +99,11 @@ export type Model3D = {
 	-- Asset du maillage de chaque pièce, et texture commune
 	meshes: { [string]: string },
 	texture: string,
+	-- SurfaceAppearance de cette texture (Palette.model.json du personnage), en superposition : la couleur de la pièce se
+	-- voit sous les zones transparentes. Un script ne peut pas la créer : elle est synchronisée par Rojo, puis clonée
+	surface: SurfaceAppearance,
+	-- Rotation (degrés, autour de la verticale) qui remet les maillages importés face à -Z
+	meshYaw: number,
 	-- Pièces à la couleur du joueur : elle se voit là où la texture est transparente
 	playerColorParts: { string },
 	-- Couleur (RVB 0-255) de chaque pièce quand son maillage ne se charge pas : elle est alors un bloc
