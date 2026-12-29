@@ -94,9 +94,13 @@ réplique aux autres.
   en l'air.
 - **Descendre d'une plateforme traversable :** un appui sur bas au sol. Bas tenu depuis une chute rapide ne fait pas
   redescendre : il faut un nouvel appui.
-- **Saut en l'air :** un seul, rechargé à l'atterrissage. Avec une direction tenue, il annule l'élan contraire et
-  donne `airJumpRelaunchSpeed` dans cette direction ; pour `Novice` cette relance est nulle : le saut en l'air arrête
-  l'élan contraire, puis le contrôle en l'air repart de zéro. Marcher hors d'un bord ne le consomme pas.
+- **Départ de course :** demander la course depuis l'arrêt ou la marche donne `dashSpeed` dès le premier tick, tenue
+  `dashHoldTicks`, freinée de `dashDeceleration`, puis la course prend le relais au tick `dashTicks`. Relâcher, inverser la
+  direction ou préparer un saut l'interrompt. `dashSpeed` à 0 : la course accélère de `groundAcceleration`.
+- **Saut en l'air :** un seul, rechargé à l'atterrissage. Marcher hors d'un bord ne le consomme pas.
+- **Élan des sauts :** avec `jumpDriftSpeed` (cas de `Novice`), la vitesse horizontale est remplacée au décollage par
+  cette valeur dans la direction tenue, dosée par le stick (0 sans direction), et par `airJumpRelaunchSpeed` au saut en
+  l'air. À 0, les sauts gardent l'élan et le saut en l'air annule seulement l'élan contraire.
 - **Tampon de saut :** un appui fait jusqu'à `JUMP_BUFFER_TICKS` ticks avant d'atterrir part à l'atterrissage (utile
   quand le saut en l'air est déjà pris).
 - **Orientation :** le personnage se tourne vers la direction tenue, au sol comme en l'air (`AIR_TURN`).
@@ -157,21 +161,57 @@ perd son tag : le client le lâche jusqu'à la réapparition.
 
 ## Valeurs du premier personnage (`Characters.Novice`)
 
-Réglées pour ce jeu et le stage de test : le saut haut seul atteint la plateforme basse (12 studs), saut haut puis
-saut en l'air atteignent la plus haute (22 studs).
+Le saut haut seul atteint la plateforme basse (12 studs), saut haut puis saut en l'air atteignent la plus haute (22
+studs).
 
 | Stat | Valeur |
 |---|---|
-| Marche / course | 10 / 24 studs/s |
-| Accélération, freinage, freinage en demi-tour (sol) | 120 / 120 / 180 studs/s² |
-| Freinage sans direction pendant la préparation du saut | 0 (l'élan de la course est gardé jusqu'au décollage) |
-| Air : vitesse max, accélération, freinage | 19 studs/s, 48 / 10 studs/s² |
-| Relance du saut en l'air dans la direction tenue | 0 studs/s (il annule seulement l'élan contraire) |
-| Gravité, chute max, chute rapide | 120 studs/s², 45 / 70 studs/s |
-| Vitesse de saut haut / court / en l'air | 57,8 / 37,4 / 53,5 studs/s |
-| Élan gardé quand le saut haut est relâché tard | 16 studs/s |
+| Marche / course | 18,77 / 34,41 studs/s |
+| Départ de course | 42,23 studs/s pendant 6 ticks, freiné de 131,4 studs/s², course au 14e tick |
+| Accélération, freinage, freinage en demi-tour (sol) | 1126 / 88 / 281,5 studs/s² |
+| Freinage au sol pendant un coup, un bouclier, une récupération | 281,5 studs/s² |
+| Air : vitesse max, accélération, freinage | 23,46 studs/s, 93,8 / 9,38 studs/s² |
+| Vitesse horizontale d'un saut, au sol / en l'air, direction tenue à fond | 21,9 / 21,9 studs/s |
+| Gravité, chute max, chute rapide | 112,6 studs/s², 34,41 / 54,74 studs/s |
+| Vitesse de saut haut / court / en l'air | 64,12 / 44,96 / 57,7 studs/s |
+| Élan gardé quand le saut haut est relâché tard | 15 studs/s |
 | Préparation du saut, atterrissage | 3 / 4 ticks |
 | Boîte du corps | 1 stud de large, 5,2 de haut (taille du rig mesurée en jeu) |
+
+### Réglage du 2026-12-29 (proportions d'une référence, en vigueur)
+
+Demande de l'utilisateur : partir des réglages de Super Smash Bros. (Nintendo 64), jugés en jeu sur un modèle animé de
+référence, puis validés (« là c'est parfait »). Valeurs du personnage moyen de ce jeu, relevées dans un projet public de
+décompilation et sur SmashWiki par un agent de recherche ; aucun code n'en vient.
+
+**Conversion :** le personnage de référence mesure **399 unités debout** (relevé sur son modèle), le nôtre 5,2 studs.
+Une longueur se multiplie donc par 0,01303, une vitesse en unités par image par 0,782, une accélération en unités par
+image² par 46,92.
+
+| Grandeur | Référence (unités, images à 60/s) | Ici |
+|---|---|---|
+| Marche / course | 24 / 44 | 18,8 / 34,4 studs/s |
+| Départ de course | 54, tenu 6 images, freiné de 2,8, course à la 14e | 42,2 studs/s |
+| Freinage : course lâchée / action et demi-tour | 1,875 / 6 | 88 / 281,5 studs/s² |
+| Air : vitesse, accélération, freinage | 30 / 2 / 0,2 | 23,5 studs/s ; 93,8 et 9,4 studs/s² |
+| Vitesse horizontale d'un saut | 28 | 21,9 studs/s |
+| Gravité, chute, chute rapide | 2,4 / 44 / 70 | 112,6 studs/s² ; 34,4 et 54,7 studs/s |
+| Saut haut / court / en l'air | 1360 / 660 / 1098 | 17,7 / 8,6 / 14,2 studs |
+
+- **Approché :** la durée exacte du demi-tour en course n'a pas été trouvée ; le nôtre (0,15 s) est plus vif. La hauteur
+  du saut dépend toujours de la durée d'appui.
+- **Erreur à ne pas refaire :** la première conversion prenait 320 unités (la boîte de collision de la référence) au lieu
+  de sa hauteur visible : tout était 25 % trop rapide et trop haut, et l'utilisateur l'a senti sur la course (43 studs/s).
+  Toujours convertir par la **hauteur visible**.
+- **Juger une vitesse avec des jambes au bon rythme :** une cadence calée sur la vitesse au sol fait paraître la course
+  folle (`docs/animations.md`, « Référence d'animation »).
+- **Combat :** l'éjection garde sa gravité de vol (90 studs/s², `TUMBLE_GRAVITY_SCALE`). Sortie sans charge, mesurée :
+  smash bas à 92 % au lieu de 96, smash avant à 3 points près.
+- **Retour vers le stage plus facile :** 34,2 studs au saut seul à hauteur du sol, contre 22,7. À revoir avec la taille du
+  stage (issue #10).
+
+Les sections suivantes décrivent les réglages **antérieurs** : elles expliquent les choix d'alors et le mode « inertie »
+du moteur, mais leurs valeurs ne sont plus celles de `Novice`.
 
 ### Réglage du 2026-12-06 (retour de l'utilisateur)
 
@@ -255,7 +295,21 @@ Règles tirées de ce réglage :
 - **Les tests ne portent pas de durée en dur** : ils la calculent à partir des stats (`ticksFor`), sinon chaque
   réglage casse des tests qui ne vérifient rien d'utile.
 
-### Mesures de la simulation
+### Mesures de la simulation (2026-12-29)
+
+| Mesure | Simulation | En jeu (playtest Studio) |
+|---|---|---|
+| Départ de course / course | 42,2 / 34,4 studs/s | 42,2 / 34,4 |
+| Arrêt depuis la course | 0,40 s, 6,4 studs de glisse | non mesuré |
+| Demi-tour en course | élan perdu en 0,13 s, 1,8 stud de glisse, pleine vitesse inverse en 0,15 s | non mesuré |
+| Saut court | 8,60 studs, 0,78 s en l'air | non mesuré |
+| Saut haut | 17,72 studs, sommet en 0,57 s, 1,22 s en l'air | 17,71 studs |
+| Saut haut + saut en l'air | 31,94 studs | 31,74 studs |
+| Saut haut en course, direction tenue | 28,5 studs de portée | non mesuré |
+| Changement de sens en l'air | de +23 à −23 en 0,52 s | non mesuré |
+| Descente d'une plateforme | de 12 studs : 0,50 s ; de 22 studs : 0,80 s | non mesuré |
+
+### Mesures de la simulation avant le 2026-12-29
 
 `lune run tools/measure-movement.luau` rejoue la simulation et imprime ces valeurs ; à relancer après chaque réglage.
 Un second argument mesure un préréglage avant de le retenir : `lune run tools/measure-movement.luau Novice B`.
@@ -282,7 +336,7 @@ Un second argument mesure un préréglage avant de le retenir : `lune run tools/
 | Saut en l'air à contresens, depuis +19 studs/s | −0,8 stud/s au tick du saut (élan annulé, un tick de contrôle aérien) |
 | Descente d'une plateforme | de 12 studs : 0,45 s ; de 22 studs : 0,68 s |
 
-### Mesures en jeu
+### Mesures en jeu avant le 2026-12-29
 
 Playtest Studio du 2026-12-06 (clavier simulé par le MCP, sonde `MovementProbe`, fenêtre 1289 × 536), sur la
 position réellement affichée :

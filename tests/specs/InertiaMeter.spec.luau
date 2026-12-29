@@ -8,7 +8,24 @@ return function(T, Loader)
 	local Characters = loader:require("src/shared/Characters")
 	local Stages = loader:require("src/shared/Stages")
 
-	local STATS = Characters.Novice.movement
+	-- Stats propres au test : le relevé se vérifie sur un personnage à inertie, sans départ de course instantané
+	local STATS = table.clone(Characters.Novice.movement)
+	for key, value in
+		{
+			dashSpeed = 0,
+			jumpDriftSpeed = 0,
+			airJumpRelaunchSpeed = 0,
+			jumpSquatDeceleration = 0,
+			runSpeed = 24,
+			airMaxSpeed = 19,
+			walkSpeed = 10,
+			groundAcceleration = 120,
+			groundDeceleration = 120,
+			turnDeceleration = 180,
+		}
+	do
+		STATS[key] = value
+	end
 	local STAGE = Stages.Test
 	local DT = MovementConfig.TICK_DURATION
 	local QUIET = 12
@@ -129,7 +146,7 @@ return function(T, Loader)
 			T.expectNear(air.takeoffVx, STATS.runSpeed)
 			T.expect(air.landingVx > 0 and air.landingVx <= STATS.runSpeed, "élan gardé à l'atterrissage")
 			-- Le saut haut dure près d'une seconde
-			T.expect(air.ticks * DT > 0.6 and air.ticks * DT < 1.2, string.format("%.2f s en l'air", air.ticks * DT))
+			T.expect(air.ticks * DT > 0.6 and air.ticks * DT < 1.4, string.format("%.2f s en l'air", air.ticks * DT))
 
 			-- Le freinage de l'élan en l'air est une mesure à part, comptée en l'air
 			local airChange = nil

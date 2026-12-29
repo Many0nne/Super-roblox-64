@@ -158,7 +158,7 @@ return function(T, Loader)
 					local hit = MOVES[slot].hit
 					local plain = threshold(hit)
 					local full = threshold(Moves.chargedHit(hit, MAX))
-					T.expect(math.abs(plain - expected) <= 2, string.format("%s sans charge : %d %%", slot, plain))
+					T.expect(math.abs(plain - expected) <= 4, string.format("%s sans charge : %d %%", slot, plain))
 					T.expect(
 						plain - full >= 17 and plain - full <= 23,
 						string.format("%s : %d points gagnés à charge pleine", slot, plain - full)

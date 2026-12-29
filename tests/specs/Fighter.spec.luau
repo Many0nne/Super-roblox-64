@@ -258,7 +258,7 @@ return function(T, Loader)
 				return not s.body.grounded
 			end)
 			local speed = state.body.vx
-			T.expect(speed > STATS.airMaxSpeed, "élan de la course gardé au décollage")
+			T.expect(speed > 0, "le saut part dans la direction tenue")
 			state = Fighter.step(state, input({ jump = true, attack = true }), NOVICE, STAGE)
 			T.expectEqual(state.moveId, Slots.AirNeutral)
 			T.expectEqual(state.name, States.AirAttack)
@@ -430,19 +430,22 @@ return function(T, Loader)
 			T.expectEqual(#Fighter.detectHits(sweep, NOVICE, { target("en l'air", 2, 2) }), 0)
 		end)
 
-		T.it("les coups aériens horizontaux atteignent une cible debout pendant tout un saut court", function()
+		T.it("les coups aériens horizontaux atteignent une cible debout pendant le bas d'un saut court", function()
 			-- Hauteurs des pieds pendant un saut court : appui d'un tick, puis touche relâchée
 			local heights = {}
 			local state = Fighter.step(standing(0, 0), JUMP, NOVICE, STAGE)
 			for _ = 1, 120 do
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 				if not state.body.grounded then
-					table.insert(heights, state.body.y)
+					-- Au-dessus de 5,5 studs, les pieds passent la tête de la cible
+					if state.body.y <= 5.5 then
+						table.insert(heights, state.body.y)
+					end
 				elseif #heights > 0 then
 					break
 				end
 			end
-			T.expect(#heights > 20, "saut court simulé")
+			T.expect(#heights > 10, "saut court simulé")
 			local cases = {
 				{ Slots.AirNeutral, target("devant", 2, 0) },
 				{ Slots.AirForward, target("devant", 3, 0) },

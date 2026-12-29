@@ -32,6 +32,9 @@ Décisions de l'utilisateur (2026-12-06) :
   avec le combat.
 - **Animations :** pistes R15 par défaut de Roblox branchées sur les états du mouvement, le temps de valider le
   ressenti ; les animations originales (Blender) font l'objet d'un chantier à part, validé sur vidéo.
+- **Référence d'animation (2026-12-29) :** un modèle animé fourni par l'utilisateur, gardé hors du dépôt, sert à juger
+  les prochains personnages (rythmes, poses tenues, saut différent selon la trajectoire). Mode d'emploi et limites dans
+  `docs/animations.md`, « Référence d'animation ».
 - **Rig basique identique pour tous :** le personnage du joueur est remplacé par un rig commun, pas son avatar (ni
   ses vêtements, ni ses proportions). Plus simple pour les animations et les hitbox. Remplacé le 2026-12-28 par des
   modèles propres à chaque personnage (voir plus bas) ; reste en place tant que ces modèles sont des prototypes.
@@ -82,13 +85,15 @@ Choix techniques qui en découlent :
   personnage et de la géométrie du stage.
 - **Marche et course :** « appui franc » plutôt que double appui. Stick peu incliné : marche ; à fond : course. Au
   clavier et à la croix, la direction fait courir et `Maj gauche` tenue fait marcher.
-- **Valeurs du premier personnage** (`Characters.Novice`, mesures dans `docs/movement.md`) : marche 10 studs/s, course
-  24 ; saut court 5,5 studs (appui bref), saut haut 13,4 en 0,95 s (touche tenue), saut en l'air +11,4 (24,9 au
-  total, pour une plateforme haute à 22) ; chute 45 studs/s, chute rapide 70 ; vitesse max en l'air 19 studs/s.
-  Réglage du 2026-12-06 après le premier test de l'utilisateur, qui trouvait la gravité trop forte, la chute rapide
-  trop violente et la course un peu rapide (premier jet : course 30, saut haut en 0,77 s, chute 62 et 100).
-- **Inertie** (issue #9, choix de l'utilisateur du 2026-12-06 sur préréglages comparés en jeu ; détail, mesures et
-  variantes écartées dans `docs/movement.md`) : des mouvements posés, où l'élan compte.
+- **Valeurs du premier personnage** (`Characters.Novice`, mesures dans `docs/movement.md`) : marche 18,8 studs/s, départ
+  de course 42,2 puis course 34,4 ; saut court 8,6 studs (appui bref), saut haut 17,7 en 1,22 s (touche tenue), saut en
+  l'air +14,2 (31,9 au total, pour une plateforme haute à 22) ; chute 34 studs/s, chute rapide 55 ; vitesse max en l'air
+  23,5 studs/s. Réglage du 2026-12-29, validé en jeu par l'utilisateur : proportions de Super Smash Bros. (Nintendo 64)
+  rapportées à la taille du personnage. Le départ de course est immédiat, et **les sauts ne gardent pas l'élan** : la
+  direction tenue donne leur vitesse, au sol comme en l'air.
+- **Inertie** (issue #9, choix de l'utilisateur du 2026-12-06 ; **remplacée pour `Novice` par le réglage du 2026-12-29**,
+  toujours disponible pour un autre personnage par ses stats ; détail et variantes écartées dans `docs/movement.md`) :
+  des mouvements posés, où l'élan compte.
   - Au sol : pleine course en 0,20 s, arrêt en 0,20 s avec 2,2 studs de glisse (avant : 0,12 s et 0,15 s).
   - Demi-tour en course : l'élan se perd en 0,13 s sur 1,4 stud avant de repartir, pleine vitesse inverse en 0,33 s,
     sans temps d'arrêt (avant : 0,20 s au total).
