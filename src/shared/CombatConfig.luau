@@ -173,6 +173,8 @@ local CombatConfig = {
 	PHASE_ENDED = "Ended",
 	WINNER_ATTRIBUTE = "Winner",
 	RESTART_AT_ATTRIBUTE = "RestartAt",
+	-- Identifiant de combattant d'un joueur, et nom de son entrée : ce préfixe suivi de son UserId
+	PLAYER_ID_PREFIX = "Player",
 	-- Attributs d'une entrée : nom affiché, pourcentage, vies restantes, couleur du combattant (Color3), ordre d'arrivée
 	NAME_ATTRIBUTE = "DisplayName",
 	PERCENT_ATTRIBUTE = "Percent",
