@@ -74,7 +74,14 @@ Décisions de l'utilisateur (2026-12-06) :
   est le **Livreur de pizza**, jeune, sûr de lui et frimeur, en modèle low-poly dans l'esprit de la Nintendo 64. Le rig
   identique pour tous est abandonné : chaque personnage garde les mêmes articulations, avec des proportions propres.
   Encore à l'état de **prototype**, hors du jeu : un modèle et trois animations (repos, course, smash avant) à juger
-  sur images. Détail dans `docs/characters.md`.
+  sur images. Détail dans `docs/characters.md`. **Rejeté par l'utilisateur le 2026-12-29** : c'est le Chud qui devient le
+  deuxième personnage (ci-dessous).
+- **Le Chud, deuxième personnage jouable** (issue #75, demande de l'utilisateur du 2026-12-29) : son propre kit, un
+  accessoire du mème par coup, et trois spéciaux à lui : Truth Nuke, Chuddha et un **contre**, « Nothing ever happens ».
+  Frappé bras croisés, il n'encaisse rien et rend le coup plus fort (× 1,3, de 8 à 30 dégâts) ; raté, il laisse une
+  ouverture ; la saisie passe au travers ; en l'air, il ralentit sa chute une fois. Le contre avait été retiré du kit du
+  Novice, il revient en brique générique du moteur. Mêmes déplacements, durées et dégâts que le Novice pour l'instant.
+  Le Novice reste le personnage par défaut ; dans Studio, `C` échange les deux. Détail dans `docs/combat.md`.
 
 Choix techniques qui en découlent :
 

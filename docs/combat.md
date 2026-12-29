@@ -8,7 +8,8 @@ dernier en jeu gagne. Puis le bouclier (issue #18, section « Bouclier »), la d
 (issue #28, section « Smashes et charge »), et le terme en dégâts de la formule d'éjection, avec les dégâts du kit
 alignés sur les ordres de grandeur du genre (issue #36, section « Dégâts et éjection »), puis la roulade, l'esquive
 aérienne, la saisie et les projections (issue #30, sections « Prises » et « Esquives »), puis l'accroche au rebord
-(issue #22, section « Accroche au rebord »), puis les trois spéciaux (issue #29, section « Attaques spéciales »).
+(issue #22, section « Accroche au rebord »), puis les trois spéciaux (issue #29, section « Attaques spéciales »), puis
+un deuxième personnage et le contre (issue #75, sections « Kit du Chud » et « Contre »).
 Pas encore : bots, menus, autorité serveur du déplacement (issue #7). Coups, valeurs et formule d'éjection sont
 conçus pour ce jeu.
 
@@ -36,6 +37,8 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Shared.Combat.Projectile` | Pur : objet lancé qui survit au coup (départ, vol, pose au sol, contact, fin et explosion, trajet rejoué par le serveur) |
 | `Shared.Combat.Explosion` | Pur : explosion de zone (combattants touchés, lanceur compris ou non, côté de l'éjection) |
 | `Shared.Combat.Special`, `Shared.SpecialConfig` | Pur : réglages en vigueur appliqués au kit (montée et redescente flottante du spécial haut, vitesse de l'objet du spécial neutre) ; réglages communs des spéciaux |
+| `Shared.Combat.Counter` | Pur : contre (dégâts rendus, fenêtre vue par le serveur, intangibilité de la riposte, ralentissement en l'air, annonce aux autres clients) |
+| `Shared.CharacterRegistry` | Personnage joué par un modèle (attribut `CharacterId`, celui par défaut sinon) : tout module qui a besoin du kit ou de la boîte d'un combattant passe par `CharacterRegistry.of(modèle)` |
 | `Shared.Combat.Match` | Pur : vies, élimination, fin de partie, vainqueur |
 | `Shared.Combat.EjectionMeter` | Pur : relevé d'une éjection (sonde, outil de mesure) |
 | `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
@@ -114,6 +117,8 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `holdDistance`, `pummel` | Saisie seulement : écart (studs) entre les pieds du teneur et ceux de la cible tenue ; petit coup du maintien (`startup`, `active`, `recovery`, `damage`, `hitlag`, `pose`) |
 | `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
 | `projectile`, `float` | Spéciaux : objet lancé qui explose (`Types.ProjectileDef`, le coup lui-même n'a alors ni `hit` ni zone) ; redescente flottante (`Types.Float`) |
+| `counter` | Spéciaux : la fenêtre active encaisse au lieu de frapper (`Types.CounterDef`, section « Contre ») ; ni `hit`, ni zone, ni objet, ni déplacement |
+| `prop` | Rendu provisoire : accessoire tenu pendant le coup et sa chute impuissante (`GravityCoil`) |
 
 `Moves.validate` contrôle la forme de chaque emplacement : un coup frappe (`hit` et au moins une zone), la roulade a
 `travel` et ni `hit` ni zone, la saisie a sa zone, `holdDistance` et `pummel` mais pas de `hit`, une projection a
@@ -188,6 +193,107 @@ Fauchées 9 → 7 (9 puis 12 dégâts), Toupies 17 → 9 (5 puis 9), Montants 11
 Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 16,8, Talon plongeant 12 → 18, Coup de bélier
 18 → 21,6, Grand balayage 15,6 → 19,2 ; le Coup d'élan un peu moins (16,8 → 15,6), le Direct pareil (3,6). Toujours
 3 Coups d'élan et 9 Directs pour casser un bouclier plein.
+
+## Kit du Chud (`Characters.Chud`)
+
+Issue #75. Deuxième personnage. Il se déplace comme le Novice (même table de stats) et son kit part de ses valeurs, sur
+lesquelles les dessins de ses accessoires sont calés (`docs/characters.md`) : **ni durées ni dégâts n'ont changé**. Sa boîte
+(0,9 × 5,2 studs) est celle du Novice : le dessin au repos fait 5,22 studs de haut, et 2,4 de large nez compris.
+
+| Emplacement | Nom | Même coup que |
+|---|---|---|
+| `GroundNeutral`, `TiltForward`, `TiltDown` | Coup de souris, Clavier, Fil de souris | Direct, Coup d'élan, Balayage |
+| `TiltUp`, `SmashUp` | Écran, We're so back | Montant, Coup de bélier, **sans leur zone de contact** |
+| `DashAttack`, `SmashForward`, `SmashDown` | Chaise à roulettes, All in, It's over | Ruée, Frappe lourde, Grand balayage |
+| `AirNeutral`, `AirForward`, `AirBack`, `AirUp`, `AirDown` | Chaise tournante, Coup de boule, Écran cathodique, 29 ans, Charbon | Toupie, Fauchée, Ruade, Percée, Talon plongeant |
+| `Grab`, `ThrowForward`, `ThrowBack`, `LedgeAttack` | Canne à pêche, Lancer de canne, Grand lancer, Clavier rasant | Saisie, projections, attaque de remontée |
+| `SpecialNeutral` | Truth Nuke | Fusée ; boîte de 2,2 × 1 stud, à la taille de sa bombe |
+| `SpecialUp` | Chuddha | Gravity coil |
+| `SpecialDown` | Nothing ever happens | aucun : le contre (section suivante) |
+
+**Zones retirées** : l'écran et « We're so back » touchaient devant lui pendant deux ticks alors que le dessin va droit vers
+le haut. Une cible debout au contact est encore touchée par la zone du dessus de la tête : 2,56 studs au plus au lieu de
+3,40 pour l'écran, 2,48 au lieu de 3,69 pour le smash.
+
+**Apparence provisoire** : le rig en blocs commun, blanc et noir, avec des poses en données. Le modèle dessiné n'est pas publié.
+Dans Studio, `C` échange Novice et Chud ; le Novice reste le personnage par défaut.
+
+## Contre
+
+Issue #75. Générique et en données : `counter` dans un spécial du kit, règles en fonctions pures dans `Shared.Combat.Counter`.
+Le Chud est le seul à en avoir un.
+
+| Réglage | Chud | Rôle |
+|---|---|---|
+| `startup` / `active` / `recovery` | 5 / 24 / 14 ticks | Préparation, fenêtre, ouverture quand il est raté |
+| `riposte` | 4 / 4 / 18 ticks, boîte de 0 à 4,2 studs devant, 1 à 4,8 de haut, 32°, 24 + 42 | Un coup ordinaire (`Types.Move`), joué à la place du contre |
+| `damageScale`, `minDamage`, `maxDamage` | × 1,3, 8, 30 | Dégâts rendus |
+| `air` | gravité × 0,35, chute à 10 studs/s au plus, freinage 90 studs/s² | Ralentissement en l'air |
+
+Déroulé : frappé dans la fenêtre, par un coup ou une explosion, il ne prend ni dégâts, ni éjection, et son bouclier ne s'use
+pas. Il se tourne vers l'attaquant, les deux se figent (l'arrêt sur image du coup reçu ; un tireur, lui, n'est pas figé), puis
+la riposte part. Elle passe par la formule d'éjection commune : elle croît avec le pourcentage et se bloque au bouclier.
+
+Règles retenues, cas par cas :
+
+| Cas | Règle |
+|---|---|
+| Coup reçu pendant la préparation ou la récupération | Il touche normalement et interrompt le contre ; la fenêtre ne se rouvre pas |
+| Saisie | Elle passe au travers, à tout moment de la fenêtre |
+| Projectile | Absorbé par celui qui contre ; l'explosion touche les autres comme d'habitude. Il se tourne vers le **tireur**, la riposte ne touche que ce qui est à portée |
+| Sa propre bombe | Elle ne se contre pas : elle le blesse. Sinon il déclencherait sa riposte à volonté |
+| Coup multiple, autre attaquant | La riposte est intangible pendant l'arrêt sur image, sa préparation et sa fenêtre active. Sa récupération (18 ticks) se punit |
+| Deux contres face à face | Rien ne se passe tant que personne ne frappe. Une riposte se contre comme un coup ; l'échange s'arrête là, le premier étant encore en récupération |
+| Au bord | Il glisse sur son élan ; sorti du bord, le contre continue en l'air, ralenti. Pas d'accroche au rebord avant sa fin |
+| En l'air | Ralenti pendant la fenêtre, **une fois par passage en l'air** (rendu au sol, au rebord, par un coup reçu ; pas par un contre réussi). Les suivants encaissent mais tombent normalement. En montée, la gravité reste entière : le sommet ne change pas |
+| KO pendant la riposte | Celui qui contre sort du jeu : sa riposte ne touche plus. L'attaquant sort du jeu : elle ne le touche pas. Réapparu, un combattant n'a plus de fenêtre ouverte |
+| Changement de personnage | Contre et riposte oubliés |
+
+**Contrôle du serveur.** Le client n'annonce que le départ (`start`), jamais « j'ai contré ». Le serveur retient la fenêtre et
+juge chaque coup dans `applyStrike`, avant le bouclier ; il arme lui-même la riposte et envoie `counter` au client, qui la
+simule (`Fighter.applyCounter`) puis annonce son `hit`, jugé comme un autre coup (fenêtre, portée, une fois par cible, dégâts
+du serveur).
+
+- Un départ est refusé pendant l'éjection d'un coup reçu ou une casse (à `START_TOLERANCE_TICKS` près), derrière un bouclier
+  levé, au rebord, tenu, ou avant la fin possible du coup précédent (`HitValidation.checkCounter`, `checkStart`). Refusé, il
+  ne prolonge ni ne relance la fenêtre en cours.
+- Accepté en avance grâce à la tolérance, il ne compte qu'à partir de la fin possible du coup précédent
+  (`HitValidation.counterEarliest`), et le suivant depuis là. Sans cela, un client qui l'annonçait tous les 37 ticks au lieu de
+  43 était protégé 24 ticks sur 37.
+- Comme pour les esquives, la fenêtre commence à l'arrivée de l'annonce : avec de la latence, elle est décalée d'autant.
+- Autres clients : `CombatMove` = `numéro:SpecialDown` au départ (pose bras croisés), puis `numéro:SpecialDown:Riposte:ticks`
+  quand il a pris (pose de la riposte après l'arrêt sur image ; ils ne visent pas un combattant intangible).
+
+Mesures (`lune run tools/measure-counter.luau`), attaquant Novice inerte au centre du sol :
+
+| Coup reçu | Dégâts reçus → rendus | 0 % | 50 % | 100 % | Sortie |
+|---|---|---|---|---|---|
+| Direct | 3 → 8 | 5,5 studs (27 studs/s) | 16,1 (45) | 30,7 (63) | 126 % |
+| Explosion de la fusée | 9 → 11,7 | 7,2 (31) | 19,4 (49) | 35,7 (67) | 112 % |
+| Coup d'élan | 13 → 16,9 | 10,2 (36) | 24,0 (55) | sorti (74) | 94 % |
+| Frappe lourde | 17 → 22,1 | 13,8 (41) | 29,2 (61) | sorti (81) | 77 % |
+| Coup de bélier, charge pleine | 25,2 → 30 | 20,0 (50) | 39,2 (71) | sorti (91) | 53 % |
+
+La riposte atteint un attaquant debout à 5,1 studs au plus (Coup d'élan : 5,4). Chute pendant les 43 ticks du contre :
+
+| Départ | Sans contre | Avec contre | Second contre du même passage |
+|---|---|---|---|
+| Au repos | 19,7 studs plus bas | 10,1 | 19,7 |
+| Chute à 34,4 studs/s, dérive à 21,9 | 24,7 plus bas, 13,2 plus loin | 12,5 et 4,1 | 24,7 et 13,2 |
+| Saut haut qui part, dérive à 21,9 | sommet +17,7, 13,2 plus loin | +17,7 et 4,1 | +17,7 et 13,2 |
+
+En jeu (playtest Studio du 2026-12-29, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
+
+| Vérification | Résultat |
+|---|---|
+| Coup d'élan du mannequin contré, 0 % | aucun dégât reçu, 16,9 points rendus, 35,8 studs/s à 32°, 10,2 studs (= simulation) |
+| Fusée du mannequin contrée à 14 studs | absorbée, 11,7 points à rendre, la riposte n'atteint pas le tireur |
+| Direct du joueur sur le mannequin qui contre | contré, 8 points rendus au joueur, 3 fois sur 3 |
+| Contre en l'air, après un double saut | chute tenue à 10,0 studs/s pendant la fenêtre, puis elle reprend |
+| `C` pendant un contre, une chute hors du stage, une prise | réapparition, vies et pourcentage inchangés, mannequin libéré |
+
+Non vérifié en jeu : deux joueurs réels (pose et riposte vues d'un autre client, latence), la manette, un vrai clavier pour `C`.
+Le contre demande un appui au bon moment : un clavier simulé à cadence fixe tombe le plus souvent à côté de la fenêtre.
 
 ## Entrées
 
@@ -869,6 +975,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `pummel` | rien : petit coup du maintien, au tick où il porte |
 | client → serveur | `mash` | rien : appui de matraquage compté par le client tenu |
 | client → serveur | `airdodge` | esquive aérienne lancée : dirigée (vrai) ou sur place |
+| serveur → client | `counter` | à celui dont le contre a encaissé un coup : emplacement, regard, dégâts à rendre, ticks d'arrêt sur image (issue #75) |
 | serveur → client | `launch` | vitesse x et y, ticks d'étourdissement, ticks d'arrêt sur image |
 | serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |
 | serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
@@ -898,6 +1005,7 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
 - `shield` levé : voir « Bouclier » (`HitValidation.checkShield`) ; sur une cible au bouclier levé, `hit` donne un coup
   bloqué au lieu de dégâts et d'éjection.
 - `grab`, `pummel`, `mash`, projections, roulade, `airdodge`, cible intangible : voir « Prises » et « Esquives ».
+- Départ d'un contre, coup contré, riposte : voir « Contre ».
 - Chaque argument est contrôlé en type ; une annonce refusée est ignorée (et écrite dans la console par la sonde).
 
 Les effets visuels ont leurs propres messages (`Effects`, `MotionEffects` : `docs/effects.md`).
@@ -1038,8 +1146,9 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît ; saisi, il reste tenu toute la durée du maintien (il ne matraque pas) |
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
-| `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien, ou `attack` (un Coup d'élan vers le joueur le plus proche toutes les 1,5 s, ses coups jugés par le serveur) |
-| `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
+| `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien ; toutes les 1,5 s vers le joueur le plus proche, `attack` (un Coup d'élan) ou `projectile` (son spécial neutre, issue #75) ; `counter` (il joue le Chud et contre sans arrêt, blanc pendant sa fenêtre) |
+| `C` | Jouer le personnage suivant (Chud, Novice) : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
+| `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
 | Attribut `TargetProbe` de `Workspace` (issue #45) | Vrai : à chaque tick où un coup du joueur local a une zone active, le client écrit sa position, les zones placées et chaque autre combattant, là où il le voit, gardé comme cible ou écarté avec la raison (invulnérable à la réapparition, esquive ou rebord intangible, partie pas en cours), et le nombre de coups portés. Écrit côté Server, l'attribut se réplique aux clients |
@@ -1437,7 +1546,8 @@ pour un autre, intangibilité vue d'un autre client).
   imposé (`motion`), une chute impuissante (`helpless`), l'accroche pendant la récupération (`grabsLedge`), des coups
   multiples (`group`, `setKnockback`), un objet lancé (`projectile`, rendu par sa `visual.kind` dans
   `Client.SpecialDisplay` : une nouvelle sorte d'objet y demande son dessin), qui explose (`explosion`, au contact ou
-  à sa minuterie, lanceur compris ou non), un seul à la fois (`single`), et une redescente flottante (`float`). Un comportement
+  à sa minuterie, lanceur compris ou non), un seul à la fois (`single`), une redescente flottante (`float`) et un contre
+  (`counter`, section « Contre »). Un comportement
   hors de ces briques demande d'étendre le moteur, de façon générique.
 - **Nouvelle catégorie ou nouvel emplacement hors structure** : la structure est arrêtée (issue #27). En sortir se
   décide avec l'utilisateur, pas en passant.
@@ -1473,6 +1583,9 @@ pour un autre, intangibilité vue d'un autre client).
   redescendre ce plafond progressivement (issue #24 : la chute passait de -107,7 à -45 studs/s en un tick).
 - **Le tick où l'étourdissement tombe à zéro est encore un tick de vol étourdi** : le contrôle revient au tick
   suivant. Une mesure ou un test de la reprise de contrôle regarde `hitstun` de l'état d'avant le tick.
+- **`character.moves[state.moveId]` n'est pas toujours le coup joué** : après un contre réussi, l'emplacement est le même mais
+  c'est la riposte qui se déroule. Passer par `Fighter.currentMove(state, character)` côté simulation et rendu, par `kitOf`
+  dans `CombatService`.
 - **Une saisie réussie s'arrête avant sa durée** : le serveur, qui attend la fin possible du coup précédent avant
   d'accepter le suivant, refusait la projection (« coup précédent pas terminé ») tant que les 36 ticks de la saisie
   n'étaient pas écoulés. Pendant une prise, c'est la prise qui autorise la projection (trouvé en jeu, issue #30).

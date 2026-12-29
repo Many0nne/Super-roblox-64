@@ -100,7 +100,7 @@ export type ProjectileDef = {
 	-- Vrai : au plus un objet de ce coup en jeu par combattant ; le coup ne part pas tant qu'il y est
 	single: boolean?,
 	explosion: ExplosionDef,
-	-- Rendu provisoire : sorte d'objet (le client sait la dessiner : "Rocket", "Bomb"), taille (studs, x vers l'avant),
+	-- Rendu provisoire : sorte d'objet (le client sait la dessiner : "Rocket", "Bomb", "Nuke"), taille (studs, x vers l'avant),
 	-- couleur principale (RVB 0-255)
 	visual: {
 		kind: string,
@@ -158,6 +158,26 @@ export type Pummel = {
 	pose: Pose,
 }
 
+-- Ralentissement en l'air d'un contre, pendant sa fenêtre et une seule fois par passage en l'air : gravité multipliée et
+-- chute plafonnée (studs/s) en descente seulement, freinage de l'élan horizontal (studs/s²)
+export type CounterAir = {
+	gravityScale: number,
+	maxFallSpeed: number,
+	brake: number,
+}
+
+-- Contre (issue #75) : frappé pendant la fenêtre active du coup, le combattant n'encaisse rien et riposte. Règles en
+-- fonctions pures dans Shared.Combat.Counter.
+export type CounterDef = {
+	-- Dégâts de la riposte : ceux du coup reçu, multipliés, entre un minimum et un maximum
+	damageScale: number,
+	minDamage: number,
+	maxDamage: number,
+	air: CounterAir,
+	-- Coup rendu, joué à la place du contre dès la fin de l'arrêt sur image. Les dégâts de son `hit` sont remplacés
+	riposte: Move,
+}
+
 export type Move = {
 	-- Emplacement du kit (Moves.Slots) : c'est aussi la clé du coup dans le kit
 	id: string,
@@ -204,6 +224,11 @@ export type Move = {
 	projectile: ProjectileDef?,
 	-- Redescente flottante après le déplacement imposé et pendant la chute impuissante (spécial haut)
 	float: Float?,
+	-- Contre : la fenêtre active encaisse au lieu de frapper (le coup lui-même n'a ni `hit` ni zone)
+	counter: CounterDef?,
+	-- Rendu provisoire : accessoire tenu pendant le coup et sa chute impuissante, que le client sait dessiner
+	-- ("GravityCoil" : Client.SpecialDisplay)
+	prop: string?,
 }
 
 -- Impulsion de direction (touche fraîchement pressée, stick donné d'un coup) : de côté (`sign` : 1 vers +X, -1
