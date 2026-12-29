@@ -39,7 +39,7 @@ identifiants du jeu sont ceux des **anciennes** pistes tant que les nouvelles ne
 | `Idle` | `Idle`, boucle 0,83 s | 0,15 s | 1 | Garde : poing gauche devant à hauteur de poitrine, avant-bras relevé, coude droit tiré derrière ; rebond de 0,24 stud, tête et bras en retard |
 | `Walk` | `Walk`, boucle 0,45 s | 0,1 s | vitesse au sol / 18,77 | Buste à 13°, jambes en compas à la pose du talon (chevilles à 2,5 studs), pied qui se déroule, corps bas quand les pieds se croisent (0,26 stud) |
 | `Run` | `Run`, boucle 0,417 s | 0,1 s | vitesse au sol / 34,41, au moins 0,75 | Buste à 32°, grand écart en l'air, appui écrasé, rebond de 0,55 stud, épaules en torsion |
-| `Skid` | `Skid` | 0,02 s | 1 | Ramassé à 78 % de sa hauteur, buste à 30° en arrière, jambe gauche tendue loin devant, bras écartés, regard devant ; atteint en 2 images et tenu |
+| `Skid` | `Skid` | 0,02 s | 1 | Debout sur les talons, à 87 % de sa hauteur : buste à 30° en arrière, jambe gauche tendue en diagonale loin devant, jambe arrière pliée, bras écartés ; atteint en 2 images et tenu |
 | `JumpSquat` | `JumpSquat`, relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière (proche de l'ancienne) |
 | `Jump` | `Jump` | 0,05 s | 1 | Poing gauche levé, genou droit haut, membres opposés derrière ; tenu 21 images, puis déplié jusqu'à la pose de chute |
 | `Jump`, dos au regard | `JumpBack` | 0,05 s | 1 | Un tour vers l'arrière en 23 images, corps long et cambré, bras au-dessus de la tête |
@@ -56,7 +56,7 @@ d'origine.
 |---|---|---|---|---|---|
 | `Run` | `Idle`, `Walk`, `Land`, `Skid` (même sens) | `RunStart` | 0,233 s (les 14 ticks du départ) | 0,025 s, 0,06 s | Buste à 58° dès la 2e image, bassin au plus bas, puis poussée étirée en diagonale |
 | `Run` | `Skid`, dos au regard (demi-tour) | `TurnRun` | 0,233 s | 0,025 s, 0,06 s | Jambe tendue derrière contre la glisse, corps retenu, tête en retard (4 images), puis bascule et poussée |
-| `Idle` | `Skid` | `SkidRecover` | 0,283 s | 0,03 s, 0,1 s | Tient la pose basse du freinage 11 images, tant que le personnage glisse, puis se relève en 6 au-delà de la garde |
+| `Idle` | `Skid` | `SkidRecover` | 0,283 s | 0,03 s, 0,1 s | Tient la pose du freinage 11 images, tant que le personnage glisse, puis se relève en 6 au-delà de la garde |
 | `Idle` | `Land` | `LandRecover` | 0,15 s | 0,03 s, 0,1 s | Le corps dépasse la garde vers le haut, puis s'y pose |
 
 Le freinage complet se lit en 27 images (23 dans la référence), la réception en 13 (8). Au demi-tour, l'état `Skid` ne
@@ -64,6 +64,9 @@ dure que 3 ticks (il cesse sous la vitesse de marche) : c'est `TurnRun` qui mont
 déjà affiché presque tourné et glisse encore 4 ticks à reculons : la jambe plantée est donc derrière lui. La tête y est
 en retard par l'inclinaison, pas par le lacet : le pivot passe toujours face à la caméra, un regard en retard changerait de
 côté selon le sens du demi-tour et demanderait deux pistes.
+
+Hauteur du freinage : essayée à 78, 85, 87 et 92 % du repos. À 78 %, il glisse assis (jambes du R15 trop courtes, bassin au
+sol) ; à 92 %, il se redresse trop. Jambe tendue et hauteur vont ensemble : plus il est bas, plus la jambe s'aplatit.
 
 Les états de combat gardent la même correspondance que dans `DefaultR15` (tableau ci-dessous) : la piste de fond est
 la garde, la chute ou le saut du jeu `Novice`. Les tests vérifient que chaque état de déplacement du premier
@@ -144,7 +147,7 @@ Application dans le jeu `Novice` :
   dérive de 2 à 3° pour qu'elle ne paraisse pas figée (freinage, réception, saut, départ de course) ;
 - relâche par une piste d'entrée de l'état suivant (`RunStart`, `SkidRecover`, `LandRecover`) qui passe au-delà de la
   pose d'arrivée avant de s'y poser, plutôt que par un long fondu ;
-- mouvement secondaire de la tête : elle suit avec 1 à 2 images de retard (12° en arrière au freinage, plongée de 12° de
+- mouvement secondaire de la tête : elle suit avec 1 à 2 images de retard (6° en arrière au freinage, plongée de 12° de
   plus à la réception), puis revient en 0,1 s.
 
 ## Référence d'animation

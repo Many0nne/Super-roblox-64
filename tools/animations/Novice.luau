@@ -441,11 +441,11 @@ local LAND_RISE: Spec = Builder.with(GUARD, {
 	rel = 45,
 })
 
--- Freinage : corps ramassé sur la jambe arrière pliée, buste à 30° en arrière, jambe gauche tendue loin devant talon
--- planté, bras écartés, regard devant
+-- Freinage : debout sur les talons, bassin décollé du sol, corps porté par la jambe arrière pliée, buste à 30° en
+-- arrière, jambe gauche tendue en diagonale loin devant, bras écartés, regard devant
 local SKID_HOLD: Spec = {
-	px = -0.6,
-	py = -1.24,
+	px = -0.5,
+	py = -0.76,
 	prx = 12,
 	pry = -8,
 	waist_x = 18,
@@ -458,14 +458,14 @@ local SKID_HOLD: Spec = {
 	rsh_x = -62,
 	rsh_z = 20,
 	rel = 25,
-	lf = 1.18,
-	lp = 24,
-	rf = -0.8,
-	rp = -20,
+	lf = 1.095,
+	lp = 20,
+	rf = -0.74,
+	rp = -12,
 }
 -- Le pied avant se plante : le corps tombe en arrière, il arrive encore un peu haut
 local SKID_START: Spec =
-	Builder.with(SKID_HOLD, { px = -0.42, py = -0.9, prx = 7, waist_x = 10, neck_x = -16, lf = 1.1 })
+	Builder.with(SKID_HOLD, { px = -0.36, py = -0.58, prx = 7, waist_x = 10, neck_x = -16, lf = 1.05 })
 -- Fin de la glisse : la pose tient, le buste revient de quelques degrés
 local SKID_DRIFT: Spec = Builder.with(SKID_HOLD, { waist_x = 15, neck_x = -26, lsh_x = 62, rsh_x = -56 })
 
@@ -601,7 +601,7 @@ local clips: { Builder.Clip } = {
 			{ t = 0, pose = SKID_START },
 			{ t = 2 * FRAME, pose = SKID_HOLD, ease = "out" },
 			-- La tête part en arrière avec un temps de retard, puis revient
-			{ t = 4 * FRAME, pose = Builder.with(SKID_HOLD, { neck_x = SKID_HOLD.neck_x + 12 }) },
+			{ t = 4 * FRAME, pose = Builder.with(SKID_HOLD, { neck_x = SKID_HOLD.neck_x + 6 }) },
 			{ t = 8 * FRAME, pose = SKID_HOLD },
 			{ t = 12 * FRAME, pose = SKID_HOLD, ease = "linear" },
 		}),
