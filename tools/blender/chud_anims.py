@@ -92,6 +92,117 @@ STEP = [
 RUN = STEP + [(n, swapped(pose)) for n, pose in STEP]
 
 
+# Marche : il traîne les pieds, bras morts, tête basse qui tombe à chaque pas. Le pied posé recule d'exactement l'avance du
+# corps d'un dessin à l'autre ; l'autre racle le sol.
+WALK_SPEED = 10
+WALK_TICKS = (3, 2, 3, 2)
+
+
+# Cette méthode permet de placer le pied posé lorsque `ticks` images ont passé depuis qu'il touche le sol.
+def trail(ticks, front=0.62):
+    return front - ticks * WALK_SPEED / 60
+
+
+TRUDGE = {**FEET, "plean": 7, "ra_wr": -6, "la_wr": -6}
+WALK_STEP = [
+    but(TRUDGE, pf=0.0, pz=1.19, clean=30, hnod=31, lf_f=trail(0), rf_f=trail(10), rf_p=-28, ra_sw=24, ra_el=10, la_sw=-22, la_el=8),
+    but(TRUDGE, pf=0.0, pz=1.24, clean=27, hnod=27, lf_f=trail(3), rf_f=-0.62, rf_h=0.04, rf_p=-32, ra_sw=18, ra_el=14, la_sw=-14, la_el=10),
+    but(TRUDGE, pf=0.0, pz=1.35, clean=22, hnod=16, lf_f=trail(5), rf_f=-0.02, rf_h=0.05, rf_p=-14, ra_sw=4, ra_el=12, la_sw=2, la_el=12),
+    but(TRUDGE, pf=0.02, pz=1.29, clean=24, hnod=18, lf_f=trail(8), lf_p=-14, rf_f=0.46, rf_h=0.05, rf_p=8, ra_sw=-12, ra_el=8, la_sw=14, la_el=12),
+]
+WALK = [(n, pose) for n, pose in zip(WALK_TICKS, WALK_STEP)] + [(n, swapped(pose)) for n, pose in zip(WALK_TICKS, WALK_STEP)]
+
+# Freinage (6 à 8 images dans le jeu) : les pieds se plantent, la tête continue vers l'avant, puis part en arrière et
+# l'entraîne ; tenu sur ce dernier dessin
+BRACE = {**FEET, "pf": -0.38, "pz": 1.02, "lf_f": 0.62, "lf_p": 20, "rf_f": -0.14, "rf_p": 12}
+SKID = [
+    (3, but(BRACE, plean=-14, clean=-4, hnod=40, ra_sw=58, ra_el=16, la_sw=74, la_el=12)),
+    (9, but(BRACE, pf=-0.40, plean=-24, clean=-36, hnod=-34, ra_sw=-84, ra_el=10, la_sw=104, la_el=14, ra_wr=30, la_wr=-30)),
+]
+
+# Préparation du saut (3 images) : tassé, tête rentrée dans les épaules, bras loin derrière
+SQUAT = {
+    **FEET,
+    "pf": -0.22, "pz": 0.70, "plean": 34, "clean": 58, "hnod": 14, "h_in": 0.16,
+    "ra_sw": -78, "ra_el": 0, "la_sw": -66, "la_el": 0, "rf_f": -0.26, "lf_f": 0.26,
+}
+JUMP_SQUAT = [(3, SQUAT)]
+
+# Saut : le corps s'étire d'un coup, la tête trop lourde reste enfoncée dans les épaules ; puis un genou monte, un bras tire
+JUMP = [
+    (4, {
+        **FEET, "pf": 0.0, "pz": 1.86, "plean": -8, "clean": -14, "hnod": 20, "h_in": 0.18,
+        "ra_sw": -166, "ra_el": 0, "la_sw": -150, "la_el": 0,
+        "lf_y": -0.04, "lf_z": 0.70, "lf_p": -72, "rf_y": -0.28, "rf_z": 0.72, "rf_p": -78,
+    }),
+    (22, {
+        **FEET, "pf": 0.0, "pz": 1.66, "plean": 2, "clean": 6, "hnod": -14,
+        "ra_sw": -58, "ra_el": 20, "la_sw": 90, "la_el": 6, "la_wr": -20,
+        "lf_y": 0.46, "lf_z": 1.16, "lf_p": -16, "rf_y": -0.42, "rf_z": 0.62, "rf_p": -66,
+    }),
+]
+
+# Saut en l'air : il se recroqueville, puis pousse l'air des quatre membres comme une grenouille
+AIR_JUMP = [
+    (5, {
+        **FEET, "pf": -0.10, "pz": 1.86, "plean": 26, "clean": 46, "hnod": 40, "h_in": 0.10,
+        "ra_sw": -12, "ra_el": 58, "la_sw": 2, "la_el": 52,
+        "lf_y": 0.40, "lf_z": 1.42, "lf_p": -20, "rf_y": 0.24, "rf_z": 1.36, "rf_p": -26,
+    }),
+    (9, {
+        **FEET, "pf": 0.0, "pz": 2.00, "plean": -4, "clean": -10, "hnod": -20,
+        "ra_sw": -58, "ra_el": 0, "la_sw": 52, "la_el": 0, "ra_wr": 40, "la_wr": -40,
+        "lf_y": 0.92, "lf_z": 1.30, "lf_p": 10, "rf_y": -0.92, "rf_z": 1.30, "rf_p": -100,
+    }),
+    (12, {
+        **FEET, "pf": 0.0, "pz": 1.80, "plean": 4, "clean": 10, "hnod": 4,
+        "ra_sw": -76, "ra_el": 14, "la_sw": 70, "la_el": 14, "ra_wr": 30, "la_wr": -40,
+        "lf_y": 0.34, "lf_z": 0.86, "lf_p": -30, "rf_y": -0.40, "rf_z": 0.94, "rf_p": -76,
+    }),
+]
+
+# Chute : bras aspirés vers le haut, derrière la tête (visage dégagé), jambes qui pédalent dans le vide, regard vers le sol
+FALLING = [
+    {
+        **FEET, "pf": 0.0, "pz": 1.62, "plean": -6, "clean": -10, "hnod": 24,
+        "ra_sw": -150, "ra_el": 8, "la_sw": -112, "la_el": 8, "ra_wr": 20, "la_wr": 20,
+        "lf_y": 0.62, "lf_z": 1.00, "lf_p": 16, "rf_y": -0.62, "rf_z": 1.10, "rf_p": -86,
+    },
+    {
+        **FEET, "pf": 0.0, "pz": 1.68, "plean": -4, "clean": -6, "hnod": 16,
+        "ra_sw": -124, "ra_el": 14, "la_sw": -140, "la_el": 4, "ra_wr": -20, "la_wr": 0,
+        "lf_y": 0.30, "lf_z": 0.62, "lf_p": -20, "rf_y": -0.10, "rf_z": 1.24, "rf_p": -50,
+    },
+]
+FALL = [(5, FALLING[0]), (4, FALLING[1]), (5, swapped(FALLING[0])), (4, swapped(FALLING[1]))]
+
+# Chute rapide : la tête, trop lourde, bascule et l'emporte ; il plonge, membres à la traîne
+FAST_FALL = [
+    (3, {
+        **FEET, "pf": -0.70, "pz": 2.60, "plean": 74, "clean": 88, "hnod": 96,
+        "ra_sw": -96, "ra_el": 0, "la_sw": -78, "la_el": 0,
+        "lf_y": -1.62, "lf_z": 3.06, "lf_p": -202, "rf_y": -1.74, "rf_z": 2.78, "rf_p": -192, "upside_down": 1,
+    }),
+    (12, {
+        **FEET, "pf": -1.05, "pz": 3.62, "plean": 134, "clean": 140, "hnod": 146,
+        "ra_sw": -150, "ra_el": 0, "la_sw": -132, "la_el": 0,
+        "lf_y": -1.70, "lf_z": 4.56, "lf_p": -232, "rf_y": -1.98, "rf_z": 4.30, "rf_p": -222, "upside_down": 1,
+    }),
+]
+
+# Réception (4 images) : les jambes encaissent, puis la tête continue sa chute et l'emporte vers l'avant
+LAND = [
+    (2, {
+        **FEET, "pf": -0.24, "pz": 0.74, "plean": 24, "clean": 34, "hnod": 6, "h_in": 0.18,
+        "ra_sw": -118, "ra_el": 10, "la_sw": 108, "la_el": 14, "rf_f": -0.40, "lf_f": 0.34,
+    }),
+    (2, {
+        **FEET, "pf": -0.40, "pz": 0.66, "plean": 40, "clean": 74, "hnod": 74, "h_in": 0.06,
+        "ra_sw": -100, "ra_el": 0, "la_sw": -84, "la_el": 0, "rf_f": -0.40, "lf_f": 0.34,
+    }),
+]
+
+
 # Cette méthode permet de placer toute la pile d'un coup lorsqu'elle tient encore debout dans les bras.
 def pile(f, h, r=0.0, sway=0.0):
     pose = {}
@@ -185,14 +296,22 @@ BROKE = {
 }
 SMASH = [(STARTUP, HOIST), (ACTIVE + 15, SHOVE), (RECOVERY - 15, BROKE)]
 
-TRACKS = {"Idle": IDLE, "Run": RUN, "SmashForwardCharge": CHARGE, "SmashForward": SMASH}
+TRACKS = {
+    "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "AirJump": AIR_JUMP, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,
+    "SmashForwardCharge": CHARGE, "SmashForward": SMASH,
+}
 # Nombre de dessins différents par piste (au moins, au plus) : peu pour un coup, assez pour un déplacement
-DRAWINGS = {"Idle": (3, 4), "Run": (8, 8), "SmashForwardCharge": (8, 9), "SmashForward": (3, 4)}
+DRAWINGS = {
+    "Idle": (3, 4), "Walk": (8, 8), "Run": (8, 8), "Skid": (1, 2), "JumpSquat": (1, 1), "Jump": (1, 3), "AirJump": (1, 3), "Fall": (4, 8), "FastFall": (1, 3), "Land": (1, 3),
+    "SmashForwardCharge": (8, 9), "SmashForward": (3, 4),
+}
+# États dont la simulation fixe la durée (images) ; les autres pistes d'état sont tenues sur leur dernier dessin
+STATE_TICKS = {"JumpSquat": 3, "Land": 4}
 # Pistes qui avancent : vitesse au sol (studs/s) à laquelle le pied posé ne glisse pas
-GROUND_SPEEDS = {"Run": RUN_SPEED}
+GROUND_SPEEDS = {"Walk": WALK_SPEED, "Run": RUN_SPEED}
 # Durée d'une boucle de repos (images)
 IDLE_LENGTH = (72, 96)
-LOOPS = {"Idle": True, "Run": True, "SmashForwardCharge": False, "SmashForward": False}
+LOOPS = {name: name in ("Idle", "Walk", "Run", "Fall") for name in TRACKS}
 
 
 # Cette méthode permet d'obtenir les instants où une piste change de dessin lorsqu'on n'enregistre que ceux-là.

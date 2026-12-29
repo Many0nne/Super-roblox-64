@@ -164,7 +164,7 @@ def reach_of(kind):
 
 
 # Contour : chaque dessin de chaque piste, des deux côtés, corps seul puis avec les jetons ; planéité au passage
-holes, tilt, crossed, moved = {}, 0.0, 0, 0.0
+holes, tilt, crossed, moved, ground = {}, 0.0, 0, 0.0, 9.0
 for name in anims.TRACKS:
     show(name)
     seen = []
@@ -176,6 +176,11 @@ for name in anims.TRACKS:
         scene.frame_set(frame)
         for part in model.BODY:
             tilt = max(tilt, abs(rig.pose.bones[part].matrix.to_3x3().col[0].x - 1))
+        # Rien ne s'enfonce dans le sol, sauf les pistes en l'air, où il n'y en a pas
+        if name not in ("Jump", "AirJump", "Fall", "FastFall"):
+            for part in model.BODY:
+                bone = rig.pose.bones[part]
+                ground = min(ground, float((CORNERS[part] @ np.array(bone.matrix @ bone.bone.matrix_local.inverted() @ objects[part].matrix_basis).T)[:, 2].min()))
         props = any(rig.pose.bones[prop].scale.x > 0.5 for prop in model.CHIPS)
         if props:
             for pair in (("ChipsA", "ChipsC"), ("ChipsB", "ChipsD")):
@@ -210,6 +215,9 @@ for name in anims.TRACKS:
     count = len(anims.TRACKS[name])
     pairs = [(i, (i + 1) % count) for i in range(count if anims.LOOPS[name] else count - 1)] if count > 1 else []
     changes[name] = [change((name, a), (name, b)) for a, b in pairs]
+# Dessins tenus en l'air : le saut, le saut en l'air, la chute et la chute rapide ne doivent pas se confondre
+held = {name: (name, len(anims.TRACKS[name]) - 1) for name in ("Jump", "AirJump", "FastFall")} | {"Fall": ("Fall", 0)}
+airborne = {f"{a} / {b}": change(held[a], held[b]) for a, b in (("Jump", "Fall"), ("Jump", "FastFall"), ("Fall", "FastFall"), ("Jump", "AirJump"), ("AirJump", "Fall"))}
 changes["charge -> SmashForward"] = change(("SmashForwardCharge", len(anims.TRACKS["SmashForwardCharge"]) - 1), ("SmashForward", 0))
 changes["SmashForward -> Idle"] = change(("SmashForward", len(anims.TRACKS["SmashForward"]) - 1), ("Idle", 0))
 
@@ -294,6 +302,8 @@ CHECKS = {
     "rien ne bouge pendant une tenue": moved < 1e-6,
     "coup : 25 % de silhouette changée au moins à chaque dessin": min(*changes["SmashForward"], changes["charge -> SmashForward"], changes["SmashForward -> Idle"]) >= 0.25,
     "autres pistes : 10 % au moins": all(c >= 0.10 for name in anims.TRACKS for c in changes[name]),
+    "états courts : durée fixée par la simulation": all(tracks[name]["frames"] == ticks for name, ticks in anims.STATE_TICKS.items()),
+    "saut, chute et chute rapide : silhouettes distinctes (40 % au moins)": min(airborne.values()) >= 0.40,
     "charge : 60 images, un changement de dessin à chaque palier": tracks["SmashForwardCharge"]["frames"] == anims.CHARGE_MAX and {tick for tick, _ in anims.LEVELS} <= {frame for frame, _ in drawn},
     "charge : cadence et amplitude croissantes": all(b["ticksPerDrawing"] < a["ticksPerDrawing"] and b["headTravel"] > a["headTravel"] * 1.2 for a, b in zip(levels, levels[1:])),
     "charge : pieds plantés, pile tenue": planted < 1e-4 and loose == 0,
@@ -308,11 +318,11 @@ CHECKS = {
     "au moins trois paliers, 20 % de surface en plus à chacun": len(levels) >= 3 and all(b["area"] >= a["area"] * 1.2 for a, b in zip(levels, levels[1:])),
     "pied posé : revient au même point d'une pose à l'autre": all(tracks[name]["slipBetweenPoses"] <= 0.02 for name in anims.GROUND_SPEEDS),
     "pied posé : 0,42 stud de recul au plus pendant une tenue": all(tracks[name]["slipWhileHeld"] <= 0.42 for name in anims.GROUND_SPEEDS),
-    "pieds au-dessus du sol": all(tracks[name]["lowestFoot"] >= -0.01 for name in anims.GROUND_SPEEDS),
+    "pieds au-dessus du sol": all(tracks[name]["lowestFoot"] >= -0.01 for name in anims.GROUND_SPEEDS) and ground >= -0.03,
     "jambes à portée": not any(t["overReach"] for t in tracks.values()),
     "jetons d'un même plan sans recouvrement": crossed <= 3,
 }
-print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "changes": changes, "clips": tracks}, ensure_ascii=False))
+print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "changes": changes, "airborne": airborne, "clips": tracks}, ensure_ascii=False))
 
 if WRITE:
     # Cette méthode permet de donner une position (repère Blender) dans le repère de Roblox lorsqu'on écrit les pivots.

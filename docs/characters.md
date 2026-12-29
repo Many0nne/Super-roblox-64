@@ -134,9 +134,14 @@ mouvement dans les déplacements**.
 | Coup | 3 ou 4 : une préparation, un impact, un ou deux retours | l'impact reste figé 10 à 15 images après la fenêtre active |
 | Charge d'un smash | 2 ou 3 par palier | 8, puis 5, 4 et 3 : **l'effort monte avec l'accessoire**, en ampleur et en cadence |
 | Repos | 3 ou 4 : une respiration | boucle de 1,2 à 1,6 s |
-| Course | 8 | 2 ou 3 |
+| Course, marche | 8 | 2 ou 3 |
+| Chute (boucle) | 4 | 4 ou 5 |
+| État court (saut, freinage, réception…) | 1 à 3, lisibles dès la première image | le dernier dessin est tenu tant que l'état dure |
 
 - Rien ne bouge pendant une tenue.
+- **Le corps est chétif, la tête pèse : c'est elle qui commande.** Elle tombe à chaque pas en marchant, continue sur sa
+  lancée au freinage, reste enfoncée dans les épaules au décollage, l'emporte en chute rapide et à la réception. Le comique
+  vient de là, jamais d'un geste ajouté.
 - **Aucun geste sans référence au mème ou sans fonction évidente.** On doit comprendre ce qu'il fait sans explication.
 - Chaque dessin se comprend seul, en noir : une ligne de force, des membres détachés du corps.
 - Pour un coup, la silhouette change d'au moins 25 % d'un dessin à l'autre (part des pixels qui diffèrent dans la réunion
@@ -157,10 +162,14 @@ Pistes rejetées par l'utilisateur (2026-12-29), à ne pas refaire :
 "$B" -b --factory-startup -P tools/blender/build_chud.py -- --mesures --tete B  # mesures seules, tête de face
 "$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud smash --brouillon  # planche rapide, sans vidéo
 "$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud     # tetes, modele, idle, run, smash, demitour
+"$B" -b --factory-startup -P tools/blender/reel_chud.py -- references/chud parcours planches walk  # déplacements avec trajectoire
 ```
 
 `lineart.py` : outils de dessin (courbes, traits, contours, feuilles) ; `chud_model.py` : pièces ; `chud_anims.py` :
 pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limite est dépassée) ; `sheet_chud.py` : rendus.
+`reel_chud.py` : vidéos des déplacements. Il rejoue une simulation simplifiée du mouvement (sol plat) avec les valeurs lues
+dans `Characters/Novice` et retrouve les hauteurs du jeu (5,52 et 13,44 studs) ; chaque dessin est rendu une fois, gardé
+dans le dossier temporaire du système, puis posé image par image. Lancer les rendus un par un : la mémoire du poste limite.
 
 ### Construction
 
@@ -190,6 +199,14 @@ pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limit
 | `Idle` | 86 images, 4 dessins : garde 28, épaules qui tombent 8, tête basse 36, soupir 14 | 3 ou 4 dessins, 72 à 96 images |
 | `Run` | 18 images, 8 dessins, `groundSpeed` 24 | 8 dessins |
 | `Run`, écart du point d'appui d'un dessin au suivant / recul pendant une tenue | 0,004 / 0,40 stud | 0,02 / 0,42 |
+| `Walk` | 20 images, 8 dessins, `groundSpeed` 10 ; écart du point d'appui 0,004 stud, recul pendant une tenue 0,33 | 8 dessins, 0,02 / 0,42 |
+| `Skid` | 2 dessins : tête lancée vers l'avant 3, puis rejetée en arrière, tenu (l'état dure 6 à 8 images) | 2 dessins |
+| `JumpSquat` / `Land` | 3 images, 1 dessin / 4 images, 2 dessins | durée de l'état |
+| `Jump` | 2 dessins : étirement 4, puis genou levé, tenu | 3 dessins |
+| `AirJump` | 3 dessins : recroquevillé 5, détente 9, puis tenu | 3 dessins |
+| `Fall` | boucle de 18 images, 4 dessins : bras aspirés vers le haut, jambes qui pédalent | 4 à 8 dessins |
+| `FastFall` | 2 dessins : bascule 3, puis plongeon tête la première, tenu | 3 dessins |
+| Silhouettes tenues en l'air, part qui diffère : saut / chute, saut / chute rapide, chute / chute rapide | 60 % / 77 % / 75 % | 40 % |
 | `SmashForwardCharge` | 60 images (la durée maximale dans le jeu), 9 dessins ; paliers aux ticks 0, 15, 30, 45 | 8 ou 9 dessins |
 | Charge, images par dessin, palier par palier | 7,5 / 5 / 3,8 / 3 | en baisse à chacun |
 | Charge, trajet de la tête d'un dessin au suivant | 0,19 / 1,14 / 1,99 / 2,5 stud | + 20 % à chacun |
@@ -206,6 +223,7 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 |---|---|
 | Repos, d'un dessin au suivant | 32 à 75 % |
 | Course, d'un dessin au suivant | 51 à 75 % |
+| Marche / chute, d'un dessin au suivant | 24 à 40 % / 35 % |
 | Charge → préparation | 94 % |
 | Préparation → impact | 98 % |
 | Impact → effondrement | 70 % |
@@ -226,6 +244,12 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 - **Larme :** gardée dans le verre, elle passe pour un iris bleu à la taille du jeu. Elle doit couler sous la monture.
 - **Appui en course :** pose tenue, le pied avance avec le corps. Tenir une pose d'appui 2 ticks au plus, et reculer le
   pied d'exactement `ticks × 0,4` stud à la suivante.
+- **Jambes au-dessus du bassin :** en plongeon, poser `upside_down` dans la pose, sinon le genou se retourne et son noir passe
+  derrière. Une jambe exactement horizontale n'a pas de solution (le plan du genou dégénère) : l'incliner un peu.
+- **Bras devant le visage :** levés vers l'avant, les bras proches cachent la tête, plus large que les épaules. En l'air,
+  les envoyer derrière la tête.
+- **Sans piste de transition :** à la fin de `Land` (4 images) et de `Skid`, le repos arrive d'un coup. `Novice` a des
+  pistes d'entrée pour cela (`LandRecover`, `SkidRecover`, `docs/animations.md`) ; le Chud n'en a pas encore.
 - **Charge :** les mains portent la pile (`carried` la recalcule depuis les poignets). Déplacer la pile à la main la
   détache dès que la pose change.
 - **Bras courts, grosse tête :** à l'impact, basculer la tête en arrière, sinon elle couvre les mains.

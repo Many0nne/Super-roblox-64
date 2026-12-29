@@ -8,7 +8,8 @@
 #   bras     ra_sw (levé vers l'avant), ra_sp (écarté), ra_tw (vrille vers l'intérieur), ra_el (coude), ra_wr (poignet),
 #            ra_st (étirement), idem la_* ; follow : part de la torsion du buste que suivent les bras
 #   jambes   rf_f, rf_x (point posé à plat, à l'aplomb de la cheville), rf_h (hauteur du point le plus bas), rf_p (pointe
-#            vers le haut positive), rf_yaw, rk (genou ouvert), idem lf_*, lk ; le pied déroule sur sa semelle sans glisser
+#            vers le haut positive), rf_yaw, rk (genou ouvert), idem lf_*, lk ; le pied déroule sur sa semelle sans glisser ;
+#            upside_down : jambes au-dessus du bassin (plongeon)
 import math
 
 import bpy
@@ -119,6 +120,9 @@ class Rig:
                 length = longest * 0.999
                 ankle = hip_at + line
             pole = rot("Z", (foot_yaw + g("pyaw")) / 2 - sign * g(knee_tag)) @ FORWARD
+            # Corps la tête en bas : le genou plie de l'autre côté, sinon la jambe se retourne
+            if pose.get("upside_down"):
+                pole = -pole
             down = line / length
             ahead_axis = (pole - down * pole.dot(down)).normalized()
             cosine = (self.thigh**2 + length**2 - self.shin**2) / (2 * self.thigh * length)
