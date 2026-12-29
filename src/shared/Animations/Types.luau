@@ -33,6 +33,11 @@ export type Lead = {
 	fade: number?,
 	-- Durée (secondes) du fondu de la piste d'entrée vers celle de l'état ; par défaut celui de l'état
 	release: number?,
+	-- Secondes de la piste sautées au départ : n'en jouer que la fin (le redressement, sans la pose tenue)
+	offset: number?,
+	-- Variante jouée à la place de cette entrée quand le déplacement qui s'achève a été lancé puis relâché tôt (un
+	-- petit pas, pas un arrêt en pleine course)
+	brief: Lead?,
 }
 
 -- Ce que joue un état du mouvement.
