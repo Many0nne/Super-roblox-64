@@ -694,8 +694,8 @@
 			],
 			"size": [
 				0.104,
-				4.463,
-				4.256
+				5.351,
+				3.823
 			]
 		},
 		"SurgeFullJoint": {
@@ -713,8 +713,8 @@
 			],
 			"size": [
 				0.104,
-				5.319,
-				5.077
+				5.911,
+				4.194
 			]
 		},
 		"DropAJoint": {
@@ -926,6 +926,272 @@
 				2.926
 			]
 		},
+		"SpeedJoint": {
+			"part": "Speed",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.09,
+				1.92,
+				2.026
+			]
+		},
+		"ButtonJoint": {
+			"part": "Button",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.132,
+				1.298,
+				1.655
+			]
+		},
+		"ButtonDownJoint": {
+			"part": "ButtonDown",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.132,
+				0.938,
+				1.655
+			]
+		},
+		"HaloJoint": {
+			"part": "Halo",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.132,
+				3.541,
+				3.541
+			]
+		},
+		"FoldedJoint": {
+			"part": "Folded",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.628,
+				0.948,
+				1.46
+			]
+		},
+		"FlickReadyJoint": {
+			"part": "FlickReady",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.16,
+				1.771,
+				2.035
+			]
+		},
+		"FlickJoint": {
+			"part": "Flick",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.146,
+				2.288,
+				3.235
+			]
+		},
+		"RodJoint": {
+			"part": "Rod",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.146,
+				0.699,
+				3.162
+			]
+		},
+		"RodBentJoint": {
+			"part": "RodBent",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.146,
+				1.205,
+				2.591
+			]
+		},
+		"LineHangJoint": {
+			"part": "LineHang",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.09,
+				1.534,
+				0.588
+			]
+		},
+		"LineCastJoint": {
+			"part": "LineCast",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.09,
+				2.417,
+				0.71
+			]
+		},
+		"LineTautJoint": {
+			"part": "LineTaut",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.09,
+				2.019,
+				0.649
+			]
+		},
+		"LineFlyJoint": {
+			"part": "LineFly",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.09,
+				0.802,
+				1.75
+			]
+		},
+		"LineUpJoint": {
+			"part": "LineUp",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.09,
+				1.72,
+				0.649
+			]
+		},
 		"TearJoint": {
 			"part": "Tear",
 			"parent": "Head",
@@ -966,7 +1232,7 @@
 		}
 	},
 	"props": {
-		"comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses images (première, dernière). chargeLevels : pièce visible à partir de fromTick ticks de charge (et avant untilTick, s'il est donné), pendant la charge et jusqu'à la fin de la frappe. HeadBig remplace Head.",
+		"comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses intervalles d'images (première, dernière). chargeLevels : pièce visible à partir de fromTick ticks de charge (et avant untilTick, s'il est donné), pendant la charge et jusqu'à la fin de la frappe. replaces : pièces du corps cachées quand la pièce redessinée se montre. leads : piste jouée à l'entrée d'un état, selon celui d'avant (* : n'importe lequel).",
 		"chargeLevels": [
 			{
 				"fromTick": 0,
@@ -1058,264 +1324,636 @@
 		"visible": {
 			"ChipsA": {
 				"SmashForwardCharge": [
-					0,
-					59
+					[
+						0,
+						59
+					]
 				],
 				"SmashForward": [
-					0,
-					32
+					[
+						0,
+						32
+					]
 				]
 			},
 			"ChipsB": {
 				"SmashForwardCharge": [
-					15,
-					59
+					[
+						15,
+						59
+					]
 				],
 				"SmashForward": [
-					0,
-					47
+					[
+						0,
+						47
+					]
 				]
 			},
 			"ChipsC": {
 				"SmashForwardCharge": [
-					30,
-					59
+					[
+						30,
+						59
+					]
 				],
 				"SmashForward": [
-					0,
-					32
+					[
+						0,
+						32
+					]
 				]
 			},
 			"ChipsD": {
 				"SmashForwardCharge": [
-					45,
-					59
+					[
+						45,
+						59
+					]
 				],
 				"SmashForward": [
-					0,
-					47
+					[
+						0,
+						47
+					]
 				]
 			},
 			"ChipsBurst": {
 				"SmashForward": [
-					15,
-					32
+					[
+						15,
+						32
+					]
 				]
 			},
 			"ChipsFloor": {
 				"SmashForward": [
-					33,
-					47
+					[
+						33,
+						47
+					]
 				]
 			},
 			"Mouse": {
 				"GroundNeutral": [
-					0,
-					14
+					[
+						0,
+						14
+					]
 				]
 			},
 			"MouseCord": {
 				"GroundNeutral": [
-					0,
-					14
+					[
+						0,
+						14
+					]
 				]
 			},
 			"Keyboard": {
 				"TiltForward": [
-					0,
-					39
+					[
+						0,
+						39
+					]
 				],
 				"LedgeAttack": [
-					0,
-					29
+					[
+						0,
+						29
+					]
 				]
 			},
 			"Keys": {
 				"TiltForward": [
-					14,
-					27
+					[
+						14,
+						27
+					]
 				]
 			},
 			"Screen": {
 				"TiltUp": [
-					0,
-					25
+					[
+						0,
+						25
+					]
 				]
 			},
 			"Whip": {
 				"TiltDown": [
-					5,
-					16
+					[
+						5,
+						16
+					]
 				]
 			},
 			"WhipBack": {
 				"TiltDown": [
-					0,
-					4
+					[
+						0,
+						4
+					]
 				]
 			},
 			"WhipSlack": {
 				"TiltDown": [
-					17,
-					22
+					[
+						17,
+						22
+					]
 				]
 			},
 			"Chair": {
 				"DashAttack": [
-					0,
-					28
+					[
+						0,
+						28
+					]
 				],
 				"AirNeutral": [
-					0,
-					20
+					[
+						0,
+						20
+					]
 				]
 			},
 			"RiseA": {
 				"SmashUpCharge": [
-					0,
-					14
+					[
+						0,
+						14
+					]
 				],
 				"SmashUp": [
-					0,
-					9
+					[
+						0,
+						9
+					]
 				]
 			},
 			"RiseB": {
 				"SmashUpCharge": [
-					15,
-					29
+					[
+						15,
+						29
+					]
 				],
 				"SmashUp": [
-					0,
-					9
+					[
+						0,
+						9
+					]
 				]
 			},
 			"RiseC": {
 				"SmashUpCharge": [
-					30,
-					44
+					[
+						30,
+						44
+					]
 				],
 				"SmashUp": [
-					0,
-					9
+					[
+						0,
+						9
+					]
 				]
 			},
 			"RiseD": {
 				"SmashUpCharge": [
-					45,
-					59
+					[
+						45,
+						59
+					]
 				],
 				"SmashUp": [
-					0,
-					9
+					[
+						0,
+						9
+					]
 				]
 			},
 			"Surge": {
 				"SmashUp": [
-					10,
-					28
+					[
+						10,
+						28
+					]
 				]
 			},
 			"SurgeFull": {
 				"SmashUp": [
-					10,
-					28
+					[
+						10,
+						28
+					]
 				]
 			},
 			"DropA": {
 				"SmashDownCharge": [
-					0,
-					14
+					[
+						0,
+						14
+					]
 				],
 				"SmashDown": [
-					0,
-					7
+					[
+						0,
+						7
+					]
 				]
 			},
 			"DropB": {
 				"SmashDownCharge": [
-					15,
-					29
+					[
+						15,
+						29
+					]
 				],
 				"SmashDown": [
-					0,
-					7
+					[
+						0,
+						7
+					]
 				]
 			},
 			"DropC": {
 				"SmashDownCharge": [
-					30,
-					44
+					[
+						30,
+						44
+					]
 				],
 				"SmashDown": [
-					0,
-					7
+					[
+						0,
+						7
+					]
 				]
 			},
 			"DropD": {
 				"SmashDownCharge": [
-					45,
-					59
+					[
+						45,
+						59
+					]
 				],
 				"SmashDown": [
-					0,
-					7
+					[
+						0,
+						7
+					]
 				]
 			},
 			"Crash": {
 				"SmashDown": [
-					8,
-					11
+					[
+						8,
+						11
+					]
 				]
 			},
 			"CrashFull": {
 				"SmashDown": [
-					8,
-					11
+					[
+						8,
+						11
+					]
 				]
 			},
 			"CrashBack": {
 				"SmashDown": [
-					12,
-					27
+					[
+						12,
+						27
+					]
 				]
 			},
 			"CrashBackFull": {
 				"SmashDown": [
-					12,
-					27
+					[
+						12,
+						27
+					]
 				]
 			},
 			"Tube": {
 				"AirBack": [
-					0,
-					17
+					[
+						0,
+						17
+					]
 				]
 			},
 			"Cake": {
 				"AirUp": [
-					0,
-					17
+					[
+						0,
+						17
+					]
 				]
 			},
 			"Coal": {
 				"AirDown": [
-					0,
-					30
+					[
+						0,
+						30
+					]
+				]
+			},
+			"Speed": {
+				"DashAttack": [
+					[
+						6,
+						21
+					]
+				]
+			},
+			"Button": {
+				"SpecialNeutral": [
+					[
+						0,
+						13
+					]
+				]
+			},
+			"ButtonDown": {
+				"SpecialNeutral": [
+					[
+						14,
+						35
+					]
+				]
+			},
+			"Halo": {
+				"SpecialUp": [
+					[
+						4,
+						33
+					]
+				],
+				"Helpless": [
+					[
+						0,
+						47
+					]
+				]
+			},
+			"Folded": {
+				"CounterStance": [
+					[
+						5,
+						28
+					]
+				],
+				"CounterHit": [
+					[
+						18,
+						25
+					]
+				]
+			},
+			"FlickReady": {
+				"CounterHit": [
+					[
+						0,
+						3
+					]
+				]
+			},
+			"Flick": {
+				"CounterHit": [
+					[
+						4,
+						17
+					]
+				]
+			},
+			"Rod": {
+				"Grab": [
+					[
+						0,
+						35
+					]
+				],
+				"ThrowForward": [
+					[
+						10,
+						28
+					]
+				],
+				"ThrowBack": [
+					[
+						12,
+						22
+					]
+				]
+			},
+			"RodBent": {
+				"Hold": [
+					[
+						0,
+						43
+					]
+				],
+				"Pummel": [
+					[
+						0,
+						14
+					]
+				],
+				"ThrowForward": [
+					[
+						0,
+						9
+					]
+				],
+				"ThrowBack": [
+					[
+						0,
+						11
+					]
+				]
+			},
+			"LineHang": {
+				"Grab": [
+					[
+						0,
+						5
+					],
+					[
+						20,
+						35
+					]
+				],
+				"ThrowForward": [
+					[
+						19,
+						28
+					]
+				]
+			},
+			"LineCast": {
+				"Grab": [
+					[
+						6,
+						19
+					]
+				]
+			},
+			"LineTaut": {
+				"Hold": [
+					[
+						0,
+						43
+					]
+				],
+				"Pummel": [
+					[
+						0,
+						14
+					]
+				],
+				"ThrowForward": [
+					[
+						0,
+						9
+					]
+				],
+				"ThrowBack": [
+					[
+						0,
+						11
+					]
+				]
+			},
+			"LineFly": {
+				"ThrowForward": [
+					[
+						10,
+						18
+					]
+				],
+				"ThrowBack": [
+					[
+						12,
+						22
+					]
+				]
+			},
+			"LineUp": {
+				"Held": [
+					[
+						0,
+						33
+					]
 				]
 			},
 			"Tear": {
 				"SmashForward": [
-					33,
-					47
+					[
+						33,
+						47
+					]
+				],
+				"ShieldBreak": [
+					[
+						0,
+						35
+					]
+				],
+				"HitHeavy": [
+					[
+						0,
+						23
+					]
+				],
+				"Stunned": [
+					[
+						0,
+						29
+					]
 				]
 			},
 			"HeadBig": {
 				"AirForward": [
-					7,
-					18
+					[
+						7,
+						18
+					]
 				]
 			}
 		}
+	},
+	"objects": {
+		"comment": "Pièces sans corps (ChudNuke.fbx), centrées sur l'origine : la bombe en vol (NukeBomb), puis son explosion, un dessin après l'autre (images), et le titre au-dessus de son centre pendant les images données.",
+		"bomb": "NukeBomb",
+		"blast": [
+			{
+				"part": "Blast1",
+				"frames": 3
+			},
+			{
+				"part": "Blast2",
+				"frames": 4
+			},
+			{
+				"part": "Blast3",
+				"frames": 6
+			},
+			{
+				"part": "Blast4",
+				"frames": 16
+			},
+			{
+				"part": "Blast5",
+				"frames": 9
+			},
+			{
+				"part": "Blast6",
+				"frames": 7
+			}
+		],
+		"title": {
+			"part": "NukeTitle",
+			"above": 4.75,
+			"frames": [
+				7,
+				44
+			]
+		}
+	},
+	"leads": {
+		"Run": {
+			"Idle": "RunStart",
+			"Walk": "RunStart",
+			"Land": "RunStart",
+			"Skid": "RunStart"
+		},
+		"Idle": {
+			"Skid": "SkidRecover",
+			"Land": "LandRecover"
+		},
+		"LedgeHang": {
+			"*": "LedgeCatch"
+		}
+	},
+	"replaces": {
+		"HeadBig": [
+			"Head"
+		],
+		"FlickReady": [
+			"RightHand"
+		],
+		"Flick": [
+			"RightHand"
+		],
+		"Folded": [
+			"RightLowerArm",
+			"RightHand",
+			"LeftLowerArm",
+			"LeftHand"
+		]
 	}
 }

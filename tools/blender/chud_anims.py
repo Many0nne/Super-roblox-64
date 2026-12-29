@@ -6,7 +6,8 @@
 import math
 
 import chud_attacks as attacks
-from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, RIG, SPIN_AT, STANCE, but, game_stats, spun, swapped
+import chud_states as states
+from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, RIG, SPIN_AT, STANCE, but, engine_setting, game_stats, spun, swapped
 
 
 STARTUP, ACTIVE, RECOVERY = 15, 3, 30
@@ -320,25 +321,25 @@ TRACKS = {
     "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "JumpBack": JUMP_BACK, "AirJump": AIR_JUMP, "AirJumpBack": AIR_JUMP_BACK, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,
     "RunStart": RUN_START, "SkidRecover": SKID_RECOVER, "LandRecover": LAND_RECOVER,
     "SmashForwardCharge": charge_track(), "SmashForward": SMASH,
-    **attacks.TRACKS,
+    **attacks.TRACKS, **states.TRACKS,
 }
 # Nombre de dessins différents par piste (au moins, au plus) : peu pour un coup, assez pour un déplacement
 DRAWINGS = {
     "Idle": (3, 4), "Walk": (8, 8), "Run": (8, 8), "Skid": (1, 2), "JumpSquat": (1, 1), "Jump": (3, 4), "JumpBack": (6, 8), "AirJump": (6, 8), "AirJumpBack": (6, 8), "Fall": (4, 8), "FastFall": (1, 3), "Land": (1, 3),
     "RunStart": (1, 3), "SkidRecover": (1, 3), "LandRecover": (1, 3),
     "SmashForwardCharge": (8, 12), "SmashForward": (3, 4),
-    **attacks.DRAWINGS,
+    **attacks.DRAWINGS, **states.DRAWINGS,
 }
 # Pistes dont le jeu fixe la durée : nom de la stat (ticks)
 STATE_TICKS = {"JumpSquat": "jumpSquatTicks", "Land": "landingTicks", "RunStart": "dashTicks"}
 # État -> état d'origine -> piste d'entrée
-LEADS = {"Run": {name: "RunStart" for name in ("Idle", "Walk", "Land", "Skid")}, "Idle": {"Skid": "SkidRecover", "Land": "LandRecover"}}
+LEADS = {"Run": {name: "RunStart" for name in ("Idle", "Walk", "Land", "Skid")}, "Idle": {"Skid": "SkidRecover", "Land": "LandRecover"}, **states.LEADS}
 # Pistes qui avancent : vitesse au sol (studs/s) pour laquelle elles sont dessinées, sans glisse. Le jeu va plus vite : la
 # lecture garde quand même cette cadence, validée par l'utilisateur, et le pied glisse (docs/characters.md)
 GROUND_SPEEDS = {"Walk": WALK_SPEED, "Run": RUN_SPEED}
 # Durée d'une boucle de repos (images)
 IDLE_LENGTH = (72, 96)
-LOOPS = {name: name in ("Idle", "Walk", "Run", "Fall") for name in TRACKS}
+LOOPS = {name: name in ("Idle", "Walk", "Run", "Fall", *states.LOOPING) for name in TRACKS}
 
 
 # Cette méthode permet d'obtenir les instants où une piste change de dessin lorsqu'on n'enregistre que ceux-là.

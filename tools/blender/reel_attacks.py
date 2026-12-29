@@ -11,18 +11,17 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chud_anims as anims
 import chud_attacks as attacks
-from chud_sprites import Frame
+import chud_objects as things
+import chud_states as states
+from chud_scene import DUMMY_H, DUMMY_HALF, FONT, FRAME, SCALE, SKY, UNDER, ZONE, join, record
 
-FONT = r"C\:/Windows/Fonts/arialbd.ttf"
 args = sys.argv[sys.argv.index("--") + 1 :]
+# `--serre` : planches de travail cadrées de près
+TIGHT = "--serre" in args
+args = [arg for arg in args if arg != "--serre"]
 OUT = os.path.abspath(args[0])
 WANTED = args[1:] or ["impacts"]
 os.makedirs(OUT, exist_ok=True)
-
-SCALE = 48
-FRAME = Frame(SCALE, 13, 12, 6, 3)
-SKY, UNDER = np.array((206, 215, 226), np.float32), np.array((120, 104, 90), np.float32)
-ZONE = np.array((255, 120, 40), np.float32)
 
 
 # Cette méthode permet de savoir quels pixels d'un dessin sont dans une zone de frappe.
@@ -59,6 +58,8 @@ def cell(sprite, zones=(), black=False, ground=True):
         edge = area & ~(np.roll(area, 2, 0) & np.roll(area, -2, 0) & np.roll(area, 2, 1) & np.roll(area, -2, 1))
         picture[area] = picture[area] * 0.82 + ZONE * 0.18
         picture[edge] = ZONE
+    if TIGHT:
+        return picture[int((FRAME.root_y - 1.2) * SCALE) : int((FRAME.root_y + 7.4) * SCALE), int((FRAME.root_x - 3.6) * SCALE) : int((FRAME.root_x + 4.6) * SCALE)]
     return picture
 
 
@@ -99,42 +100,13 @@ if "impacts" in WANTED:
     board("impacts_planche", rows, 5)
 # --- Vidéos -----------------------------------------------------------------------------------------------------------------
 
-WIDTH, HEIGHT = 1280, 720
-VIEW_W, VIEW_H = WIDTH / SCALE, HEIGHT / SCALE
-SOIL = np.array(((214, 197, 168), (166, 147, 126)), np.float32)
-SKY_LINE = np.array((192, 202, 214), np.float32)
 STATS = anims.game_stats()
-# Mannequin : la boîte du premier personnage (5,2 studs de haut, 0,9 de part et d’autre de son centre)
-DUMMY_H, DUMMY_HALF = 5.2, 0.9
-DUMMY, STRUCK = np.array((150, 156, 168), np.float32), np.array((255, 236, 200), np.float32)
 # Hauteur des pieds du Chud et places du mannequin (avance depuis le Chud au premier tick actif, hauteur de ses pieds)
 SCENES = {
     "GroundNeutral": (0, [(2.9, 0)]), "TiltForward": (0, [(3.9, 0)]), "TiltUp": (0, [(0.5, 5.9)]), "TiltDown": (0, [(3.7, 0)]), "DashAttack": (0, [(3.2, 0)]),
     "SmashUp": (0, [(0.3, 6.1)]), "SmashDown": (0, [(3.5, 0), (-3.5, 0)]), "SmashForward": (0, [(4.4, 0)]), "LedgeAttack": (0, [(3.4, 0)]),
     "AirNeutral": (2.0, [(2.8, 0), (-2.8, 0)]), "AirForward": (2.4, [(3.6, 0)]), "AirBack": (2.4, [(-3.6, 0)]), "AirUp": (1.6, [(0.3, 7.3)]), "AirDown": (6.2, [(0.3, 0)]),
 }
-
-
-# Cette méthode permet de peindre le décor : ciel gradué tous les 5 studs, sol à bandes de 2,5 studs. `low` : bas du cadre.
-def scenery(low):
-    xs, ys = (np.arange(WIDTH) + 0.5) / SCALE - VIEW_W / 2, (np.arange(HEIGHT) + 0.5) / SCALE + low
-    picture = np.empty((HEIGHT, WIDTH, 3), np.float32)
-    picture[:] = SKY
-    picture[:, np.abs((xs + 2.5) % 5 - 2.5) < 0.03] = SKY_LINE
-    picture[np.abs((ys + 2.5) % 5 - 2.5) < 0.03] = SKY_LINE
-    picture[ys < 0] = SOIL[(np.floor(xs / 2.5) % 2).astype(int)]
-    picture[ys < -0.7] = UNDER
-    return picture, xs, ys[:, None]
-
-
-# Cette méthode permet de peindre un mannequin : une tête ronde sur un corps arrondi, plus clair quand le coup le touche.
-def dummy(picture, xs, ys, x, y, struck):
-    head = (xs - x) ** 2 + (ys - y - DUMMY_H + 0.85) ** 2 <= 0.85**2
-    body = (np.abs(xs - x) <= DUMMY_HALF) & (ys >= y) & (ys <= y + DUMMY_H - 1.8)
-    shape = head | body
-    edge = shape & ~(np.roll(shape, 3, 0) & np.roll(shape, -3, 0) & np.roll(shape, 3, 1) & np.roll(shape, -3, 1))
-    picture[shape] = STRUCK if struck else DUMMY
-    picture[edge] = (70, 74, 84)
 
 
 # Cette méthode permet de décrire un passage image par image : dessin, avance du corps, tick du coup (à partir de 1, charge
@@ -168,47 +140,18 @@ def passage(name, ticks):
 def film(name):
     move, (height, dummies) = attacks.MOVES[name], SCENES[name]
     charges = (0, attacks.CHARGE_MAX) if name in SMASHES else (0,)
-    poses, shots, labels = [], [], []
+    frames = []
     for ticks in charges:
-        frames = passage(name, ticks) * 2
         text = name + (" - pleine charge" if ticks else " - sans charge" if len(charges) > 1 else "")
-        labels.append(f"drawtext=fontfile='{FONT}':text='{text}':x=16:y=14:fontsize=32:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=6:enable='between(n,{len(shots)},{len(shots) + len(frames) - 1})'")
-        for pose, x, tick in frames:
-            if pose not in poses:
-                poses.append(pose)
-            shots.append((poses.index(pose), x, tick - ticks))
-    sprites = FRAME.sprites(poses)
-    low = -1.4
-    decor, xs, ys = scenery(low)
-    command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", "60", "-i", "-", "-vf", ",".join(["vflip", *labels]), "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-crf", "17", "-movflags", "+faststart", os.path.join(OUT, name.lower() + ".mp4")]
-    pipe = subprocess.Popen(command, stdin=subprocess.PIPE)
-    made = {}
-    for shot in shots:
-        index, x, tick = shot
-        zones = [zone for zone in move["zones"] if zone["from"] <= tick <= zone["to"]]
-        key = (index, round(x, 4), tuple(id(zone) for zone in zones))
-        if key not in made:
-            picture = decor.copy()
+        for pose, x, tick in passage(name, ticks) * 2:
+            zones = [zone for zone in move["zones"] if zone["from"] <= tick - ticks <= zone["to"]]
+            struck = []
             for dx, dy in dummies:
                 # Touché : une zone active recouvre le corps du mannequin
                 hit = any(abs(dx - x - z["x"]) <= DUMMY_HALF + z.get("radius", z.get("halfWidth")) and height + z["y"] + z.get("radius", z.get("halfHeight")) >= dy and height + z["y"] - z.get("radius", z.get("halfHeight")) <= dy + DUMMY_H for z in zones)
-                dummy(picture, xs, ys, dx, dy, hit)
-            sprite = sprites[index]
-            h, w, _ = sprite.shape
-            x0, y0 = round((x - FRAME.root_x + VIEW_W / 2) * SCALE), round((height - FRAME.root_y - low) * SCALE)
-            a, b, c, d = max(x0, 0), min(x0 + w, WIDTH), max(y0, 0), min(y0 + h, HEIGHT)
-            part = sprite[c - y0 : d - y0, a - x0 : b - x0]
-            picture[c:d, a:b] = picture[c:d, a:b] * (1 - part[..., 3:]) + part[..., :3]
-            for zone in zones:
-                u, v = xs - x - zone["x"], ys - height - zone["y"]
-                area = u**2 + v**2 <= zone["radius"] ** 2 if "radius" in zone else (np.abs(u) <= zone["halfWidth"]) & (np.abs(v) <= zone["halfHeight"])
-                picture[area] = picture[area] * 0.8 + ZONE * 0.2
-            made[key] = np.clip(picture, 0, 255).astype(np.uint8).tobytes()
-        pipe.stdin.write(made[key])
-    pipe.stdin.close()
-    if pipe.wait():
-        raise RuntimeError("ffmpeg a échoué pour " + name)
-    print("VIDEO", name, len(shots), "images")
+                struck.append((dx, dy, hit))
+            frames.append({"actors": [(pose, round(x, 4), height, 1)], "dummies": struck, "zones": [(zone, round(x, 4), height, 1) for zone in zones], "text": text})
+    record(os.path.join(OUT, name.lower() + ".mp4"), frames)
 
 
 SMASHES = ("SmashForward", *attacks.CHARGES)
@@ -217,13 +160,16 @@ for name in WANTED:
     if name.startswith("video:"):
         film(name[6:])
     elif name == "attaques":
-        # Mêmes réglages d'encodage partout : les vidéos s'enchaînent sans être recomprimées
-        listing = os.path.join(OUT, "attaques.txt")
-        with open(listing, "w", encoding="utf-8") as file:
-            file.writelines(f"file '{one.lower()}.mp4'\n" for one in ORDER)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", "-movflags", "+faststart", os.path.join(OUT, "attaques.mp4")], check=True)
-        os.remove(listing)
-    elif name in attacks.TRACKS:
+        join(OUT, [one.lower() for one in ORDER], "attaques")
+    elif name == "objets":
+        shown = ["NukeBomb", "NukeTitle", *(drawing for _, drawing in things.BLAST)]
+        zone = {"shape": "circle", "x": 0.0, "y": things.LIFT, "radius": things.BLAST_R}
+        sprites = FRAME.sprites([{"object": one} for one in shown])
+        for one, sprite in zip(shown[2:], sprites[2:]):
+            print("COUVERTURE", one, round(covered(sprite, zone)[0], 2))
+        colored = [(cell(sprite, [zone] if one.startswith("Blast") else (), ground=False), one) for one, sprite in zip(shown, sprites)]
+        board("objets_planche", colored + [(cell(sprite, black=True, ground=False), "") for sprite in sprites], len(shown))
+    elif name in attacks.TRACKS or name in states.TRACKS:
         # Un dessin par changement de pose : couleur, zone de frappe pendant la fenêtre active, et silhouette dessous
         starts, length = anims.keys(name)
         move = attacks.MOVES.get(name)
@@ -236,7 +182,7 @@ for name in WANTED:
                 zones = [zone for zone in (move["zones"] if move else ()) if start < zone["to"] and end >= zone["from"]]
                 if zones:
                     print("COUVERTURE", name, f"charge {ticks}", f"{start}-{end - 1}", [(round(share, 2), {k: float(v) for k, v in over.items()}) for share, over in (covered(sprite, zone) for zone in zones)])
-                air = move and move["air"]
+                air = move and move["air"] or name in states.OFF_GROUND
                 cells.append((cell(sprite, zones, ground=not air), f"{start}-{end - 1}" + (" pleine charge" if ticks else "")))
                 dark.append((cell(sprite, black=True, ground=not air), ""))
         columns = min(len(cells), 6)

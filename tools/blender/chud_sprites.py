@@ -8,12 +8,13 @@ import bpy
 import numpy as np
 
 import chud_model as model
+import chud_objects
 import stage
 from chud_rig import RIG
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Fichiers dont dépend un dessin, en plus de sa pose
-SOURCES = ("chud_model.py", "chud_props.py", "chud_rig.py", "lineart.py", "rigid_rig.py", "lowpoly.py", "stage.py")
+SOURCES = ("chud_model.py", "chud_props.py", "chud_objects.py", "chud_rig.py", "lineart.py", "rigid_rig.py", "lowpoly.py", "stage.py")
 
 
 # Cette méthode permet de rendre les aplats sans éclairage, comme la matière Neon du jeu, et bien plus vite : la couleur de chaque
@@ -58,12 +59,20 @@ class Frame:
             scene = stage.reset(self.width * self.scale * self.fine, self.height * self.scale * self.fine)
             scene.render.film_transparent = True
             scene.render.image_settings.color_mode = "RGBA"
-            objects, _ = model.build(scene.collection, os.path.join(folder, "atlas.png"))
-            flat(scene, objects)
+            objects, materials = model.build(scene.collection, os.path.join(folder, "atlas.png"))
+            free = model.build_objects(scene.collection, materials)
+            flat(scene, {**objects, **free})
+            for obj in free.values():
+                obj.location.z = chud_objects.LIFT
             rig = RIG.armature(scene.collection, objects, "Chud")
             stage.camera(scene, 90, (0, self.width / 2 - self.root_x, self.height / 2 - self.root_y), self.height, elevation=0)
             for path, pose in missing:
-                RIG.apply(rig, pose)
+                # Un objet sans corps ({"object": nom}) se rend seul, son centre à LIFT au-dessus de l'origine
+                alone = pose.get("object")
+                for name, obj in {**objects, **free}.items():
+                    obj.hide_render = name != alone if alone else name in free
+                if not alone:
+                    RIG.apply(rig, pose)
                 stage.shoot(scene, path)
         return [self.read(path) for path in paths]
 

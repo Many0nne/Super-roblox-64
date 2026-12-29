@@ -40,7 +40,7 @@ class FlatRig(Rig):
         # `spin_tz`) pendant toute la rotation
         if g("spin_cz"):
             turn = Matrix.Translation(Vector((0, g("spin_ty", SPIN_AT[0]), g("spin_tz", SPIN_AT[1])))) @ rot("X", g("spin")).to_4x4() @ Matrix.Translation(Vector((0, -g("spin_cy"), -g("spin_cz"))))
-            for part in (*model.BODY, "Tear", "HeadBig", "Chair"):
+            for part in (*model.BODY, "Tear", "HeadBig", "Chair", "LineUp"):
                 world[part] = turn @ world[part]
 
     # Cette méthode permet de poser l'armature et de cacher les accessoires absents (os réduit à rien) lorsqu'on rend ou
@@ -52,11 +52,13 @@ class FlatRig(Rig):
             bone.scale = (1, 1, 1) if pose.get(prop + "_on", prop == "Tear" and self.tear) else (0.0001,) * 3
             if frame is not None:
                 bone.keyframe_insert("scale", frame=frame)
-        # La tête grossie prend la place de la tête
-        head = rig.pose.bones["Head"]
-        head.scale = (0.0001,) * 3 if pose.get("HeadBig_on") else (1, 1, 1)
-        if frame is not None:
-            head.keyframe_insert("scale", frame=frame)
+        # Une pièce redessinée (tête grossie, bras croisés) prend la place de celles du corps
+        hidden = {part for new, parts in model.REPLACED.items() if pose.get(new + "_on") for part in parts}
+        for part in sorted({part for parts in model.REPLACED.values() for part in parts}):
+            bone = rig.pose.bones[part]
+            bone.scale = (0.0001,) * 3 if part in hidden else (1, 1, 1)
+            if frame is not None:
+                bone.keyframe_insert("scale", frame=frame)
 
 
 RIG = FlatRig(model.JOINTS, model.SOLE, model.ROOT_Z)
@@ -72,6 +74,13 @@ def game_stats():
     with open(os.path.join(shared, "MovementConfig.luau"), encoding="utf-8") as file:
         stats["turnTime"] = float(re.search(r"TURN_TIME = ([\d.]+)", file.read()).group(1))
     return stats
+
+
+# Cette méthode permet de lire un réglage du moteur (nombre) dans son fichier de `src/shared` : pas de copie à tenir à jour.
+def engine_setting(module, name):
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared", module + ".luau")
+    with open(path, encoding="utf-8") as file:
+        return float(re.search(rf"^\s*{name} = ([\d.]+),", file.read(), re.M).group(1))
 
 
 # Prise en main. Longueurs du bras : épaule - coude, coude - milieu du poing (main dans le prolongement de l'avant-bras)

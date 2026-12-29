@@ -193,7 +193,7 @@ Quatre pistes, sur les principes de la référence d'animation (`docs/animations
 - **Noms provisoires :** `JumpBack` et `AirJumpBack` attendent le choix de piste dans le moteur (issue #67). Le moteur
   garde le regard en l'air depuis le 2026-12-29 (`docs/movement.md`, « Regard et saut arrière ») : le personnage recule bien.
 
-### Coups du Chud (issue #72, lot 1)
+### Coups du Chud (issue #72)
 
 Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les a pas encore jugées en jeu. Chaque coup sort
 **un** accessoire, gros et reconnaissable, en 3 ou 4 dessins. Durées et zones de frappe sont lues dans
@@ -205,8 +205,8 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 | `TiltForward` | clavier frappé comme une batte, touches qui sautent, puis trop lourd | vie devant l'écran | 14 · 14 · 12 | 10 | 69 % / 95 % |
 | `TiltUp` | écran plat ramassé puis hissé, tête renversée pour le suivre | vie devant l'écran | 6 · 13 · 7 | 8 | 84 % |
 | `TiltDown` | fil de souris fouetté au ras du sol | vie devant l'écran | 5 · 12 · 6 | 8 | 65 % |
-| `DashAttack` | il lance sa chaise, s'y jette à plat ventre, la tête en bélier, et finit par terre | vie devant l'écran | 6 · 16 · 7 · 5 | 10 | 61 %, puis 69 % |
-| `SmashUp` | courbe boursière verte qui jaillit, il la suit des yeux, puis retombe | « We're so back » | 10 · 19 · 9 · 5 | 14 | 62 % (78 % chargé) |
+| `DashAttack` | il lance sa chaise, s'y jette tête en avant, la chaise cabrée sur ses roulettes arrière, traits de vitesse, et finit par terre | vie devant l'écran | 6 · 16 · 7 · 5 | 10 | 61 %, puis 68 % |
+| `SmashUp` | courbe boursière verte, un éclair à trois segments planté dans ses mains, il la suit des yeux, puis retombe | « We're so back » | 10 · 19 · 9 · 5 | 14 | 67 % (79 % chargé) |
 | `SmashDown` | courbe rouge écrasée devant, puis derrière, et il reste assis | « It's over » | 8 · 4 · 16 · 16 | 12 | 69 % puis 65 % (66 % et 62 % chargé) |
 | `AirNeutral` | assis en tailleur sur sa chaise, un tour complet avec elle | vie devant l'écran | 3 · 6 × 2 · 6 · 6 | tourne | 39 % par dessin, 97 % balayés |
 | `AirForward` | coup de tête : armée loin derrière, puis énorme | la tête énorme | 7 · 12 · 4 · 4 | 8 | 66 % |
@@ -217,8 +217,8 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 
 - **L'impact apparaît au premier tick actif** et reste figé 8 à 15 images après la fenêtre active. Exception : le direct n'a que
   9 images de récupération, il tient 5 images et en garde 4 pour son retour.
-- **Zones secondaires non couvertes :** celles du début de `TiltUp` (20 %) et de `SmashUp` (9 %), placées devant le personnage
-  pendant deux ticks. Le dessin va droit vers le haut ; à revoir avec le kit propre au Chud.
+- **Zones secondaires :** celles du début de `TiltUp` (20 %) et de `SmashUp` (42 %), placées devant le personnage pendant deux
+  ticks, restent peu couvertes. Le dessin va droit vers le haut ; à revoir avec le kit propre au Chud.
 - **Aériens :** ils finissent sur le premier dessin de `Fall`, comme les sauts.
 - **Charges** (`SmashUpCharge`, `SmashDownCharge`) : même cadence et même dosage que le smash avant (`EFFORT`, `DOSAGE`). La
   courbe verte grandit devant lui, la rouge lui pèse dans le dos ; surface 1,0 / 1,7 / 2,9 / 4,1 studs² aux ticks 0, 15, 30, 45.
@@ -226,8 +226,53 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 - **Coup de tête :** `HeadBig` est la même tête, 1,36 fois plus grande, qui remplace `Head` pour ce seul dessin.
 - **« 29 » se lit dans les deux sens :** le personnage est son propre miroir, un chiffre s'y lirait à l'envers. Les chiffres sont
   peints face par face (`Canvas.plate(…, side=…)`) sur des bougies au contour symétrique.
-- **Impacts deux à deux :** les plus proches sont `TiltUp` et `SmashUp`, qui diffèrent encore de 40 % de silhouette ; la couleur
-  et la pointe de flèche les séparent.
+- **Impacts deux à deux :** 48 % de silhouette différente au moins (`TiltDown` et `SmashDown`), 50 % entre `TiltUp` et `SmashUp`.
+- **Pistes rejetées (2026-12-29) :** un smash haut en « M » dont le départ passait derrière la tête, illisible en noir ; une ruée
+  à plat sur la chaise, qui avait l'air couchée et non lancée.
+
+### Spéciaux, prises, défense, coups reçus et rebord (issue #72)
+
+À l'état de proposition, comme les coups. Pistes dans `chud_states.py` ; une piste porte le nom de l'état du moteur
+(`Fighter.States`) ou de l'emplacement du kit. Durées lues dans `Moves.luau`, `DefenseConfig`, `ShieldConfig` et `LedgeConfig`,
+contrôlées à la fabrication.
+
+| Piste | Ce qu'il fait | Images | Dessins |
+|---|---|---|---|
+| `SpecialNeutral` | **Truth Nuke** : boîtier sur la paume, il écrase le bouton rouge du poing et regarde partir la bombe | 14 · 12 · 10 | 3 |
+| `SpecialUp`, `Helpless` | **Chuddha** : en tailleur, halo doré, il s'élève d'un coup puis plane, imperturbable | 4 · 12 · 18, puis boucle de 48 | 3, puis 4 |
+| `CounterStance` | **« Nothing ever happens »** : bras croisés, planté | 5 · 24 · 14, provisoire | 3 |
+| `CounterHit` | il encaisse, puis une pichenette énorme | 4 · 14 · 8, provisoire | 3 |
+| `Grab` | la canne à pêche, l'hameçon part à courte portée | 6 · 14 · 16 | 3 |
+| `Hold`, `Pummel` | la canne plie, il retient de tout son poids ; coup sec de moulinet | boucle de 44 ; 4 · 5 · 6 | 4 ; 3 |
+| `ThrowForward`, `ThrowBack` | lancer de canne devant ; grand lancer par-dessus la tête | 10 · 9 · 10 ; 12 · 11 · 10 | 3 ; 3 |
+| `Held` | pendu par le devant du t-shirt, tête en arrière, il se balance autour de l'hameçon | boucle de 34 | 4 |
+| `GrabRelease` | il part à reculons, puis se rattrape | 6 · 8 | 2 |
+| `Shield`, `ShieldStun`, `ShieldDrop` | accroupi, les deux bras refermés sur la tête ; il s'écrase ; il se relève | 3 puis tenu ; 5 · 5 ; 4 · 4 | 2 ; 2 ; 2 |
+| `ShieldBreak` | sonné, la tête tourne en rond, une larme | boucle de 36 | 4 |
+| `Roll` | il se tasse, un tour en boule vers l'arrière, se déplie | 4 · 14 · 12 | 9 |
+| `AirDodge`, `DodgeLand` | plié en arrière pour laisser passer le coup ; sur les fesses, appuyé sur ses mains | 3 · 24 · 8 · 7 ; 3 · 7 | 4 ; 2 |
+| `HitLight`, `HitHeavy` | la tête part d'abord, le corps suit ; une larme sur le gros | 3 · 5 · 4 ; 4 · 12 · 8 | 3 ; 3 |
+| `Tumble`, `Stunned` | il tournoie, membres écartés ; plié en deux, il hoquette, une larme | boucles de 24 et 30 | 6 ; 4 |
+| `AttackLand` | à quatre pattes, puis il se relève ; le moteur coupe selon le coup | 5 · 9 | 2 |
+| `LedgeCatch`, `LedgeHang` | accroché, puis pendu par les mains, la tête dépasse à peine | 6 ; boucle de 48 | 1 ; 4 |
+| `LedgeClimb`, `LedgeRoll`, `LedgeJump` | hissé, à plat ventre sur le bord, puis à genoux, en boule, ou d'un coup sur les mains | 30 ; 46 ; 6 | 4 ; 10 ; 2 |
+
+- **`HitLight` et `HitHeavy` ne sont pas des états :** le moteur nomme `Tumble` (en l'air) ou `Stunned` (au sol) tout coup reçu. Ce
+  sont des pistes d'entrée, choisies selon l'étourdissement (22 ticks ou moins dans l'essai : petit coup). En l'air, le gros
+  coup joue ses 16 premières images, puis il tournoie.
+- **La roulade va toujours vers l'arrière :** le moteur le retourne dès la première image (`beginMove` avec le regard opposé).
+- **La proie est à 2 studs, et les têtes en font plus de deux :** pendue tête en avant, elle disparaissait derrière celle du
+  teneur. Tête en arrière, les deux visages se voient. `taut` fait arriver le fil sur la proie quelle que soit la pose.
+- **Rebord :** mains 4,6 studs au-dessus des pieds, bord à 0,5 stud devant (`EDGE`, `EDGE_Y`). Avant l'attaque, la montée se joue
+  en 20 images au lieu de 30.
+- **Accroupis distincts en noir :** bouclier, boule, réceptions diffèrent d'au moins 50 % deux à deux. Le bouclier tient dans
+  2,82 studs, pour une bulle de 3,3 quand la réserve est pleine ; il en dépasse quand elle est presque vide.
+- **Larme :** effondrement du smash avant, `ShieldBreak`, `HitHeavy`, `Stunned`, nulle part ailleurs.
+
+**La bombe et son explosion** (`chud_objects.py`, `ChudNuke.fbx`) n'ont pas d'os : chaque dessin est une pièce centrée sur
+l'origine. Bombe de 2,2 × 1 studs ; explosion en 6 dessins (3 · 4 · 6 · 16 · 9 · 7 images) dans le rayon de 3,5 studs du kit.
+Seul le rendu dure, le coup touche au premier tick. Le titre « TRUTH NUKE » est peint face par face sur un bandeau noir, comme
+« 29 ». Ce sont les deux seuls textes permis.
 
 ### Accessoires des coups
 
@@ -239,6 +284,8 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 - **Pas plus loin que la zone de frappe :** un accessoire qui dépasse nettement ment sur la portée (la souris du premier essai
   allait 1 stud trop loin).
 - **Une couleur au plus**, quand elle sert à reconnaître l'objet : écran bleu, courbes verte et rouge, flammes orange.
+- **Pièce redessinée** (`REPLACED`, `chud_model.py`) : tête grossie, main géante, bras croisés remplacent des pièces du corps le temps
+  d'un dessin. Des bras croisés ne se lisent pas avec les bras articulés, vus de profil : il fallait un dessin à eux.
 - **Une pièce par palier de charge** (`CHARGED`) : elle se montre de `from` à `until` ticks. Dans le `.blend`, un dessin de frappe
   montre toutes les tailles à la fois ; le jeu et les rendus n'en gardent qu'une (`at_charge`).
 
@@ -252,13 +299,17 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 "$B" -b --factory-startup -P tools/blender/reel_chud.py -- references/chud parcours sauts planches walk  # déplacements avec trajectoire
 "$B" -b --factory-startup -P tools/blender/reel_attacks.py -- references/chud impacts TiltUp video:TiltUp  # tous les impacts, une planche, une vidéo
 "$B" -b --factory-startup -P tools/blender/reel_attacks.py -- references/chud attaques  # les vidéos déjà montées, à la suite
+"$B" -b --factory-startup -P tools/blender/reel_attacks.py -- references/chud --serre objets Roll Hold  # planches cadrées de près
+"$B" -b --factory-startup -P tools/blender/reel_states.py -- references/chud nuke shield lot2  # situations, puis toutes à la suite
+"$B" -b --factory-startup --python-exit-code 1 -P tools/blender/slim_fbx.py -- assets/characters/Chud/Chud  # .fbx comparé au .blend
 ```
 
 `lineart.py` : outils de dessin (courbes, traits, contours, feuilles) ; `chud_model.py` : pièces du corps et jetons ;
 `chud_props.py` : accessoires des coups ; `chud_rig.py` : squelette plat, prise en main, poses communes ; `chud_anims.py` :
-déplacements et smash avant ; `chud_attacks.py` : les autres coups ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si
+déplacements et smash avant ; `chud_attacks.py` : les autres coups ; `chud_states.py` : spéciaux, prises, défense, coups reçus,
+rebord ; `chud_objects.py` : bombe et explosion ; `slim_fbx.py` : export allégé et son contrôle ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si
 une limite est dépassée) ; `sheet_chud.py` : rendus ; `chud_sprites.py` : dessins sur fond transparent, gardés un par un dans le
-dossier temporaire du système ; `reel_attacks.py` : planches et vidéos des coups, zone de frappe et mannequin compris. Les dessins
+dossier temporaire du système ; `reel_attacks.py` : planches, et vidéos des coups ; `reel_states.py` : vidéos des autres pistes en situation ; `chud_scene.py` : leur décor commun. Les dessins
 de `chud_sprites.py` sont rendus par Workbench en couleurs plates : dix fois plus vite qu'avec l'éclairage, et plus près du jeu.
 `reel_chud.py` : vidéos des déplacements. Il suit les étapes de `Shared.Movement` sur un sol plat, avec les valeurs lues dans
 `Characters/Novice`, et retrouve celles du jeu (départ 42,23 studs/s, saut haut 17,72 studs) ; chaque dessin est rendu une
@@ -289,7 +340,7 @@ poste limite.
 |---|---|---|
 | Hauteur / épaisseur totale | 5,36 / 0,53 stud | 5,0 à 5,5 / 0,55 |
 | Triangles du corps, tête A / tête B | 5 048 / 5 560 | 6 000 (plus que les 2 500 visés : chaque trait est un volume) |
-| Triangles des accessoires | 13 988, dont 3 412 pour les jetons et la larme ; un seul coup à la fois en montre | aucune |
+| Triangles des accessoires | 19 248, dont 3 412 pour les jetons et la larme ; peu se montrent à la fois | aucune |
 | Endroits où un aplat clair touche le fond sans trait, toutes poses, des deux côtés | 0 | 0 |
 | `Idle` | 86 images, 4 dessins : garde 28, épaules qui tombent 8, tête basse 36, soupir 14 | 3 ou 4 dessins, 72 à 96 images |
 | `Run` | 18 images, 8 dessins, `groundSpeed` 24 | 8 dessins |
@@ -329,6 +380,12 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 
 ### Pièges
 
+- **Poids du `.fbx` :** ce sont les pistes qui pèsent, pas les triangles. L'exporteur de Blender écrit chaque os à chaque image ;
+  avec une cinquantaine d'accessoires presque tous cachés, 32 pistes faisaient 14,2 Mo dont 11,2 d'animation. `slim_fbx.py`
+  n'écrit que ce qui change ou diffère du repos : 31,6 Mo avec l'ancien export pour les 61 pistes, 11,5 avec celui-ci. Écart nul au réimport.
+- **Comparer des pistes dans Blender :** en changeant d'action, un canal absent garde la valeur de la piste d'avant. Remettre le
+  squelette au repos entre deux pistes (`slim_fbx.rest`), sinon on croit à une erreur d'export.
+- **Code de sortie de Blender :** il vaut 0 même quand le script plante. Ajouter `--python-exit-code 1`.
 - **Interpolation constante :** les pistes ne valent que sans interpolation. L'export `.fbx` échantillonne à chaque image ;
   à l'import, garder des clés `Constant`, sinon la saccade se brouille.
 - **Ombres :** les feuilles, à un centième de stud, s'ombrent entre elles. Les rendus coupent les ombres portées

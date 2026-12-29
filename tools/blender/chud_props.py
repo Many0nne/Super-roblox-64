@@ -3,11 +3,14 @@
 # la placent (chud_rig.py, « grip »). Règles : docs/characters.md, « Accessoires des coups ».
 import math
 
-from lineart import disc, grow, ribbon, smooth
+from lineart import disc, grow, limb, ribbon, smooth
 
 # Demi-épaisseurs des feuilles : devant le buste, derrière la tête (le visage reste dégagé), la jambe proche et les bras (les
 # mains tiennent l'objet)
-LAYERS = {"rim": 0.040, "ink": 0.045, "fill": 0.052, "mark": 0.059, "core": 0.066, "over": 0.073, "top": 0.080}
+LAYERS = {"rim": 0.040, "ink": 0.045, "fill": 0.052, "mark": 0.059, "core": 0.066, "over": 0.073, "top": 0.080, "peak": 0.087}
+
+# Devant les deux bras : ce qui remplace les avant-bras (bras croisés)
+FRONT = {"rim": 0.268, "ink": 0.272, "fill": 0.279, "mark": 0.286, "core": 0.293, "over": 0.300, "top": 0.307, "peak": 0.314}
 
 LINE, RIM = 0.095, 0.050
 
@@ -16,8 +19,8 @@ class Canvas:
     """Une pièce dessinée autour de son origine : u vers l'avant, v vers le haut."""
 
     # Cette méthode permet de dessiner autour de l'origine lorsque la pièce est accrochée ailleurs (`base` : son pivot).
-    def __init__(self, part, base):
-        self.part, self.base = part, base
+    def __init__(self, part, base, layers=LAYERS):
+        self.part, self.base, self.layers = part, base, layers
 
     # Cette méthode permet de placer des points du dessin dans le repère de la pièce.
     def at(self, points):
@@ -25,7 +28,7 @@ class Canvas:
 
     # Cette méthode permet de poser une feuille ; `side` (1 droite, -1 gauche) ne la montre que d'un côté.
     def plate(self, points, layer, color, side=0):
-        half = LAYERS[layer]
+        half = self.layers[layer]
         x = self.part.pivot.x
         span = tuple(sorted((x + side * half, x + side * (half - 0.006)))) if side else None
         self.part.plate(self.at(points), half, color, span=span)
@@ -274,6 +277,89 @@ def speed(c):
         cord(c, [(u, v), (u - length / 2, v), (u - length, v)], 0.10)
 
 
+# --- Spéciaux ---------------------------------------------------------------------------------------------------------------
+
+# Cette méthode permet de dessiner le boîtier au gros bouton rouge (origine : le dessous, dans la paume). `high` : ce qui dépasse
+# du bouton, presque rien quand il est enfoncé.
+def button(c, high):
+    dome = [(0.52 * math.cos(math.pi * k / 10), 0.74 + high * math.sin(math.pi * k / 10)) for k in range(11)]
+    c.shape(dome, "red", line=0.10)
+    c.shape(rounded(0, 0.70, 1.30, 0.22, 0.08, 2), "paper", ink="mark", fill="core", line=0.09)
+    c.shape(rounded(0, 0.32, 1.56, 0.64, 0.10, 2))
+    for u in (-0.56, 0.56):
+        c.plate(disc((u, 0.32), 0.06, 8), "mark", "ink")
+    c.plate(rounded(0, 0.30, 0.62, 0.10, 0.04, 1), "mark", "ink")
+
+
+# Halo doré, un simple disque derrière la tête (origine : son centre).
+def halo(c):
+    c.shape(disc((0, 0), 1.72, 28), "gold", line=0.10)
+    c.plate(disc((0, 0), 1.44, 26), "mark", "ink")
+    c.plate(disc((0, 0), 1.38, 26), "core", "gold")
+
+
+# Bras croisés, vus de profil : deux avant-bras l'un sur l'autre en travers de la poitrine, une main qui dépasse de chaque côté
+# (origine : le milieu du croisement).
+def folded(c):
+    c.shape(limb((0.50, 0.20), 0.17, (0.36, 0.34), 0.15), line=0.085)
+    c.shape(limb((-0.46, -0.16), 0.20, (0.44, 0.16), 0.17), ink="mark", fill="core", line=0.085)
+    c.shape(limb((0.52, -0.18), 0.20, (-0.36, 0.14), 0.17), ink="over", fill="top", line=0.085)
+    hand = smooth([(-0.24, 0.30), (-0.44, 0.36), (-0.62, 0.28), (-0.62, 0.10), (-0.44, 0.0), (-0.26, 0.02)], closed=True, per=2)
+    c.shape(hand, ink="over", fill="top", line=0.085)
+    c.stroke([(-0.60, 0.18), (-0.44, 0.18)], 0.05, "peak", per=1)
+
+
+# Main géante (origine : le poignet). `out` : l'index est parti ; sinon il est retenu par le pouce, prêt à claquer.
+def giant_hand(c, out):
+    if out:
+        c.shape(limb((0.80, 0.24), 0.29, (2.20, 0.42), 0.25), line=0.11)
+    palm = smooth([(-0.10, -0.24), (0.10, -0.66), (0.66, -0.80), (1.12, -0.56), (1.24, 0.0), (1.10, 0.52), (0.60, 0.70), (0.12, 0.54), (-0.10, 0.22)], closed=True, per=3)
+    c.shape(palm, ink="ink" if not out else "mark", fill="fill" if not out else "core", line=0.11)
+    layer = "over" if out else "mark"
+    for v in (-0.36, -0.06):
+        c.stroke([(1.16, v), (0.86, v - 0.02), (0.66, v + 0.02)], 0.075, layer)
+    if out:
+        c.stroke([(0.30, 0.40), (0.62, 0.22), (0.70, -0.06)], 0.075, layer)
+        for a in (-24, 6, 36):
+            s = [(2.62 * math.cos(math.radians(a * 0.5 + 10)), 0.42 + 2.62 * math.sin(math.radians(a * 0.5 + 2)) * 0.8)]
+            c.stroke([s[0], (s[0][0] + 0.44 * math.cos(math.radians(a)), s[0][1] + 0.44 * math.sin(math.radians(a)))], 0.09, "ink", per=1)
+    else:
+        # Index replié en arc, le bout coincé sous le pouce
+        c.shape(limb((0.92, 0.50), 0.27, (1.56, 0.62), 0.25), ink="mark", fill="core", line=0.10)
+        c.shape(limb((1.56, 0.62), 0.25, (1.40, 0.10), 0.22), ink="mark", fill="core", line=0.10)
+        c.shape(limb((0.52, -0.06), 0.24, (1.22, 0.02), 0.22), ink="over", fill="top", line=0.10)
+
+
+# --- Canne à pêche ----------------------------------------------------------------------------------------------------------
+
+# Cette méthode permet de dessiner une canne le long d'une courbe (origine : la poignée) : liège, moulinet, scion effilé.
+def rod(c, line):
+    line = smooth(line, per=5)
+    c.plate(ribbon(line, [0.30, 0.24, 0.18, 0.15], 0, 0), "rim", "rim")
+    c.plate(ribbon(line, [0.19, 0.14, 0.09, 0.06], 0, 0.03), "ink", "ink")
+    c.shape(rounded(-0.02, 0.0, 0.86, 0.26, 0.10, 2), line=0.08)
+    c.shape(disc((0.56, -0.24), 0.25, 14), ink="mark", fill="core", line=0.09)
+    c.plate(disc((0.56, -0.24), 0.07, 8), "over", "ink")
+    c.stroke([(0.56, -0.24), (0.74, -0.44)], 0.08, "over", per=1)
+
+
+# Bout de la canne droite et de la canne pliée, dans leur repère : le fil part de là
+TIP, BENT_TIP = (2.62, 0.0), (2.02, -0.98)
+# Longueur du fil tendu vers la proie
+TAUT = 1.30
+
+
+# Cette méthode permet de tracer le fil et son hameçon (origine : le bout de la canne) ; `hook` : la courbure de l'hameçon.
+def line_to(c, line, size=0.34, hook=True):
+    c.stroke(line, 0.075, "ink", per=5)
+    if hook:
+        u, v = line[-1]
+        bend = [(u, v), (u, v - size), (u - size * 0.32, v - size * 1.45), (u - size * 0.90, v - size * 1.30), (u - size * 1.0, v - size * 0.72)]
+        c.plate(ribbon(smooth(bend, per=4), 0.22, 0, 0), "rim", "rim")
+        c.stroke(bend, 0.12, "ink")
+        c.plate([(u - size * 1.0 - 0.13, v - size * 0.80), (u - size * 1.0 + 0.13, v - size * 0.80), (u - size * 1.0 + 0.02, v - size * 0.36)], "ink", "ink")
+
+
 # Pièce -> dessin. Toutes attachées à la racine.
 DRAWN = {
     "Mouse": mouse,
@@ -297,9 +383,23 @@ DRAWN = {
     "Cake": cake,
     "Coal": coal,
     "Speed": speed,
+    "Button": lambda c: button(c, 0.46),
+    "ButtonDown": lambda c: button(c, 0.10),
+    "Halo": halo,
+    "Folded": folded,
+    "FlickReady": lambda c: giant_hand(c, False),
+    "Flick": lambda c: giant_hand(c, True),
+    "Rod": lambda c: rod(c, [(-0.40, 0.0), (0.60, 0.0), (1.60, 0.0), TIP]),
+    "RodBent": lambda c: rod(c, [(-0.40, 0.0), (0.60, 0.02), (1.44, -0.22), (1.90, -0.62), BENT_TIP]),
+    # Le fil : pendant, lancé, tendu vers la proie, envolé après une projection ; et le bout de fil qui tient la proie
+    "LineHang": lambda c: line_to(c, [(0.0, 0.0), (0.05, -0.45), (0.0, -0.90)]),
+    "LineCast": lambda c: line_to(c, [(0.0, 0.0), (0.46, -0.30), (0.62, -0.92), (0.56, -1.60)], 0.46),
+    "LineTaut": lambda c: line_to(c, [(0.0, 0.0), (0.0, -TAUT / 2), (0.0, -TAUT)], 0.40),
+    "LineFly": lambda c: line_to(c, [(0.0, 0.0), (0.50, 0.40), (1.10, 0.30), (1.60, 0.70)], 0.40),
+    "LineUp": lambda c: line_to(c, [(0.0, 1.00), (0.02, 0.50), (0.0, 0.0)], 0.40),
 }
 
 
 # Cette méthode permet de dessiner un accessoire lorsque le modèle est construit. `base` : pivot de la pièce (avance, hauteur).
 def draw(part, name, base):
-    DRAWN[name](Canvas(part, base))
+    DRAWN[name](Canvas(part, base, FRONT if name == "Folded" else LAYERS))

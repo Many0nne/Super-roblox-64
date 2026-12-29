@@ -15,6 +15,9 @@ sys.path.insert(0, HERE)
 import chud_anims as anims
 import chud_attacks as attacks
 import chud_model as model
+import chud_objects as things
+import chud_states as states
+import slim_fbx
 
 args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 VERSION = args.pop(args.index("--tete") + 1) if "--tete" in args else "A"
@@ -32,10 +35,12 @@ STATS = anims.game_stats()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.fps = 60
-objects, _ = model.build(scene.collection, os.path.join(OUT if WRITE else bpy.app.tempdir, "Chud.png"), VERSION)
+objects, materials = model.build(scene.collection, os.path.join(OUT if WRITE else bpy.app.tempdir, "Chud.png"), VERSION)
 bpy.context.view_layer.update()
 shape = model.report(objects)
 rig = anims.RIG.armature(scene.collection, objects, "Chud")
+free = model.build_objects(scene.collection, materials)
+shapes = {**objects, **free}
 rig.animation_data_create()
 
 # Une image clé par changement de pose, sans interpolation ; une boucle finit sur une copie de sa première image
@@ -70,7 +75,7 @@ def show(name):
 
 # Cette méthode permet de lire les triangles d'une pièce vus d'un côté : sommets et nature (1 noir, 2 clair, 3 filet).
 def flat_faces(name, side):
-    mesh = objects[name].data
+    mesh = shapes[name].data
     uv = mesh.uv_layers[0].data
     # Nature lue dans la case de texture de chaque face, qui suit l'ordre de COLORS
     order = list(model.COLORS)
@@ -84,10 +89,10 @@ def flat_faces(name, side):
     return result
 
 
-FACES = {(name, side): flat_faces(name, side) for name in objects for side in (1, -1)}
+FACES = {(name, side): flat_faces(name, side) for name in shapes for side in (1, -1)}
 # Les mêmes, en tableaux : sommets de chaque triangle, et sa nature
 TRIANGLES = {key: (np.array([corners for corners, _ in faces]), [nature for _, nature in faces]) for key, faces in FACES.items()}
-CORNERS = {name: np.array([[*v.co, 1] for v in obj.data.vertices]) for name, obj in objects.items()}
+CORNERS = {name: np.array([[*v.co, 1] for v in obj.data.vertices]) for name, obj in shapes.items()}
 STEP = 0.02
 Y0, Z0, COLS, ROWS = -6.0, -2.8, 620, 600
 
@@ -202,7 +207,7 @@ def reach_of(kind):
 
 # Pistes jouées en l'air, et piste dont chacune suit la durée
 JUMPS = {"Jump": "Jump", "JumpBack": "Jump", "AirJump": "AirJump", "AirJumpBack": "AirJump"}
-AIRBORNE = (*JUMPS, "Fall", "FastFall", *(name for name in attacks.STRIKES if attacks.MOVES[name]["air"]))
+AIRBORNE = (*JUMPS, "Fall", "FastFall", *(name for name in attacks.STRIKES if attacks.MOVES[name]["air"]), *states.OFF_GROUND)
 # Accessoires qui cachent ou complètent le dessin du corps
 EXTRAS = [part for part in model.JOINTS if part not in model.BODY and part != "Tear"]
 
@@ -226,7 +231,7 @@ for name in anims.TRACKS:
                 tilt = max(tilt, abs(rig.pose.bones[part].matrix.to_3x3().col[0].x - 1))
         # Rien ne s'enfonce dans le sol, sauf les pistes en l'air, où il n'y en a pas
         if name not in AIRBORNE:
-            for part in (*model.BODY, *(EXTRAS if name in attacks.TRACKS else ())):
+            for part in (*model.BODY, *(EXTRAS if name in attacks.TRACKS or name in states.TRACKS else ())):
                 bone = rig.pose.bones[part]
                 if bone.scale.x < 0.5:
                     continue
@@ -238,7 +243,7 @@ for name in anims.TRACKS:
                 crossed = max(crossed, int((a & b).sum()))
         for side in (1, -1):
             under = raster((*model.BODY, "Tear"), side, layers=True)
-            count = 0 if pose.get("HeadBig_on") else open_outline(under[1])
+            count = 0 if any(pose.get(new + "_on") for new in model.REPLACED) else open_outline(under[1])
             full = under[1]
             if props:
                 full = raster([part for part in (charged(anims.CHARGE_MAX) if name in attacks.CHARGES else EXTRAS) if part in EXTRAS], side, under)
@@ -448,6 +453,30 @@ def covers(name):
     return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())
 
 
+# Rotations : la tête tourne de 60 degrés au plus d'un dessin au suivant, toujours dans le même sens
+whirls = {}
+for name in ("AirNeutral", "Roll", "LedgeRoll", "Tumble"):
+    angles = [pose["spin"] for _, pose in anims.TRACKS[name] if "spin" in pose]
+    whirls[name] = [b - a for a, b in zip(angles, angles[1:])]
+# Accroupis : bouclier, boule de la roulade et réceptions, comparés deux à deux dans leurs pires dessins
+CROUCHES = {"Shield": [1], "Roll": [i for i, (_, pose) in enumerate(anims.TRACKS["Roll"]) if "spin" in pose], "Land": [0, 1], "DodgeLand": [0, 1], "AttackLand": [0, 1]}
+crouches = {f"{a} / {b}": min(change((a, i), (b, j)) for i in CROUCHES[a] for j in CROUCHES[b]) for k, a in enumerate(CROUCHES) for b in list(CROUCHES)[k + 1 :]}
+# Bouclier : distance du dessin au centre de la bulle, comparée à son plus grand rayon
+rows_in, cols_in = np.nonzero(ink["Shield", 1])
+bubble = round(float(np.sqrt((Y0 + cols_in * STEP) ** 2 + (Z0 + rows_in * STEP - 2.6) ** 2).max()), 2)
+
+# Objets sans corps : contour fermé des deux côtés, maillages fermés, et part du rayon de l'explosion remplie dessin par dessin
+lifted = np.eye(4)
+lifted[2, 3] = things.LIFT
+bodiless = {}
+for name in free:
+    kinds = [trace({name: lifted}, side, None)[1] for side in (1, -1)]
+    edges = {}
+    for face in free[name].data.polygons:
+        for edge in face.edge_keys:
+            edges[edge] = edges.get(edge, 0) + 1
+    bodiless[name] = {"triangles": len(free[name].data.polygons), "holes": sum(open_outline(kind) for kind in kinds), "openEdges": sum(1 for n in edges.values() if n != 2), "filled": covered(kinds[0], (0, things.LIFT, things.BLAST_R))}
+
 # Impacts deux à deux : la part de silhouette qui diffère dit si deux coups se confondent
 IMPACT_AT = {name: 1 for name in (*attacks.STRIKES, "SmashForward")}
 alike = {f"{a} / {b}": change((a, 1), (b, 1)) for i, a in enumerate(IMPACT_AT) for b in list(IMPACT_AT)[i + 1 :]}
@@ -463,6 +492,12 @@ CHECKS = {
     **{f"{name} : zone de frappe couverte à 60 %": covers(name) for name in attacks.STRIKES},
     **{f"{name} : 25 % de silhouette changée à chaque dessin": min(c for key, value in changes.items() if name in key.replace(" sans charge", "").split(" -> ") for c in (value if isinstance(value, list) else [value])) >= 0.25 for name in attacks.STRIKES},
     "coups en l'air : finis sur le premier dessin de la chute": all(anims.TRACKS[name][-1][1] == anims.FALLING[0] for name in attacks.STRIKES if attacks.MOVES[name]["air"]),
+    **{f"{name} : durée du kit": tracks[name]["frames"] == states.kit_length(name) for name in states.FROM_KIT},
+    **{f"{name} : durée du moteur": tracks[name]["frames"] == anims.engine_setting(*setting) for name, setting in states.FROM_ENGINE.items()},
+    "rotations : 60 degrés au plus, toujours dans le même sens": all(0 < step <= 60 for steps in whirls.values() for step in steps) or all(abs(step) <= 60 and step * steps[0] > 0 for steps in whirls.values() for step in steps),
+    "bouclier, roulade et réceptions : 40 % de silhouette différente au moins": min(crouches.values()) >= 0.40,
+    "objets : contours et maillages fermés": not any(one["holes"] or one["openEdges"] for one in bodiless.values()),
+    "bouclier : il tient dans la bulle pleine (3,3 studs)": bubble <= 3.3,
     "impacts : deux coups diffèrent d'au moins 40 % de silhouette": closest[0][1] >= 0.40,
     "hauteur entre 5 et 5,5 studs": 5.0 <= shape["height"] <= 5.5,
     "épaisseur de 0,55 stud au plus": shape["thickness"] <= 0.55,
@@ -485,7 +520,7 @@ CHECKS = {
     "saltos : 2,8 studs balayés au plus": all(e["sweep"] <= 2.8 for e in spins.values() if "turns" in e),
     # Retour au repos : chaque dessin de la transition mène au suivant, sans saut plus grand que celui qu'on évite
     "réception et freinage : retour au repos progressif": all(max(path) < direct for path, direct in returns.values()),
-    "larme : seulement dans l'effondrement": [i for i, (_, pose) in enumerate(anims.TRACKS["SmashForward"]) if pose.get("Tear_on")] == [len(anims.TRACKS["SmashForward"]) - 1] and not anims.RIG.tear and not any(pose.get("Tear_on") for name in anims.TRACKS if name != "SmashForward" for _, pose in anims.TRACKS[name]),
+    "larme : seulement dans l'effondrement et les états prévus": [i for i, (_, pose) in enumerate(anims.TRACKS["SmashForward"]) if pose.get("Tear_on")] == [len(anims.TRACKS["SmashForward"]) - 1] and not anims.RIG.tear and not any(pose.get("Tear_on") for name in anims.TRACKS if name != "SmashForward" and name not in states.TEARS for _, pose in anims.TRACKS[name]),
     "impact : plus grande extension de la piste": all(impact[k]["extent"][1] >= max(r[k]["extent"][1] for r in rows) for k in ("full", "quick")),
     "impact : silhouette jusqu'à 4,7 studs devant": min(impact[k]["extent"][1] for k in ("full", "quick")) >= 4.7,
     "armement : corps 0,9 stud plus en arrière qu'à l'impact": impact["body"][0] - wind["body"][0] >= 0.9,
@@ -499,7 +534,7 @@ CHECKS = {
     "jambes à portée": not any(t["overReach"] for t in tracks.values()),
     "jetons d'un même plan sans recouvrement": crossed <= 3,
 }
-print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "lowestByTrack": {name: round(low, 3) for name, low in lowest.items()}, "changes": changes, "airborne": airborne, "spins": spins, "returns": returns, "strikes": strikes, "closestImpacts": closest, "clips": tracks}, ensure_ascii=False))
+print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "lowestByTrack": {name: round(low, 3) for name, low in lowest.items()}, "changes": changes, "airborne": airborne, "spins": spins, "returns": returns, "strikes": strikes, "closestImpacts": closest, "crouches": crouches, "whirls": whirls, "shieldReach": bubble, "objects": bodiless, "clips": tracks}, ensure_ascii=False))
 
 if WRITE:
     # Cette méthode permet de donner une position (repère Blender) dans le repère de Roblox lorsqu'on écrit les pivots.
@@ -517,18 +552,27 @@ if WRITE:
         "fistCenterFromWrist": roblox(model.FIST_CENTER),
         "joints": {},
         "props": {
-            "comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses images (première, dernière). chargeLevels : pièce visible à partir de fromTick ticks de charge (et avant untilTick, s'il est donné), pendant la charge et jusqu'à la fin de la frappe. HeadBig remplace Head.",
+            "comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses intervalles d'images (première, dernière). chargeLevels : pièce visible à partir de fromTick ticks de charge (et avant untilTick, s'il est donné), pendant la charge et jusqu'à la fin de la frappe. replaces : pièces du corps cachées quand la pièce redessinée se montre. leads : piste jouée à l'entrée d'un état, selon celui d'avant (* : n'importe lequel).",
             "chargeLevels": [{"fromTick": tick, "part": prop} for tick, prop in anims.LEVELS] + [{"fromTick": start, "untilTick": until, "part": prop} for prop, (start, until) in attacks.CHARGED.items()],
             "visible": {prop: {} for prop in model.PROPS},
         },
+        "objects": {
+            "comment": "Pièces sans corps (ChudNuke.fbx), centrées sur l'origine : la bombe en vol (NukeBomb), puis son explosion, un dessin après l'autre (images), et le titre au-dessus de son centre pendant les images données.",
+            "bomb": "NukeBomb",
+            "blast": [{"part": drawing, "frames": ticks} for ticks, drawing in things.BLAST],
+            "title": {"part": "NukeTitle", "above": things.TITLE_AT, "frames": list(things.TITLE_SHOWN)},
+        },
+        "leads": anims.LEADS,
+        "replaces": {new: list(parts) for new, parts in model.REPLACED.items()},
     }
     for name in anims.TRACKS:
         clip = anims.clip(name)
         for prop in model.PROPS:
             shown = [i for i, pose in enumerate(clip) if pose.get(prop + "_on")]
+            # Débuts et fins de chaque suite d'images où la pièce se montre
+            starts, ends = [i for i in shown if i - 1 not in shown], [i for i in shown if i + 1 not in shown]
             if shown:
-                assert shown == list(range(shown[0], shown[-1] + 1)), (name, prop)
-                data["props"]["visible"][prop][name] = [shown[0], shown[-1]]
+                data["props"]["visible"][prop][name] = [list(span) for span in zip(starts, ends)]
     root = Vector((0, 0, model.ROOT_Z))
     for part, (joint, parent, pivot) in model.JOINTS.items():
         corners = [v.co for v in objects[part].data.vertices]
@@ -544,20 +588,11 @@ if WRITE:
         material.use_fake_user = True
     bpy.data.images["Chud"].filepath = "//Chud.png"
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "Chud.blend"), compress=True)
+    slim_fbx.export(os.path.join(OUT, "Chud.fbx"), rig, objects.values())
+    # Objets sans corps : leur propre fichier, chaque dessin centré sur l'origine
     for obj in scene.objects:
-        obj.select_set(True)
-    bpy.ops.export_scene.fbx(
-        filepath=os.path.join(OUT, "Chud.fbx"),
-        use_selection=True,
-        object_types={"ARMATURE", "MESH"},
-        mesh_smooth_type="FACE",
-        add_leaf_bones=False,
-        bake_anim_use_nla_strips=False,
-        bake_anim_use_all_actions=True,
-        bake_anim_simplify_factor=0,
-        path_mode="COPY",
-        embed_textures=True,
-    )
+        obj.select_set(obj in free.values())
+    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, "ChudNuke.fbx"), bake_anim=False, **slim_fbx.OPTIONS)
 
 problems = [name for name, passed in CHECKS.items() if not passed]
 print("CONTROLE " + ("; ".join(problems) or "tout est dans les limites"))

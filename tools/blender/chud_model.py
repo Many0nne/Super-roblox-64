@@ -4,6 +4,7 @@ import math
 
 from mathutils import Vector
 
+import chud_objects
 import chud_props
 from lineart import Sheet, disc, grow, limb, ribbon, shake, smooth
 from lowpoly import Atlas, flat_material
@@ -66,6 +67,8 @@ CHIPS = ("ChipsA", "ChipsB", "ChipsC", "ChipsD", "ChipsBurst", "ChipsFloor")
 ROOTED = (*CHIPS, *chud_props.DRAWN)
 PROPS = (*ROOTED, "Tear", "HeadBig")
 HEAD_BIG = 1.36
+# Pièce redessinée -> pièces du corps qu'elle remplace
+REPLACED = {"HeadBig": ("Head",), "FlickReady": ("RightHand",), "Flick": ("RightHand",), "Folded": ("RightLowerArm", "RightHand", "LeftLowerArm", "LeftHand")}
 for prop in ROOTED:
     JOINTS[prop] = (prop + "Joint", "HumanoidRootPart", (0, 0, ROOT_Z))
 JOINTS["Tear"] = ("TearJoint", "Head", (0, *NECK))
@@ -86,6 +89,7 @@ COLORS = {
     "green": (38, 172, 84),
     "orange": (246, 140, 36),
     "screen": (62, 128, 226),
+    "gold": (250, 194, 44),
 }
 
 
@@ -460,6 +464,11 @@ def build(collection, texture_path, version="A"):
         # Des feuilles à un dixième de stud l'une de l'autre se font de l'ombre : à couper aussi dans le jeu (CastShadow)
         obj.visible_shadow = False
     return objects, materials
+
+
+# Cette méthode permet de construire les objets sans corps (bombe, explosion) avec les matériaux du personnage.
+def build_objects(collection, materials):
+    return chud_objects.build(collection, Atlas(COLORS, {"player": 0.0}), materials)
 
 
 # Cette méthode permet de compter les triangles, les arêtes ouvertes, la hauteur et l'épaisseur lorsqu'on contrôle le modèle.
