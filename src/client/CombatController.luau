@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CharacterTypes = require(Shared.Characters.Types)
 local Characters = require(Shared.Characters)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
@@ -62,6 +63,16 @@ function CombatController.takeBlasts(): { Blast }
 	local taken = table.clone(blasts)
 	table.clear(blasts)
 	return taken
+end
+
+-- Fonctions appelées à chaque coup porté par le joueur local, au tick où il touche (effets visuels)
+type StrikeListener = (Fighter.State, CharacterTypes.Character, Fighter.Strike) -> ()
+local strikeListeners: { StrikeListener } = {}
+
+-- Cette méthode permet de suivre les coups portés par le joueur local lorsqu'un autre module les affiche : `listener`
+-- reçoit l'état de l'attaquant, son personnage et le coup, avant toute réponse du serveur.
+function CombatController.onStrike(listener: StrikeListener)
+	table.insert(strikeListeners, listener)
 end
 
 -- Cette méthode permet de retrouver le personnage joué par un modèle de combattant lorsqu'on a besoin de sa boîte
@@ -450,6 +461,9 @@ function CombatController.start(stage: StageTypes.Stage)
 			for _, strike in strikes do
 				state = Fighter.registerHit(state, strike.id, Knockback.hitlag(strike.hit, tuning), strike.group)
 				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox)
+				for _, listener in strikeListeners do
+					listener(state, character, strike)
+				end
 			end
 		end
 

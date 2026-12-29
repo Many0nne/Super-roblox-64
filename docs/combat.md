@@ -42,6 +42,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Client.PoseController` | Joue les poses provisoires de tous les combattants |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
+| `Client.EffectsController`, `Server.EffectsService` | Éclats des coups, traînée, perte de vie (`docs/effects.md`) |
 | `Client.SpecialDisplay` | Effets des spéciaux : fusée en vol, bombe qui clignote, explosions, gravity coil dans la main |
 | `Server.CombatService` | Reçoit les annonces, les valide, calcule dégâts et éjection |
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
@@ -895,7 +896,10 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
 - `grab`, `pummel`, `mash`, projections, roulade, `airdodge`, cible intangible : voir « Prises » et « Esquives ».
 - Chaque argument est contrôlé en type ; une annonce refusée est ignorée (et écrite dans la console par la sonde).
 
+Les effets visuels ont leurs propres messages (`Effects`, `MotionEffects` : `docs/effects.md`).
+
 Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres clients : `CharacterId`,
+`CombatantId` (son entrée dans `MatchState`),
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au

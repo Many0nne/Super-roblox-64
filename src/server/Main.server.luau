@@ -6,6 +6,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Stages = require(ReplicatedStorage.Shared.Stages)
 
 local CombatService = require(script.Parent.CombatService)
+local EffectsService = require(script.Parent.EffectsService)
 local FighterSpawner = require(script.Parent.FighterSpawner)
 local MatchService = require(script.Parent.MatchService)
 local PresetService = require(script.Parent.Debug.PresetService)
@@ -17,6 +18,7 @@ local stage = Stages[GameConfig.DEFAULT_STAGE]
 StageBuilder.build(stage)
 -- La partie et le combat d'abord : l'apparition des combattants s'y inscrit
 MatchService.start()
+EffectsService.start()
 CombatService.start(stage)
 FighterSpawner.start(stage)
 

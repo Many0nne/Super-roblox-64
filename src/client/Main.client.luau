@@ -1,5 +1,5 @@
 -- Point d'entrée du client : démarre la caméra, les contrôles, le combat, les animations, le rendu des boucliers et
--- des spéciaux, et l'interface.
+-- des spéciaux, les effets visuels et l'interface.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -13,6 +13,7 @@ local AnimationProbe = require(script.Parent.Debug.AnimationProbe)
 local CameraController = require(script.Parent.CameraController)
 local CombatController = require(script.Parent.CombatController)
 local DummyControls = require(script.Parent.Debug.DummyControls)
+local EffectsController = require(script.Parent.EffectsController)
 local HitboxDisplay = require(script.Parent.Debug.HitboxDisplay)
 local HudController = require(script.Parent.HudController)
 local MovementController = require(script.Parent.MovementController)
@@ -35,6 +36,7 @@ SpecialDisplay.start(stage)
 -- Ils attendent ce que le serveur publie (RemoteEvent du combat, état de la partie) : sans bloquer le reste
 task.spawn(CombatController.start, stage)
 task.spawn(HudController.start)
+task.spawn(EffectsController.start, stage)
 
 -- Outils de debug : jamais dans le jeu publié
 if RunService:IsStudio() then
