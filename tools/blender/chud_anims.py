@@ -13,6 +13,10 @@ import chud_model as model
 from rigid_rig import Rig, rot
 
 
+# Centre d'un salto (avance, hauteur) : celui de la silhouette de la chute, où chaque saut se termine
+SPIN_AT = (0.20, 2.75)
+
+
 class FlatRig(Rig):
     """Le squelette commun, avec les jetons et la larme pour accessoires au lieu du sac et de la casquette."""
 
@@ -27,6 +31,12 @@ class FlatRig(Rig):
             attach(prop, rot("X", g(prop + "_r")), Vector((0, g(prop + "_f"), g(prop + "_h", model.ROOT_Z) - model.ROOT_Z)))
         world["Head"] = Matrix.Translation(world["UpperTorso"].to_3x3() @ Vector((0, 0, -g("h_in")))) @ world["Head"]
         attach("Tear", world["Head"].to_3x3())
+        # Salto (`spin`, degrés, positif vers l'arrière) : tout le corps tourne autour du centre de sa silhouette (`spin_cy`,
+        # `spin_cz` dans la pose non tournée), qui reste au point SPIN_AT pendant toute la rotation
+        if g("spin_cz"):
+            turn = Matrix.Translation(Vector((0, *SPIN_AT))) @ rot("X", g("spin")).to_4x4() @ Matrix.Translation(Vector((0, -g("spin_cy"), -g("spin_cz"))))
+            for part in model.BODY + ("Tear",):
+                world[part] = turn @ world[part]
 
     # Cette méthode permet de poser l'armature et de cacher les accessoires absents (os réduit à rien) lorsqu'on rend ou
     # enregistre une image. Dans le jeu, cette visibilité se pilotera par la transparence (rig.json, « props »).
@@ -143,39 +153,6 @@ SQUAT = {
 }
 JUMP_SQUAT = [(3, SQUAT)]
 
-# Saut : le corps s'étire d'un coup, la tête trop lourde reste enfoncée dans les épaules ; puis un genou monte, un bras tire
-JUMP = [
-    (4, {
-        **FEET, "pf": 0.0, "pz": 1.86, "plean": -8, "clean": -14, "hnod": 20, "h_in": 0.18,
-        "ra_sw": -166, "ra_el": 0, "la_sw": -150, "la_el": 0,
-        "lf_y": -0.04, "lf_z": 0.70, "lf_p": -72, "rf_y": -0.28, "rf_z": 0.72, "rf_p": -78,
-    }),
-    (22, {
-        **FEET, "pf": 0.0, "pz": 1.66, "plean": 2, "clean": 6, "hnod": -14,
-        "ra_sw": -58, "ra_el": 20, "la_sw": 90, "la_el": 6, "la_wr": -20,
-        "lf_y": 0.46, "lf_z": 1.16, "lf_p": -16, "rf_y": -0.42, "rf_z": 0.62, "rf_p": -66,
-    }),
-]
-
-# Saut en l'air : il se recroqueville, puis pousse l'air des quatre membres comme une grenouille
-AIR_JUMP = [
-    (5, {
-        **FEET, "pf": -0.10, "pz": 1.86, "plean": 26, "clean": 46, "hnod": 40, "h_in": 0.10,
-        "ra_sw": -12, "ra_el": 58, "la_sw": 2, "la_el": 52,
-        "lf_y": 0.40, "lf_z": 1.42, "lf_p": -20, "rf_y": 0.24, "rf_z": 1.36, "rf_p": -26,
-    }),
-    (9, {
-        **FEET, "pf": 0.0, "pz": 2.00, "plean": -4, "clean": -10, "hnod": -20,
-        "ra_sw": -58, "ra_el": 0, "la_sw": 52, "la_el": 0, "ra_wr": 40, "la_wr": -40,
-        "lf_y": 0.92, "lf_z": 1.30, "lf_p": 10, "rf_y": -0.92, "rf_z": 1.30, "rf_p": -100,
-    }),
-    (12, {
-        **FEET, "pf": 0.0, "pz": 1.80, "plean": 4, "clean": 10, "hnod": 4,
-        "ra_sw": -76, "ra_el": 14, "la_sw": 70, "la_el": 14, "ra_wr": 30, "la_wr": -40,
-        "lf_y": 0.34, "lf_z": 0.86, "lf_p": -30, "rf_y": -0.40, "rf_z": 0.94, "rf_p": -76,
-    }),
-]
-
 # Chute : bras aspirés vers le haut, derrière la tête (visage dégagé), jambes qui pédalent dans le vide, regard vers le sol
 FALLING = [
     {
@@ -190,6 +167,87 @@ FALLING = [
     },
 ]
 FALL = [(5, FALLING[0]), (4, FALLING[1]), (5, swapped(FALLING[0])), (4, swapped(FALLING[1]))]
+
+
+
+# Cette méthode permet de connaître la durée des montées (images, au moins et au plus) lorsqu'une rotation doit tenir dedans :
+# relâcher la touche écourte un saut du sol, jamais un saut en l'air. Mêmes règles que `Movement.airControls`.
+def rise_ticks(stats):
+    # Cette méthode permet de compter les images de montée lorsque la touche est relâchée après `held` images.
+    def count(speed, held):
+        y = ticks = 0
+        while True:
+            if ticks == held:
+                kept = math.sqrt(max(stats["shortHopSpeed"] ** 2 - 2 * stats["gravity"] * y, 0))
+                speed = min(speed, max(kept, stats["jumpReleaseSpeed"]))
+            speed -= stats["gravity"] / 60
+            if speed <= 0:
+                return ticks
+            y, ticks = y + speed / 60, ticks + 1
+
+    ground = [count(stats["jumpSpeed"], held) for held in range(1, 40)] + [count(stats["shortHopSpeed"], None)]
+    air = count(stats["airJumpSpeed"], None)
+    return {"Jump": (min(ground), max(ground)), "AirJump": (air, air)}
+
+
+# Cette méthode permet de faire tourner une pose autour du centre de sa silhouette lorsqu'elle entre dans un salto.
+def spun(pose, center, angle):
+    return {**pose, "spin": angle, "spin_cy": center[0], "spin_cz": center[1]}
+
+
+# Sauts. Le moteur tient l'état `Jump` 34 images au plus, 16 au moins (touche relâchée pendant la montée), et `AirJump` 30 :
+# le dernier dessin tourné doit être atteint avant, sinon la chute couperait la rotation. Chacun finit sur le premier dessin de
+# la chute. Les angles sont choisis pour la TÊTE, qu'on suit des yeux : 60 degrés au plus d'un dessin au suivant.
+# Vers l'avant ou sur place : le corps s'étire d'un coup, la tête trop lourde reste enfoncée dans les épaules ; un genou
+# monte, tenu ; puis il se déplie
+STRETCH = {
+    **FEET, "pf": 0.0, "pz": 1.86, "plean": -8, "clean": -14, "hnod": 20, "h_in": 0.18,
+    "ra_sw": -166, "ra_el": 0, "la_sw": -150, "la_el": 0,
+    "lf_y": -0.04, "lf_z": 0.70, "lf_p": -72, "rf_y": -0.28, "rf_z": 0.72, "rf_p": -78,
+}
+JUMP = [
+    (4, STRETCH),
+    (19, {
+        **FEET, "pf": 0.0, "pz": 1.66, "plean": 2, "clean": 6, "hnod": -14,
+        "ra_sw": -58, "ra_el": 20, "la_sw": 90, "la_el": 6, "la_wr": -20,
+        "lf_y": 0.46, "lf_z": 1.16, "lf_p": -16, "rf_y": -0.42, "rf_z": 0.62, "rf_p": -66,
+    }),
+    (5, {
+        **FEET, "pf": 0.0, "pz": 1.64, "plean": -2, "clean": -2, "hnod": 8,
+        "ra_sw": -104, "ra_el": 14, "la_sw": -58, "la_el": 14, "ra_wr": 10, "la_wr": 20,
+        "lf_y": 0.56, "lf_z": 1.04, "lf_p": 0, "rf_y": -0.54, "rf_z": 0.84, "rf_p": -76,
+    }),
+    (6, FALLING[0]),
+]
+
+# Vers l'arrière : la tête part la première et entraîne le corps, presque allongé, dans un salto arrière d'un tour
+LAYOUT = {
+    **FEET, "pf": 0.0, "pz": 1.70, "plean": -8, "clean": -22, "hnod": -48,
+    "ra_sw": 58, "ra_el": 10, "la_sw": 82, "la_el": 8, "ra_wr": -20, "la_wr": -20,
+    "lf_y": 0.44, "lf_z": 0.88, "lf_p": -44, "rf_y": 0.26, "rf_z": 0.80, "rf_p": -56,
+}
+LAYOUT_CENTER = (-0.46, 2.76)
+JUMP_BACK = [(3, spun(LAYOUT, LAYOUT_CENTER, angle)) for angle in (-5, 52, 109, 166, 223, 280)] + [(16, FALLING[0])]
+
+# En l'air, vers l'avant : il se jette tête la première, à demi groupé, fait un tour et se déplie
+PIKE = {
+    **FEET, "pf": -0.10, "pz": 1.70, "plean": 30, "clean": 48, "hnod": 58, "h_in": 0.10,
+    "ra_sw": -14, "ra_el": 24, "la_sw": 2, "la_el": 20, "ra_wr": 0, "la_wr": 0,
+    "lf_y": 0.06, "lf_z": 0.74, "lf_p": -40, "rf_y": -0.12, "rf_z": 0.70, "rf_p": -48,
+}
+PIKE_CENTER = (1.39, 2.07)
+OPEN = but(FALLING[0], ra_sw=-96, la_sw=60, lf_y=0.78, lf_z=1.16, rf_y=-0.80, rf_z=1.20, hnod=4)
+OPEN_CENTER = (-0.15, 2.98)
+AIR_JUMP = [(4, spun(PIKE, PIKE_CENTER, 13 - 55 * k)) for k in range(6)] + [(3, spun(OPEN, OPEN_CENTER, -350)), (3, FALLING[0])]
+
+# En l'air, vers l'arrière : une boule serrée, genoux contre le visage, qui roule deux tours en arrière
+BALL = {
+    **FEET, "pf": -0.10, "pz": 1.70, "plean": 40, "clean": 74, "hnod": 84, "h_in": 0.20,
+    "ra_sw": -46, "ra_el": 84, "la_sw": -34, "la_el": 78,
+    "lf_y": 0.52, "lf_z": 1.36, "lf_p": -34, "rf_y": 0.36, "rf_z": 1.30, "rf_p": -40,
+}
+BALL_CENTER = (1.54, 1.84)
+AIR_JUMP_BACK = [(2, spun(BALL, BALL_CENTER, 120 + 60 * k)) for k in range(11)] + [(3, spun(OPEN, OPEN_CENTER, 680)), (5, FALLING[0])]
 
 # Chute rapide : il tombe comme un clou. Jambes jointes, pointes tendues, bras plaqués, tête enfoncée dans les épaules par la
 # vitesse ; les pieds arrivent les premiers, sur la réception
@@ -355,13 +413,13 @@ BROKE = {
 SMASH = [(STARTUP, HOIST), (ACTIVE + 15, SHOVE), (RECOVERY - 15, BROKE)]
 
 TRACKS = {
-    "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "AirJump": AIR_JUMP, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,
+    "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "JumpBack": JUMP_BACK, "AirJump": AIR_JUMP, "AirJumpBack": AIR_JUMP_BACK, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,
     "RunStart": RUN_START, "SkidRecover": SKID_RECOVER, "LandRecover": LAND_RECOVER,
     "SmashForwardCharge": charge_track(), "SmashForward": SMASH,
 }
 # Nombre de dessins différents par piste (au moins, au plus) : peu pour un coup, assez pour un déplacement
 DRAWINGS = {
-    "Idle": (3, 4), "Walk": (8, 8), "Run": (8, 8), "Skid": (1, 2), "JumpSquat": (1, 1), "Jump": (1, 3), "AirJump": (1, 3), "Fall": (4, 8), "FastFall": (1, 3), "Land": (1, 3),
+    "Idle": (3, 4), "Walk": (8, 8), "Run": (8, 8), "Skid": (1, 2), "JumpSquat": (1, 1), "Jump": (3, 4), "JumpBack": (6, 8), "AirJump": (6, 8), "AirJumpBack": (6, 8), "Fall": (4, 8), "FastFall": (1, 3), "Land": (1, 3),
     "RunStart": (1, 3), "SkidRecover": (1, 3), "LandRecover": (1, 3),
     "SmashForwardCharge": (8, 12), "SmashForward": (3, 4),
 }
@@ -386,12 +444,17 @@ def keys(name):
     return result, at
 
 
+# Cette méthode permet de reconnaître un même dessin d'un tour de salto à l'autre : l'angle se compte à un tour près.
+def drawing(pose):
+    return {**pose, "spin": pose["spin"] % 360} if "spin" in pose else pose
+
+
 # Cette méthode permet de lister les dessins différents d'une piste lorsqu'on contrôle son rythme.
 def drawings(name):
     result = []
     for _, pose in TRACKS[name]:
-        if pose not in result:
-            result.append(pose)
+        if drawing(pose) not in result:
+            result.append(drawing(pose))
     return result
 
 

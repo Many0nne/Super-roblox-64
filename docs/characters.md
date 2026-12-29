@@ -136,6 +136,7 @@ mouvement dans les déplacements**.
 | Repos | 3 ou 4 : une respiration | boucle de 1,2 à 1,6 s |
 | Course, marche | 8 | 2 ou 3 |
 | Chute (boucle) | 4 | 4 ou 5 |
+| Salto (saut arrière, saut en l'air) | 7 ou 8 | 2 à 4 |
 | Transition (`RunStart`, `SkidRecover`, `LandRecover`) | 2 ou 3 | 4 ou 5 |
 | État court (saut, freinage, réception…) | 1 à 3, lisibles dès la première image | le dernier dessin est tenu tant que l'état dure |
 
@@ -164,6 +165,30 @@ Pistes rejetées par l'utilisateur (2026-12-29), à ne pas refaire :
 - repos avec bras au ciel et lunettes remontées : « je comprends pas ce qu'il est supposé faire, il n'y a pas de
   référence ».
 
+### Sauts du Chud
+
+Quatre pistes, sur les principes de la référence d'animation (`docs/animations.md`), aucune pose recopiée.
+
+| Piste | Dessins | Rotation | Rayon balayé |
+|---|---|---|---|
+| `Jump`, vers l'avant ou sur place | étirement 4, genou levé tenu 19, dépliage 5, puis chute | aucune | sans objet |
+| `JumpBack` | la tête part la première, corps presque allongé : 6 × 3, puis chute | 1 tour arrière, 19° par image | 2,78 studs |
+| `AirJump`, vers l'avant | tête la première, à demi groupé : 6 × 4, dépliage 3, puis chute | 1 tour avant, 14° par image | 2,57 studs |
+| `AirJumpBack` | boule serrée : 11 × 2 (6 dessins différents), dépliage 3, puis chute | 2 tours arrière, 30° par image | 2,57 studs (1,96 pour la boule) |
+
+- **La montée fixe la durée**, mesurée avec `Shared.Movement` : `Jump` dure 34 images au plus et **16 au moins** (touche
+  relâchée vers la douzième), 23 en saut bref ; `AirJump` toujours 30. `rise_ticks` refait ce calcul avec les stats du jeu.
+- **Un salto n'est jamais coupé :** le dernier dessin tourné de `JumpBack` arrive à l'image 15. Un saut bref ou écourté
+  finit donc son tour ; il perd seulement la pose de chute tenue avant le sommet. Seule coupure possible : un saut en l'air
+  demandé pendant le salto.
+- **Chaque saut finit sur le premier dessin de `Fall`.**
+- **Tourner autour du centre de la silhouette** (`spun`, plus petit cercle qui la contient), pas du bassin : la même pose
+  tournée autour du bassin balaierait 3,9 studs.
+- **Régler les angles sur la tête**, qu'on suit des yeux : 60° au plus d'un dessin au suivant, toujours dans le même sens. Les
+  angles du corps seuls trompent, la tête n'ayant pas la même inclinaison d'une pose à l'autre.
+- **Noms provisoires :** `JumpBack` et `AirJumpBack` attendent le choix de piste dans le moteur (issue #67). Les vidéos
+  supposent un personnage qui garde son regard et recule ; aujourd'hui le moteur le tourne vers la direction tenue.
+
 ### Fabriquer
 
 ```bash
@@ -171,7 +196,7 @@ Pistes rejetées par l'utilisateur (2026-12-29), à ne pas refaire :
 "$B" -b --factory-startup -P tools/blender/build_chud.py -- --mesures --tete B  # mesures seules, tête de face
 "$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud smash --brouillon  # planche rapide, sans vidéo
 "$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud     # tetes, modele, idle, run, smash, demitour
-"$B" -b --factory-startup -P tools/blender/reel_chud.py -- references/chud parcours planches walk  # déplacements avec trajectoire
+"$B" -b --factory-startup -P tools/blender/reel_chud.py -- references/chud parcours sauts planches walk  # déplacements avec trajectoire
 ```
 
 `lineart.py` : outils de dessin (courbes, traits, contours, feuilles) ; `chud_model.py` : pièces ; `chud_anims.py` :
@@ -214,14 +239,13 @@ poste limite.
 | `Walk` | 20 images, 8 dessins, `groundSpeed` 10 ; écart du point d'appui 0,004 stud, recul pendant une tenue 0,33 | 8 dessins, 0,02 / 0,42 |
 | `Skid` | 2 dessins : tête lancée vers l'avant 3, puis rejetée en arrière, tenu (l'état dure environ 10 images) | 2 dessins |
 | `JumpSquat` / `Land` | 3 images, 1 dessin / 4 images, 2 dessins | durée de l'état |
-| `Jump` | 2 dessins : étirement 4, puis genou levé, tenu | 3 dessins |
-| `AirJump` | 3 dessins : recroquevillé 5, détente 9, puis tenu | 3 dessins |
+| `Jump` / `JumpBack` / `AirJump` / `AirJumpBack` | section « Sauts du Chud » | montée, 60° et 2,8 studs au plus |
 | `Fall` | boucle de 18 images, 4 dessins : bras aspirés vers le haut, jambes qui pédalent | 4 à 8 dessins |
 | `FastFall` | 2 dessins : il se resserre 2, puis tombe comme un clou, pieds en bas, bras plaqués, tête enfoncée, tenu | 3 dessins |
 | `RunStart` | 14 images, 3 dessins : le corps part et la tête reste derrière 5, elle le rattrape 5, puis 4 | `dashTicks` |
 | `SkidRecover` / `LandRecover` | 10 images, 2 dessins / 14 images, 3 dessins | 3 dessins |
 | Retour au repos après réception, part de silhouette changée à chaque dessin | 73, 67, 57, 17 % (88 % sans transition) | sous le passage direct |
-| Silhouettes tenues en l'air, part qui diffère : saut / chute, saut / chute rapide, chute / chute rapide | 60 % / 51 % / 46 % | 40 % |
+| Silhouettes en l'air, part qui diffère, dans le pire cas : chute / chute rapide, saut en l'air avant / arrière, saut arrière au sol / en l'air | 46 %, 46 %, 50 % ; toutes les autres paires 51 % ou plus | 40 % |
 | `SmashForwardCharge` | 60 images (la durée maximale dans le jeu), étages aux ticks 0, 15, 30, 45 | 60 images |
 | Charge, images par dessin / trajet de la tête, palier par palier | 7,5 · 7 · 5 · 4 / 0,20 · 0,45 · 0,76 · 1,08 stud | cadence et trajet croissants, 4 images au moins, 1,2 stud au plus |
 | Surface de la pile par palier | 1,1 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |

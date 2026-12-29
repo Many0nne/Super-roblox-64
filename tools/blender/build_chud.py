@@ -165,6 +165,10 @@ def reach_of(kind):
     return round(Y0 + columns[0] * STEP, 2), round(Y0 + columns[-1] * STEP, 2)
 
 
+# Pistes jouées en l'air, et piste dont chacune suit la durée
+JUMPS = {"Jump": "Jump", "JumpBack": "Jump", "AirJump": "AirJump", "AirJumpBack": "AirJump"}
+AIRBORNE = (*JUMPS, "Fall", "FastFall")
+
 # Contour : chaque dessin de chaque piste, des deux côtés, corps seul puis avec les jetons ; planéité au passage
 holes, tilt, crossed, moved, ground = {}, 0.0, 0, 0.0, 9.0
 for name in anims.TRACKS:
@@ -179,7 +183,7 @@ for name in anims.TRACKS:
         for part in model.BODY:
             tilt = max(tilt, abs(rig.pose.bones[part].matrix.to_3x3().col[0].x - 1))
         # Rien ne s'enfonce dans le sol, sauf les pistes en l'air, où il n'y en a pas
-        if name not in ("Jump", "AirJump", "Fall", "FastFall"):
+        if name not in AIRBORNE:
             for part in model.BODY:
                 bone = rig.pose.bones[part]
                 ground = min(ground, float((CORNERS[part] @ np.array(bone.matrix @ bone.bone.matrix_local.inverted() @ objects[part].matrix_basis).T)[:, 2].min()))
@@ -217,9 +221,43 @@ for name in anims.TRACKS:
     count = len(anims.TRACKS[name])
     pairs = [(i, (i + 1) % count) for i in range(count if anims.LOOPS[name] else count - 1)] if count > 1 else []
     changes[name] = [change((name, a), (name, b)) for a, b in pairs]
-# Dessins tenus en l'air : le saut, le saut en l'air, la chute et la chute rapide ne doivent pas se confondre
-held = {name: (name, len(anims.TRACKS[name]) - 1) for name in ("Jump", "AirJump", "FastFall")} | {"Fall": ("Fall", 0)}
-airborne = {f"{a} / {b}": change(held[a], held[b]) for a, b in (("Jump", "Fall"), ("Jump", "FastFall"), ("Fall", "FastFall"), ("Jump", "AirJump"), ("AirJump", "Fall"))}
+# Silhouettes en l'air : le dessin tenu de chaque piste ; pour les saltos, le pire cas parmi leurs dessins tête en bas (ceux du
+# début et de la fin rejoignent forcément le saut et la chute)
+HEAD_DOWN = math.cos(math.radians(110))
+whirl = {name: [i for i, (_, pose) in enumerate(anims.TRACKS[name]) if "spin" in pose] for name in JUMPS}
+shown = {"Jump": [1], "Fall": [0], "FastFall": [len(anims.TRACKS["FastFall"]) - 1], **{name: [i for i in at if math.cos(math.radians(anims.TRACKS[name][i][1]["hnod"] - anims.TRACKS[name][i][1]["spin"])) < HEAD_DOWN] for name, at in whirl.items() if at}}
+airborne = {}
+for a in shown:
+    for b in list(shown)[list(shown).index(a) + 1 :]:
+        airborne[f"{a} / {b}"] = min(change((a, i), (b, j)) for i in shown[a] for j in shown[b])
+
+# Saltos : sens, pas entre deux dessins, image où la rotation est finie, et rayon balayé autour du centre de la silhouette,
+# comparé à celui qu'aurait la même pose tournée autour du bassin
+rises = anims.rise_ticks(STATS)
+spins = {}
+for name, state in JUMPS.items():
+    track, starts = anims.TRACKS[name], [at for at, _ in anims.keys(name)[0]]
+    done = starts[-1] if track[-1][1] == anims.FALLING[0] else None
+    entry = {"frames": tracks[name]["frames"], "rise": rises[state], "fallPoseFrom": done}
+    if whirl[name]:
+        # Angle de la tête dans le sens du salto, dessin par dessin, jusqu'à la chute
+        sense = 1 if name.endswith("Back") else -1
+        turns = math.ceil(max(track[i][1]["spin"] * sense for i in whirl[name]) / 360)
+        angles = [sense * (track[i][1]["spin"] - track[i][1]["hnod"]) for i in whirl[name]] + [360 * turns - sense * anims.FALLING[0]["hnod"]]
+        steps = [round(b - a) for a, b in zip(angles, angles[1:])]
+        show(name)
+        sweep = hips = 0.0
+        for i in whirl[name]:
+            scene.frame_set(starts[i])
+            hip = np.array(rig.pose.bones["LowerTorso"].matrix.translation)[1:]
+            for part in model.BODY:
+                bone = rig.pose.bones[part]
+                points = (CORNERS[part] @ np.array(bone.matrix @ bone.bone.matrix_local.inverted() @ objects[part].matrix_basis).T)[:, 1:3]
+                sweep = max(sweep, float(np.sqrt(((points - np.array(anims.SPIN_AT)) ** 2).sum(axis=1)).max()))
+                hips = max(hips, float(np.sqrt(((points - hip) ** 2).sum(axis=1)).max()))
+        entry.update(turns=turns, headSteps=steps, lastSpunFrom=starts[whirl[name][-1]], degreesPerFrame=round((track[whirl[name][1]][1]["spin"] - track[whirl[name][0]][1]["spin"]) * sense / track[0][0], 1), sweep=round(sweep, 2), sweepAroundHips=round(hips, 2))
+    spins[name] = entry
+
 # Retour au repos par une piste d'entrée : changements successifs, comparés au passage direct
 returns = {}
 for origin, lead in anims.LEADS["Idle"].items():
@@ -316,7 +354,11 @@ CHECKS = {
     "coup : 25 % de silhouette changée au moins à chaque dessin": min(*changes["SmashForward"], changes["charge -> SmashForward"], changes["SmashForward -> Idle"]) >= 0.25,
     "autres pistes : 10 % au moins": all(c >= 0.10 for name in anims.TRACKS for c in changes[name]),
     "états courts : durée lue dans les stats du jeu": all(tracks[name]["frames"] == STATS[stat] for name, stat in anims.STATE_TICKS.items()),
-    "saut, chute et chute rapide : silhouettes distinctes (40 % au moins)": min(airborne.values()) >= 0.40,
+    "en l'air : silhouettes distinctes (40 % au moins)": min(airborne.values()) >= 0.40,
+    "sauts : durée de la montée, finis sur le premier dessin de la chute": all(e["frames"] == e["rise"][1] and e["fallPoseFrom"] is not None for e in spins.values()),
+    "saltos : dernier dessin tourné atteint avant la fin de la montée la plus courte": all(e["lastSpunFrom"] < e["rise"][0] for e in spins.values() if "turns" in e),
+    "saltos : la tête tourne de 60 degrés au plus entre deux dessins, toujours dans le même sens": all(0 < step <= 60 for e in spins.values() for step in e.get("headSteps", [])),
+    "saltos : 2,8 studs balayés au plus": all(e["sweep"] <= 2.8 for e in spins.values() if "turns" in e),
     # Retour au repos : chaque dessin de la transition mène au suivant, sans saut plus grand que celui qu'on évite
     "réception et freinage : retour au repos progressif": all(max(path) < direct for path, direct in returns.values()),
     "charge : 60 images, un changement de dessin à chaque palier": tracks["SmashForwardCharge"]["frames"] == anims.CHARGE_MAX and {tick for tick, _ in anims.LEVELS} <= {frame for frame, _ in drawn},
@@ -339,7 +381,7 @@ CHECKS = {
     "jambes à portée": not any(t["overReach"] for t in tracks.values()),
     "jetons d'un même plan sans recouvrement": crossed <= 3,
 }
-print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "changes": changes, "airborne": airborne, "returns": returns, "clips": tracks}, ensure_ascii=False))
+print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "changes": changes, "airborne": airborne, "spins": spins, "returns": returns, "clips": tracks}, ensure_ascii=False))
 
 if WRITE:
     # Cette méthode permet de donner une position (repère Blender) dans le repère de Roblox lorsqu'on écrit les pivots.

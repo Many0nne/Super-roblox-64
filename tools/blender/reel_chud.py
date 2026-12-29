@@ -24,7 +24,7 @@ import stage
 FONT = r"C\:/Windows/Fonts/arialbd.ttf"
 args = sys.argv[sys.argv.index("--") + 1 :]
 OUT = os.path.abspath(args[0])
-STATES = ("Walk", "Skid", "JumpSquat", "Jump", "AirJump", "Fall", "FastFall", "Land", "RunStart", "SkidRecover", "LandRecover")
+STATES = ("Walk", "Skid", "JumpSquat", "Jump", "JumpBack", "AirJump", "AirJumpBack", "Fall", "FastFall", "Land", "RunStart", "SkidRecover", "LandRecover")
 WANTED = args[1:] or ["parcours", "planches", *(name.lower() for name in STATES)]
 
 WIDTH, HEIGHT = 1280, 720
@@ -46,19 +46,21 @@ def approach(value, target, step):
 
 # Cette méthode permet de rejouer des entrées (ticks, direction, course, saut, bas) lorsqu'on veut la suite des images :
 # position, sens du regard, dessin et piste. `saut` : "haut" (tenu) ou "court", pressé au premier tick du segment. Mêmes
-# étapes que `Movement.step` : actions, vitesses, déplacement, état nommé.
+# étapes que `Movement.step` : actions, vitesses, déplacement, état nommé. `keep` : il garde son regard au lieu de se tourner vers
+# la direction tenue. C'est l'hypothèse des sauts arrière, que le moteur ne permet pas encore (issue #67) : un saut est dit
+# arrière quand il part à l'opposé du regard. `note` s'affiche en haut à droite.
 def simulate(inputs, x=0.0, y=0.0):
     s = STATS
     vx = vy = 0.0
-    grounded, falling_fast, air_jumping, high = y <= 0, False, False, True
+    grounded, falling_fast, air_jumping, high, backwards = y <= 0, False, False, True, False
     squat = landing = dash = 0
     air_jumps, facing, shown = s["airJumps"], 1, 1.0
     state, origin, ticks = "Idle" if grounded else "Fall", None, -1
     frames = []
-    for length, move, run, jump, down in inputs:
+    for length, move, run, jump, down, keep, note in inputs:
         for i in range(length):
             press = jump if i == 0 else None
-            facing = move or facing
+            facing = move if move and not keep else facing
             # Actions
             if grounded:
                 landing = max(landing - 1, 0)
@@ -66,10 +68,12 @@ def simulate(inputs, x=0.0, y=0.0):
                     squat -= 1
                     if not squat:
                         vy, vx, grounded, dash = s["jumpSpeed"] if high else s["shortHopSpeed"], s["jumpDriftSpeed"] * move, False, 0
+                        backwards = move * facing < 0
                 elif press:
                     landing, squat, high = 0, int(s["jumpSquatTicks"]), press == "haut"
             elif press and air_jumps:
                 vy, vx, air_jumps, air_jumping, falling_fast = s["airJumpSpeed"], s["airJumpRelaunchSpeed"] * move, air_jumps - 1, True, False
+                backwards = move * facing < 0
             # Vitesse horizontale : départ de course, course ou marche, freinage ; en l'air, contrôle limité
             if grounded:
                 if not (run and move and not squat) or vx * move < 0:
@@ -120,11 +124,13 @@ def simulate(inputs, x=0.0, y=0.0):
                 name, at = lead, ticks
             else:
                 name, at = state, ticks - (len(CLIPS[lead]) if lead else 0)
+            if backwards and name in ("Jump", "AirJump"):
+                name += "Back"
             clip = CLIPS[name]
             at = at % len(clip) if anims.LOOPS[name] else min(at, len(clip) - 1)
             # Demi-tour affiché : la feuille pivote pendant TURN_TIME
             shown = approach(shown, float(facing), 2 / max(round(s["turnTime"] * 60), 1))
-            frames.append({"x": x, "y": y, "vx": vx, "turn": math.sin(shown * math.pi / 2), "drawing": clip[at], "clip": name})
+            frames.append({"x": x, "y": y, "vx": vx, "turn": math.sin(shown * math.pi / 2), "drawing": clip[at], "clip": name, "note": note})
     return frames
 
 
@@ -133,6 +139,7 @@ POSES, CLIPS = [], {}
 for track in ("Idle", "Walk", "Run", *STATES[1:]):
     CLIPS[track] = []
     for ticks_held, drawn in anims.TRACKS[track]:
+        drawn = anims.drawing(drawn)
         if drawn not in POSES:
             POSES.append(drawn)
         CLIPS[track] += [POSES.index(drawn)] * ticks_held
@@ -204,13 +211,19 @@ def backdrop(left, bottom):
 
 
 # Cette méthode permet de monter une vidéo : la caméra suit le personnage avec un léger retard sans jamais le laisser sortir
-# du cadre, sa trace reste affichée, l'état joué s'écrit en haut.
+# du cadre, sa trace récente reste affichée, l'état joué s'écrit en haut.
 def film(name, frames):
     view_w, view_h, low = WIDTH / SCALE, HEIGHT / SCALE, -1.3
     cx, cy = frames[0]["x"], max(low + view_h / 2, frames[0]["y"] + 2.6)
-    changes = [(i, f["clip"]) for i, f in enumerate(frames) if i == 0 or frames[i - 1]["clip"] != f["clip"]]
-    spans = [(start, (changes[k + 1][0] if k + 1 < len(changes) else len(frames)) - 1, state) for k, (start, state) in enumerate(changes)]
-    labels = ",".join(f"drawtext=fontfile='{FONT}':text='{state}':x=16:y=14:fontsize=30:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6:enable='between(n,{a},{b})'" for a, b, state in spans)
+
+    # Cette méthode permet d'afficher un texte pendant les images où il vaut ; un texte vide ne s'affiche pas.
+    def captions(key, place):
+        starts = [i for i, f in enumerate(frames) if i == 0 or frames[i - 1][key] != f[key]]
+        spans = [(a, b - 1, frames[a][key]) for a, b in zip(starts, [*starts[1:], len(frames)])]
+        return spans, [f"drawtext=fontfile='{FONT}':text='{text}':{place}:fontsize=30:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6:enable='between(n,{a},{b})'" for a, b, text in spans if text]
+
+    spans, clips = captions("clip", "x=16:y=14")
+    labels = ",".join(clips + captions("note", "x=w-tw-16:y=14")[1])
     command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", "60", "-i", "-", "-vf", labels, "-c:v", "libx264", "-threads", "3", "-pix_fmt", "yuv420p", "-crf", "17", "-movflags", "+faststart", os.path.join(OUT, name + ".mp4")]
     pipe = subprocess.Popen(command, stdin=subprocess.PIPE)
     trace = []
@@ -221,7 +234,8 @@ def film(name, frames):
         left, bottom = round((cx - view_w / 2) * SCALE) / SCALE, round((cy - view_h / 2) * SCALE) / SCALE
         picture = backdrop(left, bottom)
         if i % 3 == 0:
-            trace.append((f["x"], f["y"]))
+            # Deux secondes de trace : assez pour un saut entier, sans mêler les précédents
+            trace = [*trace[-39:], (f["x"], f["y"])]
         for tx, ty in trace:
             px, py = int((tx - left) * SCALE), int((ty - bottom) * SCALE)
             if 3 <= px < WIDTH - 3 and 3 <= py < HEIGHT - 3:
@@ -237,14 +251,14 @@ def film(name, frames):
     pipe.stdin.close()
     if pipe.wait():
         raise RuntimeError("ffmpeg a échoué pour " + name)
-    print("VIDEO", name, len(frames), "images, hauteur", round(max(f["y"] for f in frames), 2), "vitesse", round(max(abs(f["vx"]) for f in frames), 2), [(state, b - a + 1) for a, b, state in spans])
+    print("VIDEO", name, len(frames), "images, hauteur", round(max(f["y"] for f in frames), 2), "vitesse", round(max(abs(f["vx"]) for f in frames), 2), [(text, b - a + 1) for a, b, text in spans])
 
 
 # Cette méthode permet d'assembler la planche d'une piste : chaque dessin en couleur, et dessous sa silhouette noire.
 def board(track):
     starts, length = anims.keys(track)
     ends = [start for start, _ in starts[1:]] + [length]
-    cells = [SPRITES[POSES.index(pose)] for _, pose in starts]
+    cells = [SPRITES[POSES.index(anims.drawing(pose))] for _, pose in starts]
     h, w, _ = cells[0].shape
     picture = np.empty((h * 2 + 4, (w + 4) * len(cells), 3), np.float32)
     picture[:] = 128
@@ -261,8 +275,18 @@ def board(track):
 
 
 # Cette méthode permet d'écrire un segment d'entrées sans répéter ce qui ne sert pas.
-def hold(ticks, move=0, run=False, jump=None, down=False):
-    return (ticks, move, run, jump, down)
+def hold(ticks, move=0, run=False, jump=None, down=False, keep=False, note=""):
+    return (ticks, move, run, jump, down, keep, note)
+
+
+# Cette méthode permet d'enchaîner un saut, sa réception et un repos : `move` donne la direction, `keep` garde le regard.
+def leap(move, keep=False, double=False, short=False, note=""):
+    options = {"keep": keep, "note": note}
+    if double:
+        air = [hold(28, move, jump="haut", **options), hold(92, move, jump="haut", **options)]
+    else:
+        air = [hold(50 if short else 76, move, jump="court" if short else "haut", **options)]
+    return [*air, hold(48, note=note)]
 
 
 # Entrées de chaque vidéo, et hauteur de départ (studs)
@@ -272,18 +296,28 @@ SCRIPTS = {
     "walk": ([hold(30), hold(170, 1), hold(60)], 0),
     "skid": ([hold(12), hold(45, 1, True), hold(60), hold(45, 1, True), hold(50, -1, True), hold(60)], 0),
     "jumpsquat": ([hold(20), *HOP, *HOP, *HOP], 0),
-    "jump": ([hold(20), hold(130, jump="haut"), hold(25, 1, True), hold(90, 1, True, "haut"), hold(50)], 0),
-    "airjump": ([hold(20), hold(18, jump="court"), hold(110, jump="haut"), hold(25, 1, True), hold(18, 1, True, "court"), hold(105, 1, True, "haut"), hold(50)], 0),
+    "jump": ([hold(20), *leap(0), *leap(1), *leap(1, short=True)], 0),
+    "jumpback": ([hold(20), *leap(-1, True), *leap(-1, True), *leap(-1, True, short=True)], 0),
+    "airjump": ([hold(20), *leap(0, double=True), *leap(1, double=True)], 0),
+    "airjumpback": ([hold(20), *leap(-1, True, double=True), *leap(-1, True, double=True)], 0),
+    # Chaque saut deux fois ; il regarde vers la droite
+    "sauts": ([hold(30)] + [segment for note, options in (
+        ("Saut avant →", {"move": 1}), ("Saut arrière ←", {"move": -1, "keep": True}), ("Saut sur place ↑", {"move": 0}),
+        ("Double saut avant →", {"move": 1, "double": True}), ("Double saut arrière ←", {"move": -1, "keep": True, "double": True}),
+        ("Saut court avant →", {"move": 1, "short": True}), ("Saut court arrière ←", {"move": -1, "keep": True, "short": True}),
+    ) for _ in range(2) for segment in leap(note=note, **options)], 0),
     "fall": ([hold(110), hold(22, jump="haut"), hold(130, 1, jump="haut"), hold(50)], 24),
     "fastfall": ([hold(20), hold(38, jump="haut"), hold(70, down=True), hold(22, jump="haut"), hold(34, jump="haut"), hold(90, down=True)], 0),
     "land": ([hold(16), *HOP, hold(130, jump="haut"), hold(25, 1, True), hold(90, 1, True, "haut")], 0),
     "landrecover": ([hold(16), *HOP, *HOP, hold(140, jump="haut")], 0),
     "skidrecover": ([hold(16), *DASH, hold(40, -1, True), hold(65), *DASH], 0),
     "runstart": ([hold(40), *DASH, *DASH, hold(40, -1, True), hold(65)], 0),
-    # Repos, marche, course, freinage, demi-tour, course, saut, saut en l'air, chute, réception, repos, saut, chute rapide, réception
+    # Repos, marche, course, freinage, demi-tour, course, saut, saut en l'air, chute, réception, repos, saut, chute rapide,
+    # réception, saut arrière, double saut arrière (il regarde vers la gauche)
     "parcours": ([
         hold(88), hold(80, 1), hold(60, 1, True), hold(32), hold(64, -1, True),
-        hold(20, -1, True, "court"), hold(66, -1, True, "haut"), hold(125), hold(40, jump="haut"), hold(100, down=True),
+        hold(20, -1, True, "court"), hold(66, -1, True, "haut"), hold(125), hold(40, jump="haut"), hold(80, down=True),
+        *leap(1, True), *leap(1, True, double=True),
     ], 0),
 }
 
