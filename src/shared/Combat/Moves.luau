@@ -445,6 +445,47 @@ local function validateKeys(problems: { string }, name: string, keys: { Types.Po
 	end
 end
 
+-- Cette méthode permet de noter les incohérences d'un geste (jambes, poses clés, boucle, geste de la cible) lorsqu'un kit ou un
+-- personnage est contrôlé. `last` : dernier tick permis.
+local function validateGesture(problems: { string }, name: string, animation: Types.MoveAnimation, last: number)
+	if animation.legs ~= BodyPose.Legs.Ground and animation.legs ~= BodyPose.Legs.Air then
+		table.insert(problems, name .. " : jambes inconnues " .. tostring(animation.legs))
+	end
+	validateKeys(problems, name .. " animation", animation.keys, last)
+	local keys = animation.keys
+	if animation.loop and #keys > 0 and (animation.loop < 0 or animation.loop >= keys[#keys].at) then
+		table.insert(problems, name .. " : boucle hors de ses poses clés")
+	end
+	if animation.victim then
+		validateGesture(problems, name .. " cible", animation.victim, last)
+	end
+end
+
+-- Cette méthode permet de lister les incohérences des gestes d'états d'un personnage lorsqu'on le contrôle : comme ceux d'un
+-- coup, sans durée imposée ni charge.
+function Moves.validateGestures(animations: { [string]: Types.MoveAnimation }): { string }
+	local problems = {}
+	for state, animation in animations do
+		validateGesture(problems, state, animation, math.huge)
+		if animation.charge then
+			table.insert(problems, state .. " : un état ne se charge pas")
+		end
+		for index, case in animation.cases or {} :: { Types.GestureCase } do
+			local name = string.format("%s variante %d", state, index)
+			validateGesture(problems, name, case.animation, math.huge)
+			if case.animation.cases then
+				table.insert(problems, name .. " : variante dans une variante")
+			end
+			for _, need in case.needs do
+				if not MoveAnimation.FLAGS[need] then
+					table.insert(problems, name .. " : circonstance inconnue " .. need)
+				end
+			end
+		end
+	end
+	return problems
+end
+
 -- Cette méthode permet de noter les incohérences du rendu d'un coup lorsqu'un kit est contrôlé : une animation ou une pose
 -- provisoire, et de quoi montrer la charge d'un coup chargeable, et de lui seul.
 local function validateRender(problems: { string }, name: string, move: Move)
@@ -454,10 +495,22 @@ local function validateRender(problems: { string }, name: string, move: Move)
 		table.insert(problems, name .. " : pose de charge attendue pour un coup chargeable, et pour lui seul")
 	end
 	if animation then
-		if animation.legs ~= BodyPose.Legs.Ground and animation.legs ~= BodyPose.Legs.Air then
-			table.insert(problems, name .. " : jambes inconnues " .. tostring(animation.legs))
+		validateGesture(problems, name, animation, Moves.duration(move))
+		for index, case in animation.cases or {} :: { Types.GestureCase } do
+			local caseName = string.format("%s variante %d", name, index)
+			if case.animation.charge or case.animation.cases then
+				table.insert(problems, caseName .. " : ni charge ni variante attendue")
+			end
+			validateGesture(problems, caseName, case.animation, Moves.duration(move))
+			for _, need in case.needs do
+				if not MoveAnimation.FLAGS[need] then
+					table.insert(problems, caseName .. " : circonstance inconnue " .. need)
+				end
+				if need == "air" and not move.anywhere then
+					table.insert(problems, caseName .. " : en l'air, réservée à un coup utilisable partout")
+				end
+			end
 		end
-		validateKeys(problems, name .. " animation", animation.keys, Moves.duration(move))
 		if animation.charge then
 			validateKeys(problems, name .. " charge", animation.charge, CombatConfig.SMASH_CHARGE_MAX_TICKS)
 		end
@@ -579,6 +632,10 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 				table.insert(problems, name .. " : petit coup négatif")
 			end
 			validatePose(problems, name .. " petit coup", pummel.pose)
+			if pummel.animation then
+				local length = pummel.startup + pummel.active + pummel.recovery
+				validateGesture(problems, name .. " petit coup", pummel.animation, length)
+			end
 		end
 	elseif Moves.THROWS[slot] then
 		if not move.hit then

@@ -107,6 +107,9 @@ export type ProjectileDef = {
 		kind: string,
 		size: { number },
 		color: { number },
+		-- Côté droit du lanceur d'où l'objet est dessiné à son départ (studs) : il rejoint ensuite le plan de combat. La
+		-- simulation, elle, l'y place dès le départ
+		side: number?,
 		-- Personnage dessiné (Shared.Drawings) dont la bombe remplace cet objet une fois ses dessins chargés
 		drawings: string?,
 	},
@@ -145,10 +148,27 @@ export type MoveAnimation = {
 	-- Coup chargeable : poses clés de la charge, `at` en ticks de charge ; le geste part de celle où elle s'arrête
 	charge: { PoseKey }?,
 	-- Ticks pour quitter ce que le corps faisait avant, et derniers ticks où il rend la main à l'animation de fond
-	-- (Shared.Combat.MoveAnimation.ENTER_TICKS et LEAVE_TICKS par défaut)
+	-- (Shared.Combat.MoveAnimation.ENTER_TICKS et LEAVE_TICKS par défaut). Geste d'un état : ticks que met le corps à le quitter
+	-- quand rien ne le remplace (INTERRUPT_TICKS au moins)
 	enter: number?,
 	leave: number?,
+	-- Variantes selon les circonstances (Shared.Combat.MoveAnimation.FLAGS : en l'air, coup reçu fort, de dos...) : la première
+	-- dont toutes les conditions sont réunies remplace celle-ci, aux mêmes ticks. Passer de l'une à l'autre est un fondu
+	cases: { GestureCase }?,
+	-- Geste sans fin (garde levée, maintien, vol) : passé la dernière pose clé, il reprend à ce tick, sur la même image
+	loop: number?,
+	-- Vrai : le geste s'étire ou se resserre sur la durée réelle de son état
+	stretch: boolean?,
+	-- Geste de la cible tenue pendant celui-ci (maintien, petit coup, projection), aux mêmes ticks
+	victim: MoveAnimation?,
+	-- Vrai : tout le corps reste au-dessus du sol, pas seulement les pieds (corps qui culbute, `legs = "air"`)
+	whole: boolean?,
+	-- Vrai : poses décrites selon le regard d'avant, quand le combattant s'est retourné au début du geste
+	before: boolean?,
 }
+
+-- Variante d'une animation : ce qu'il faut réunir pour la jouer, et elle
+export type GestureCase = { needs: { string }, animation: MoveAnimation }
 
 -- Petit coup porté par le teneur d'une prise à celui qu'il tient (pummel) : dégâts sans éjection, arrêt sur image
 -- pour les deux. Même déroulé qu'un coup : préparation, tick actif (les dégâts), récupération.
@@ -158,6 +178,8 @@ export type Pummel = {
 	recovery: number,
 	damage: number,
 	hitlag: number,
+	-- Rendu : une animation (poses clés), ou à défaut une pose provisoire
+	animation: MoveAnimation?,
 	pose: Pose,
 }
 
@@ -230,7 +252,7 @@ export type Move = {
 	-- Contre : la fenêtre active encaisse au lieu de frapper (le coup lui-même n'a ni `hit` ni zone)
 	counter: CounterDef?,
 	-- Rendu provisoire : accessoire tenu pendant le coup et sa chute impuissante, que le client sait dessiner
-	-- ("GravityCoil" : Client.SpecialDisplay)
+	-- ("GravityCoil" : Client.SpecialDisplay ; "RocketLauncher" : Shared.Combat.Props)
 	prop: string?,
 }
 

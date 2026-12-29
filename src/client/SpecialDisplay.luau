@@ -189,11 +189,33 @@ local function bombFlashing(age: number, lifetime: number): boolean
 	return cycles % 1 >= 0.5
 end
 
--- Cette méthode permet d'animer la flamme d'une fusée lorsqu'une image est rendue : elle vacille.
-local function animateRocket(rocket: Model, _p: Projectile.State, now: number)
+-- Cette méthode permet de donner l'avancée (0 à 1) d'un changement d'aspect entre deux âges d'un objet lorsqu'on le dessine.
+local function progress(age: number, span: { number }): number
+	local t = math.clamp((age - span[1]) / (span[2] - span[1]), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Cette méthode permet d'ouvrir les ailerons d'une fusée lorsqu'elle est sortie du tube : repliés, ils tiennent dans son corps.
+local function openFins(rocket: Model, p: Projectile.State)
+	local diameter = p.def.visual.size[2]
+	local width = diameter * (0.9 + 1.1 * progress(p.age, SpecialConfig.ROCKET_FIN_TICKS))
+	for _, name in { "Fin1", "Fin2" } do
+		local fin = rocket:FindFirstChild(name) :: Part?
+		if fin then
+			fin.Size = Vector3.new(fin.Size.X, width, fin.Size.Z)
+		end
+	end
+end
+
+-- Cette méthode permet d'animer la flamme d'une fusée lorsqu'une image est rendue : elle vacille ; tirée
+-- d'un tube, la fusée y tient ailerons repliés, puis les ouvre.
+local function animateRocket(rocket: Model, p: Projectile.State, now: number)
 	local flame = rocket:FindFirstChild("Flame") :: Part?
 	if flame then
 		flame.Transparency = 0.15 + 0.2 * math.abs(math.sin(now * 40))
+	end
+	if p.def.visual.side then
+		openFins(rocket, p)
 	end
 end
 
@@ -234,7 +256,9 @@ local function drawProjectiles(folder: Folder, objects: { Projectile.State }, no
 				pool[index] = model
 			end
 			local turned = if p.facing < 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity
-			model:PivotTo(CFrame.new(p.x, p.y, GameConfig.PLANE_Z) * turned)
+			-- Tiré d'un accessoire tenu à droite du lanceur, il en sort, puis rejoint le plan de combat (rendu seul)
+			local side = (p.def.visual.side or 0) * (1 - progress(p.age, SpecialConfig.ROCKET_SIDE_TICKS))
+			model:PivotTo(CFrame.new(p.x, p.y, GameConfig.PLANE_Z) * turned * CFrame.new(0, 0, side))
 			if look.animate then
 				look.animate(model, p, now)
 			end
@@ -444,13 +468,15 @@ local function advanceRemote(
 end
 
 -- Cette méthode permet de savoir si un autre combattant tient le gravity coil lorsqu'une image est rendue, d'après
--- l'annonce de son coup en cours : pendant la durée du coup qui le porte (sa redescente n'est pas annoncée).
-local function remoteCoil(remote: Remote, character: CharacterTypes.Character, now: number): boolean
+-- l'annonce de son coup en cours : pendant la durée du coup qui le porte, puis la chute impuissante annoncée
+-- (CombatHelpless).
+local function remoteCoil(model: Model, remote: Remote, character: CharacterTypes.Character, now: number): boolean
 	local move = if remote.slot then character.moves[remote.slot] else nil
 	if not move or move.prop ~= COIL_NAME then
 		return false
 	end
 	return (now - remote.at) * MovementConfig.TICK_RATE < Moves.duration(move)
+		or model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE) == true
 end
 
 -- Cette méthode permet de dessiner les effets des spéciaux lorsque le client démarre : à chaque image, après le
@@ -481,7 +507,7 @@ function SpecialDisplay.start(stage: StageTypes.Stage)
 				for _, entry in remote.flying do
 					table.insert(objects, entry.p)
 				end
-				showCoil(model, remoteCoil(remote, character, now))
+				showCoil(model, remoteCoil(model, remote, character, now))
 			end
 		end
 		DrawnObjects.begin()

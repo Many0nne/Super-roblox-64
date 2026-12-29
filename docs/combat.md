@@ -45,13 +45,17 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Shared.CombatPresets`, `Shared.CombatTuning` | Préréglages globaux à comparer en jeu (aucun en ce moment), et réglages en vigueur dans la partie |
 | `Client.MovementController` | Fait tourner `Fighter.step` pour le joueur local et pose son personnage |
 | `Client.CombatController` | Annonce les coups, détecte ceux qui touchent, applique les éjections reçues |
-| `Client.PoseController` | Joue les animations de coups et les poses provisoires de tous les combattants |
+| `Client.PoseController` | Joue les animations de coups, les gestes des états et les poses provisoires de tous les combattants |
 | `Client.DrawnFighters`, `Client.HookedPrey` | Personnages dessinés à la place de leur rig, proie pendue à l'hameçon (`docs/characters.md`, « Du modèle au jeu ») |
 | `Client.RigJoints` | Articulations d'un personnage par nom, complétées à mesure qu'elles arrivent |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
 | `Client.CharacterPicker` | Boutons de choix du personnage |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
 | `Client.EffectsController`, `Server.EffectsService` | Éclats des coups, traînée, perte de vie (`docs/effects.md`) |
+| `Shared.Characters.Novice.StateAnimations` et voisins | Gestes du Novice hors de ses attaques : coups reçus (`StateAnimations`), défense (`DefenseAnimations`), prises (`GrabAnimations`), spéciaux (`SpecialAnimations`), rebord (`LedgeAnimations`) ; postures communes (`Stances`) |
+| `Shared.Combat.Gesture` | Pur : geste d'un état à montrer d'après la simulation (moment, circonstances du coup reçu) |
+| `Shared.Combat.Props` | Accessoires tenus pendant un coup, en données : pièces, prise en main, place à chaque tick |
+| `Client.PropDisplay` | Dessine ces accessoires, soudés à la main, au même tick que la pose |
 | `Client.SpecialDisplay` | Effets des spéciaux : fusée en vol, bombe qui clignote, explosions, gravity coil dans la main |
 | `Server.CombatService` | Reçoit les annonces, les valide, calcule dégâts et éjection |
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
@@ -122,7 +126,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
 | `projectile`, `float` | Spéciaux : objet lancé qui explose (`Types.ProjectileDef`, le coup lui-même n'a alors ni `hit` ni zone) ; redescente flottante (`Types.Float`) |
 | `counter` | Spéciaux : la fenêtre active encaisse au lieu de frapper (`Types.CounterDef`, section « Contre ») ; ni `hit`, ni zone, ni objet, ni déplacement |
-| `prop` | Rendu provisoire : accessoire tenu pendant le coup et sa chute impuissante (`GravityCoil`) |
+| `prop` | Rendu seul : accessoire tenu pendant le coup (`RocketLauncher`, section « Accessoires tenus ») et sa chute impuissante (`GravityCoil`, `Client.SpecialDisplay`) |
 
 `Moves.validate` contrôle la forme de chaque emplacement : un coup frappe (`hit` et au moins une zone), la roulade a
 `travel` et ni `hit` ni zone, la saisie a sa zone, `holdDistance` et `pummel` mais pas de `hit`, une projection a
@@ -606,7 +610,9 @@ Refusé, le bouclier reste baissé pour lui : les coups touchent. Un coup annonc
 tenu sans fin par un client modifié s'use quand même côté serveur et casse au bout de la réserve. Sur un bouclier
 levé, le serveur calcule le coup bloqué (`Shield.block`) et l'envoie au client (`block`), qui l'applique
 (`Fighter.applyBlock`) avec la réserve du serveur. Pour les autres clients, il écrit `CombatShield` sur le modèle :
-`numéro:up:réserve` (levé, à l'annonce ; chaque client en déduit l'usure), `numéro:break:ticks`, vide sinon. Le
+`numéro:up:réserve` (levé, à l'annonce ; chaque client en déduit l'usure), `numéro:break:ticks`, vide sinon. Un bouclier
+usé jusqu'au bout en le tenant s'annonce aussi `break` : le serveur le comptait cassé sans le dire, et l'adversaire voyait
+le joueur sonné rester en garde (corrigé le 2026-12-29). Le
 mannequin, simulé par le serveur, donne directement son état (`Combatant.guard`).
 
 ## Prises
@@ -866,7 +872,10 @@ centre, dans le sens de l'objet.
 
 ### Rendu provisoire (`Client.SpecialDisplay`, thème des parties classiques à coups de briques)
 
-- **Fusée** : corps blanc de 2 × 0,7 studs couché dans le sens du vol, nez rond et ailerons bleus (couleur distincte
+- **Fusée** : elle sort du lance-fusée (section « Accessoires tenus »), ailerons repliés, puis les ouvre
+  (`ROCKET_FIN_TICKS`). Le tube est tenu à droite du lanceur : elle est dessinée de ce côté (`visual.side`), puis rejoint le
+  plan de combat (`ROCKET_SIDE_TICKS`) ; sans cela, tournée à gauche, elle passerait devant le tube au lieu d'en sortir. La
+  simulation ne change pas. Corps blanc de 2 × 0,7 studs couché dans le sens du vol, nez rond et ailerons bleus (couleur distincte
   du mannequin, rouge), flamme orange qui vacille derrière, fumée (`Smoke`) qui reste en traînée.
 - **Bombe** : boule noire de 1,6 stud, mèche et étincelle jaune ; elle clignote en rouge (matière `Neon`), d'une
   période de 0,5 s au départ à 0,07 s à la fin (environ 9 éclats en 2 s).
@@ -877,7 +886,7 @@ centre, dans le sens de l'objet.
   effet physique) entre deux points de la main droite, dans l'axe de la main : il suit la pose sans calcul. Montré
   pendant le coil et sa chute impuissante. La première version (ressort sous les pieds, placé d'après la position du
   corps) flottait sous les pieds sur les captures.
-- Poses : Fusée (tube à l'épaule, deux bras devant), Gravity coil (bras droit tendu vers le haut), Bombe (accroupi,
+- Animations en poses clés (sections « Animations des coups » et « Gestes des états »), qui remplacent les poses provisoires : Gravity coil (bras droit tendu vers le haut), Bombe (accroupi,
   bras qui pose), `Helpless` (bras en l'air, corps relâché).
 
 ### Comparer des réglages en jeu (issue #29)
@@ -1066,7 +1075,7 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 `CombatantId` (son entrée dans `MatchState`),
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatFreeze` (`numéro:ticks`, issue #81 : arrêt sur image de celui qui porte
-ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés seulement), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
+ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés, et par le Novice quand il reçoit), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
 explose. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
@@ -1113,7 +1122,9 @@ tick près sur la fenêtre active, l'arrêt sur image la fige, la charge la reti
 
 **Format** (`Types.MoveAnimation`) : `legs` (`"ground"` : pieds placés par rapport au sol, `"air"` : angles libres), `keys`
 (`at` : tick du coup, 1 = premier, sans la charge ; `pose` ; `ease` : façon d'y arriver, `smooth` par défaut), `charge` (mêmes
-poses clés, `at` en ticks de charge), `enter` et `leave` (ticks de fondu en entrée et en sortie, 3 et 6 par défaut).
+poses clés, `at` en ticks de charge), `enter` et `leave` (ticks de fondu en entrée et en sortie, 3 et 6 par défaut),
+`cases` (variantes choisies par les circonstances, voir « Gestes des états » : un coup utilisable partout a ainsi son geste en
+l'air, aux mêmes ticks ; décoller ou atterrir pendant le coup passe de l'un à l'autre par un fondu).
 
 **Poses de profil** (`Shared.Combat.BodyPose`, liste des clés en tête du module) : les angles sont ceux qu'on voit à la
 caméra, pas ceux des articulations. `ra = 90` tend le bras droit devant, que le buste soit droit ou couché ; `lean = 40`
@@ -1169,20 +1180,113 @@ Le bout des grandes zones reste devant le membre : un bras fait 1,8 stud, une ja
 grossissant le membre qui frappe ; les articulations du rig ne changent pas d'échelle, c'est l'avance du bassin (jusqu'à
 1,2 stud) qui le réduit ici. Zones et valeurs de gameplay n'ont pas bougé.
 
+**Fusée** (lot 3, 2026-12-29), d'après le tir chargé de Samus et le laser de Fox : il hisse le lance-fusée (tick 4), se laisse
+tomber en fente basse en l'abattant sur l'épaule (9), vise (12 à 14), tire (15) ; le tube recule à plat pendant que la fusée en
+sort, puis le buste part en arrière, la bouche se lève et le pied avant décolle (20), et il redescend le tube à la hanche (30). En
+l'air, même buste, les jambes partent devant. L'ancienne pose n'avait pas de tube : deux bras tendus dans le vide, et des jambes
+posées sur le nouveau repos, dont elle ne reprenait que les hanches.
+
+| Mesure (studs) | Avant | Après |
+|---|---|---|
+| Pied avant, pendant la mise en joue | glisse de 1,16 vers l'arrière, 0,31 sous le sol | posé (au plus 0,05 sous le sol) |
+| Pied arrière au tir | 0,43 au-dessus du sol | posé |
+| Axe du tube et axe de la fusée au tir | pas de tube ; mains à 2,9 et 3,0, fusée à 3,4 | 3,41 et 3,40 |
+| Fusée sortie du tube | sans objet | 3 ticks après le départ |
+
+La hauteur de la fusée (3,4) est celle d'une épaule debout ; un tube posé dessus serait à 4,4. C'est la fente basse qui l'y amène :
+**changer `projectile.y` ou `spawnTick` demande de recaler ses poses** (test « l'objet part dans l'axe du tube »).
+
 **Mesuré en jeu** (2026-12-29, Studio à deux joueurs, 97 s de scénario) : l'image affichée d'un coup du joueur local est celle
 des poses clés à 0,04° près, les 14 coups, des deux côtés, à trois charges ; pendant l'arrêt sur image elle ne bouge pas. Chez
 l'autre joueur, les ticks défilent dans l'ordre, avec 100 ms de latence aussi, et un coup interrompu ne reprend pas. Calcul d'une
 pose : 10 à 15 µs.
 
+### Gestes des états
+
+Issue #12, lot 3. Un état de combat sans coup (coup reçu, bouclier, prise, esquive, rebord, chute impuissante) a son geste dans
+`Characters.<id>.animations`, clé : nom d'état de `Fighter.States`. **Même format que les coups**, plus :
+
+| Champ | Rôle |
+|---|---|
+| `cases` | Variantes : la première dont toutes les circonstances (`needs`) sont réunies. `air` : pas au sol ; `heavy` : coup reçu d'au moins 32 ticks (`AnimationConfig.HEAVY_STUN_TICKS`) ; `behind` : poussé dans le sens de son regard, donc frappé de dos ; `upward` : envoyé vers le haut ; `turned` : roulade commencée en se retournant |
+| `loop` | Geste sans fin : après la dernière pose clé, il reprend à ce tick, sur la même image (test) |
+| `stretch` | S'étire sur la durée réelle de l'état (la remontée dure 30 ticks, 20 avant l'attaque) |
+| `victim` | Geste de la cible tenue pendant celui-ci, aux mêmes ticks |
+| `whole` | Tête et mains respectent aussi le sol (corps qui culbute) |
+| `before` | Poses décrites selon le regard d'avant le demi-tour (roulade avant) |
+| `leave` | Ticks que met le corps à quitter le geste quand rien ne le remplace |
+
+`Shared.Combat.Gesture` lit la simulation du joueur local ; pour les autres, `Client.PoseController` refait la même lecture
+d'après les annonces existantes. **Un personnage sans `animations` garde ses `poses`**, à l'identique (le Chud).
+
+| État | Geste | D'après |
+|---|---|---|
+| Petit coup | Le buste claque (−28° de face, +34° de dos), les pieds restent, retour en garde | `Damaged 1` et `3` |
+| Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière de face, en avant de dos, vrille debout vers le haut | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
+| Bouclier | Ramassé derrière les avant-bras, il respire ; un coup bloqué le repousse | `Shield On` |
+| Casse | Soulevé bras en croix, retombé, titube jusqu'à la fin | `Shield Break` |
+| Roulades | Boule ; l'avant finit par une volte-face | `Roll F`, `Roll B` |
+| Esquive aérienne | Vrille ramassée, rouverte quand il redevient vulnérable (tick 28) | geste original (absent des modèles) |
+| Prise | Soulevée par le col, elle se débat ; genou dans le ventre ; jetée à bout de bras, ou basculée par-dessus lui | `Catch`, `Throw F`, `Throw B` |
+| Gravity coil | Ramassé, puis étiré sous le ressort ; ensuite assis dans le vide, il se balance | `Fall Special` |
+| Bombe | Portée à deux mains, posée là où l'objet apparaît | geste original |
+| Rebord | Pendu à bout de bras ; traction, genou sur le dessus ; roulade ; saut | `Cliff Wait`, `Cliff Climb`, `Cliff Escape` |
+
+**Prises, à deux corps :** la simulation ne déplace pas la cible avant son départ ; c'est son corps (`px`, `py`) qui suit les mains.
+Le client trouve le teneur d'une cible par sa place (à `holdDistance` devant lui) et lit le geste au même tick. Main à cible :
+0,08 stud au plus dès le deuxième tick (avant : jusqu'à 3,4 pendant la projection arrière). Projetée en arrière, elle reste dans ses mains pendant l'arrêt
+sur image, puis part de là (`leave` du geste `victim`).
+
+**Ce que l'autre joueur voit**, sans annonce nouvelle :
+
+- Le sens d'un coup reçu vient du combattant le plus proche pendant l'arrêt sur image, puis du vol une fois le corps à 0,6 stud
+  de sa place ; envoyé presque droit vers le haut (moins de 0,2 stud de côté), il garde le côté de l'attaquant.
+- Le corps d'un autre joueur part une dizaine de ticks après l'annonce de son étourdissement : le geste reste sur l'impact
+  jusqu'à ce départ (`CombatFreeze` dit la durée de l'arrêt sur image), sinon la culbute se jouait surtout au sol.
+- Une nouvelle réserve annoncée bouclier levé est un coup bloqué.
+- Une saisie réussie n'annonce pas la fin de son coup : l'annonce la plus récente l'emporte, sinon la fin de la saisie cachait le
+  maintien pendant 28 ticks.
+- Réceptions, bouclier baissé et prise lâchée se déduisent de la fin de ce qui précédait.
+- L'arrêt sur image de l'attaquant est annoncé (`CombatFreeze`) mais pas encore lu pour un Novice : son geste continue pendant la
+  pause (issue #78).
+
+**Mesuré en jeu** (2026-12-29, Studio à deux joueurs, 38 gestes, des deux côtés pour les coups, roulades et projections) : pour
+le joueur local, l'image affichée est celle des poses clés à 0,04° près. Chez l'autre joueur, sens et force justes pour les neuf
+coups reçus ; casse à 0,2° près ; mains à la cible tenue, 0,06 stud au plus dans les deux vues ; ressort du coil visible pendant
+toute la chute impuissante. Captures des deux fenêtres comparées aux planches : mêmes poses. Après un appui bref, Novice et Chud
+sont revenus à leur attente en 200 à 300 ms. Non vérifié : la fusée et son tube chez l'autre joueur à 60 images par seconde (une
+fenêtre en arrière-plan n'en dessine que 15), la manette, une vraie latence.
+
+**Voir sans Studio** : `tools/preview-states.luau` joue des scènes (`tools/preview-scenes.luau`) avec la vraie simulation et le
+vrai `PoseController`, vue du joueur ou de l'adversaire (`remote`) ; `STATES_CHARACTER=Chud` change de personnage. Images :
+`preview_novice.py` (`NOVICE_PARTS=scenes`), montage : `tools/preview-states-montage.py`. « Avant » : le même outil lancé dans une
+copie de l'ancienne arborescence.
+
+### Accessoires tenus
+
+Un coup peut porter un accessoire (`prop`, nom dans `Shared.Combat.Props`) : une liste de pièces (cylindre, boule, bloc) dans
+un repère dont `x` pointe vers la bouche, la pièce du corps qui le tient (`limb`), sa place dans la main (`grip`), et les ticks
+qu'il met à grandir puis à disparaître. `from` et `to` bornent une pièce : le nez de la fusée chargée se voit jusqu'au tick 14,
+les flammes de la bouche et de l'arrière à partir du tick 15.
+
+`Client.PropDisplay` soude ces pièces à la main (sans masse ni collision) ; `Client.PoseController` lui donne le tick de la pose,
+pour le joueur local comme pour les autres, et le range dès que le coup finit ou s'interrompt. La somme `ra + rel + rwr` d'une
+pose donne l'inclinaison de l'accessoire : 90 à l'horizontale, plus : bouche en l'air.
+
+- Une boule (`Ball`) de Roblox prend son plus petit côté : une flamme allongée se fait en cylindre.
+- Tourné à droite, le tube passe devant le bas du visage ; à gauche, derrière la tête. Rien n'est inversé : comme pour tous
+  les coups, le corps pivote et la caméra voit son autre côté.
+
 **Voir sans Studio** : `tools/preview-moves.luau` exporte les coups avant et après (le kit d'avant se tire de `git show`) avec
 leurs zones, `tools/blender/preview_novice.py` rend les images (`NOVICE_PARTS=keys` pour les seules planches, `moves,duel` pour
-tout, `NOVICE_VIEW=480,13,3.3`), `tools/preview-moves-montage.py` monte planches, silhouettes, vidéos et enchaînement.
+tout, `NOVICE_VIEW=480,13,3.3`, à donner aussi au montage ; 15 studs pour un objet lancé), `tools/preview-moves-montage.py` monte planches, silhouettes, vidéos et enchaînement.
 
 ## Poses provisoires
 
-Un coup sans `animation` (spéciaux, roulade, prises) porte une seule pose : rotations d'articulations en degrés
+Un coup sans `animation` (ceux du Chud) porte une seule pose : rotations d'articulations en degrés
 (`x` positif lève un membre vers l'avant, négatif vers l'arrière), suivies pour certaines d'un décalage en studs.
-`Characters.<id>.poses` porte celles des états sans coup (`Tumble`, `Stunned`, bouclier, prises, rebord...).
+`Characters.<id>.poses` porte celles des états sans coup (`Tumble`, `Stunned`, bouclier, prises, rebord...), montrées par un
+personnage qui n'a pas de geste pour cet état. Celles du Novice ne servent plus qu'au Chud, qui en part.
 
 `Client.PoseController` les écrit dans `Transform` des 15 `AnimationConstraint` du rig pendant
 `RunService.PreSimulation`, donc après l'`Animator` : les articulations de la pose sont tournées vers elle, les autres
@@ -1230,6 +1334,9 @@ la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
   alors que `PreSimulation` et `PostSimulation` restent à 60 Hz. Compter en ticks. Pour
   juger ce qui est dessiné (un pied dans le sol), lire au dernier `RenderStep` le `CFrame` des **pièces**, pas les `Transform` : à
   ce moment-là l'`Animator` peut déjà les avoir réécrits.
+- Regarder le rendu, pas seulement les mesures : `PrintWindow` (option 2) photographie les fenêtres « Place1 » des deux clients même
+  en arrière-plan ; noter l'heure (`DateTime.now().UnixTimestampMillis`) au début de chaque geste pour retrouver ses images. Mettre
+  l'attribut `HitboxDisplay` de `Workspace` à faux pour cacher les boîtes.
 
 ### Manette et doigt, sans matériel (issue #83)
 
@@ -1727,7 +1834,9 @@ pour un autre, intangibilité vue d'un autre client).
 ## Limites connues
 
 - **Arrêt sur image des autres combattants** : le coup d'un Novice est minuté sur l'horloge locale depuis l'annonce, il ne se fige
-  pas à l'impact comme celui du joueur local. Un personnage dessiné, lui, se fige (`CombatFreeze`, issue #81).
+  pas à l'impact comme celui du joueur local (issue #78) ; celui qui reçoit, si. Un personnage dessiné se fige dans les deux cas
+  (`CombatFreeze`, issue #81).
+- **Suspendu au rebord, on ne voit que la tête et les mains** : la face avant du stage cache le reste du corps (issue #90).
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
 - **Retour vers le stage** : un saut en l'air, 23,5 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le

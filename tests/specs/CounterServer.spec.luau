@@ -98,6 +98,9 @@ return function(T, Loader)
 				SetAttribute = function(_, name, value)
 					attributes[name] = value
 				end,
+				GetAttribute = function(_, name)
+					return attributes[name]
+				end,
 				FindFirstChild = function()
 					return nil
 				end,
@@ -369,6 +372,28 @@ return function(T, Loader)
 			second.service.serverExplosion(c.combatant, "SpecialNeutral", object)
 			T.expectEqual(d.launches, 0)
 			T.expectNear(d.counter.damage, 11.7, 1e-9)
+		end)
+	end)
+
+	T.describe("CombatService : bouclier usé jusqu'à casser", function()
+		T.it("annonce la casse aux autres clients, même quand le serveur l'a déjà comptée", function()
+			for _, late in { 0, 3, 12 } do
+				local server = newServer()
+				local a = server.join("a", "Novice", 0)
+				local config = server.CombatConfig
+				local stats = config.TUNING.shield
+				a.send(config.ACTION_SHIELD, config.SHIELD_UP)
+				local up = a.model.attributes.CombatShield
+				T.expect(string.find(up, ":up:"), "levé : " .. tostring(up))
+				server.now += (stats.max / stats.holdDrain + late) * TICK
+				a.send(config.ACTION_SHIELD, config.SHIELD_BREAK)
+				local broken = a.model.attributes.CombatShield
+				local ticks = tonumber(string.match(broken, ":break:([%d%.]+)$"))
+				T.expect(ticks, "cassé, message en retard de " .. late .. " ticks : " .. tostring(broken))
+				T.expect(math.abs(ticks - (stats.breakStun - late)) < 1.5, "étourdissement restant : " .. ticks)
+				a.send(config.ACTION_SHIELD, config.SHIELD_BREAK)
+				T.expectEqual(a.model.attributes.CombatShield, broken, "annoncé une seule fois")
+			end
 		end)
 	end)
 end

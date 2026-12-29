@@ -131,6 +131,41 @@ function BodyPose.lowestFoot(joints: { [string]: CFrame }): number
 	return lowest
 end
 
+-- Bouts du haut du corps qui peuvent toucher le sol quand il culbute : chaîne d'articulations depuis le bassin (attache dans la
+-- pièce parente), puis coins de la pièce au bout
+local HEAD = { { "Waist", 0, 0.4, 0 }, { "Neck", 0, 1.6, 0 } }
+local HEAD_CORNERS = { { 0.68, 1.3, 0.68 }, { -0.68, 1.3, 0.68 }, { 0.68, 1.3, -0.68 }, { -0.68, 1.3, -0.68 } }
+local HAND_CORNERS = { { 0.5, -0.28, 0.5 }, { -0.5, -0.28, 0.5 }, { 0.5, -0.28, -0.5 }, { -0.5, -0.28, -0.5 } }
+
+-- Cette méthode permet de donner la hauteur du point le plus bas du corps (tête, mains et pieds ; 0 : la semelle d'un corps
+-- debout) lorsqu'il culbute près du sol. `joints` : les transformations affichées.
+function BodyPose.lowest(joints: { [string]: CFrame }): number
+	local lowest = BodyPose.lowestFoot(joints)
+	local pelvis = CFrame.new(0, HIP_HEIGHT, 0) * (joints.Root or CFrame.new())
+	local head = pelvis
+	for _, link in HEAD :: { any } do
+		head = head * CFrame.new(link[2], link[3], link[4]) * (joints[link[1]] or CFrame.new())
+	end
+	for _, corner in HEAD_CORNERS do
+		lowest = math.min(lowest, (head * Vector3.new(corner[1], corner[2], corner[3])).Y)
+	end
+	local torso = pelvis * CFrame.new(0, 0.4, 0) * (joints.Waist or CFrame.new())
+	for _, side in { "Left", "Right" } do
+		local out = if side == "Left" then -1 else 1
+		local hand = torso
+			* CFrame.new(out, 1.363, 0)
+			* (joints[side .. "Shoulder"] or CFrame.new())
+			* CFrame.new(out * 0.5, -0.728, 0)
+			* (joints[side .. "Elbow"] or CFrame.new())
+			* CFrame.new(0, -0.76, 0)
+			* (joints[side .. "Wrist"] or CFrame.new())
+		for _, corner in HAND_CORNERS do
+			lowest = math.min(lowest, (hand * Vector3.new(corner[1], corner[2], corner[3])).Y)
+		end
+	end
+	return lowest
+end
+
 -- Cette méthode permet de mélanger deux poses lorsqu'un geste passe de l'une à l'autre (`alpha` de 0 à 1) ; une clé
 -- absente d'une pose y vaut 0.
 function BodyPose.blend(a: Types.BodyPose, b: Types.BodyPose, alpha: number): Types.BodyPose

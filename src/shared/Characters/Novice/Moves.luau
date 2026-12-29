@@ -8,7 +8,10 @@
 -- provisoire : rotations en degrés (x positif lève un membre vers l'avant, négatif vers l'arrière).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
+local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
 local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAnimations)
+local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.SpecialAnimations)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Moves: Types.MoveSet = {
@@ -262,17 +265,10 @@ local Moves: Types.MoveSet = {
 				visual = { color = { 255, 150, 40 }, duration = 0.35 },
 			},
 			-- Corps blanc de 2 studs, nez et ailerons bleus, flamme et fumée derrière
-			visual = { kind = "Rocket", size = { 2, 0.7, 0.7 }, color = { 240, 240, 240 } },
+			visual = { kind = "Rocket", size = { 2, 0.7, 0.7 }, color = { 240, 240, 240 }, side = 1.25 },
 		},
-		pose = {
-			RightShoulder = { 90, 0, 0 },
-			RightElbow = { 10, 0, 0 },
-			LeftShoulder = { 75, 0, 20 },
-			LeftElbow = { 35, 0, 0 },
-			Waist = { -10, 0, 0 },
-			LeftHip = { 20, 0, 0 },
-			RightHip = { -15, 0, 0 },
-		},
+		animation = MoveAnimations.SpecialNeutral,
+		prop = "RocketLauncher",
 	},
 	-- Gravity coil : le ressort tenu à bout de bras, il fait sauter très haut (presque deux sauts en l'air) avec une
 	-- frappe légère au départ, puis redescendre en flottant (gravité réduite) jusqu'au sol, au rebord (il s'accroche
@@ -303,15 +299,7 @@ local Moves: Types.MoveSet = {
 		-- Redescente : gravité × 0,35, chute plafonnée à 13 studs/s, contrôle en l'air × 0,4 (retour long, sans excès :
 		-- saut + coil ramènent de 45 studs du bord, contre 22,8 au saut seul)
 		float = { gravityScale = 0.35, maxFallSpeed = 13, driftScale = 0.4 },
-		pose = {
-			RightShoulder = { 175, 0, -5 },
-			RightElbow = { 5, 0, 0 },
-			LeftShoulder = { -25, 0, 10 },
-			Waist = { -8, 0, 0 },
-			Neck = { 15, 0, 0 },
-			LeftHip = { 10, 0, 0 },
-			RightHip = { 10, 0, 0 },
-		},
+		animation = SpecialAnimations.SpecialUp,
 	},
 	-- Bombe à retardement : posée devant soi au sol, ou lâchée en l'air (elle tombe et se pose), elle clignote de plus
 	-- en plus vite et explose au bout de 2 s, en touchant tout le monde dans sa zone, celui qui l'a posée compris. Une
@@ -348,17 +336,8 @@ local Moves: Types.MoveSet = {
 			-- Boule noire de 1,6 stud, mèche et étincelle sur le dessus, qui clignote en rouge
 			visual = { kind = "Bomb", size = { 1.6, 1.6, 1.6 }, color = { 27, 27, 30 } },
 		},
-		pose = {
-			Waist = { 30, 0, 0 },
-			Neck = { -15, 0, 0 },
-			RightShoulder = { 55, 0, 0 },
-			RightElbow = { 20, 0, 0 },
-			LeftShoulder = { 15, 0, 15 },
-			LeftHip = { 45, 0, 0 },
-			RightHip = { 35, 0, 0 },
-			LeftKnee = { -60, 0, 0 },
-			RightKnee = { -70, 0, 0 },
-		},
+		animation = SpecialAnimations.SpecialDown,
+		prop = "Bomb",
 	},
 	-- Prises et esquive (issue #30). Roulade : depuis le bouclier + direction, 9 studs ; intangible pendant la
 	-- fenêtre active (la récupération, vulnérable, se punit). Le réglage en vigueur (Shared.DefenseConfig.DODGE)
@@ -372,16 +351,7 @@ local Moves: Types.MoveSet = {
 		recovery = 12,
 		travel = 9,
 		hitboxes = {},
-		pose = {
-			Waist = { 45, 0, 0 },
-			Neck = { 30, 0, 0 },
-			LeftShoulder = { 60, 0, 0 },
-			RightShoulder = { 60, 0, 0 },
-			LeftHip = { 80, 0, 0 },
-			RightHip = { 80, 0, 0 },
-			LeftKnee = { -100, 0, 0 },
-			RightKnee = { -100, 0, 0 },
-		},
+		animation = DefenseAnimations.DodgeRoll,
 	},
 	-- Saisie : rapide, courte (moins loin que le Direct), longue récupération si elle ne prend rien. Attrape la
 	-- première cible que recouvre sa zone, la tient à 2 studs devant soi.
@@ -396,11 +366,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "box", x = 1.7, y = 2.8, halfWidth = 1, halfHeight = 1.8 },
 		},
-		pose = {
-			RightShoulder = { 90, 0, 0 },
-			LeftShoulder = { 90, 0, 0 },
-			Waist = { -12, 0, 0 },
-		},
+		animation = GrabAnimations.Grab,
 		-- Petit coup du maintien : genou dans le ventre, 1,5 point, toutes les 15 ticks au plus
 		pummel = {
 			startup = 4,
@@ -408,6 +374,7 @@ local Moves: Types.MoveSet = {
 			recovery = 10,
 			damage = 1.5,
 			hitlag = 3,
+			animation = GrabAnimations.Pummel,
 			pose = {
 				RightHip = { 70, 0, 0 },
 				RightKnee = { -60, 0, 0 },
@@ -426,13 +393,7 @@ local Moves: Types.MoveSet = {
 		recovery = 18,
 		hit = { damage = 9, angle = 42, baseKnockback = 30, knockbackGrowth = 30, hitlag = 4 },
 		hitboxes = {},
-		pose = {
-			RightShoulder = { 120, 0, 0 },
-			LeftShoulder = { 120, 0, 0 },
-			Waist = { -25, 0, 0 },
-			LeftHip = { 30, 0, 0 },
-			RightHip = { -25, 0, 0 },
-		},
+		animation = GrabAnimations.ThrowForward,
 	},
 	-- Projection arrière : le teneur pivote et lance la cible derrière lui, la projection qui sort du stage.
 	ThrowBack = {
@@ -444,12 +405,7 @@ local Moves: Types.MoveSet = {
 		recovery = 20,
 		hit = { damage = 11, angle = 140, baseKnockback = 26, knockbackGrowth = 38, hitlag = 5 },
 		hitboxes = {},
-		pose = {
-			Waist = { 15, 120, 0 },
-			RightShoulder = { 140, 0, 0 },
-			LeftShoulder = { 140, 0, 0 },
-			Neck = { -15, 0, 0 },
-		},
+		animation = GrabAnimations.ThrowBack,
 	},
 	-- Attaque de remontée (issue #22) : donnée à la fin de la remontée lancée par attaque depuis le rebord. Balayage
 	-- rasant devant soi, qui repousse vers le bord sans sortir (ordre de grandeur du genre : une dizaine de dégâts,
