@@ -72,6 +72,12 @@ function MoveAnimation.sample(
 	return read(animation.keys, tick - held, if chargeKeys and held > 0 then read(chargeKeys, held) else nil)
 end
 
+-- Cette méthode permet de choisir l'animation d'un coup utilisable au sol comme en l'air lorsqu'une image est rendue : sa
+-- variante en l'air s'il en a une et que le combattant n'est pas au sol.
+function MoveAnimation.variant(animation: Types.MoveAnimation, airborne: boolean): Types.MoveAnimation
+	return if airborne and animation.air then animation.air else animation
+end
+
 -- Cette méthode permet de donner le poids de l'animation d'un coup sur celle de fond à un tick donné (charge comprise) : le
 -- coup tient tout le corps, puis le rend à l'animation de fond pendant ses derniers ticks. `duration` : Moves.duration.
 function MoveAnimation.weight(animation: Types.MoveAnimation, tick: number, duration: number): number

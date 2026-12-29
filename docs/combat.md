@@ -46,6 +46,8 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
 | `Client.EffectsController`, `Server.EffectsService` | Éclats des coups, traînée, perte de vie (`docs/effects.md`) |
+| `Shared.Combat.Props` | Accessoires tenus pendant un coup, en données : pièces, prise en main, place à chaque tick |
+| `Client.PropDisplay` | Dessine ces accessoires, soudés à la main, au même tick que la pose |
 | `Client.SpecialDisplay` | Effets des spéciaux : fusée en vol, bombe qui clignote, explosions, gravity coil dans la main |
 | `Server.CombatService` | Reçoit les annonces, les valide, calcule dégâts et éjection |
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
@@ -113,6 +115,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `travel` | Roulade seulement : distance (studs) parcourue pendant la préparation et la fenêtre active (intangible) |
 | `holdDistance`, `pummel` | Saisie seulement : écart (studs) entre les pieds du teneur et ceux de la cible tenue ; petit coup du maintien (`startup`, `active`, `recovery`, `damage`, `hitlag`, `pose`) |
 | `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
+| `prop` | Accessoire tenu pendant le coup, rendu seul (section « Accessoires tenus ») |
 | `projectile`, `float` | Spéciaux : objet lancé qui explose (`Types.ProjectileDef`, le coup lui-même n'a alors ni `hit` ni zone) ; redescente flottante (`Types.Float`) |
 
 `Moves.validate` contrôle la forme de chaque emplacement : un coup frappe (`hit` et au moins une zone), la roulade a
@@ -755,7 +758,10 @@ centre, dans le sens de l'objet.
 
 ### Rendu provisoire (`Client.SpecialDisplay`, thème des parties classiques à coups de briques)
 
-- **Fusée** : corps blanc de 2 × 0,7 studs couché dans le sens du vol, nez rond et ailerons bleus (couleur distincte
+- **Fusée** : elle sort du lance-fusée (section « Accessoires tenus »), ailerons repliés, puis les ouvre
+  (`ROCKET_FIN_TICKS`). Le tube est tenu à droite du lanceur : elle est dessinée de ce côté (`visual.side`), puis rejoint le
+  plan de combat (`ROCKET_SIDE_TICKS`) ; sans cela, tournée à gauche, elle passerait devant le tube au lieu d'en sortir. La
+  simulation ne change pas. Corps blanc de 2 × 0,7 studs couché dans le sens du vol, nez rond et ailerons bleus (couleur distincte
   du mannequin, rouge), flamme orange qui vacille derrière, fumée (`Smoke`) qui reste en traînée.
 - **Bombe** : boule noire de 1,6 stud, mèche et étincelle jaune ; elle clignote en rouge (matière `Neon`), d'une
   période de 0,5 s au départ à 0,07 s à la fin (environ 9 éclats en 2 s).
@@ -766,7 +772,7 @@ centre, dans le sens de l'objet.
   effet physique) entre deux points de la main droite, dans l'axe de la main : il suit la pose sans calcul. Montré
   pendant le coil et sa chute impuissante. La première version (ressort sous les pieds, placé d'après la position du
   corps) flottait sous les pieds sur les captures.
-- Poses : Fusée (tube à l'épaule, deux bras devant), Gravity coil (bras droit tendu vers le haut), Bombe (accroupi,
+- Fusée : animation en poses clés (section « Animations des coups »). Poses provisoires : Gravity coil (bras droit tendu vers le haut), Bombe (accroupi,
   bras qui pose), `Helpless` (bras en l'air, corps relâché).
 
 ### Comparer des réglages en jeu (issue #29)
@@ -952,7 +958,9 @@ tick près sur la fenêtre active, l'arrêt sur image la fige, la charge la reti
 
 **Format** (`Types.MoveAnimation`) : `legs` (`"ground"` : pieds placés par rapport au sol, `"air"` : angles libres), `keys`
 (`at` : tick du coup, 1 = premier, sans la charge ; `pose` ; `ease` : façon d'y arriver, `smooth` par défaut), `charge` (mêmes
-poses clés, `at` en ticks de charge), `enter` et `leave` (ticks de fondu en entrée et en sortie, 3 et 6 par défaut).
+poses clés, `at` en ticks de charge), `enter` et `leave` (ticks de fondu en entrée et en sortie, 3 et 6 par défaut), `air`
+(coup utilisable partout : son animation quand le combattant n'est pas au sol, aux mêmes ticks ; décoller ou atterrir
+pendant le coup passe de l'une à l'autre par un fondu).
 
 **Poses de profil** (`Shared.Combat.BodyPose`, liste des clés en tête du module) : les angles sont ceux qu'on voit à la
 caméra, pas ceux des articulations. `ra = 90` tend le bras droit devant, que le buste soit droit ou couché ; `lean = 40`
@@ -1008,18 +1016,49 @@ Le bout des grandes zones reste devant le membre : un bras fait 1,8 stud, une ja
 grossissant le membre qui frappe ; les articulations du rig ne changent pas d'échelle, c'est l'avance du bassin (jusqu'à
 1,2 stud) qui le réduit ici. Zones et valeurs de gameplay n'ont pas bougé.
 
+**Fusée** (lot 3, 2026-12-29), d'après le tir chargé de Samus et le laser de Fox : il hisse le lance-fusée (tick 4), se laisse
+tomber en fente basse en l'abattant sur l'épaule (9), vise (12 à 14), tire (15) ; le tube recule à plat pendant que la fusée en
+sort, puis le buste part en arrière, la bouche se lève et le pied avant décolle (20), et il redescend le tube à la hanche (30). En
+l'air, même buste, les jambes partent devant. L'ancienne pose n'avait pas de tube : deux bras tendus dans le vide, et des jambes
+posées sur le nouveau repos, dont elle ne reprenait que les hanches.
+
+| Mesure (studs) | Avant | Après |
+|---|---|---|
+| Pied avant, pendant la mise en joue | glisse de 1,16 vers l'arrière, 0,31 sous le sol | posé (au plus 0,05 sous le sol) |
+| Pied arrière au tir | 0,43 au-dessus du sol | posé |
+| Axe du tube et axe de la fusée au tir | pas de tube ; mains à 2,9 et 3,0, fusée à 3,4 | 3,41 et 3,40 |
+| Fusée sortie du tube | sans objet | 3 ticks après le départ |
+
+La hauteur de la fusée (3,4) est celle d'une épaule debout ; un tube posé dessus serait à 4,4. C'est la fente basse qui l'y amène :
+**changer `projectile.y` ou `spawnTick` demande de recaler ses poses** (test « l'objet part dans l'axe du tube »).
+
 **Mesuré en jeu** (2026-12-29, Studio à deux joueurs, 97 s de scénario) : l'image affichée d'un coup du joueur local est celle
 des poses clés à 0,04° près, les 14 coups, des deux côtés, à trois charges ; pendant l'arrêt sur image elle ne bouge pas. Chez
 l'autre joueur, les ticks défilent dans l'ordre, avec 100 ms de latence aussi, et un coup interrompu ne reprend pas. Calcul d'une
 pose : 10 à 15 µs.
 
+### Accessoires tenus
+
+Un coup peut porter un accessoire (`prop`, nom dans `Shared.Combat.Props`) : une liste de pièces (cylindre, boule, bloc) dans
+un repère dont `x` pointe vers la bouche, la pièce du corps qui le tient (`limb`), sa place dans la main (`grip`), et les ticks
+qu'il met à grandir puis à disparaître. `from` et `to` bornent une pièce : le nez de la fusée chargée se voit jusqu'au tick 14,
+les flammes de la bouche et de l'arrière à partir du tick 15.
+
+`Client.PropDisplay` soude ces pièces à la main (sans masse ni collision) ; `Client.PoseController` lui donne le tick de la pose,
+pour le joueur local comme pour les autres, et le range dès que le coup finit ou s'interrompt. La somme `ra + rel + rwr` d'une
+pose donne l'inclinaison de l'accessoire : 90 à l'horizontale, plus : bouche en l'air.
+
+- Une boule (`Ball`) de Roblox prend son plus petit côté : une flamme allongée se fait en cylindre.
+- Tourné à droite, le tube passe devant le bas du visage ; à gauche, derrière la tête. Rien n'est inversé : comme pour tous
+  les coups, le corps pivote et la caméra voit son autre côté.
+
 **Voir sans Studio** : `tools/preview-moves.luau` exporte les coups avant et après (le kit d'avant se tire de `git show`) avec
 leurs zones, `tools/blender/preview_novice.py` rend les images (`NOVICE_PARTS=keys` pour les seules planches, `moves,duel` pour
-tout, `NOVICE_VIEW=480,13,3.3`), `tools/preview-moves-montage.py` monte planches, silhouettes, vidéos et enchaînement.
+tout, `NOVICE_VIEW=480,13,3.3`, à donner aussi au montage ; 15 studs pour un objet lancé), `tools/preview-moves-montage.py` monte planches, silhouettes, vidéos et enchaînement.
 
 ## Poses provisoires
 
-Un coup sans `animation` (spéciaux, roulade, prises) porte une seule pose : rotations d'articulations en degrés
+Un coup sans `animation` (Gravity coil, Bombe, roulade, prises) porte une seule pose : rotations d'articulations en degrés
 (`x` positif lève un membre vers l'avant, négatif vers l'arrière), suivies pour certaines d'un décalage en studs.
 `Characters.<id>.poses` porte celles des états sans coup (`Tumble`, `Stunned`, bouclier, prises, rebord...).
 

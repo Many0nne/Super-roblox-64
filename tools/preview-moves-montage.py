@@ -7,6 +7,7 @@ import functools
 import hashlib
 import json
 import math
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +18,8 @@ from PIL import Image, ImageDraw, ImageFont
 IMAGES, EXPORT, OUT, MODE, *ONLY = sys.argv[1:]
 IMAGES, OUT = Path(IMAGES), Path(OUT)
 DATA = json.loads(Path(EXPORT).read_text("utf8"))
-SIZE, SPAN, CENTER_Y = 480, 13, 3.3
+SIZE, SPAN, CENTER_Y = (float(v) for v in os.environ.get("NOVICE_VIEW", "480,13,3.3").split(","))
+SIZE = int(SIZE)
 BACK, INK, GROUND, ZONE = (219, 224, 230), (25, 27, 32), (112, 102, 90), (226, 48, 36)
 PHASES = {"Charge": "charge", "Startup": "armé", "Active": "FRAPPE", "Recovery": "retour", "": ""}
 SIDES = (("before", "AVANT"), ("after", "APRÈS"))
@@ -81,7 +83,7 @@ def cell(size, frame, side, air, black=False, show=True):
 def close(frame, side, size, air, black=False, show=True):
     whole = cell(SIZE, frame, side, air, black, show)
     scale = SIZE / SPAN
-    left, bottom = SIZE / 2 - 4.6 * scale, SIZE / 2 + (CENTER_Y + 1.2) * scale
+    left, bottom = SIZE / 2 - 4.8 * scale, SIZE / 2 + (CENTER_Y + 1.2) * scale
     return whole.crop((round(left), round(bottom - 9.6 * scale), round(left + 9.6 * scale), round(bottom))).resize((size, size), Image.LANCZOS)
 
 
@@ -97,6 +99,11 @@ def moment(move, frame):
         return "fond"
     own = tick if frame["phase"] == "Charge" else tick - move["charge"]
     return f"{PHASES[frame['phase']]} {own}"
+
+
+# Cette méthode permet de nommer la version d'un coup utilisable partout lorsqu'on l'écrit : sol ou air, sens.
+def place(move):
+    return ("en l'air" if move["air"] else "au sol") + (" à gauche" if move["facing"] < 0 else " à droite")
 
 
 # Cette méthode permet de monter la planche d'un coup lorsqu'on le juge : avant et après aux mêmes moments, puis la référence.
@@ -117,6 +124,8 @@ def sheet(slot):
             draw.text((6, y + 80), title, font=font(18), fill=INK)
             if move["charge"]:
                 draw.text((6, y + 102), "pleine charge", font=font(12), fill=INK)
+            elif len(moves) > 2:
+                draw.text((6, y + 102), place(move).replace(" à ", "\nà "), font=font(12), fill=INK)
             for k, frame in enumerate(frames):
                 page.paste(close(frame, side, size, move["air"]), (left + k * size, y))
                 draw.text((left + k * size + 5, y + 3), moment(move, frame), font=font(15), fill=ZONE if frame["phase"] == "Active" else INK)
@@ -152,6 +161,41 @@ def silhouettes():
     page.save(OUT / "silhouettes.png")
 
 
+# Cette méthode permet de monter la vidéo d'un coup utilisable partout lorsqu'on le juge : à droite en haut, à gauche en bas,
+# avant et après côte à côte ; vitesse réelle répétée, puis au quart. Une vidéo au sol, une en l'air.
+def quad(slot):
+    width, height = 2 * SIZE + 20, 2 * (SIZE + 34)
+    for air, name in ((False, "sol"), (True, "air")):
+        pair = [m for m in versions(slot) if m["air"] == air]
+
+        # Cette méthode permet de composer une image de la vidéo lorsqu'on l'encode.
+        def shot(index, slow):
+            page = Image.new("RGB", (width, height), BACK)
+            draw = ImageDraw.Draw(page)
+            for row, move in enumerate(pair):
+                frame, y = move["frames"][index], row * (SIZE + 34)
+                for k, (side, title) in enumerate(SIDES):
+                    x = k * (SIZE + 20)
+                    page.paste(cell(SIZE, frame, side, air), (x, y + 34))
+                    draw.text((x + 10, y + 6), f"{title}  {move['label']} {place(move)}", font=font(20), fill=INK)
+                    draw.text((x + 10, y + 38), moment(move, frame) if frame["phase"] else "", font=font(18), fill=ZONE if frame["phase"] == "Active" else INK)
+            draw.line((width // 2, 0, width // 2, height), fill=(120, 125, 132), width=2)
+            draw.text((width - 142, 8), "vitesse × 0,25" if slow else "vitesse réelle", font=font(18), fill=(170, 60, 30) if slow else INK)
+            return page.tobytes()
+
+        # Cette méthode permet de dérouler les images lorsqu'on encode : vitesse réelle, puis au quart.
+        def frames():
+            fast = [shot(k, False) for k in range(len(pair[0]["frames"]))]
+            for _ in range(3):
+                yield from fast
+            for k in range(len(fast)):
+                slow = shot(k, True)
+                for _ in range(4):
+                    yield slow
+
+        encode(OUT / f"{slot}_{name}.mp4", (width, height), frames())
+
+
 # Cette méthode permet d'écrire une vidéo lorsqu'on a ses images : elles passent à ffmpeg au fil de l'eau.
 def encode(path, size, frames):
     command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r", "60", "-i", "-",
@@ -165,6 +209,8 @@ def encode(path, size, frames):
 # Cette méthode permet de monter la vidéo d'un coup lorsqu'on le juge : vitesse réelle répétée, puis au quart. Un smash passe
 # d'abord sans charge, puis à pleine charge.
 def video(slot):
+    if len(versions(slot)) > 2:
+        return quad(slot)
     width, height = 2 * SIZE + 20, SIZE + 40
     cache = {}
 

@@ -7,7 +7,8 @@ return function(T, Loader)
 	-- Cette méthode permet de monter une scène avec un seul combattant distant lorsqu'un test veut voir ce qu'il affiche.
 	local function scene(missing: { [string]: boolean }?)
 		local clock = 100
-		local step
+		local step, draw
+		local parts = {}
 		local signal = { Connect = function() end }
 		local loader
 		loader = Loader.new({
@@ -20,7 +21,9 @@ return function(T, Loader)
 						step = callback
 					end,
 				},
-				BindToRenderStep = function() end,
+				BindToRenderStep = function(_, _, _, callback)
+					draw = callback
+				end,
 				IsStudio = function()
 					return false
 				end,
@@ -68,7 +71,9 @@ return function(T, Loader)
 					table.insert(listeners, listener)
 				end,
 			},
-			FindFirstChild = function() end,
+			FindFirstChild = function(_, name: string)
+				return parts[name]
+			end,
 			AncestryChanged = signal,
 		}
 		loader.services.CollectionService.GetTagged = function()
@@ -84,9 +89,23 @@ return function(T, Loader)
 				for _, each in joints do
 					each.Transform = CFrame.new()
 				end
+				draw(TICK)
 				step(TICK)
 				clock += TICK
 			end
+		end
+		-- Cette méthode permet de poser le combattant à une hauteur au-dessus du sol du stage lorsqu'un test en dépend.
+		function self.place(height: number)
+			local ground = loader:require("src/shared/Stages").Test.platforms[1].rect
+			local rootHeight = 3
+			attributes[loader:require("src/shared/MovementConfig").ROOT_HEIGHT_ATTRIBUTE] = rootHeight
+			parts.HumanoidRootPart = {
+				IsA = function()
+					return true
+				end,
+				Position = { X = (ground.left + ground.right) / 2, Y = ground.top + rootHeight + height },
+				AssemblyLinearVelocity = { Y = 0 },
+			}
 		end
 		function self.arrive(name: string)
 			local added = joint(name)
@@ -95,8 +114,8 @@ return function(T, Loader)
 			end
 		end
 		-- Cette méthode permet de donner l'écart (degrés) entre l'image affichée et un tick d'un coup du kit.
-		function self.gap(slot: string, tick: number, charge: number?, charging: boolean?): number
-			local animation = kit[slot].animation
+		function self.gap(slot: string, tick: number, charge: number?, charging: boolean?, airborne: boolean?): number
+			local animation = MoveAnimation.variant(kit[slot].animation, airborne == true)
 			local worst = 0
 			for name, wanted in BodyPose.solve(MoveAnimation.sample(animation, tick, charge, charging), animation.legs) do
 				local shown = joints[name].Transform
@@ -152,6 +171,29 @@ return function(T, Loader)
 			s.advance(5)
 			T.expect(s.gap("LedgeAttack", 5) < 0.5, "frappe au 5e tick : " .. s.gap("LedgeAttack", 5))
 		end)
+
+		T.it(
+			"joue un coup utilisable partout au sol ou en l'air, et passe de l'un à l'autre à l'atterrissage",
+			function()
+				local s = scene()
+				s.place(0)
+				s.advance(5)
+				s.attributes.CombatMove = "1:SpecialNeutral"
+				s.advance(15)
+				T.expect(s.gap("SpecialNeutral", 15) < 0.5, "au sol : " .. s.gap("SpecialNeutral", 15))
+				s.advance(40)
+				s.place(5)
+				s.attributes.CombatMove = "2:SpecialNeutral"
+				s.advance(10)
+				local aloft = s.gap("SpecialNeutral", 10, nil, nil, true)
+				T.expect(aloft < 0.5, "en l'air : " .. aloft)
+				s.place(0)
+				s.advance(1)
+				T.expect(s.gap("SpecialNeutral", 11) > 1, "l'atterrissage passe par un fondu")
+				s.advance(4)
+				T.expect(s.gap("SpecialNeutral", 15) < 0.5, "posé, au tick du tir : " .. s.gap("SpecialNeutral", 15))
+			end
+		)
 
 		T.it("ne reprend pas un coup interrompu par un coup reçu", function()
 			local s = scene()

@@ -4,6 +4,7 @@
 # tools/preview-montage.py la retrouve pour monter vidéos et planches. `NOVICE_PARTS=clips,poses` limite le rendu.
 # Exports de tools/preview-moves.luau : `NOVICE_PARTS=keys` (images des planches), `moves` (coups entiers), `duel`
 # (enchaînement), avant et après, avec un cadre plus large, `NOVICE_VIEW=480,13,3.3` (pixels, studs couverts, hauteur du centre).
+# Après les 15 pièces du corps, une pose peut porter d'autres pièces (accessoire, objet lancé) : [forme, couleur, taille et place].
 import hashlib
 import json
 import math
@@ -13,6 +14,7 @@ import sys
 import time
 import zlib
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix
@@ -59,6 +61,25 @@ def box(size, center, color, bevel=0.03):
     obj.color = (*((c / 255) ** 2.2 for c in color), 1)
     if bevel:
         obj.modifiers.new("Bord", "BEVEL").width = bevel
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+# Cette méthode permet de créer une pièce hors du corps (forme de Roblox : cylindre couché sur x, boule, bloc) lorsqu'une pose
+# en porte une ; elle est à taille 1, l'appelant l'étire.
+def solid(shape, color):
+    mesh = bpy.data.meshes.new("Accessoire")
+    shape_mesh = bmesh.new()
+    if shape == "Cylinder":
+        bmesh.ops.create_cone(shape_mesh, cap_ends=True, segments=20, radius1=0.5, radius2=0.5, depth=1, matrix=Matrix.Rotation(math.pi / 2, 4, "Y"))
+    elif shape == "Ball":
+        bmesh.ops.create_uvsphere(shape_mesh, u_segments=16, v_segments=10, radius=0.5)
+    else:
+        bmesh.ops.create_cube(shape_mesh, size=1)
+    shape_mesh.to_mesh(mesh)
+    shape_mesh.free()
+    obj = bpy.data.objects.new("Accessoire", mesh)
+    obj.color = (*((c / 255) ** 2.2 for c in color), 1)
     bpy.context.scene.collection.objects.link(obj)
     return obj
 
@@ -150,6 +171,7 @@ if __name__ == "__main__":
     spent = [0.0, 0.0]
     for start in range(0, len(todo), GRID * GRID):
         batch = todo[start : start + GRID * GRID]
+        extras = []
         for index, (body, head) in enumerate(figures):
             parts = batch[index][1] if index < len(batch) else None
             column, row = index % GRID, index // GRID
@@ -163,6 +185,13 @@ if __name__ == "__main__":
                 obj.matrix_world = shift @ TO_BLENDER @ Matrix(((*r[0:3], x), (*r[3:6], y), (*r[6:9], z), (0, 0, 0, 1)))
             for obj in head:
                 obj.matrix_world = body[2].matrix_world
+            for shape, color, (sx, sy, sz, x, y, z, *r) in parts[len(PARTS) * 12 :]:
+                # Hors de sa case, elle déborderait sur la voisine
+                if abs(x) + max(sx, sy, sz) / 2 > SPAN / 2:
+                    continue
+                piece = solid(shape, color)
+                piece.matrix_world = shift @ TO_BLENDER @ Matrix(((*r[0:3], x), (*r[3:6], y), (*r[6:9], z), (0, 0, 0, 1))) @ Matrix.Diagonal((sx, sy, sz, 1))
+                extras.append(piece)
         render.filepath = sheet
         begin = time.time()
         bpy.ops.render.render(write_still=True)
@@ -170,6 +199,8 @@ if __name__ == "__main__":
         cut(sheet, [os.path.join(out, key + ".png") for key, _ in batch])
         spent[0] += middle - begin
         spent[1] += time.time() - middle
+        for piece in extras:
+            bpy.data.meshes.remove(piece.data)
     if todo:
         os.remove(sheet)
     print("RENDU", len(missing), "nouvelles images sur", len(poses), "rendu %.1f s, découpe %.1f s" % tuple(spent))

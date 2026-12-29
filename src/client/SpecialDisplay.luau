@@ -163,6 +163,24 @@ local function bombFlashing(age: number, lifetime: number): boolean
 	return cycles % 1 >= 0.5
 end
 
+-- Cette méthode permet de donner l'avancée (0 à 1) d'un changement d'aspect entre deux âges d'un objet lorsqu'on le dessine.
+local function progress(age: number, span: { number }): number
+	local t = math.clamp((age - span[1]) / (span[2] - span[1]), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Cette méthode permet d'ouvrir les ailerons d'une fusée lorsqu'elle est sortie du tube : repliés, ils tiennent dans son corps.
+local function openFins(rocket: Model, p: Projectile.State)
+	local diameter = p.def.visual.size[2]
+	local width = diameter * (0.9 + 1.1 * progress(p.age, SpecialConfig.ROCKET_FIN_TICKS))
+	for _, name in { "Fin1", "Fin2" } do
+		local fin = rocket:FindFirstChild(name) :: Part?
+		if fin then
+			fin.Size = Vector3.new(fin.Size.X, width, fin.Size.Z)
+		end
+	end
+end
+
 -- Cette méthode permet de dessiner les objets en jeu lorsqu'une image est rendue : chaque fusée suit son objet,
 -- tournée dans son sens de vol, flamme qui vacille ; chaque bombe suit le sien et clignote ; les modèles de trop sont
 -- rangés.
@@ -192,7 +210,10 @@ local function drawProjectiles(folder: Folder, objects: { Projectile.State }, no
 				rockets[rocketCount] = rocket
 			end
 			local turned = if p.facing < 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity
-			rocket:PivotTo(cframe * turned)
+			-- Elle sort du tube, tenu à droite du lanceur, puis rejoint le plan de combat (rendu seul)
+			local side = (visual.side or 0) * (1 - progress(p.age, SpecialConfig.ROCKET_SIDE_TICKS))
+			rocket:PivotTo(cframe * turned * CFrame.new(0, 0, side))
+			openFins(rocket, p)
 			local flame = rocket:FindFirstChild("Flame") :: Part?
 			if flame then
 				flame.Transparency = 0.15 + 0.2 * math.abs(math.sin(now * 40))

@@ -106,6 +106,9 @@ export type ProjectileDef = {
 		kind: string,
 		size: { number },
 		color: { number },
+		-- Côté droit du lanceur d'où l'objet est dessiné à son départ (studs) : il rejoint ensuite le plan de combat. La
+		-- simulation, elle, l'y place dès le départ
+		side: number?,
 	},
 }
 
@@ -145,6 +148,8 @@ export type MoveAnimation = {
 	-- (Shared.Combat.MoveAnimation.ENTER_TICKS et LEAVE_TICKS par défaut)
 	enter: number?,
 	leave: number?,
+	-- Coup utilisable au sol comme en l'air : son animation quand le combattant n'est pas au sol, aux mêmes ticks
+	air: MoveAnimation?,
 }
 
 -- Petit coup porté par le teneur d'une prise à celui qu'il tient (pummel) : dégâts sans éjection, arrêt sur image
@@ -204,6 +209,9 @@ export type Move = {
 	projectile: ProjectileDef?,
 	-- Redescente flottante après le déplacement imposé et pendant la chute impuissante (spécial haut)
 	float: Float?,
+	-- Rendu provisoire : accessoire tenu pendant le coup et sa chute impuissante, que le client sait dessiner
+	-- ("RocketLauncher" : Shared.Combat.Props)
+	prop: string?,
 }
 
 -- Impulsion de direction (touche fraîchement pressée, stick donné d'un coup) : de côté (`sign` : 1 vers +X, -1

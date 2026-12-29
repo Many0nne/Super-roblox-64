@@ -262,17 +262,10 @@ local Moves: Types.MoveSet = {
 				visual = { color = { 255, 150, 40 }, duration = 0.35 },
 			},
 			-- Corps blanc de 2 studs, nez et ailerons bleus, flamme et fumée derrière
-			visual = { kind = "Rocket", size = { 2, 0.7, 0.7 }, color = { 240, 240, 240 } },
+			visual = { kind = "Rocket", size = { 2, 0.7, 0.7 }, color = { 240, 240, 240 }, side = 1.25 },
 		},
-		pose = {
-			RightShoulder = { 90, 0, 0 },
-			RightElbow = { 10, 0, 0 },
-			LeftShoulder = { 75, 0, 20 },
-			LeftElbow = { 35, 0, 0 },
-			Waist = { -10, 0, 0 },
-			LeftHip = { 20, 0, 0 },
-			RightHip = { -15, 0, 0 },
-		},
+		animation = MoveAnimations.SpecialNeutral,
+		prop = "RocketLauncher",
 	},
 	-- Gravity coil : le ressort tenu à bout de bras, il fait sauter très haut (presque deux sauts en l'air) avec une
 	-- frappe légère au départ, puis redescendre en flottant (gravité réduite) jusqu'au sol, au rebord (il s'accroche

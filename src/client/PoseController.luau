@@ -27,6 +27,7 @@ local StageTypes = require(Shared.Stages.Types)
 local Types = require(Shared.Combat.Types)
 
 local MovementController = require(script.Parent.MovementController)
+local PropDisplay = require(script.Parent.PropDisplay)
 local RigJoints = require(script.Parent.RigJoints)
 local ShieldDisplay = require(script.Parent.ShieldDisplay)
 
@@ -36,6 +37,8 @@ local PoseController = {}
 local BLEND_TIME = 0.06
 -- Écart maximal (secondes) entre deux images dessinées dont on tient compte pour prévoir une chute
 local MAX_RENDER_STEP = 0.1
+-- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant distant est montré en l'air
+local AIRBORNE_HEIGHT = 0.25
 
 local RENDER_STEP_NAME = "FighterGroundClearance"
 
@@ -137,7 +140,32 @@ type Playing = {
 	charging: boolean,
 	duration: number,
 	source: unknown,
+	-- Accessoire tenu pendant le coup (Types.Move.prop)
+	prop: string?,
 }
+
+-- Cette méthode permet de décrire l'animation à montrer lorsqu'un coup est en cours : au sol ou en l'air, un coup qui a une
+-- animation pour chacun passe de l'une à l'autre par un fondu, comme d'un geste à un autre.
+local function play(
+	move: Types.Move,
+	animation: Types.MoveAnimation,
+	airborne: boolean,
+	tick: number,
+	charge: number,
+	charging: boolean,
+	source: unknown
+): Playing
+	local variant = MoveAnimation.variant(animation, airborne)
+	return {
+		animation = variant,
+		tick = tick,
+		charge = charge,
+		charging = charging,
+		duration = Moves.duration(move, charge),
+		source = if variant == animation then source else tostring(source) .. " en l'air",
+		prop = move.prop,
+	}
+end
 
 -- Cette méthode permet de calculer le poids de la pose d'un coup lorsque son tick est connu (charge non comprise) :
 -- elle se met en place pendant la préparation, tient pendant la fenêtre active et se défait pendant la récupération.
@@ -174,14 +202,15 @@ local function localPose(state: Fighter.State, character: CharacterTypes.Charact
 	if move and move.animation then
 		return nil,
 			0,
-			{
-				animation = move.animation,
-				tick = state.moveTick,
-				charge = state.charge,
-				charging = state.charging,
-				duration = Moves.duration(move, state.charge),
-				source = state.moveSeq,
-			}
+			play(
+				move,
+				move.animation,
+				not state.body.grounded,
+				state.moveTick,
+				state.charge,
+				state.charging,
+				state.moveSeq
+			)
 	elseif move and state.charging then
 		return move.chargePose or move.pose, 1
 	elseif move then
@@ -312,14 +341,15 @@ local function remotePose(
 		if (rig.charging and elapsed < chargeLimit) or (not rig.charging and tick < duration) then
 			return nil,
 				0,
-				{
-					animation = animation,
-					tick = tick,
-					charge = if rig.charging then tick else rig.charge,
-					charging = rig.charging,
-					duration = duration,
-					source = rig.moveSource,
-				}
+				play(
+					kitMove,
+					animation,
+					rig.clearance > AIRBORNE_HEIGHT,
+					tick,
+					if rig.charging then tick else rig.charge,
+					rig.charging,
+					rig.moveSource
+				)
 		end
 		move = nil
 	end
@@ -411,6 +441,15 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number)
 	end
 end
 
+-- Cette méthode permet de montrer l'accessoire du coup en cours lorsqu'une image est rendue ; sans coup, il est rangé.
+local function showProp(model: Model, playing: Playing?)
+	if playing then
+		PropDisplay.show(model, playing.prop, playing.tick - playing.charge, playing.duration - playing.charge)
+	else
+		PropDisplay.show(model, nil, 0, 0)
+	end
+end
+
 -- Cette méthode permet d'appliquer la pose provisoire d'un modèle lorsqu'une image est rendue, après l'Animator : chaque
 -- articulation de la pose est tournée vers elle selon le poids, les autres gardent l'animation.
 local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
@@ -460,10 +499,12 @@ function PoseController.start(stage: StageTypes.Stage)
 					-- Une animation part de la pose provisoire telle qu'affichée : sans temps écoulé, elle ne faiblit pas
 					apply(rig, pose, weight, if playing then 0 else dt)
 					applyPlaying(rig, playing, dt)
+					showProp(model, playing)
 				elseif model ~= player.Character then
 					local pose, weight, playing = remotePose(model, rig, character, now)
 					apply(rig, pose, weight, if playing then 0 else dt)
 					applyPlaying(rig, playing, dt)
+					showProp(model, playing)
 				end
 			end
 		end

@@ -34,6 +34,10 @@ local SpecialConfig = {
 	ROCKET_TRIM_COLOR = Color3.fromRGB(13, 105, 172),
 	ROCKET_FLAME_COLOR = Color3.fromRGB(255, 150, 40),
 	ROCKET_SMOKE_COLOR = Color3.fromRGB(200, 200, 200),
+	-- Fusée tirée d'un tube : âge (ticks) auquel ses ailerons commencent et finissent de s'ouvrir, une fois sortie, et ceux
+	-- entre lesquels elle passe du côté du lanceur au plan de combat
+	ROCKET_FIN_TICKS = { 4, 8 },
+	ROCKET_SIDE_TICKS = { 4, 16 },
 	-- Bombe : couleur du clignotement, période au début et à la fin de la minuterie (secondes)
 	BOMB_FLASH_COLOR = Color3.fromRGB(255, 40, 40),
 	BOMB_BLINK_SLOW = 0.5,

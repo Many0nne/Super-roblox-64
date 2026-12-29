@@ -458,6 +458,16 @@ local function validateRender(problems: { string }, name: string, move: Move)
 			table.insert(problems, name .. " : jambes inconnues " .. tostring(animation.legs))
 		end
 		validateKeys(problems, name .. " animation", animation.keys, Moves.duration(move))
+		local air = animation.air
+		if air then
+			if not move.anywhere then
+				table.insert(problems, name .. " : animation en l'air réservée à un coup utilisable partout")
+			end
+			if air.legs ~= BodyPose.Legs.Air or air.air or air.charge then
+				table.insert(problems, name .. " : animation en l'air attendue avec des jambes libres, sans charge")
+			end
+			validateKeys(problems, name .. " animation en l'air", air.keys, Moves.duration(move))
+		end
 		if animation.charge then
 			validateKeys(problems, name .. " charge", animation.charge, CombatConfig.SMASH_CHARGE_MAX_TICKS)
 		end
