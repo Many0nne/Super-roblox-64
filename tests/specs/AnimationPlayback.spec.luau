@@ -442,6 +442,65 @@ return function(T, Loader)
 			)
 		end)
 
+		T.it(
+			"reprend une piste là où elle en serait quand un coup aérien finit pendant la montée d'un saut",
+			function()
+				local character = NOVICE
+				for _, moveX in { -1, 1 } do
+					local state = Fighter.newState(0, 0, 1, character, STAGE)
+					local playing: string? = nil
+					local returned = 0
+					local airTicks = 0
+					for tick = 1, 60 do
+						airTicks += if state.body.grounded then 0 else 1
+						-- Saut haut, coup aérien neutre au deuxième tick en l'air : il finit avant le sommet
+						local held = {
+							moveX = if tick > 1 then moveX else 0,
+							run = true,
+							jump = tick > 1,
+							down = false,
+							attack = airTicks == 2,
+						}
+						local previousName = state.name
+						state = Fighter.step(state, held, character, STAGE)
+						if state.name ~= previousName then
+							local age = if state.body.name == state.name then state.body.ticksInState else 0
+							local step = AnimationPlayback.next(
+								SET,
+								playing,
+								state.name,
+								math.abs(state.body.vx),
+								true,
+								previousName,
+								0,
+								AnimationPlayback.isBackward(state.body.vx, state.body.facing),
+								age * MovementConfig.TICK_DURATION
+							)
+							playing = step.clip
+							if state.name == States.Jump and previousName == States.JumpSquat then
+								T.expectEqual(step.offset, 0)
+							elseif state.name == States.Jump then
+								returned += 1
+								T.expectEqual(previousName, Fighter.States.AirAttack)
+								-- Le tour de la piste arrière dure 23 images : il est passé
+								T.expect(step.offset > 23 / 60, "reprise à " .. step.offset .. " s")
+							end
+						end
+					end
+					T.expectEqual(returned, 1)
+				end
+			end
+		)
+
+		T.it("ne décale ni une piste d'entrée, ni une piste qui continue", function()
+			T.expectEqual(AnimationPlayback.next(SYNTHETIC, "Rest", "Jump", 20, true, "Walk", 0, false, 0.4).offset, 0)
+			T.expectEqual(
+				AnimationPlayback.next(SYNTHETIC, "Hop", "Jump", 20, false, "Idle", 0.4, false, 0.4).offset,
+				0
+			)
+			T.expectEqual(AnimationPlayback.next(SYNTHETIC, "Rest", "Jump", 20, true, "Idle", 0).offset, 0)
+		end)
+
 		T.it("joue la variante arrière d'une piste d'entrée, avec les réglages de celle-ci", function()
 			local set = table.clone(SYNTHETIC)
 			set.states = {
