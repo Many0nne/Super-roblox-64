@@ -158,6 +158,18 @@ Ce qu'il apprend :
   jambes. À 34,4 studs/s, la course de `Novice` fait 6,9 pas par seconde ; un modèle à petites foulées montait à 14 et
   faussait tout jugement sur la vitesse. Le glissement se voit moins qu'une cadence trop haute.
 
+### Les 12 personnages du jeu de référence
+
+Fournis par l'utilisateur le 2026-12-29, gardés sur le poste dans `references/personnages-n64/` du checkout principal
+(ignoré par git), avec les mêmes règles d'usage que ci-dessus. Commencer par son `README.md` : gabarits comparés, durées des
+pistes communes (médiane, écart, valeur par personnage) et ce qu'on en retient. `pistes.md` liste toutes les pistes, coups
+spéciaux compris ; `scripts/` refait les mesures.
+
+- **Durées communes aux 12 :** demi-tour 12 images, garde levée 4, coups subis 12 et 24, relevés au sol 26 et 40. À
+  partager entre nos personnages.
+- **Durées propres à chacun :** course de 12 à 30 images par cycle, smash avant de 40 à 62, premier jab de 18 à 34.
+- Une durée de piste n'est pas celle du coup en jeu : fenêtres de frappe et déplacements sont absents des fichiers.
+
 ## Fabriquer et publier les pistes originales
 
 Les pistes du jeu `Novice` sont fabriquées par code, pas dans l'éditeur d'animation : `lune run

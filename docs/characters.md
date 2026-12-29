@@ -18,6 +18,10 @@ L'esprit des combattants de la Nintendo 64, en plus fini. Aucun visage, vêtemen
   marine, peau) va avec les quatre `PLAYER_COLORS`.
 - **Silhouette :** sac cubique, grande visière, mèches de nuque. Elle doit suffire à reconnaître le personnage.
 
+**Comparer les gabarits :** `references/personnages-n64/README.md` (sur le poste, ignoré par git) donne hauteur, largeur et
+triangles des 12 personnages du jeu de référence. En tirer des proportions et des principes, jamais une forme, une texture ni
+un personnage. Détail dans `docs/animations.md`, « Référence d'animation ».
+
 ## Contraintes d'un modèle
 
 | Contrainte | Valeur | Livreur |
