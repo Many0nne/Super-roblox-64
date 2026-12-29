@@ -3,8 +3,7 @@
 -- - mouvement (Shared.MovementPresets) : stats du personnage local, appliquées à chaud ; l'attribut de Workspace
 --   est écrit côté client ;
 -- - combat (Shared.CombatPresets) : réglages globaux résolus par le serveur ; la touche le lui demande, et
---   l'attribut de Workspace, écrit par le serveur, vaut pour tous ;
--- - effets visuels (EffectsConfig.STYLES) : style de la poussière affichée par ce client.
+--   l'attribut de Workspace, écrit par le serveur, vaut pour tous.
 -- Un groupe de moins de deux préréglages reste éteint. Voir docs/movement.md et docs/combat.md.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,11 +14,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Characters = require(Shared.Characters)
 local CombatPresets = require(Shared.CombatPresets)
 local DebugConfig = require(Shared.DebugConfig)
-local EffectsConfig = require(Shared.EffectsConfig)
 local GameConfig = require(Shared.GameConfig)
 local MovementPresets = require(Shared.MovementPresets)
 
-local EffectsController = require(script.Parent.Parent.EffectsController)
 local MovementController = require(script.Parent.Parent.MovementController)
 
 local PresetSwitcher = {}
@@ -27,11 +24,9 @@ local PresetSwitcher = {}
 -- Touches du groupe de mouvement, et touche de chaque groupe de combat (identifiant du groupe -> touche)
 local MOVEMENT_KEYS = { Enum.KeyCode.P, Enum.KeyCode.ButtonSelect }
 local MOVEMENT_KEY_HINT = "P ou Select"
--- Touche du style de la poussière
-local EFFECTS_KEY = Enum.KeyCode.N
 -- Aucune touche tant qu'aucun groupe n'est déclaré dans Shared.CombatPresets. Choisir des lettres qui ne se lisent
--- pas comme un chiffre et qu'aucun autre outil n'utilise (voir les pièges de docs/combat.md) : V et B ont servi et
--- sont libres (la touche B du clavier n'est pas le bouton B de la manette, qui lance le spécial) ; N sert ci-dessus
+-- pas comme un chiffre et qu'aucun autre outil n'utilise (voir les pièges de docs/combat.md) : V, B et N ont servi
+-- et sont libres (la touche B du clavier n'est pas le bouton B de la manette, qui lance le spécial)
 local COMBAT_KEYS: { [string]: Enum.KeyCode } = {}
 
 local GUI_NAME = "DebugPresets"
@@ -121,42 +116,6 @@ local function movementEntry(): Entry?
 	}
 end
 
--- Cette méthode permet de décrire les styles de poussière lorsque l'outil démarre : la touche passe au suivant, pour
--- ce client seulement. Retourne nil s'il n'y a rien à comparer.
-local function effectsEntry(): Entry?
-	local styles = EffectsConfig.STYLES
-	if #styles < 2 then
-		return nil
-	end
-	local attribute = DebugConfig.EFFECTS_STYLE_ATTRIBUTE
-
-	-- Cette méthode permet de trouver le rang du style en cours ; une lettre inconnue ramène au premier.
-	local function current(): number
-		local id = Workspace:GetAttribute(attribute)
-		for index, style in styles do
-			if style.id == id then
-				return index
-			end
-		end
-		return 1
-	end
-
-	return {
-		title = "Poussière",
-		hint = EFFECTS_KEY.Name,
-		keys = { EFFECTS_KEY },
-		attribute = attribute,
-		describe = function()
-			local style = styles[current()]
-			EffectsController.setStyle(style)
-			return style.id, style.label
-		end,
-		advance = function()
-			Workspace:SetAttribute(attribute, styles[current() % #styles + 1].id)
-		end,
-	}
-end
-
 -- Cette méthode permet de décrire un groupe de combat lorsque l'outil démarre : sa touche demande au serveur le
 -- préréglage suivant, et l'attribut que le serveur écrit donne celui en cours.
 local function combatEntry(group: CombatPresets.Group, remote: RemoteEvent): Entry?
@@ -189,10 +148,6 @@ function PresetSwitcher.start()
 	local movement = movementEntry()
 	if movement then
 		table.insert(entries, movement)
-	end
-	local effects = effectsEntry()
-	if effects then
-		table.insert(entries, effects)
 	end
 	for _, group in CombatPresets.groups do
 		local entry = combatEntry(group, remote)

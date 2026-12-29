@@ -51,8 +51,6 @@ local DebugConfig = {
 	-- (Client.Debug.PresetSwitcher, valeurs dans Shared.MovementPresets). L'écrire côté client change de préréglage ;
 	-- le serveur ne le connaît pas (la touche l'écrit chez le client, rien ne remonte).
 	MOVEMENT_PRESET_ATTRIBUTE = "MovementPreset",
-	-- Attribut chaîne de Workspace, côté client : lettre du style de poussière affiché (EffectsConfig.STYLES)
-	EFFECTS_STYLE_ATTRIBUTE = "EffectsStyle",
 }
 
 return DebugConfig

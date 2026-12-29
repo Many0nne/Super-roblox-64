@@ -179,18 +179,16 @@ return function(T, Loader)
 
 	T.it("chaque effet se construit, s'éteint, et tient plusieurs fois dans le plafond de blocs", function()
 		for name, layers in EffectsConfig.RECIPES do
-			for _, style in EffectsConfig.STYLES do
-				for _, strength in { 0, 0.5, 1 } do
-					local at = { x = 0, y = 0, z = 0, angle = 0.5, strength = strength, scale = 1 }
-					local particles = EffectMotion.build(layers, at, style, math.random)
-					T.expect(#particles > 0, name)
-					T.expect(#particles * 3 <= EffectsConfig.MAX_PARTS, name)
-					for _, particle in particles do
-						local pose = EffectMotion.sample(particle, 0)
-						T.expect(pose and pose.thickness > 0 and pose.length > 0, name)
-						T.expect(particle.duration < 1.5, name)
-						T.expectEqual(EffectMotion.sample(particle, particle.duration), nil)
-					end
+			for _, strength in { 0, 0.5, 1 } do
+				local at = { x = 0, y = 0, z = 0, angle = 0.5, strength = strength, scale = 1 }
+				local particles = EffectMotion.build(layers, at, math.random)
+				T.expect(#particles > 0, name)
+				T.expect(#particles * 3 <= EffectsConfig.MAX_PARTS, name)
+				for _, particle in particles do
+					local pose = EffectMotion.sample(particle, 0)
+					T.expect(pose and pose.thickness > 0 and pose.length > 0, name)
+					T.expect(particle.duration < 1.5, name)
+					T.expectEqual(EffectMotion.sample(particle, particle.duration), nil)
 				end
 			end
 		end
@@ -199,7 +197,7 @@ return function(T, Loader)
 	T.it("la poussière est presque pleine dès la première image et ne passe pas sous le sol", function()
 		for _, name in { "RunStart", "Brake", "Turn", "Land" } do
 			local at = { x = 0, y = 12, z = 0, direction = 1, strength = 1 }
-			for _, particle in EffectMotion.build(EffectsConfig.RECIPES[name], at, nil, math.random) do
+			for _, particle in EffectMotion.build(EffectsConfig.RECIPES[name], at, math.random) do
 				T.expect(EffectMotion.envelope(particle, 0) >= 0.5, name)
 				for step = 0, 20 do
 					local pose = EffectMotion.sample(particle, step / 60)
@@ -214,7 +212,7 @@ return function(T, Loader)
 	T.it("le nuage du départ part derrière, dans les deux sens", function()
 		for _, direction in { 1, -1 } do
 			local at = { x = 5, y = 0, z = 0, direction = direction, strength = 1 }
-			for _, particle in EffectMotion.build(EffectsConfig.RECIPES.RunStart, at, nil, math.random) do
+			for _, particle in EffectMotion.build(EffectsConfig.RECIPES.RunStart, at, math.random) do
 				T.expect((particle.x - 5) * direction < 0)
 				T.expect(particle.vx * direction < 0)
 			end

@@ -53,18 +53,6 @@ export type Layer = {
 	minStrength: number?,
 	-- Vrai : prend la couleur donnée à l'effet (celle du combattant) au lieu de `colors`
 	tinted: boolean?,
-	-- Vrai : poussière ou fumée, dont la forme suit le style en cours (STYLES)
-	soft: boolean?,
-}
-
--- Style de la poussière et de la fumée : forme des blocs, facteurs sur leur nombre, leur taille et leur durée
-export type Style = {
-	id: string,
-	label: string,
-	shape: string,
-	count: number,
-	size: number,
-	duration: number,
 }
 
 -- Poussière : trois crèmes en aplat. En néon assombri : le matériau ignore l'ombre (mate, elle se fond dans le sol
@@ -129,25 +117,25 @@ local EffectsConfig = {
 	KNOCK_OUT_FRONT = 5,
 	KNOCK_OUT_FRAME_HEIGHT = 32,
 
-	-- Couches de chaque effet
+	-- Couches de chaque effet. Poussière et fumée : version discrète, choix de l'utilisateur du 2026-12-29 parmi trois
+	-- (docs/effects.md, « Choix retenu »)
 	RECIPES = {
 		-- Départ de course : un paquet de blocs chassé derrière le pied d'appui, plein dès la première image
 		RunStart = {
 			{
-				count = 13,
-				size = { 0.6, 1.35 },
+				count = 8,
+				size = { 0.45, 1.013 },
 				x = { -3.2, -0.4 },
 				y = { 0.2, 1.1 },
 				z = { -1.6, 1.8 },
 				angle = { 122, 174 },
 				speed = { 8, 34 },
 				drag = 0.1,
-				duration = { 0.24, 0.4 },
+				duration = { 0.204, 0.34 },
 				spin = 200,
 				colors = DUST,
 				neon = true,
 				floor = true,
-				soft = true,
 			},
 			{
 				count = 4,
@@ -168,60 +156,57 @@ local EffectsConfig = {
 		-- Freinage : poussière poussée devant le pied planté
 		Brake = {
 			{
-				count = 9,
-				size = { 0.5, 1.15 },
+				count = 5,
+				size = { 0.375, 0.862 },
 				x = { 0.8, 3.1 },
 				y = { 0.2, 0.8 },
 				z = { -1.6, 1.8 },
 				angle = { 6, 50 },
 				speed = { 8, 28 },
 				drag = 0.1,
-				duration = { 0.22, 0.36 },
+				duration = { 0.187, 0.306 },
 				spin = 200,
 				colors = DUST,
 				neon = true,
 				floor = true,
-				soft = true,
 			},
 		},
 		-- Demi-tour : comme le freinage, en plus fourni ; le départ de course qui suit ajoute son paquet au même endroit
 		Turn = {
 			{
-				count = 12,
-				size = { 0.6, 1.35 },
+				count = 7,
+				size = { 0.45, 1.013 },
 				x = { 0.8, 3.5 },
 				y = { 0.2, 1.2 },
 				z = { -1.6, 1.8 },
 				angle = { 8, 62 },
 				speed = { 10, 34 },
 				drag = 0.1,
-				duration = { 0.24, 0.42 },
+				duration = { 0.204, 0.357 },
 				spin = 200,
 				colors = DUST,
 				neon = true,
 				floor = true,
-				soft = true,
 			},
 		},
 		-- Réception : une gerbe de chaque côté, qui s'écarte ; plus haute et plus large après une chute rapide
 		Land = {
 			{
-				count = 4,
-				size = { 0.45, 0.95 },
+				count = 2.4,
+				size = { 0.338, 0.712 },
 				x = { 0.8, 2.3 },
 				y = { 0.1, 0.5 },
 				z = { -1.6, 1.8 },
 				angle = { 4, 48 },
 				speed = { 12, 30 },
 				drag = 0.1,
-				duration = { 0.2, 0.34 },
+				duration = { 0.17, 0.289 },
 				spin = 200,
 				colors = DUST,
 				neon = true,
 				floor = true,
-				soft = true,
-				countGain = 4,
-				sizeGain = 0.35,
+				countGain = 2.4,
+				sizeGain = 0.262,
 				speedGain = 18,
 				mirrored = true,
 			},
@@ -395,22 +380,20 @@ local EffectsConfig = {
 		Trail = {
 			{
 				count = 1,
-				countGain = 1,
-				size = { 0.5, 0.9 },
-				sizeGain = 0.5,
+				size = { 0.375, 0.675 },
+				sizeGain = 0.375,
 				x = { -0.6, 0.6 },
 				y = { -1, 1 },
 				z = { -1.6, -0.4 },
 				angle = { 150, 210 },
 				speed = { 1, 5 },
-				duration = { 0.26, 0.42 },
-				durationGain = 0.12,
+				duration = { 0.221, 0.357 },
+				durationGain = 0.102,
 				spin = 160,
 				colors = DUST,
 				neon = true,
 				birth = 1,
 				hold = 0.1,
-				soft = true,
 			},
 			{
 				count = 1,
@@ -486,13 +469,6 @@ local EffectsConfig = {
 			},
 		},
 	} :: { [string]: { Layer } },
-
-	-- Styles de poussière et de fumée : le premier est celui du jeu
-	STYLES = {
-		{ id = "A", label = "blocs", shape = "Block", count = 1, size = 1, duration = 1 },
-		{ id = "B", label = "nuages ronds", shape = "Ball", count = 1, size = 1.3, duration = 1.1 },
-		{ id = "C", label = "blocs, discret", shape = "Block", count = 0.6, size = 0.75, duration = 0.85 },
-	} :: { Style },
 }
 
 return EffectsConfig

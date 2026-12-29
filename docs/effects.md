@@ -11,14 +11,14 @@ fondu en transparence).
 
 | Effet | Quand | Ce qu'on voit | Durée |
 |---|---|---|---|
-| `RunStart` | Premier tick du départ de course | Paquet crème chassé derrière le pied, plus quelques miettes | 0,24 à 0,40 s |
-| `Brake` | Course relâchée | Poussière poussée devant le pied | 0,22 à 0,36 s |
-| `Turn` | Demi-tour en course | Comme le freinage, plus fourni ; le départ qui suit (~0,12 s après) ajoute son paquet au même endroit | 0,24 à 0,42 s |
-| `Land` | Réception, rebond d'une éjection | Une gerbe de chaque côté, selon la vitesse de chute | 0,20 à 0,34 s |
+| `RunStart` | Premier tick du départ de course | Paquet crème chassé derrière le pied, plus quelques miettes | 0,20 à 0,38 s |
+| `Brake` | Course relâchée | Poussière poussée devant le pied | 0,19 à 0,31 s |
+| `Turn` | Demi-tour en course | Comme le freinage, plus fourni ; le départ qui suit (~0,12 s après) ajoute son paquet au même endroit | 0,20 à 0,36 s |
+| `Land` | Réception, rebond d'une éjection | Une gerbe de chaque côté, selon la vitesse de chute | 0,17 à 0,29 s |
 | `AirJump` | Saut en l'air | Une dalle claire apparaît sous les pieds et casse en deux | 0,25 à 0,36 s |
 | `Strike` | Coup porté, projection, petit coup | Étoile de lames, losange blanc au point touché, débris dans le sens de l'éjection ; jaune puis orange et rouge, avec un cadre qui s'ouvre, à partir de la force 0,5 | 0,13 à 0,50 s |
 | `Block` | Coup bloqué | Cadre **carré bleu** qui s'ouvre, sans étoile, éclats renvoyés vers l'attaquant | 0,10 à 0,32 s |
-| `Trail` | Éjecté à plus de 42 studs/s | Une bouffée tous les 2 studs, avec des braises dès la force 0,5 | 0,16 à 0,54 s |
+| `Trail` | Éjecté à plus de 42 studs/s | Une bouffée tous les 2 studs, avec des braises dès la force 0,5 | 0,16 à 0,46 s |
 | `KnockOut` | Sortie des limites | Le combattant éclate en blocs **à sa couleur**, du bord de l'écran vers l'intérieur | 0,26 à 1,15 s |
 
 Repères tirés des planches de référence (`references/mario-ref`, moment, durée et taille seulement) : le nuage est
@@ -32,7 +32,7 @@ Une explosion (fusée, bombe) a déjà son effet (`Client.SpecialDisplay`) : ell
 
 | Module | Rôle |
 |---|---|
-| `Shared.EffectsConfig` | Tous les réglages : couches de chaque effet (`RECIPES`), seuils, réseau, plafond de blocs, styles |
+| `Shared.EffectsConfig` | Tous les réglages : couches de chaque effet (`RECIPES`), seuils, réseau, plafond de blocs |
 | `Shared.EffectEvents` | Pur : effets de déplacement déduits de deux états de la simulation, force et point d'un coup, contrôle et débit des annonces |
 | `Shared.EffectMotion` | Pur : tirage des blocs d'un effet, puis position, rotation et taille à un âge donné |
 | `Client.EffectsController` | Réserve de pièces, dessin à chaque image, traînées, branchement sur la simulation locale et sur le réseau |
@@ -44,7 +44,7 @@ s'ajoutant à force 1. Une force va de 0 à 1 : vitesse d'éjection de 15 à 105
 0 ; Frappe lourde à 100 % : 0,77), vitesse de chute de 20 à 55 studs/s pour une réception.
 
 **Nombre borné :** `MAX_PARTS` (240) pièces au plus, créées à la demande puis réutilisées ; au-delà, le plus ancien bloc
-est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie, 128 avec 8 réceptions superposées.
+est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie.
 
 ## Qui voit quoi
 
@@ -73,8 +73,17 @@ est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie, 128 avec 8 
 - À plusieurs joueurs : `StudioTestService:ExecuteMultiplayerTestAsync(2, …)` depuis `execute_luau` (Edit), avec un
   Script et un LocalScript temporaires. Fait le 2026-12-29 : poussière, coup et coup bloqué de Player1 reçus par
   Player2 et pas renvoyés à Player1 ; annonce à 60 studs refusée ; 50 annonces d'un coup ramenées à 8.
-- Styles de poussière à comparer (`EffectsConfig.STYLES`) : touche `N`, attribut `EffectsStyle` de `Workspace` côté
-  client. Une fois le choix fait, ne garder que lui.
+
+## Choix retenu
+
+Poussière et fumée, trois styles comparés en jeu par l'utilisateur le 2026-12-29 ; **C retenu**, ses valeurs sont dans
+`RECIPES`, A et B sont retirés du code. Par rapport à A :
+
+| Style | Forme | Nombre | Taille | Durée |
+|---|---|---|---|---|
+| A : blocs | cubes | × 1 | × 1 | × 1 |
+| B : nuages ronds | boules | × 1 | × 1,3 | × 1,1 |
+| **C : blocs, discret** | cubes | × 0,6 | × 0,75 | × 0,85 |
 
 ## Pièges
 

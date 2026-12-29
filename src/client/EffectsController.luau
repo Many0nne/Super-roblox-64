@@ -46,15 +46,9 @@ local live: { Live } = {}
 local idle: { Part } = {}
 local created = 0
 local folder: Folder? = nil
-local style: EffectsConfig.Style = EffectsConfig.STYLES[1]
 -- Plan (z) des effets accrochés à l'écran : devant la face avant du stage
 local screenZ = GameConfig.PLANE_Z
 local trails: { [Model]: Trail } = setmetatable({}, { __mode = "k" }) :: any
-
--- Cette méthode permet de changer le style de la poussière et de la fumée lorsqu'un outil de debug les compare.
-function EffectsController.setStyle(selected: EffectsConfig.Style)
-	style = selected
-end
 
 -- Cette méthode permet de créer une pièce de la réserve lorsqu'il en manque : ancrée, sans collision ni ombre.
 local function createPart(): Part
@@ -103,11 +97,10 @@ end
 -- `view` (cadre visible), il reste accroché à l'écran au lieu du décor.
 local function play(name: string, at: EffectMotion.Placement, view: StageTypes.Rect?)
 	local now = os.clock()
-	for _, particle in EffectMotion.build(EffectsConfig.RECIPES[name], at, style, math.random) do
+	for _, particle in EffectMotion.build(EffectsConfig.RECIPES[name], at, math.random) do
 		local part = acquire()
 		part.Color = particle.color
 		part.Material = if particle.neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		part.Shape = if particle.shape == "Ball" then Enum.PartType.Ball else Enum.PartType.Block
 		part.Parent = folder
 		table.insert(live, { part = part, particle = particle, at = now, view = view })
 	end

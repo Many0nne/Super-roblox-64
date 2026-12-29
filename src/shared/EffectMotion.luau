@@ -44,7 +44,6 @@ export type Particle = {
 	spin: number,
 	color: Color3,
 	neon: boolean,
-	shape: string,
 }
 
 -- Bloc placé : centre, roulis (autour de l'axe de la caméra) et bascule en radians, longueur et épaisseur
@@ -73,12 +72,8 @@ local function pick(range: EffectsConfig.Range?, rng: () -> number): number
 end
 
 -- Cette méthode permet de compter les blocs d'une couche lorsqu'un effet de force donnée est joué : au moins un.
-local function countOf(layer: EffectsConfig.Layer, strength: number, style: EffectsConfig.Style?): number
-	local count = layer.count + (layer.countGain or 0) * strength
-	if style and layer.soft then
-		count *= style.count
-	end
-	return math.max(math.floor(count + 0.5), 1)
+local function countOf(layer: EffectsConfig.Layer, strength: number): number
+	return math.max(math.floor(layer.count + (layer.countGain or 0) * strength + 0.5), 1)
 end
 
 -- Cette méthode permet de lancer un bloc d'une couche lorsqu'un effet est joué : `angle` (radians, avant rotation de
@@ -86,14 +81,12 @@ end
 local function launch(
 	layer: EffectsConfig.Layer,
 	at: Placement,
-	style: EffectsConfig.Style?,
 	angle: number,
 	side: number,
 	rng: () -> number
 ): Particle
 	local strength, scale = at.strength or 0, at.scale or 1
-	local soft = if layer.soft then style else nil
-	local size = (pick(layer.size, rng) + (layer.sizeGain or 0) * strength) * scale * (if soft then soft.size else 1)
+	local size = (pick(layer.size, rng) + (layer.sizeGain or 0) * strength) * scale
 	local speed = (pick(layer.speed, rng) + (layer.speedGain or 0) * strength) * scale
 	local duration = pick(layer.duration, rng) + (layer.durationGain or 0) * strength
 	local facing = layer.facing or "tumble"
@@ -153,7 +146,7 @@ local function launch(
 		frame = facing == "frame",
 		frameStart = forward,
 		thin = layer.thin == true,
-		duration = duration * (if soft then soft.duration else 1),
+		duration = duration,
 		grow = layer.grow or DEFAULT_GROW,
 		hold = layer.hold or DEFAULT_HOLD,
 		birth = layer.birth or DEFAULT_BIRTH,
@@ -162,25 +155,18 @@ local function launch(
 		spin = spin,
 		color = color,
 		neon = layer.neon == true,
-		shape = if soft then soft.shape else "Block",
 	}
 end
 
--- Cette méthode permet de tirer tous les blocs d'un effet lorsqu'il est joué au point `at`, dans le style donné ;
--- `rng` rend un nombre de 0 à 1 (tirage fixé dans les tests).
-function EffectMotion.build(
-	layers: { EffectsConfig.Layer },
-	at: Placement,
-	style: EffectsConfig.Style?,
-	rng: () -> number
-): { Particle }
+-- Cette méthode permet de tirer tous les blocs d'un effet lorsqu'il est joué au point `at` ; `rng` rend un nombre de 0 à 1 (tirage fixé dans les tests).
+function EffectMotion.build(layers: { EffectsConfig.Layer }, at: Placement, rng: () -> number): { Particle }
 	local particles = {}
 	local strength = at.strength or 0
 	for _, layer in layers do
 		if strength < (layer.minStrength or 0) then
 			continue
 		end
-		local count = countOf(layer, strength, style)
+		local count = countOf(layer, strength)
 		local from, to = math.rad(layer.angle[1]), math.rad(layer.angle[2])
 		for index = 1, count do
 			local fraction = if layer.even then (index - 1) / count else rng()
@@ -189,9 +175,9 @@ function EffectMotion.build(
 				fraction = (index - 0.5) / count
 			end
 			local angle = from + (to - from) * fraction
-			table.insert(particles, launch(layer, at, style, angle, 1, rng))
+			table.insert(particles, launch(layer, at, angle, 1, rng))
 			if layer.mirrored then
-				table.insert(particles, launch(layer, at, style, angle, -1, rng))
+				table.insert(particles, launch(layer, at, angle, -1, rng))
 			end
 		end
 	end
