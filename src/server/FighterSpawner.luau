@@ -18,7 +18,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local SelectionConfig = require(ReplicatedStorage.Shared.SelectionConfig)
-local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
+local SpawnGate = require(ReplicatedStorage.Shared.SpawnGate)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
 local CharacterService = require(script.Parent.CharacterService)
@@ -34,8 +34,12 @@ local slots: { [Player]: number } = {}
 local respawning: { [Player]: boolean } = {}
 -- Joueurs dont le personnage est en cours de chargement : un second appel pendant ce temps est ignoré
 local loading: { [Player]: boolean } = {}
--- Heure (os.clock) de la dernière apparition de chaque joueur : les limites ne sont contrôlées qu'un peu après
+-- Heure (os.clock) de la dernière apparition de chaque joueur, et personnage que son client a annoncé piloter : d'ici là le
+-- serveur le tient à son point d'apparition (Shared.SpawnGate)
 local spawnedAt: { [Player]: number } = {}
+local driven: { [Player]: Model } = {}
+-- Joueurs dont le client s'est annoncé prêt à piloter
+local ready: { [Player]: boolean } = {}
 -- Heure (os.clock) à laquelle finit l'invulnérabilité de réapparition, et depuis laquelle chaque joueur est posé sur un bloc
 local shieldedUntil: { [Player]: number } = {}
 local groundedSince: { [Player]: number } = {}
@@ -203,7 +207,9 @@ local function prepareRig(character: Model, humanoid: Humanoid, root: BasePart)
 end
 
 -- Cette méthode permet de poser un personnage sur un point d'apparition (pieds sur le point, tourné dans le sens
--- prévu) lorsqu'il vient d'être chargé ; le point est aussi écrit en attribut, d'où le client démarre sa simulation.
+-- prévu) lorsqu'il vient d'être chargé ; le point est aussi écrit en attribut, d'où le client démarre sa simulation. Il y
+-- reste ancré jusqu'à ce que son client le pilote (onDriven) : propriétaire du personnage dès son chargement, un client lent
+-- renvoyait pendant des secondes la position d'où Roblox le charge, au-dessus des limites.
 local function placeOnSpawn(
 	character: Model,
 	humanoid: Humanoid,
@@ -213,7 +219,11 @@ local function placeOnSpawn(
 )
 	local rootHeight = humanoid.HipHeight + root.Size.Y / 2
 	local position = Vector3.new(spawn.x, spawn.y + rootHeight, GameConfig.PLANE_Z)
+	root.Anchored = true
 	character:PivotTo(CFrame.lookAt(position, position + Vector3.new(spawn.facing, 0, 0)))
+	-- La chute commencée pendant le chargement ne doit pas reprendre une fois le personnage libéré
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
 	character:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, rootHeight)
 	character:SetAttribute(MovementConfig.SPAWN_ATTRIBUTE, Vector3.new(spawn.x, spawn.y, spawn.facing))
 	character:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, characterId)
@@ -258,9 +268,8 @@ end
 -- `shielded` : il est invulnérable un court instant (réapparition après une vie perdue) ; sinon il garde ce qui lui restait
 -- d'invulnérabilité, sans rien y gagner.
 function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: boolean?)
-	-- Un seul chargement à la fois par joueur : au démarrage du serveur, le même joueur peut arriver à la fois par
-	-- PlayerAdded et par la boucle sur les joueurs déjà présents, et deux chargements simultanés prépareraient deux
-	-- fois le même personnage
+	-- Un seul chargement à la fois par joueur : une partie peut être relancée pendant qu'il change de personnage, et deux
+	-- chargements simultanés prépareraient deux fois le même personnage
 	if loading[player] then
 		return
 	end
@@ -299,6 +308,7 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 		CombatService.shield(character, protection)
 	end
 	spawnedAt[player] = now
+	driven[player] = nil
 	groundedSince[player] = nil
 	CollectionService:AddTag(character, GameConfig.FIGHTER_TAG)
 
@@ -320,14 +330,29 @@ local function modelInPlay(player: Player): Model?
 	return nil
 end
 
--- Cette méthode permet de décrire la situation d'un joueur lorsqu'il demande un autre personnage (Shared.CharacterChoice).
+-- Cette méthode permet de donner la main à un client lorsqu'il annonce qu'il pilote son personnage : libéré, celui-ci lui
+-- appartient et ses sorties des limites comptent. Une annonce répétée, ou pour un autre modèle que le sien en jeu, est ignorée.
+local function onDriven(player: Player, model: unknown)
+	local character = modelInPlay(player)
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or model ~= character or driven[player] == character or not root or not root:IsA("BasePart") then
+		return
+	end
+	driven[player] = character
+	root.Anchored = false
+	root:SetNetworkOwner(player)
+end
+
+-- Cette méthode permet de décrire la situation d'un joueur lorsqu'il demande un autre personnage (Shared.CharacterChoice). Un
+-- personnage que son client ne pilote pas encore est en chargement : en changer sans fin repousserait la limite de temps.
 local function situationOf(player: Player): CharacterChoice.Situation
 	local id = combatantId(player)
 	local now = os.clock()
+	local model = modelInPlay(player)
 	return {
 		phase = MatchService.phase(),
-		loading = loading[player] == true,
-		inPlay = modelInPlay(player) ~= nil,
+		loading = loading[player] == true or (model ~= nil and driven[player] ~= model),
+		inPlay = model ~= nil,
 		sinceSpawn = now - (spawnedAt[player] or now),
 		percent = MatchService.percent(id),
 		engaged = CombatService.isEngaged(id),
@@ -349,7 +374,7 @@ local function respawnAs(player: Player, stage: Types.Stage)
 end
 
 -- Cette méthode permet de faire entrer un joueur dans la partie et dans le combat lorsqu'il rejoint le jeu, puis de
--- le faire apparaître. Déjà entré (arrivée signalée deux fois au démarrage du serveur), seule l'apparition est tentée.
+-- le faire apparaître. Déjà entré, seule l'apparition est tentée.
 local function addPlayer(player: Player, stage: Types.Stage)
 	local id = combatantId(player)
 	if not slots[player] then
@@ -397,18 +422,33 @@ local function addPlayer(player: Player, stage: Types.Stage)
 	FighterSpawner.spawn(player, stage)
 end
 
--- Cette méthode permet de retirer du jeu les combattants sortis des limites d'éjection lorsqu'une image serveur
--- passe. Seuls les personnages en jeu (tag Fighter) comptent, passé un court délai après l'apparition : Roblox
--- charge un personnage au-dessus des limites, et le client, qui en est propriétaire, renvoie encore cette position
--- quelques images après que le serveur l'a posé sur son point d'apparition. Cela ne doit pas coûter une vie.
+-- Cette méthode permet de savoir si l'appareil d'un joueur a fini de charger le jeu lorsqu'on veut l'y faire entrer. Le
+-- transtypage couvre les définitions de types de tools/check.sh, qui ne connaissent pas encore Player.Presence.
+local function isConnected(player: Player): boolean
+	return (player :: any).Presence == (Enum :: any).PlayerPresence.Connected
+end
+
+-- Cette méthode permet de faire entrer un joueur dans la partie lorsque son client s'annonce prêt et que son appareil a fini de
+-- charger le jeu (publicité de lancement comprise), dans n'importe quel ordre. Avant, il ne pourrait pas prendre la main : il
+-- n'est pas dans la partie, personne ne l'attend et il n'a rien à y perdre.
+local function admit(player: Player, stage: Types.Stage)
+	if ready[player] and isConnected(player) and not fighters[player] then
+		addPlayer(player, stage)
+	end
+end
+
+-- Cette méthode permet de retirer du jeu les combattants sortis des limites d'éjection, ou que leur client n'a pas pris en
+-- main à temps, lorsqu'une image serveur passe (Shared.SpawnGate). Seuls les personnages en jeu (tag Fighter) comptent.
 local function checkBlastZone(stage: Types.Stage)
 	local now = os.clock()
 	for _, player in Players:GetPlayers() do
 		local character = modelInPlay(player)
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local judged = now - (spawnedAt[player] or now) >= GameConfig.SPAWN_GRACE
-		if root and root:IsA("BasePart") and judged then
-			if StageGeometry.isOutsideBlastZone(stage, root.Position.X, root.Position.Y) then
+		if root and root:IsA("BasePart") then
+			local sinceSpawn = now - (spawnedAt[player] or now)
+			local position = root.Position
+			local verdict = SpawnGate.judge(stage, position.X, position.Y, sinceSpawn, driven[player] == character)
+			if verdict == SpawnGate.Verdicts.Out or verdict == SpawnGate.Verdicts.Late then
 				knockOut(player, stage)
 			end
 		end
@@ -453,15 +493,33 @@ function FighterSpawner.start(stage: Types.Stage)
 		end,
 	})
 
-	Players.PlayerAdded:Connect(function(player)
-		addPlayer(player, stage)
+	local drivenRemote = Instance.new("RemoteEvent")
+	drivenRemote.Name = GameConfig.DRIVEN_REMOTE
+	drivenRemote.OnServerEvent:Connect(function(player: Player, model: unknown)
+		if model == nil and player.Parent then
+			ready[player] = true
+			admit(player, stage)
+		else
+			onDriven(player, model)
+		end
 	end)
+	drivenRemote.Parent = ReplicatedStorage
+
+	-- Cette méthode permet de suivre le chargement du jeu chez un joueur lorsqu'il arrive.
+	local function watch(player: Player)
+		(player :: any):GetPropertyChangedSignal("Presence"):Connect(function()
+			admit(player, stage)
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
 	Players.PlayerRemoving:Connect(function(player)
 		local id = combatantId(player)
 		slots[player] = nil
 		respawning[player] = nil
 		loading[player] = nil
 		spawnedAt[player] = nil
+		driven[player] = nil
+		ready[player] = nil
 		shieldedUntil[player] = nil
 		groundedSince[player] = nil
 		fighters[player] = nil
@@ -470,11 +528,12 @@ function FighterSpawner.start(stage: Types.Stage)
 		MatchService.leave(id)
 	end)
 	for _, player in Players:GetPlayers() do
-		task.spawn(addPlayer, player, stage)
+		watch(player)
 	end
 
 	MatchService.onRestart(function()
-		for _, player in Players:GetPlayers() do
+		-- Pas ceux qui chargent encore le jeu : ils entreront une fois prêts (admit)
+		for player in fighters do
 			CombatService.startLife(combatantId(player))
 			shieldedUntil[player] = nil
 			task.spawn(FighterSpawner.spawn, player, stage)

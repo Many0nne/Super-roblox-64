@@ -38,7 +38,8 @@ local tickHooks: { TickHook } = {}
 local ledgeBlocker: ((Model) -> { [string]: boolean })? = nil
 
 -- Personnage en cours de simulation : son modèle, ses pièces, les deux derniers états de la simulation (la
--- position affichée est interpolée entre eux) et l'avancement du demi-tour affiché (0 : vers +X, 1 : vers -X).
+-- position affichée est interpolée entre eux), l'avancement du demi-tour affiché (0 : vers +X, 1 : vers -X), et si le
+-- serveur sait que ce client le pilote.
 type Session = {
 	model: Model,
 	root: BasePart,
@@ -47,9 +48,12 @@ type Session = {
 	current: Fighter.State,
 	accumulator: number,
 	turn: number,
+	announced: boolean,
 }
 
 local session: Session? = nil
+-- Annonces au serveur (GameConfig.DRIVEN_REMOTE), nil tant qu'il n'est pas arrivé
+local drivenRemote: RemoteEvent? = nil
 
 -- Cette méthode permet de donner le personnage simulé lorsqu'un tick ou une session en a besoin : celui que le serveur
 -- a donné au modèle, ou sa copie aux stats remplacées par un outil de debug.
@@ -89,7 +93,17 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 		current = state,
 		accumulator = 0,
 		turn = if state.body.facing > 0 then 0 else 1,
+		announced = false,
 	}
+end
+
+-- Cette méthode permet d'annoncer au serveur que ce client pilote son personnage lorsqu'il vient de le poser : le serveur le
+-- tenait à son point d'apparition, il lui en donne alors la propriété réseau et contrôle ses sorties des limites.
+local function announceDriven(active: Session)
+	if not active.announced and drivenRemote then
+		active.announced = true
+		drivenRemote:FireServer(active.model)
+	end
 end
 
 -- Cette méthode permet de poser le personnage sur la position de la simulation lorsqu'une image est rendue :
@@ -217,6 +231,14 @@ function MovementController.start(stage: StageTypes.Stage)
 			end
 		end
 		render(active, FixedTimestep.alpha(accumulator, MovementConfig.TICK_DURATION), dt)
+		announceDriven(active)
+	end)
+
+	-- Prêt à piloter : le serveur attend cette annonce pour faire entrer le joueur dans la partie
+	task.spawn(function()
+		local remote = ReplicatedStorage:WaitForChild(GameConfig.DRIVEN_REMOTE) :: RemoteEvent
+		drivenRemote = remote
+		remote:FireServer()
 	end)
 end
 

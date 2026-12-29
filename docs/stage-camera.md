@@ -38,6 +38,21 @@ personnage en place, ce qui permet de le poser ensuite sur son point d'apparitio
 défaut de Roblox. Un combattant en jeu porte le tag `Fighter` (`GameConfig.FIGHTER_TAG`) et les attributs
 `SpawnPoint` et `RootHeight`, d'où le client démarre la simulation de son déplacement.
 
+**Qui tient le personnage, et qui juge ses sorties** (`Shared.SpawnGate`, pur ; issue #64). Le client s'annonce par
+`GameConfig.DRIVEN_REMOTE` :
+
+| Moment | Personnage | Limites d'éjection |
+|---|---|---|
+| Client pas encore prêt, ou jeu pas fini de charger (`Player.Presence`, publicité de lancement comprise) | aucun : le joueur n'est pas dans la partie | rien à juger |
+| Apparu, son client ne le pilote pas encore | ancré par le serveur sur son point d'apparition ; il peut être touché | pas jugées |
+| Son client annonce qu'il pilote **ce** modèle | libéré, propriété réseau donnée au client | jugées tout de suite, sans délai |
+| Rien d'annoncé après `GameConfig.DRIVE_TIMEOUT` (30 s) | | une vie perdue, comme une sortie ; le délai repart à la réapparition |
+
+La même règle vaut à chaque apparition : entrée dans la partie, réapparition après une sortie, changement de personnage,
+nouvelle partie. Un client qui n'annonce rien n'y gagne ni invulnérabilité, ni place sans fin : personne ne peut éjecter un
+personnage ancré, c'est la limite de temps qui le sort. Il ne la repousse pas en changeant de personnage : tant qu'il ne pilote
+pas, sa demande attend (`FighterSpawner.situationOf`).
+
 Sortir de `blastZone` retire le tag et coûte une vie (`Server.MatchService`, cf. `docs/combat.md`) ; le combattant
 réapparaît après `GameConfig.RESPAWN_DELAY`, invulnérable un court instant, ou reste spectateur s'il n'a plus de vie.
 
@@ -46,11 +61,14 @@ Pièges :
 - Le chargement rend la main après plusieurs images, pendant lesquelles l'ancien personnage est encore hors limites.
   Le joueur reste marqué « en réapparition » jusqu'à la fin du chargement, sinon le contrôle des limites le fait
   réapparaître une deuxième fois (constaté en playtest : retour brutal au point d'apparition 0,8 s après).
-- Roblox charge un personnage en (0 ; 103), **au-dessus des limites** du stage de test (plafond à 95), et le client,
-  propriétaire réseau, renvoie encore cette position quelques images après que le serveur l'a posé sur son point
-  d'apparition (relevé côté serveur : y = 102,2 alors que le tag `Fighter` était déjà posé). Les limites ne sont donc
-  contrôlées que sur un personnage tagué, passé `GameConfig.SPAWN_GRACE` (1 s) après son apparition. Sans cela, le
-  joueur perdait une vie en entrant dans la partie.
+- Roblox charge un personnage en (0 ; 103), **au-dessus des limites** du stage de test (plafond à 95), et en donne aussitôt la
+  propriété réseau au client. Celui-ci le reçoit là-haut et y renvoie sa position tant qu'il n'a pas traité la pose sur le point
+  d'apparition. Un délai fixe (l'ancien `SPAWN_GRACE`, 1 s) n'y suffit pas : relevé côté serveur, un client figé au mauvais
+  moment a renvoyé y = 105,7 **3,7 s** après la pose (jusqu'à 12 s sur un poste saturé), une vie perdue sans être sorti.
+- « Attendre que le serveur ait vu le personnage dans le stage » ne marche pas non plus : le serveur vient de l'y poser, il l'y
+  voit donc avant que le client n'ait rien envoyé. Seule une annonce du client dit qu'il pilote.
+- Le défaut est rare quand l'apparence est en cache (chargement en moins d'une image, la position d'en haut n'est jamais
+  transmise). Pour le reproduire : ralentir le chargement (0,2 s) et figer le client 2,5 s à l'image où il reçoit le personnage.
 
 ## Caméra
 
