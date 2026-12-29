@@ -1200,14 +1200,14 @@ function CombatService.register(combatant: Combatant, player: Player?)
 	end
 end
 
--- Cette méthode permet de retirer un combattant du combat lorsqu'il quitte le jeu.
-function CombatService.unregister(id: string, player: Player?)
+-- Cette méthode permet d'oublier ce qu'un combattant faisait (prise, coup, bouclier, esquive, rebord, objets lancés)
+-- lorsqu'il quitte le jeu ou change de personnage en pleine action.
+function CombatService.reset(id: string, player: Player?)
 	local holding = holds[id] or (if heldBy[id] then holds[heldBy[id]] else nil)
 	if holding then
 		releaseHold(holding, "combattant retiré")
 	end
 	announceHelpless(combatants[id] and combatants[id].model(), false)
-	combatants[id] = nil
 	guards[id] = nil
 	dodges[id] = nil
 	lastAirDodge[id] = nil
@@ -1216,8 +1216,16 @@ function CombatService.unregister(id: string, player: Player?)
 	ledgeAttackAt[id] = nil
 	thrown[id] = nil
 	if player then
-		playerIds[player] = nil
 		attacks[player] = nil
+	end
+end
+
+-- Cette méthode permet de retirer un combattant du combat lorsqu'il quitte le jeu.
+function CombatService.unregister(id: string, player: Player?)
+	CombatService.reset(id, player)
+	combatants[id] = nil
+	if player then
+		playerIds[player] = nil
 	end
 end
 

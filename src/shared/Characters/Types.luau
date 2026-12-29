@@ -72,11 +72,45 @@ export type Appearance = {
 	classicFace: string?,
 }
 
+-- Squelette d'un modèle 3D, écrit par son script de fabrication (tools/blender) : pièces et articulations, un parent
+-- avant ses enfants. Studs, repère de Roblox, pose au repos.
+export type ModelRig = {
+	-- Hauteur du centre du HumanoidRootPart au-dessus des pieds
+	rootHeight: number,
+	parts: {
+		{
+			name: string,
+			joint: string,
+			parent: string,
+			-- Articulation depuis celle de la pièce parente (depuis le centre du HumanoidRootPart pour la première)
+			offset: { number },
+			-- Centre de la pièce depuis son articulation
+			center: { number },
+			size: { number },
+		}
+	},
+	-- Profil de la semelle, depuis la cheville : avance et hauteur de chaque point (Shared.FootPlant)
+	sole: { { number } },
+}
+
+-- Modèle 3D original d'un personnage (Server.CharacterModel), à la place du R15 en blocs habillé.
+export type Model3D = {
+	rig: ModelRig,
+	-- Asset du maillage de chaque pièce, et texture commune
+	meshes: { [string]: string },
+	texture: string,
+	-- Pièces à la couleur du joueur : elle se voit là où la texture est transparente
+	playerColorParts: { string },
+	-- Couleur (RVB 0-255) de chaque pièce quand son maillage ne se charge pas : elle est alors un bloc
+	fallbackColors: { [string]: { number } },
+}
+
 export type Character = {
 	id: string,
 	movement: MovementStats,
-	-- Apparence du rig
-	appearance: Appearance,
+	-- Apparence du rig : le R15 en blocs habillé (`appearance`), ou un modèle 3D original (`model`) ; l'un des deux
+	appearance: Appearance?,
+	model: Model3D?,
 	-- Jeu d'animations du personnage (clé du registre `Shared.Animations`)
 	animationSet: string,
 	-- Boîte dans laquelle le personnage peut être touché

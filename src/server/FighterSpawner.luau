@@ -1,6 +1,6 @@
 -- Apparition des joueurs sur les points du stage, et réapparition après une sortie des limites ou une mort.
--- Tous les joueurs reçoivent le même rig R15 en blocs (pas leur avatar), habillé selon l'apparence du personnage ;
--- seul le haut du corps prend la couleur de leur point d'apparition.
+-- Les joueurs ne reçoivent pas leur avatar mais le rig de leur personnage : le R15 en blocs commun, habillé selon son
+-- apparence, ou son modèle 3D original (Server.CharacterModel). Le haut prend la couleur de leur point d'apparition.
 -- Sortir des limites coûte une vie (Server.MatchService) : le joueur réapparaît invulnérable un court instant, ou
 -- reste spectateur jusqu'à la partie suivante s'il n'a plus de vie.
 local CollectionService = game:GetService("CollectionService")
@@ -18,6 +18,7 @@ local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
+local CharacterModel = require(script.Parent.CharacterModel)
 local CombatService = require(script.Parent.CombatService)
 local MatchService = require(script.Parent.MatchService)
 
@@ -32,6 +33,10 @@ local loading: { [Player]: boolean } = {}
 -- Heure (os.clock) de la dernière apparition de chaque joueur : les limites ne sont contrôlées qu'un peu après
 local spawnedAt: { [Player]: number } = {}
 
+-- Personnage choisi par chaque joueur (celui par défaut sinon), et son combattant déclaré au combat
+local chosen: { [Player]: CharacterTypes.Character } = {}
+local fighters: { [Player]: CombatService.Combatant } = {}
+
 -- Nom de l'attache et de la force qui annulent la gravité du moteur sur un personnage
 local ANTI_GRAVITY_NAME = "AntiGravity"
 -- Tête classique : pièce de 2 × 1 × 1 et maillage « Head » de Roblox, à la taille de la tête du rig (1,2 stud)
@@ -42,6 +47,11 @@ local CLASSIC_HEAD_MESH_SCALE = Vector3.new(1.2, 1.2, 1.2)
 -- Cette méthode permet de donner l'identifiant de combattant d'un joueur lorsque la partie ou le combat le désigne.
 local function combatantId(player: Player): string
 	return "Player" .. player.UserId
+end
+
+-- Cette méthode permet de donner le personnage qu'un joueur a choisi lorsqu'il apparaît.
+local function characterFor(player: Player): CharacterTypes.Character
+	return chosen[player] or Characters[GameConfig.DEFAULT_CHARACTER]
 end
 
 -- Cette méthode permet d'attribuer à un joueur le premier point d'apparition libre lorsqu'il rejoint la partie ;
@@ -194,13 +204,19 @@ end
 
 -- Cette méthode permet de poser un personnage sur un point d'apparition (pieds sur le point, tourné dans le sens
 -- prévu) lorsqu'il vient d'être chargé ; le point est aussi écrit en attribut, d'où le client démarre sa simulation.
-local function placeOnSpawn(character: Model, humanoid: Humanoid, root: BasePart, spawn: Types.SpawnPoint)
+local function placeOnSpawn(
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	spawn: Types.SpawnPoint,
+	characterId: string
+)
 	local rootHeight = humanoid.HipHeight + root.Size.Y / 2
 	local position = Vector3.new(spawn.x, spawn.y + rootHeight, GameConfig.PLANE_Z)
 	character:PivotTo(CFrame.lookAt(position, position + Vector3.new(spawn.facing, 0, 0)))
 	character:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, rootHeight)
 	character:SetAttribute(MovementConfig.SPAWN_ATTRIBUTE, Vector3.new(spawn.x, spawn.y, spawn.facing))
-	character:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, GameConfig.DEFAULT_CHARACTER)
+	character:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, characterId)
 end
 
 -- Cette méthode permet de retirer un combattant du jeu lorsqu'il sort des limites ou meurt : il perd une vie, puis
@@ -231,6 +247,50 @@ local function knockOut(player: Player, stage: Types.Stage)
 	end)
 end
 
+-- Cette méthode permet de charger le R15 en blocs habillé d'un joueur lorsque son personnage a une apparence ; nil si le
+-- chargement échoue (le joueur part pendant qu'il dure).
+local function loadBlockRig(
+	player: Player,
+	appearance: CharacterTypes.Appearance,
+	color: Color3
+): (Model?, Humanoid?, BasePart?)
+	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, buildDescription(appearance))
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not ok or not character or not humanoid or not root or not root:IsA("BasePart") then
+		return nil
+	end
+	dressRig(character, appearance, color)
+	return character, humanoid, root
+end
+
+-- Cette méthode permet de donner à un joueur son personnage en modèle 3D lorsqu'il en a un : le modèle devient son
+-- Character, à la place de l'ancien, et le joueur en est propriétaire réseau comme d'un rig chargé par Roblox.
+local function loadModelRig(
+	player: Player,
+	character: CharacterTypes.Character,
+	model: CharacterTypes.Model3D,
+	color: Color3
+): (Model?, Humanoid?, BasePart?)
+	local rig, humanoid, root = CharacterModel.build(character, model, color)
+	-- Le joueur a pu partir pendant le chargement des maillages
+	if not player.Parent then
+		rig:Destroy()
+		return nil
+	end
+	rig.Name = player.Name
+	humanoid.DisplayName = player.DisplayName
+	local previous = player.Character
+	player.Character = rig
+	rig.Parent = Workspace
+	root:SetNetworkOwner(player)
+	if previous then
+		previous:Destroy()
+	end
+	return rig, humanoid, root
+end
+
 -- Cette méthode permet de charger le rig d'un joueur et de le placer sur son point d'apparition lorsqu'il
 -- rejoint la partie ou réapparaît ; le tag Fighter, posé en dernier, donne la main à la simulation du client.
 -- `shielded` : il est invulnérable un court instant (réapparition après une vie perdue).
@@ -243,20 +303,25 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	end
 	loading[player] = true
 	local slot = slots[player] or claimSlot(player, stage)
-	local appearance = Characters[GameConfig.DEFAULT_CHARACTER].appearance
-	-- Le chargement échoue si le joueur part pendant qu'il dure
-	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, buildDescription(appearance))
+	local played = characterFor(player)
+	local character: Model?, humanoid: Humanoid?, root: BasePart?
+	if played.model then
+		character, humanoid, root = loadModelRig(player, played, played.model, slotColor(slot))
+	elseif played.appearance then
+		character, humanoid, root = loadBlockRig(player, played.appearance, slotColor(slot))
+	end
 	loading[player] = nil
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not ok or not character or not humanoid or not root or not root:IsA("BasePart") then
+	if not character or not humanoid or not root then
 		return
 	end
 	-- Habillé avant la préparation : les pièces ajoutées passent aussi dans le groupe de collision des combattants
-	dressRig(character, appearance, slotColor(slot))
 	prepareRig(character, humanoid, root)
-	placeOnSpawn(character, humanoid, root, stage.spawnPoints[slot])
+	placeOnSpawn(character, humanoid, root, stage.spawnPoints[slot], played.id)
+	-- Le serveur juge ses coups et sa boîte avec le personnage qui vient d'apparaître
+	local fighter = fighters[player]
+	if fighter then
+		fighter.character = played
+	end
 	if shielded then
 		CombatService.shield(character)
 	end
@@ -264,8 +329,27 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	CollectionService:AddTag(character, GameConfig.FIGHTER_TAG)
 
 	humanoid.Died:Once(function()
-		knockOut(player, stage)
+		-- Un personnage remplacé (changement de personnage) ne coûte pas de vie
+		if player.Character == character then
+			knockOut(player, stage)
+		end
 	end)
+end
+
+-- Cette méthode permet de changer le personnage d'un joueur lorsqu'un outil de debug le demande : en jeu, il réapparaît
+-- aussitôt sans perdre de vie ; en attente de réapparition ou éliminé, son choix vaudra à la prochaine apparition.
+-- Retourne faux si un personnage est déjà en cours de chargement.
+function FighterSpawner.setCharacter(player: Player, character: CharacterTypes.Character, stage: Types.Stage): boolean
+	if loading[player] then
+		return false
+	end
+	chosen[player] = character
+	local model = player.Character
+	if model and not respawning[player] and CollectionService:HasTag(model, GameConfig.FIGHTER_TAG) then
+		CombatService.reset(combatantId(player), player)
+		FighterSpawner.spawn(player, stage)
+	end
+	return true
 end
 
 -- Cette méthode permet de faire entrer un joueur dans la partie et dans le combat lorsqu'il rejoint le jeu, puis de
@@ -275,10 +359,10 @@ local function addPlayer(player: Player, stage: Types.Stage)
 	if not slots[player] then
 		local slot = claimSlot(player, stage)
 		MatchService.join(id, player.DisplayName, slotColor(slot), true)
-		CombatService.register({
+		local fighter: CombatService.Combatant = {
 			id = id,
 			name = player.DisplayName,
-			character = Characters[GameConfig.DEFAULT_CHARACTER],
+			character = characterFor(player),
 			model = function()
 				return player.Character
 			end,
@@ -306,7 +390,9 @@ local function addPlayer(player: Player, stage: Types.Stage)
 			ledgeRefused = function(platform, side)
 				CombatService.sendLedgeRefused(player, platform, side)
 			end,
-		}, player)
+		}
+		fighters[player] = fighter
+		CombatService.register(fighter, player)
 	end
 	FighterSpawner.spawn(player, stage)
 end
@@ -348,6 +434,7 @@ end
 function FighterSpawner.start(stage: Types.Stage)
 	Players.CharacterAutoLoads = false
 	registerCollisionGroup()
+	CharacterModel.preload()
 
 	Players.PlayerAdded:Connect(function(player)
 		addPlayer(player, stage)
@@ -358,6 +445,8 @@ function FighterSpawner.start(stage: Types.Stage)
 		respawning[player] = nil
 		loading[player] = nil
 		spawnedAt[player] = nil
+		chosen[player] = nil
+		fighters[player] = nil
 		CombatService.unregister(id, player)
 		MatchService.leave(id)
 	end)

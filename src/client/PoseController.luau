@@ -1,7 +1,8 @@
 -- Rendu provisoire des coups : une pose par coup (rotations d'articulations en données, Characters.*.moves) et une
 -- pose par état de combat (éjecté, étourdi), appliquées par-dessus l'animation en cours. Chaque client joue les
 -- poses de tous les combattants : celles du joueur local d'après sa simulation, celles des autres d'après les
--- attributs que le serveur écrit sur leur modèle. Les animations originales les remplaceront (issue #12).
+-- attributs que le serveur écrit sur leur modèle. Un coup qui a sa piste (`moves` du jeu d'animations) n'a pas de
+-- pose : Client.AnimationController la joue, et l'Animator la réplique (issues #12 et #61).
 -- Voir docs/combat.md, « Poses ».
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -9,12 +10,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Characters = require(Shared.Characters)
+local AnimationPlayback = require(Shared.AnimationPlayback)
+local Animations = require(Shared.Animations)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local DefenseConfig = require(Shared.DefenseConfig)
 local Fighter = require(Shared.Combat.Fighter)
+local FootPlant = require(Shared.FootPlant)
 local GameConfig = require(Shared.GameConfig)
 local Ledge = require(Shared.Combat.Ledge)
 local LedgeConfig = require(Shared.LedgeConfig)
@@ -80,10 +84,14 @@ local function rigOf(model: Model): Rig
 		return rig
 	end
 	local joints = {}
-	for _, descendant in model:GetDescendants() do
+	-- Cette méthode permet de retenir une pièce du modèle lorsque c'est une articulation.
+	local function keep(descendant: Instance)
 		if descendant:IsA("AnimationConstraint") or descendant:IsA("Motor6D") then
 			joints[descendant.Name] = descendant
 		end
+	end
+	for _, descendant in model:GetDescendants() do
+		keep(descendant)
 	end
 	local created: Rig = {
 		joints = joints,
@@ -104,6 +112,8 @@ local function rigOf(model: Model): Rig
 	-- relu à l'image suivante
 	if next(joints) ~= nil then
 		rigs[model] = created
+		-- Le modèle peut n'être arrivé qu'en partie chez le client : les articulations suivantes complètent la liste
+		model.DescendantAdded:Connect(keep)
 	end
 	return created
 end
@@ -142,13 +152,20 @@ local function pummelOf(character: CharacterTypes.Character): Types.Pummel?
 	return grab and grab.pummel
 end
 
+-- Cette méthode permet de savoir si un coup a sa piste lorsqu'on choisirait sa pose provisoire.
+local function hasTrack(character: CharacterTypes.Character, slot: string?): boolean
+	return AnimationPlayback.moveClip(Animations[character.animationSet], slot) ~= nil
+end
+
 -- Cette méthode permet de choisir la pose du joueur local et son poids lorsqu'une image est rendue, d'après l'état
 -- de sa simulation : coup en cours, petit coup du maintien, sinon état de combat (il tient, il est tenu, esquive
 -- aérienne, chute impuissante...).
 local function localPose(state: Fighter.State, character: CharacterTypes.Character): (Types.Pose?, number)
 	local move = if state.moveId then character.moves[state.moveId] else nil
 	local pummel = pummelOf(character)
-	if move and state.charging then
+	if hasTrack(character, state.moveId) then
+		return nil, 0
+	elseif move and state.charging then
 		return move.chargePose or move.pose, 1
 	elseif move then
 		return move.pose, moveWeight(move, state.moveTick - state.charge)
@@ -250,7 +267,7 @@ local function remotePose(
 		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 		rig.moveStart = now
 	end
-	local move = announcedMove(character, rig.move)
+	local move = if hasTrack(character, rig.move) then nil else announcedMove(character, rig.move)
 	-- Smash en charge : sa pose tient jusqu'à l'annonce du départ du coup (au plus la charge pleine, marge comprise)
 	local chargeLimit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
 	local chargePose = if move and rig.move then (character.moves[rig.move] or {} :: any).chargePose else nil
@@ -299,6 +316,23 @@ local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 	end
 end
 
+-- Cette méthode permet de relever le corps d'un modèle 3D lorsque la piste ou la pose affichée, réglée sur un autre
+-- squelette, enfonce ses pieds dans le sol. Le R15 en blocs n'est pas touché.
+local function plantFeet(rig: Rig, character: CharacterTypes.Character)
+	local model = character.model
+	local root = rig.joints.Root :: any
+	if not model or not root then
+		return
+	end
+	local lift = FootPlant.lift(model.rig, function(name)
+		local joint = rig.joints[name] :: any
+		return if joint then joint.Transform else nil
+	end)
+	if lift > 0 then
+		root.Transform = CFrame.new(0, lift, 0) * root.Transform
+	end
+end
+
 -- Cette méthode permet de jouer les poses de combat lorsque le client démarre : à chaque image, juste après
 -- l'Animator et avant la physique, pour tous les combattants en jeu qui ont un rig articulé.
 function PoseController.start()
@@ -309,9 +343,7 @@ function PoseController.start()
 		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 			local rig = rigOf(model)
 			if next(rig.joints) ~= nil then
-				local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-				local character = (if typeof(id) == "string" then Characters[id] else nil)
-					or Characters[GameConfig.DEFAULT_CHARACTER]
+				local character = CharacterRegistry.of(model)
 				if model == localModel and localState then
 					local pose, weight = localPose(localState, character)
 					apply(rig, pose, weight, dt)
@@ -319,6 +351,7 @@ function PoseController.start()
 					local pose, weight = remotePose(model, rig, character, now)
 					apply(rig, pose, weight, dt)
 				end
+				plantFeet(rig, character)
 			end
 		end
 	end)

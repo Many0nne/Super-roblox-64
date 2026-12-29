@@ -49,6 +49,19 @@ export type StateAnimation = {
 	minRate: number?,
 }
 
+-- Pistes d'un coup, à la place de sa pose provisoire (Client.PoseController). Une image = un tick de la simulation :
+-- l'image 0 est le premier tick de la préparation, et la lecture suit la simulation (arrêt sur image compris).
+export type MoveAnimation = {
+	-- Nom de la piste (clé de `clips`), et sa durée en ticks : préparation + fenêtre active + récupération du coup
+	clip: string,
+	ticks: number,
+	-- Durée (secondes) du fondu vers cette piste ; par défaut celle du jeu
+	fade: number?,
+	-- Smash : piste bouclée tenue pendant la charge, et fondu vers elle
+	charge: string?,
+	chargeFade: number?,
+}
+
 export type AnimationSet = {
 	-- Durée (secondes) du fondu entre deux pistes quand l'état n'en donne pas
 	fade: number,
@@ -58,6 +71,8 @@ export type AnimationSet = {
 	clips: { [string]: Clip },
 	-- Correspondance état du mouvement (Movement.States) -> animation
 	states: { [string]: StateAnimation },
+	-- Coups qui ont leur piste, par emplacement du kit ; un coup absent garde sa pose provisoire
+	moves: { [string]: MoveAnimation }?,
 }
 
 return {}

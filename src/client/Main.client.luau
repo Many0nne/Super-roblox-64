@@ -11,6 +11,7 @@ local Stages = require(Shared.Stages)
 local AnimationController = require(script.Parent.AnimationController)
 local AnimationProbe = require(script.Parent.Debug.AnimationProbe)
 local CameraController = require(script.Parent.CameraController)
+local CharacterSwitcher = require(script.Parent.Debug.CharacterSwitcher)
 local CombatController = require(script.Parent.CombatController)
 local DummyControls = require(script.Parent.Debug.DummyControls)
 local HitboxDisplay = require(script.Parent.Debug.HitboxDisplay)
@@ -43,4 +44,5 @@ if RunService:IsStudio() then
 	HitboxDisplay.start()
 	task.spawn(PresetSwitcher.start)
 	task.spawn(DummyControls.start)
+	task.spawn(CharacterSwitcher.start)
 end

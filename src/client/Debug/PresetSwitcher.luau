@@ -11,10 +11,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Characters = require(Shared.Characters)
 local CombatPresets = require(Shared.CombatPresets)
 local DebugConfig = require(Shared.DebugConfig)
-local GameConfig = require(Shared.GameConfig)
 local MovementPresets = require(Shared.MovementPresets)
 
 local MovementController = require(script.Parent.Parent.MovementController)
@@ -85,7 +83,6 @@ local function movementEntry(): Entry?
 		return nil
 	end
 	local attribute = DebugConfig.MOVEMENT_PRESET_ATTRIBUTE
-	local base = Characters[GameConfig.DEFAULT_CHARACTER].movement
 
 	-- Cette méthode permet d'appliquer le préréglage nommé par l'attribut lorsqu'il change ; une lettre inconnue
 	-- ramène au préréglage de départ.
@@ -106,7 +103,9 @@ local function movementEntry(): Entry?
 		attribute = attribute,
 		describe = function()
 			local preset = current()
-			MovementController.setStatsOverride(MovementPresets.apply(base, preset))
+			MovementController.setStatsOverride(function(base)
+				return MovementPresets.apply(base, preset)
+			end)
 			return preset.id, preset.label
 		end,
 		advance = function()

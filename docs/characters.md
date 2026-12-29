@@ -1,8 +1,9 @@
 # Personnages en modèle 3D
 
 Modèles originaux des combattants, fabriqués par script Blender : style, contraintes, fabrication et pièges. Premier
-modèle : le **Livreur de pizza** (`PizzaCourier`, issue #59), à l'état de **prototype**. Rien n'est encore branché dans
-le jeu ; `Novice` reste le R15 en blocs (`docs/movement.md`, « Rig »).
+modèle : le **Livreur de pizza** (`PizzaCourier`, issue #59), jouable en debug (touche `C`, issue #61) avec trois
+animations à lui ; stats, kit, poses et autres pistes sont provisoirement ceux du Novice. `Novice` reste le personnage par
+défaut et le R15 en blocs (`docs/movement.md`, « Rig »).
 
 ## Style retenu
 
@@ -46,15 +47,40 @@ B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"
 "$B" -b --factory-startup -P tools/blender/render_clip.py -- references/livreur smash profil # vidéo et planche
 ```
 
-| Fichier de `tools/blender/` | Rôle |
+| Fichier (de `tools/blender/` sauf mention) | Rôle |
 |---|---|
 | `lowpoly.py` | Volumes fermés, texture dessinée par code, matériaux |
 | `rigid_rig.py` | Squelette, poses, jambes en cinématique inverse, ressorts des accessoires |
 | `courier_model.py`, `courier_anims.py` | Mesures, volumes et animations du Livreur |
 | `build_courier.py` | Fichiers et mesures ; code de sortie 1 si une limite est dépassée |
+| `tools/build-animations.luau PizzaCourier` | Pistes du jeu (`.rbxm`), depuis `clips.json` |
+| `tools/measure-rig.luau` | Pieds sous le sol avec les pistes et poses du Novice |
 | `stage.py`, `sheet_model.py`, `sheet_poses.py`, `render_clip.py` | Rendus de contrôle |
 
-Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à chaque fabrication.
+Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à chaque fabrication. `build_courier.py` écrit
+aussi ce que le jeu lit : `PizzaCourier.glb` (maillages seuls), `Rig.luau` (squelette, dans
+`src/shared/Characters/PizzaCourier/`) et `clips.json` (pistes en transformations d'articulations, non suivi par git).
+
+## Brancher un modèle dans le jeu
+
+Un personnage a une `appearance` (R15 en blocs habillé) **ou** un `model` (`Characters.Types.Model3D`) : squelette, asset de
+chaque maillage, texture, pièces à la couleur du joueur. `Server.CharacterModel` assemble le rig, `FighterSpawner` le donne
+au joueur ; rien d'autre ne change selon le personnage.
+
+1. Fabriquer (ci-dessus), puis `lune run tools/build-animations.luau PizzaCourier`.
+2. Publier par `open_cloud_invoke` (`docs/animations.md`, « Fabriquer et publier ») : le `.glb` en `Model`, la texture en
+   `Image` (pas `Decal`, dont l'id ne se charge pas dans `TextureID`), chaque piste en `Animation`.
+3. Lire les `MeshId` du modèle publié en mode Edit (`InsertService:LoadAsset`, sans le mettre dans la place) et les reporter
+   dans `Model.luau` ; les ids des pistes vont dans `Animations/PizzaCourier.luau`. Un test échoue tant qu'il en manque.
+4. Mesurer les pistes empruntées à un autre personnage : `lune run tools/measure-rig.luau`.
+
+- **Même circuit que le R15 :** le `HumanoidRootPart` a la taille de celui du Novice et porte seul la masse (2,8) ; les pièces
+  sont `Massless`, sans collision. `RootHeight` 3, `Animator` créé par le serveur, propriété réseau donnée au joueur.
+- **Articulations :** `AnimationConstraint` cinématiques aux noms du R15, plus `CapJoint` et `BagJoint`. L'`Animator` retrouve
+  les pièces par leur nom : les pistes en rotations du Novice s'appliquent telles quelles.
+- **Pieds au sol :** les jambes du Livreur sont plus courtes, les pistes et poses du Novice enfonçaient ses pieds jusqu'à
+  0,69 stud. `Shared.FootPlant` relève le bassin de ce qui dépasse, à 0,05 stud près (modèles 3D seulement).
+- **Maillage qui ne se charge pas :** un bloc de la même taille le remplace et la console le dit.
 
 ## Animations du prototype
 
@@ -62,7 +88,7 @@ Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à 
 
 | Piste | Durée | Mesures |
 |---|---|---|
-| `Idle` | 84 images, boucle | pieds immobiles ; rebond du bassin de 0,31 stud ; poing gauche à 1,56 stud devant au plus |
+| `Idle` | 84 images, boucle | pieds immobiles ; rebond du bassin de 0,31 stud ; poing gauche à 1,57 stud devant et 2,09 de haut au plus : il ne cache plus le sourire en fin de boucle |
 | `Run` | 22 images, boucle | `groundSpeed` 24, lecture × 1 à 24 studs/s ; appui de 5 images, vol de 6 ; glissement 0,2 % au plus pendant l'appui |
 | `SmashForwardCharge` | 16 images, boucle | pose de charge avec tremblement |
 | `SmashForward` | 15 + 3 + 30 images | voir ci-dessous |
@@ -97,4 +123,5 @@ Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à 
   assez haut pour frapper vers 2,8 studs, il reste environ 2,4.
 - **Sens du regard :** les poses ouvrent le buste vers la caméra quand le personnage regarde à droite. Tourné vers la
   gauche, il montrera son dos ; à juger à l'intégration.
+- **Un seul matériau par pièce à l'export :** avec deux, l'import de Roblox coupe la pièce en deux `MeshPart`.
 - **Dépassements :** l'interpolation ne dépasse jamais une clé. Un dépassement voulu est une clé de plus.

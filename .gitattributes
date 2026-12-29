@@ -6,6 +6,7 @@
 
 # Binaires d'assets stockés via Git LFS (sources Blender, meshes, textures, sons)
 *.blend filter=lfs diff=lfs merge=lfs -text
+*.glb   filter=lfs diff=lfs merge=lfs -text
 *.fbx   filter=lfs diff=lfs merge=lfs -text
 *.obj   filter=lfs diff=lfs merge=lfs -text
 *.png   filter=lfs diff=lfs merge=lfs -text

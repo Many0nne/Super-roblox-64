@@ -108,7 +108,7 @@ réplique aux autres.
 
 ## Rig
 
-Tous les joueurs reçoivent le même rig, pas leur avatar : `FighterSpawner` appelle
+Les joueurs reçoivent le rig de leur personnage, pas leur avatar. Pour le Novice, `FighterSpawner` appelle
 `Player:LoadCharacterWithHumanoidDescriptionAsync` avec une `HumanoidDescription` construite à partir de l'apparence du
 personnage (`appearance` de `Characters.<id>`, type `Appearance`) : le R15 en blocs de Roblox aux échelles fixées
 (`BodyTypeScale` et `ProportionScale` à 0), avec l'accessoire de cheveux, le pantalon et les couleurs de l'apparence.
@@ -141,6 +141,11 @@ dans le circuit normal de Roblox (propriété réseau donnée au joueur, `Animat
 standard accepte tel quel les animations par défaut de Roblox et les pistes fabriquées par
 `tools/build-animations.luau`. Limite : le type de rig vient des réglages d'avatar de l'expérience ; `FighterSpawner`
 avertit dans la console si le rig chargé n'est pas un R15.
+
+**Personnage en modèle 3D** (`model` au lieu d'`appearance`, issue #61) : `Server.CharacterModel` assemble ses pièces et
+`FighterSpawner` en fait le `Character` du joueur, dont il lui donne la propriété réseau. La suite est commune. Détail :
+`docs/characters.md`, « Brancher un modèle dans le jeu ». Le personnage joué se lit par `Shared.CharacterRegistry.of(modèle)`
+(attribut `CharacterId`), jamais par `GameConfig.DEFAULT_CHARACTER`.
 
 Après le chargement, le serveur :
 

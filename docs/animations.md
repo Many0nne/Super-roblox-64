@@ -11,9 +11,10 @@ poses provisoires par-dessus. Le jeu provisoire `DefaultR15` (pistes R15 par dé
 |---|---|
 | `Shared.Animations` | Registre des jeux d'animations ; un personnage désigne le sien par `animationSet` |
 | `Shared.Animations.Novice` | Le jeu original du premier personnage : une piste par état de déplacement |
+| `Shared.Animations.PizzaCourier` | Le jeu du Livreur : repos, course et smash avant à lui, le reste au Novice |
 | `Shared.Animations.DefaultR15` | Le jeu provisoire : pistes par défaut de Roblox, partagées entre états |
 | `tools/build-animations.luau` | Fabrique les pistes originales en `.rbxm` (KeyframeSequence), sous Lune |
-| `tools/animations/` | Sources des pistes : mesures du rig (`Rig`), fabrication (`Builder`), poses d'un jeu (`Novice`) |
+| `tools/animations/` | Sources des pistes : mesures du rig (`Rig`), fabrication (`Builder`), poses d'un jeu (`Novice`), pistes venues de Blender (`Baked`) |
 | `Shared.AnimationPlayback` | Logique pure : état + vitesse au sol + jeu → piste, vitesse de lecture, fondu |
 | `Shared.AnimationConfig` | Réglages communs de la lecture : priorité des pistes, seuils techniques |
 | `Client.AnimationController` | Applique ce choix à l'`Animator` du personnage du joueur local, à chaque image |
@@ -92,6 +93,7 @@ pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articula
   `release`. Le moteur ne connaît aucun état par son nom : tout est dans le jeu d'animations.
 - Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`),
   sauf si l'état d'arrivée porte `restart` (`JumpSquat` : un nouveau saut repart toujours du début).
+- **Un coup (`moves`)** : piste par emplacement du kit, à la place de sa pose provisoire (section suivante).
 - `AnimationPlayback.validate` liste les incohérences d'un jeu ; un test vérifie que chaque état de
   `Fighter.States` (mouvement et combat) a une animation dans chaque jeu du registre.
 
@@ -112,6 +114,30 @@ Choix faits avec les pistes par défaut (jeu `DefaultR15`, qui n'est plus celui 
   sol, ils sont levés un quart de seconde après le décollage).
 - **Atterrissage :** aucune piste par défaut ne convient ; `Land` (4 ticks) fond vers la pose de repos.
 - **Chute rapide :** même piste que la chute, lue plus vite ; la différence se voit peu.
+
+## Piste d'un coup
+
+Un coup joue une piste dès que le jeu d'animations du personnage a une entrée `moves` à son emplacement ; sinon il garde sa
+pose provisoire (`docs/combat.md`, « Poses provisoires »). Rien d'autre à toucher :
+
+```lua
+moves = {
+	SmashForward = { clip = "SmashForward", ticks = 48, fade = 0.05, charge = "SmashForwardCharge", chargeFade = 0.08 },
+}
+```
+
+- **Une image = un tick**, sans la charge : l'image 0 est le premier tick de la préparation. Avec 15 ticks de préparation,
+  l'impact est donc l'image 15. `ticks` vaut préparation + fenêtre active + récupération ; un test le compare au kit.
+- **Calage :** `AnimationController` lit la piste à vitesse 1 et la compare à la simulation à chaque image
+  (`AnimationPlayback.moveTime`). Au-delà d'un tick d'écart (`MOVE_DRIFT`), il la recale. Pendant l'arrêt sur image, elle est
+  figée sur l'image de l'impact.
+- **Charge :** la piste bouclée `charge` tourne tant que le smash charge, puis `clip` part de son début.
+- **Autres joueurs :** la piste passe par l'`Animator` ; `PoseController` ne pose rien sur un coup qui a sa piste.
+- **Fin :** faire finir la piste sur la première image du repos, et donner au repos un `fadeFrom.Attack` court.
+
+Mesuré en jeu le 2026-12-29 (Livreur, charge de 19 ticks, mannequin touché) : image 15 atteinte 0,250 s après le départ de
+la frappe, tenue 10 ticks (l'arrêt sur image du coup), poing à 3,8 studs devant, pieds à 0,00 stud du sol, retour au repos
+sans saut. Course à 24 studs/s : lecture × 1, glissement au milieu de l'appui de 1 %.
 
 ## Poses tenues
 
@@ -143,6 +169,8 @@ de `tools/animations/Builder.luau`.
   rebondit (repos, réception), et recule à vitesse constante pendant tout l'appui en marche et en course : la
   `groundSpeed` vaut exactement avance pendant l'appui / durée de l'appui, et l'outil l'imprime.
 - **Allonge :** l'outil échoue si une cheville est hors d'atteinte (jambe tendue à plus de 99,9 %).
+- **Personnage en modèle 3D :** ses pistes sont animées dans Blender. Son script écrit `clips.json`, et la même commande
+  avec son nom en fait des `.rbxm` (une image clé par tick, translations comprises).
 - **Publier :** `open_cloud_invoke` du MCP Studio, `POST /assets/v1/assets` (`assetType` `Animation`, fichier `.rbxm`
   en `model/x-rbxm`, créateur = propriétaire de l'expérience), puis lire l'opération pour l'id. Il faut les scopes
   `asset:read` et `asset:write`, et le dossier du fichier dans les dossiers d'envoi approuvés (Assistant Settings →
@@ -198,7 +226,8 @@ Sonde (Studio seulement) : mettre l'attribut `AnimationProbe` de `Workspace` à 
 répliqué). `Client.Debug.AnimationProbe` écrit chaque seconde de marche ou de course : la piste et sa vitesse de
 lecture, la vitesse au sol, le recul du pied d'appui (sur tout l'appui et au milieu de l'appui), le glissement
 (vitesse au sol moins recul) et la vitesse naturelle de la piste. Un pied est en appui quand son point le plus bas est
-à moins de 0,08 stud du sol et qu'il recule sous le corps.
+à moins de 0,08 stud du sol et qu'il recule sous le corps. Sur un modèle 3D, la sonde suit le point de la semelle qui
+touche : le pied se déroule, son centre recule moins vite que le sol (34 à 41 % de faux glissement).
 
 Pistes vues par le serveur : `Animator:GetPlayingAnimationTracks()` sur le personnage, DataModel **Server**.
 

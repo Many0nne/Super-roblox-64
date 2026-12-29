@@ -93,7 +93,8 @@ def idle(t):
     pose["hyaw"] += 4 * sway(1.0)
     pose["hroll"] += 4 * sway(0.9)
     pose["la_sw"] += 7 * bounce(1.5) - 5 * sway(0.9)
-    pose["la_el"] += -8 * bounce(1.7)
+    # Fin de boucle : le buste ramène le poing gauche devant la bouche, l'avant-bras s'ouvre pour laisser voir le sourire
+    pose["la_el"] += -8 * bounce(1.7) - 16 * ((1 - sway(0.9)) / 2) ** 2
     pose["ra_sw"] += 8 * bounce(1.6) - 6 * sway(0.9)
     pose["ra_el"] += -7 * bounce(1.9)
     pose["ra_sp"] += 4 * bounce(1.2)

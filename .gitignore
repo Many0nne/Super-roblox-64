@@ -11,6 +11,9 @@ sourcemap.json
 # Définitions de types Roblox pour luau-lsp (téléchargées par tools/check.sh)
 tools/globalTypes*.d.luau
 
+# Pistes d'un personnage 3D en transformations, écrites par tools/blender/ et lues par tools/build-animations.luau
+/assets/characters/*/clips.json
+
 # Sauvegardes automatiques de Blender
 *.blend1
 

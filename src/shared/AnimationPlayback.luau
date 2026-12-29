@@ -3,6 +3,7 @@
 -- résultat, les tests Lune le vérifient. Voir docs/animations.md.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Types = require(ReplicatedStorage.Shared.Animations.Types)
 
 type AnimationSet = Types.AnimationSet
@@ -92,6 +93,26 @@ function AnimationPlayback.next(
 	}
 end
 
+-- Cette méthode permet de donner la piste d'un coup et son fondu lorsqu'un combattant le porte : celle de la charge tant
+-- qu'il charge, sinon celle de la frappe. Nil si le coup n'a pas de piste : sa pose provisoire est jouée.
+function AnimationPlayback.moveClip(set: AnimationSet, slot: string?, charging: boolean?): (string?, number)
+	local entry = if slot and set.moves then set.moves[slot] else nil
+	if not entry then
+		return nil, 0
+	elseif charging and entry.charge then
+		return entry.charge, entry.chargeFade or set.fade
+	end
+	return entry.clip, entry.fade or set.fade
+end
+
+-- Cette méthode permet de donner la position de lecture (secondes) de la piste d'un coup lorsqu'une image est rendue :
+-- ticks du coup, charge non comprise, au tick précédent et au tick en cours (0 : pas commencé), et fraction de tick
+-- affichée. Le premier tick est l'image 0, et l'affichage suit celui de la position (Movement.interpolate).
+function AnimationPlayback.moveTime(previousTick: number, currentTick: number, alpha: number): number
+	local tick = previousTick + (currentTick - previousTick) * alpha
+	return math.max(tick - 1, 0) * MovementConfig.TICK_DURATION
+end
+
 -- Cette méthode permet de lister les incohérences d'un jeu d'animations lorsqu'il est enregistré : état du
 -- mouvement sans animation, piste inconnue, vitesse au sol ou bornes de lecture invalides. Liste vide : jeu valide.
 function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: string }): { string }
@@ -103,7 +124,7 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 		table.insert(problems, "bornes de vitesse de lecture invalides")
 	end
 	for name, clip in set.clips do
-		if not string.match(clip.id, "^rbxassetid://%d+$") then
+		if not string.match(clip.id, "^rbxassetid://[1-9]%d*$") then
 			table.insert(problems, "piste " .. name .. " : identifiant d'asset invalide")
 		end
 		if clip.groundSpeed and clip.groundSpeed <= 0 then
@@ -150,6 +171,17 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 		end
 		if entry.minRate and (entry.minRate <= 0 or entry.minRate > set.maxRate) then
 			table.insert(problems, "état " .. stateName .. " : vitesse de lecture minimale invalide")
+		end
+	end
+	local moves: { [string]: Types.MoveAnimation } = set.moves or {}
+	for slot, entry in moves do
+		for _, name in { entry.clip, entry.charge or entry.clip } do
+			if not set.clips[name] then
+				table.insert(problems, "coup " .. slot .. " : piste inconnue " .. tostring(name))
+			end
+		end
+		if entry.ticks <= 0 or (entry.fade or 0) < 0 or (entry.chargeFade or 0) < 0 then
+			table.insert(problems, "coup " .. slot .. " : durée ou fondu invalide")
 		end
 	end
 	table.sort(problems)

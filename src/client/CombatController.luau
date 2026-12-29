@@ -13,7 +13,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local DebugConfig = require(Shared.DebugConfig)
@@ -64,13 +64,6 @@ function CombatController.takeBlasts(): { Blast }
 	return taken
 end
 
--- Cette méthode permet de retrouver le personnage joué par un modèle de combattant lorsqu'on a besoin de sa boîte
--- ou de son kit : l'attribut écrit par le serveur, sinon le personnage par défaut.
-local function characterOf(model: Instance)
-	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-	return (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
-end
-
 -- Cette méthode permet de savoir si la partie accepte les coups lorsqu'on cherche des cibles : pas entre deux
 -- parties.
 local function matchIsPlaying(): boolean
@@ -94,7 +87,7 @@ local function seemsIntangible(model: Model, now: number): boolean
 		dodgeSeen[model] = seen
 	end
 	local slot = seen.slot
-	local character = characterOf(model)
+	local character = CharacterRegistry.of(model)
 	local airDodge = slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
 	if slot ~= Moves.Slots.DodgeRoll and not airDodge then
 		return false
@@ -219,7 +212,7 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 				id = model,
 				x = x,
 				y = y,
-				hurtbox = characterOf(model).hurtbox,
+				hurtbox = CharacterRegistry.of(model).hurtbox,
 				grabbable = not (typeof(grab) == "string" and grab ~= "") and ledgeKind ~= LedgeConfig.Kinds.Hang,
 			})
 		end
@@ -329,7 +322,7 @@ function CombatController.start(stage: StageTypes.Stage)
 
 	MovementController.onFighterTick(function(previous: Fighter.State, current: Fighter.State, model: Model)
 		local state = current
-		local character = characterOf(model)
+		local character = CharacterRegistry.of(model)
 		local probing = RunService:IsStudio() and Workspace:GetAttribute(DebugConfig.COMBAT_PROBE_ATTRIBUTE) == true
 		local targetProbing = RunService:IsStudio()
 			and Workspace:GetAttribute(DebugConfig.TARGET_PROBE_ATTRIBUTE) == true

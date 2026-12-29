@@ -1,4 +1,5 @@
-# Fabrique le Livreur de pizza : .blend, .fbx (modèle, squelette, pistes), texture, pivots (rig.json) et mesures.
+# Fabrique le Livreur de pizza : .blend, .fbx (modèle, squelette, pistes), texture, pivots (rig.json) et mesures, plus
+# ce que le jeu importe : maillages seuls (.glb) et pistes en transformations d'articulations (clips.json, non suivi).
 # blender -b --factory-startup -P tools/blender/build_courier.py -- [dossier de sortie] [--mesures]
 # `--mesures` : mesure sans écrire les fichiers. Échoue si une mesure sort des limites du cahier des charges.
 import json
@@ -47,8 +48,15 @@ def roblox(v):
     return [round(v[0], 4), round(v[2], 4), round(-v[1], 4)]
 
 
+# Cette méthode permet de passer un décalage et un quaternion de Blender dans le repère de Roblox (x droite, y haut, -z
+# avant) lorsqu'on écrit une piste pour le jeu.
+def roblox_transform(offset, q):
+    return [round(v, 5) for v in (offset[0], offset[2], -offset[1], q.x, q.z, -q.y, q.w)]
+
+
 measures = {"model": shape, "clips": {}}
 actions = {}
+game_clips = {}
 for name in anims.LOOPS:
     poses = anims.clip(name)
     action = bpy.data.actions.new(name)
@@ -69,6 +77,7 @@ for name in anims.LOOPS:
                     for key in fcurve.keyframe_points:
                         key.interpolation = "LINEAR"
     actions[name] = action
+    game_clips[name] = {"loop": anims.LOOPS[name], "frames": [{part: roblox_transform(*value) for part, value in anims.RIG.locals(anims.RIG.solve(pose)).items()} for pose in keyed]}
     measures["clips"][name] = {"frames": len(keyed) - 1, "loop": anims.LOOPS[name], "reach": max(stretch), "overReach": [i for i, r in enumerate(stretch) if r > 0.999]}
 
 
@@ -234,11 +243,26 @@ if WRITE:
         base = anims.RIG.pivot[parent]
         # Taille au repos, lue sur le maillage : les dimensions de l'objet suivent la pose affichée
         corners = [v.co for v in objects[part].data.vertices]
-        size = Vector([max(c[i] for c in corners) - min(c[i] for c in corners) for i in range(3)])
-        pivots["joints"][joint] = {"part": part, "parent": parent, "pivot": roblox(Vector(pivot) - root), "fromParentPivot": roblox(Vector(pivot) - base), "size": [round(size.x, 3), round(size.z, 3), round(size.y, 3)]}
+        low, high = (Vector([pick(c[i] for c in corners) for i in range(3)]) for pick in (min, max))
+        size = high - low
+        pivots["joints"][joint] = {"part": part, "parent": parent, "pivot": roblox(Vector(pivot) - root), "fromParentPivot": roblox(Vector(pivot) - base), "size": [round(size.x, 4), round(size.z, 4), round(size.y, 4)], "center": roblox((low + high) / 2)}
     with open(os.path.join(OUT, "rig.json"), "w", encoding="utf-8", newline="\n") as file:
         json.dump(pivots, file, ensure_ascii=False, indent="\t")
         file.write("\n")
+    # Le même squelette en module Luau, lu par le jeu (Server.CharacterModel)
+    lines = ["-- Squelette du Livreur de pizza, fabriqué par tools/blender/build_courier.py : ne pas modifier à la main. Studs,", "-- repère de Roblox (x droite, y haut, -z avant), pose au repos. `offset` : articulation depuis celle de la pièce", "-- parente ; `center` : centre de la pièce depuis son articulation ; `sole` : profil de la semelle depuis la cheville", "-- (avance, hauteur). Un parent vient toujours avant ses enfants.", "return {", f"\trootHeight = {model.ROOT_Z:g},", "\tparts = {"]
+    for joint, data in pivots["joints"].items():
+        lines += ["\t\t{", f'\t\t\tname = "{data["part"]}",', f'\t\t\tjoint = "{joint}",', f'\t\t\tparent = "{data["parent"]}",']
+        for key, source in (("offset", "fromParentPivot"), ("center", "center"), ("size", "size")):
+            lines.append(f"\t\t\t{key} = {{ " + ", ".join(f"{v + 0.0:g}" if abs(v) > 1e-6 else "0" for v in data[source]) + " },")
+        lines.append("\t\t},")
+    lines += ["\t},", "\tsole = {"]
+    lines += [f"\t\t{{ {y:g}, {round(z - model.ANKLE_Z, 4):g} }}," for y, z in model.SOLE]
+    lines += ["\t},", "}", ""]
+    module = os.path.join(HERE, "..", "..", "src", "shared", "Characters", "PizzaCourier", "Rig.luau")
+    os.makedirs(os.path.dirname(module), exist_ok=True)
+    with open(module, "w", encoding="utf-8", newline="\r\n") as file:
+        file.write("\n".join(lines))
     # Fichiers rendus dans la pose de garde, piste de repos active
     show("Idle")
     scene.frame_start, scene.frame_end = 0, anims.IDLE_FRAMES
@@ -262,6 +286,25 @@ if WRITE:
         path_mode="COPY",
         embed_textures=True,
     )
+    with open(os.path.join(OUT, "clips.json"), "w", encoding="utf-8", newline="\n") as file:
+        json.dump({"fps": 60, "clips": game_clips}, file, separators=(",", ":"))
+    # Maillages pour le jeu, après le .blend et le .fbx : pose au repos, un seul matériau par pièce (avec deux, l'import
+    # de Roblox couperait la pièce en deux MeshPart) et sans texture (publiée à part, pour garder sa transparence)
+    plain = bpy.data.materials.new("Mesh")
+    meshes = []
+    for part, obj in objects.items():
+        copy = bpy.data.objects.new("Mesh_" + part, obj.data.copy())
+        copy.data.name = part
+        copy.data.materials.clear()
+        copy.data.materials.append(plain)
+        for face in copy.data.polygons:
+            face.material_index = 0
+        copy.location = model.JOINTS[part][2]
+        scene.collection.objects.link(copy)
+        meshes.append(copy)
+    for obj in scene.objects:
+        obj.select_set(obj in meshes)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "PizzaCourier.glb"), export_format="GLB", use_selection=True, export_animations=False, export_yup=True, export_materials="EXPORT")
 
 problems = []
 if shape["triangles"] > 2700:

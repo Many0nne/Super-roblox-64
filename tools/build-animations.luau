@@ -1,6 +1,8 @@
 -- Fabrique les pistes d'un jeu d'animations original en fichiers .rbxm (une KeyframeSequence par piste), à publier
 -- ensuite comme assets Animation. Usage, depuis la racine du dépôt :
 --   lune run tools/build-animations.luau [jeu]        (Novice par défaut)
+-- Un personnage en modèle 3D (PizzaCourier) est animé dans Blender : ses pistes viennent de clips.json, écrit par son
+-- script tools/blender/build_*.py, à lancer d'abord (tools/animations/Baked.luau).
 -- Sources des pistes : tools/animations/<jeu>.luau. Sortie : assets/animations/<jeu>/<piste>.rbxm. Le rapport
 -- imprimé donne, par piste, l'allonge maximale des jambes et, pour la marche et la course, le recul du pied d'appui
 -- (la `groundSpeed` à reporter dans src/shared/Animations/<jeu>.luau). Voir docs/animations.md.
@@ -8,6 +10,7 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
+local Baked = require("./animations/Baked")
 local Builder = require("./animations/Builder")
 
 -- Jeux d'animations originaux, par nom (le même que dans src/shared/Animations)
@@ -15,7 +18,20 @@ local SETS = {
 	Novice = require("./animations/Novice"),
 }
 
+-- Personnages en modèle 3D, animés dans Blender
+local BAKED = { PizzaCourier = true }
+
 local setName = process.args[1] or "Novice"
+if BAKED[setName] then
+	local folder = "assets/animations/" .. setName
+	fs.writeDir(folder)
+	for _, sequence in Baked.sequences(setName) do
+		fs.writeFile(folder .. "/" .. sequence.Name .. ".rbxm", roblox.serializeModel({ sequence }))
+		print(string.format("%-20s %3d images clés", sequence.Name, #sequence:GetChildren()))
+	end
+	print("Pistes écrites dans " .. folder)
+	process.exit(0)
+end
 local set = SETS[setName]
 if not set then
 	print("Jeu inconnu : " .. setName)

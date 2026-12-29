@@ -12,7 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CharacterTypes = require(Shared.Characters.Types)
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local Fighter = require(Shared.Combat.Fighter)
@@ -57,12 +57,6 @@ local coils: { [Model]: SpringConstraint } = setmetatable({}, { __mode = "k" }) 
 local rockets: { Model } = {}
 local bombs: { Model } = {}
 local bursts: { Burst } = {}
-
--- Cette méthode permet de retrouver le personnage d'un modèle de combattant lorsqu'on dessine ses effets.
-local function characterOf(model: Model): CharacterTypes.Character
-	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-	return (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
-end
 
 -- Cette méthode permet de créer une pièce de rendu ancrée, sans collision ni ombre, hors de la physique, lorsqu'un
 -- effet est dessiné pour la première fois.
@@ -410,7 +404,7 @@ function SpecialDisplay.start(stage: StageTypes.Stage)
 			startBurst(folder, blast.x, blast.y, blast.def, now)
 		end
 		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
-			local character = characterOf(model)
+			local character = CharacterRegistry.of(model)
 			if model == localModel and localState then
 				showCoil(model, localCoil(localState))
 			else

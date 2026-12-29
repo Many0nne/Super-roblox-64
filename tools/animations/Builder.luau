@@ -192,6 +192,52 @@ function Builder.solve(pose: Spec, legs: "ik" | "angles"): ({ [string]: any }, n
 	return joints, reach, feet
 end
 
+-- Cette méthode permet de fabriquer une image clé lorsque la transformation de chaque pièce est connue : arborescence
+-- des Pose depuis le HumanoidRootPart, `joints` donné parent avant enfant, interpolation linéaire.
+function Builder.keyframe(
+	time: number,
+	joints: { { part: string, parent: string } },
+	transforms: { [string]: any }
+): any
+	local keyframe = Instance.new("Keyframe")
+	keyframe.Time = time
+	local rootPose = Instance.new("Pose")
+	rootPose.Name = "HumanoidRootPart"
+	rootPose.Weight = 0
+	rootPose.Parent = keyframe
+	local poses = { HumanoidRootPart = rootPose }
+	for _, joint in joints do
+		local pose = Instance.new("Pose")
+		pose.Name = joint.part
+		pose.CFrame = transforms[joint.part]
+		pose.Weight = 1
+		pose.EasingStyle = roblox.Enum.PoseEasingStyle.Linear
+		pose.EasingDirection = roblox.Enum.PoseEasingDirection.In
+		pose.Parent = poses[joint.parent]
+		poses[joint.part] = pose
+	end
+	return keyframe
+end
+
+-- Ordre parent avant enfant : Root, Waist, puis les membres
+local ORDER = {
+	"Root",
+	"Waist",
+	"Neck",
+	"LeftShoulder",
+	"LeftElbow",
+	"LeftWrist",
+	"RightShoulder",
+	"RightElbow",
+	"RightWrist",
+	"LeftHip",
+	"LeftKnee",
+	"LeftAnkle",
+	"RightHip",
+	"RightKnee",
+	"RightAnkle",
+}
+
 -- Cette méthode permet de fabriquer la KeyframeSequence d'une piste lorsqu'on la construit : la piste est
 -- échantillonnée à `clip.rate` images par seconde, chaque échantillon devient une image clé à interpolation linéaire.
 function Builder.sequence(clip: Clip): (any, Report)
@@ -223,44 +269,12 @@ function Builder.sequence(clip: Clip): (any, Report)
 			})
 		end
 
-		local keyframe = Instance.new("Keyframe")
-		keyframe.Time = t
-		local poses = {}
-		local rootPose = Instance.new("Pose")
-		rootPose.Name = "HumanoidRootPart"
-		rootPose.Weight = 0
-		rootPose.Parent = keyframe
-		poses.HumanoidRootPart = rootPose
-		-- Ordre parent avant enfant : Root, Waist, puis les membres
-		local order = {
-			"Root",
-			"Waist",
-			"Neck",
-			"LeftShoulder",
-			"LeftElbow",
-			"LeftWrist",
-			"RightShoulder",
-			"RightElbow",
-			"RightWrist",
-			"LeftHip",
-			"LeftKnee",
-			"LeftAnkle",
-			"RightHip",
-			"RightKnee",
-			"RightAnkle",
-		}
-		for _, name in order do
-			local joint = Rig.JOINTS[name]
-			local pose = Instance.new("Pose")
-			pose.Name = joint.part
-			pose.CFrame = joints[name]
-			pose.Weight = 1
-			pose.EasingStyle = roblox.Enum.PoseEasingStyle.Linear
-			pose.EasingDirection = roblox.Enum.PoseEasingDirection.In
-			pose.Parent = poses[joint.parent]
-			poses[joint.part] = pose
+		local order, transforms = {}, {}
+		for index, name in ORDER do
+			order[index] = Rig.JOINTS[name]
+			transforms[Rig.JOINTS[name].part] = joints[name]
 		end
-		keyframe.Parent = sequence
+		Builder.keyframe(t, order, transforms).Parent = sequence
 	end
 	return sequence, report
 end

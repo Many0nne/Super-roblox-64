@@ -9,7 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local DebugConfig = require(Shared.DebugConfig)
@@ -32,12 +32,6 @@ local TRANSPARENCY = 0.6
 local HURT_COLOR = Color3.fromRGB(80, 220, 120)
 local SHIELDED_COLOR = Color3.fromRGB(90, 160, 255)
 local HIT_COLOR = Color3.fromRGB(255, 60, 60)
-
--- Cette méthode permet de retrouver le personnage joué par un modèle lorsqu'on dessine sa boîte.
-local function characterOf(model: Instance)
-	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-	return (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
-end
 
 -- Cette méthode permet de créer une pièce de dessin (boîte ou disque) lorsque la réserve n'en a plus : ancrée,
 -- sans collision, sans ombre.
@@ -115,12 +109,12 @@ function HitboxDisplay.start()
 				local root = model:FindFirstChild("HumanoidRootPart")
 				local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 				if root and root:IsA("BasePart") and typeof(rootHeight) == "number" then
-					local hurtbox = characterOf(model).hurtbox
+					local hurtbox = CharacterRegistry.of(model).hurtbox
 					local shielded = model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) ~= nil
 						or (
 							model == localModel
 							and localState ~= nil
-							and Fighter.isIntangible(localState, characterOf(model), tuning)
+							and Fighter.isIntangible(localState, CharacterRegistry.of(model), tuning)
 						)
 					drawBox(
 						root.Position.X,
@@ -132,7 +126,7 @@ function HitboxDisplay.start()
 				end
 			end
 			if localState and localModel then
-				for _, entry in Fighter.activeShapes(localState, characterOf(localModel), nil, tuning) do
+				for _, entry in Fighter.activeShapes(localState, CharacterRegistry.of(localModel), nil, tuning) do
 					local shape: Hitboxes.Shape = entry.shape
 					if shape.shape == "circle" then
 						drawDisc(shape.x, shape.y, shape.radius, HIT_COLOR)

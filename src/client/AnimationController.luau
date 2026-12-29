@@ -1,5 +1,6 @@
 -- Animations du personnage du joueur local : lit l'état du contrôleur de déplacement (attribut MoveState) et la
--- vitesse au sol, demande à Shared.AnimationPlayback quoi jouer, et l'applique à l'Animator du personnage. Les
+-- vitesse au sol, demande à Shared.AnimationPlayback quoi jouer, et l'applique à l'Animator du personnage. Un coup qui a
+-- sa piste la joue calée sur les ticks de la simulation. Les
 -- autres joueurs voient ces animations par la réplication de l'Animator. Voir docs/animations.md.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -11,9 +12,12 @@ local AnimationConfig = require(Shared.AnimationConfig)
 local AnimationPlayback = require(Shared.AnimationPlayback)
 local AnimationTypes = require(Shared.Animations.Types)
 local Animations = require(Shared.Animations)
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
+local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local MovementConfig = require(Shared.MovementConfig)
+
+local MovementController = require(script.Parent.MovementController)
 
 local AnimationController = {}
 
@@ -22,7 +26,8 @@ local PRIORITY = Enum.AnimationPriority[AnimationConfig.TRACK_PRIORITY]
 
 -- Personnage en cours d'animation : ses pistes chargées (par nom de piste du jeu d'animations), la piste en cours,
 -- l'état du mouvement à l'image précédente, l'état d'où il venait et l'heure (os.clock) d'entrée dans l'état en cours
--- (pistes d'entrée), la vitesse de lecture, et si la piste est figée sur sa dernière pose.
+-- (pistes d'entrée), la vitesse de lecture, si la piste est figée sur sa dernière pose, et l'état pendant lequel la
+-- piste d'un coup joue (nil sinon).
 type Session = {
 	model: Model,
 	root: BasePart,
@@ -34,6 +39,7 @@ type Session = {
 	since: number,
 	rate: number,
 	held: boolean,
+	moveState: string?,
 }
 
 -- Cette méthode permet de charger les pistes d'un personnage lorsqu'il vient d'apparaître ; retourne nil tant que
@@ -69,6 +75,7 @@ local function beginSession(model: Model, set: AnimationTypes.AnimationSet): Ses
 		since = os.clock(),
 		rate = 1,
 		held = false,
+		moveState = nil,
 	}
 end
 
@@ -123,9 +130,65 @@ local function holdLastPose(session: Session, track: AnimationTrack)
 	end
 end
 
--- Cette méthode permet de mettre à jour l'animation du personnage lorsqu'une image est rendue : changement ou
--- relance de piste si l'état le demande, sinon ajustement de la vitesse de lecture sur la vitesse au sol.
-local function update(session: Session)
+-- Cette méthode permet de donner le tick d'un coup sans sa charge lorsqu'on cale sa piste ; 0 si `state` porte un autre
+-- coup que `current` ou charge encore.
+local function strikeTick(state: Fighter.State, current: Fighter.State): number
+	if state.moveSeq ~= current.moveSeq or state.moveId ~= current.moveId or state.charging then
+		return 0
+	end
+	return state.moveTick - state.charge
+end
+
+-- Cette méthode permet de jouer la piste du coup en cours lorsqu'il en a une : lue à vitesse 1, figée pendant l'arrêt
+-- sur image, recalée sur la simulation si elle s'en écarte de plus d'un tick. Rend faux si le coup n'a pas de piste.
+local function updateMove(session: Session, stateName: string, dt: number): boolean
+	local previous, current, alpha = MovementController.getMotion(session.model)
+	if not previous or not current then
+		return false
+	end
+	local name, fade = AnimationPlayback.moveClip(session.set, current.moveId, current.charging)
+	if not name then
+		-- Coup fini, mais l'état ne change qu'au tick suivant : la dernière pose tient jusque-là
+		local finishing = current.moveId == nil and session.moveState == stateName
+		if not finishing then
+			session.moveState = nil
+		end
+		return finishing
+	end
+	session.moveState = stateName
+	local track = session.tracks[name]
+	local frozen = current.hitlag > 0
+	local rate = if frozen then 0 else 1
+	local switched = name ~= session.playing
+	if switched then
+		local last = if session.playing then session.tracks[session.playing] else nil
+		if last then
+			last:Stop(fade)
+		end
+		track:Play(fade, 1, rate)
+		session.playing = name
+		session.held = false
+	elseif rate ~= session.rate then
+		track:AdjustSpeed(rate)
+	end
+	if not current.charging then
+		-- Figé, le corps est affiché au tick de l'impact ; sinon l'Animator avance encore de `dt` avant l'affichage
+		local tick = strikeTick(current, current)
+		local expected = AnimationPlayback.moveTime(if frozen then tick else strikeTick(previous, current), tick, alpha)
+			- (if frozen then 0 else dt)
+		local drift = math.abs(track.TimePosition - expected)
+		if switched or rate ~= session.rate or drift > AnimationConfig.MOVE_DRIFT then
+			track.TimePosition = math.max(expected, 0)
+		end
+	end
+	session.rate = rate
+	return true
+end
+
+-- Cette méthode permet de mettre à jour l'animation du personnage lorsqu'une image est rendue : piste du coup en cours
+-- s'il en a une, sinon changement ou relance de piste si l'état le demande, ou ajustement de la vitesse de lecture sur
+-- la vitesse au sol.
+local function update(session: Session, dt: number)
 	local stateName = session.model:GetAttribute(MovementConfig.STATE_ATTRIBUTE)
 	if typeof(stateName) ~= "string" then
 		return
@@ -136,6 +199,9 @@ local function update(session: Session)
 		session.since = os.clock()
 	end
 	session.state = stateName
+	if updateMove(session, stateName, dt) then
+		return
+	end
 	-- Vitesse de la simulation, posée sur la racine par MovementController juste avant dans la même image
 	local groundSpeed = math.abs(session.root.AssemblyLinearVelocity.X)
 	local elapsed = os.clock() - session.since
@@ -160,10 +226,9 @@ end
 -- contrôleur de déplacement, elle joue la piste de l'état en cours.
 function AnimationController.start()
 	local player = Players.LocalPlayer
-	local set = Animations[Characters[GameConfig.DEFAULT_CHARACTER].animationSet]
 	local session: Session? = nil
 
-	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Input.Value + 2, function()
+	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Input.Value + 2, function(dt: number)
 		-- Seul le personnage en jeu (tag Fighter) est animé ; sorti des limites, il garde sa dernière piste
 		local model = player.Character
 		if not model or not CollectionService:HasTag(model, GameConfig.FIGHTER_TAG) then
@@ -172,13 +237,13 @@ function AnimationController.start()
 		end
 		local active = session
 		if not active or active.model ~= model then
-			active = beginSession(model, set)
+			active = beginSession(model, Animations[CharacterRegistry.of(model).animationSet])
 			session = active
 			if not active then
 				return
 			end
 		end
-		update(active)
+		update(active, dt)
 	end)
 end
 

@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnimationConfig = require(Shared.AnimationConfig)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local DebugConfig = require(Shared.DebugConfig)
 local Movement = require(Shared.Movement)
 local MovementConfig = require(Shared.MovementConfig)
@@ -46,10 +47,24 @@ local function newTally(): Tally
 	return { elapsed = 0, speed = 0, frames = 0, stance = 0, stanceFrames = 0, mid = 0, midFrames = 0 }
 end
 
--- Cette méthode permet de situer un pied par rapport au corps lorsqu'une image est mesurée : son avance (studs
--- devant la racine) et la hauteur de son point le plus bas par rapport au centre de la racine.
-local function footPlacement(root: BasePart, foot: BasePart): (number, number)
+-- Point d'un pied par rapport au corps : avance (studs devant la racine), hauteur par rapport au centre de la racine
+type Point = { forward: number, height: number }
+
+-- Cette méthode permet de situer un pied par rapport au corps lorsqu'une image est mesurée. Pied d'un modèle 3D (`sole`
+-- donné) : chaque point de sa semelle, qui se déroule du talon à la pointe. Bloc : un point, l'avance de son centre et la
+-- hauteur de son coin le plus bas.
+local function footPoints(root: BasePart, foot: BasePart, sole: { { number } }?): { Point }
 	local relative = root.CFrame:ToObjectSpace(foot.CFrame)
+	if sole then
+		local ankle = foot:FindFirstChild(string.gsub(foot.Name, "Foot", "Ankle") .. "RigAttachment")
+		local base = if ankle and ankle:IsA("Attachment") then relative * ankle.CFrame else relative
+		local points = {}
+		for index, point in sole do
+			local position = (base * CFrame.new(0, point[2], -point[1])).Position
+			points[index] = { forward = -position.Z, height = position.Y }
+		end
+		return points
+	end
 	local half = foot.Size / 2
 	local lowest = math.huge
 	for _, x in { -half.X, half.X } do
@@ -59,7 +74,24 @@ local function footPlacement(root: BasePart, foot: BasePart): (number, number)
 			end
 		end
 	end
-	return -relative.Position.Z, lowest
+	return { { forward = -relative.Position.Z, height = lowest } }
+end
+
+-- Cette méthode permet de donner le recul du point d'appui entre deux images lorsqu'un pied touche le sol sur les deux :
+-- celui de ses points qui reste le plus bas. Rend aussi l'avance du pied (son point du milieu) ; nil sans appui.
+local function stanceRecoil(before: { Point }?, after: { Point }, ground: number): (number?, number)
+	local reach = after[(#after + 1) // 2].forward
+	if not before then
+		return nil, reach
+	end
+	local best, bestHeight = nil, ground + STANCE_HEIGHT
+	for index, point in after do
+		local height = math.max(point.height, before[index].height)
+		if height <= bestHeight then
+			best, bestHeight = index, height
+		end
+	end
+	return if best then before[best].forward - after[best].forward else nil, reach
 end
 
 -- Cette méthode permet de nommer la piste dominante d'un Animator et sa vitesse de lecture lorsqu'un relevé est
@@ -111,8 +143,8 @@ function AnimationProbe.start()
 	local player = Players.LocalPlayer
 	local tally = newTally()
 	local lastState: string? = nil
-	-- Avance de chaque pied à l'image précédente, s'il y était en appui
-	local lastForward: { [string]: number } = {}
+	-- Points de chaque pied à l'image précédente
+	local lastPoints: { [string]: { Point } } = {}
 
 	RunService.PostSimulation:Connect(function(dt: number)
 		local character = player.Character
@@ -135,27 +167,27 @@ function AnimationProbe.start()
 		if state ~= lastState then
 			lastState = state
 			tally = newTally()
-			table.clear(lastForward)
+			table.clear(lastPoints)
 		end
 
 		tally.elapsed += dt
 		tally.frames += 1
 		tally.speed += math.abs(root.AssemblyLinearVelocity.X)
+		local model = CharacterRegistry.of(character).model
 		for _, name in FEET do
 			local foot = character:FindFirstChild(name)
 			if not foot or not foot:IsA("BasePart") then
 				continue
 			end
-			local forward, lowest = footPlacement(root, foot)
-			local planted = lowest <= -rootHeight + STANCE_HEIGHT
-			local previous = lastForward[name]
-			lastForward[name] = if planted then forward else nil
+			local points = footPoints(root, foot, model and model.rig.sole)
+			local moved, reach = stanceRecoil(lastPoints[name], points, -rootHeight)
+			lastPoints[name] = points
 			-- Un pied en appui recule sous le corps ; un pied bas qui avance est un pied qui traîne, pas un appui
-			if planted and previous and previous > forward then
-				local recoil = (previous - forward) / dt
+			if moved and moved > 0 then
+				local recoil = moved / dt
 				tally.stance += recoil
 				tally.stanceFrames += 1
-				if math.abs(forward) <= MID_STANCE_REACH then
+				if math.abs(reach) <= MID_STANCE_REACH then
 					tally.mid += recoil
 					tally.midFrames += 1
 				end

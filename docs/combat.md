@@ -937,7 +937,7 @@ autres combattants (après les poses de coup, de rebord et de prise).
 
 ## Poses provisoires
 
-En attendant les animations originales (issue #12), chaque coup porte une pose : rotations d'articulations en degrés
+En attendant les animations originales (issue #12), chaque coup sans piste (`docs/animations.md`, « Piste d'un coup ») porte une pose : rotations d'articulations en degrés
 (`x` positif lève un membre vers l'avant, négatif vers l'arrière), suivies pour certaines d'un décalage en studs.
 `Characters.<id>.poses` porte celles des états `Tumble` et `Stunned`.
 
@@ -957,6 +957,7 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
 | `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien, ou `attack` (un Coup d'élan vers le joueur le plus proche toutes les 1,5 s, ses coups jugés par le serveur) |
+| `C` | Jouer le personnage suivant (Novice, Livreur de pizza) : réapparition immédiate sans perdre de vie, pourcentage gardé, prise ou rebord en cours libérés (issue #61) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
@@ -1340,6 +1341,7 @@ pour un autre, intangibilité vue d'un autre client).
   hors de ces briques demande d'étendre le moteur, de façon générique.
 - **Nouvelle catégorie ou nouvel emplacement hors structure** : la structure est arrêtée (issue #27). En sortir se
   décide avec l'utilisateur, pas en passant.
+- **Piste d'un coup** : `docs/animations.md`, « Piste d'un coup ».
 - **Nouveau personnage** : `moves` (roulade, saisie et projections comprises), `hurtbox` et `poses` dans sa table
   (`Characters.Types.Character`), poses des états `Hold`, `Held`, `GrabRelease`, `AirDodge`, `Helpless`,
   `DodgeLand` et celles du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`) comprises, et
