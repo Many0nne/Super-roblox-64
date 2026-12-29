@@ -395,6 +395,7 @@ local Moves: Types.MoveSet = {
 		recovery = 26,
 		landingLag = 12,
 		helpless = true,
+		prop = "GravityCoil",
 		grabsLedge = true,
 		motion = {
 			-- Ramassé : en l'air la chute s'arrête, l'élan horizontal se perd vers le contrôle léger

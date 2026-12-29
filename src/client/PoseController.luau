@@ -9,10 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Characters = require(Shared.Characters)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
+local Counter = require(Shared.Combat.Counter)
 local DefenseConfig = require(Shared.DefenseConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
@@ -39,8 +40,9 @@ type Rig = {
 	pose: { [string]: CFrame }?,
 	weight: number,
 	move: string?,
-	-- Vrai tant que le coup annoncé est un smash en charge
+	-- Vrai tant que le coup annoncé est un smash en charge ; arrêt sur image (ticks) de la riposte annoncée, nil sinon
 	charging: boolean,
+	riposteLag: number?,
 	moveStamp: unknown,
 	moveStart: number,
 	stunTicks: number,
@@ -91,6 +93,7 @@ local function rigOf(model: Model): Rig
 		weight = 0,
 		move = nil,
 		charging = false,
+		riposteLag = nil,
 		moveStamp = nil,
 		moveStart = 0,
 		stunTicks = 0,
@@ -146,7 +149,7 @@ end
 -- de sa simulation : coup en cours, petit coup du maintien, sinon état de combat (il tient, il est tenu, esquive
 -- aérienne, chute impuissante...).
 local function localPose(state: Fighter.State, character: CharacterTypes.Character): (Types.Pose?, number)
-	local move = if state.moveId then character.moves[state.moveId] else nil
+	local move = Fighter.currentMove(state, character)
 	local pummel = pummelOf(character)
 	if move and state.charging then
 		return move.chargePose or move.pose, 1
@@ -248,16 +251,19 @@ local function remotePose(
 		local slot, suffix = string.match(announced or "", "^([^:]+):?(.*)$")
 		rig.move = slot
 		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
+		rig.riposteLag = Counter.parseSuffix(suffix)
 		rig.moveStart = now
 	end
-	local move = announcedMove(character, rig.move)
+	-- Riposte d'un contre : sa pose, minutée depuis la fin de l'arrêt sur image
+	local riposte = if rig.riposteLag and rig.move then Counter.riposteOf(character.moves[rig.move]) else nil
+	local move = riposte or announcedMove(character, rig.move)
 	-- Smash en charge : sa pose tient jusqu'à l'annonce du départ du coup (au plus la charge pleine, marge comprise)
 	local chargeLimit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
 	local chargePose = if move and rig.move then (character.moves[rig.move] or {} :: any).chargePose else nil
 	if move and rig.charging and (now - rig.moveStart) * tickRate < chargeLimit then
 		return chargePose or move.pose, 1
 	elseif move and not rig.charging then
-		local tick = (now - rig.moveStart) * tickRate + 1
+		local tick = math.max((now - rig.moveStart) * tickRate + 1 - (rig.riposteLag or 0), 0)
 		if tick <= move.startup + move.active + move.recovery then
 			return move.pose, moveWeight(move, tick)
 		end
@@ -309,9 +315,7 @@ function PoseController.start()
 		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 			local rig = rigOf(model)
 			if next(rig.joints) ~= nil then
-				local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-				local character = (if typeof(id) == "string" then Characters[id] else nil)
-					or Characters[GameConfig.DEFAULT_CHARACTER]
+				local character = CharacterRegistry.of(model)
 				if model == localModel and localState then
 					local pose, weight = localPose(localState, character)
 					apply(rig, pose, weight, dt)

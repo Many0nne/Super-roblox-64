@@ -9,8 +9,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Characters = require(Shared.Characters)
-local CombatConfig = require(Shared.CombatConfig)
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CombatTuning = require(Shared.CombatTuning)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
@@ -102,11 +101,8 @@ local function draw(model: Model, folder: Folder, kind: string?, reserve: number
 		hide(model)
 		return
 	end
-	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-	local character = (if typeof(id) == "string" then Characters[id] else nil)
-		or Characters[GameConfig.DEFAULT_CHARACTER]
 	local feet = root.Position.Y - rootHeight
-	local height = character.hurtbox.height
+	local height = CharacterRegistry.of(model).hurtbox.height
 	local visual = visualOf(model)
 	if kind == ShieldConfig.KIND_UP then
 		local stats = CombatTuning.current().shield

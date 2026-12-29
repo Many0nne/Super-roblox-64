@@ -44,6 +44,8 @@ HitValidation.Reasons = table.freeze({
 	RollWithoutShield = "roulade hors du bouclier",
 	AirDodgeTooSoon = "esquive aérienne trop tôt",
 	LedgeAttackOffLedge = "attaque de remontée hors du rebord",
+	Shielding = "bouclier levé",
+	OnLedge = "accroché au rebord",
 })
 
 -- Fenêtre intangible d'un combattant vue par le serveur (heures en ticks, bornes comprises)
@@ -184,6 +186,43 @@ function HitValidation.checkShield(
 		return false, Reasons.ShieldBusy
 	end
 	return true, nil
+end
+
+-- Cette méthode permet de décider si un contre annoncé peut s'ouvrir lorsque le serveur en reçoit le départ, une fois
+-- l'enchaînement accepté (checkStart) : pas pendant l'éjection d'un coup reçu ni l'étourdissement d'une casse (à
+-- START_TOLERANCE_TICKS près), pas derrière un bouclier levé, pas accroché à un rebord. Retourne vrai, ou faux et le motif.
+function HitValidation.checkCounter(guard: Shield.Guard, now: number, onLedge: boolean): (boolean, string?)
+	local tolerance = CombatConfig.START_TOLERANCE_TICKS
+	if now < guard.brokenUntil - tolerance then
+		return false, Reasons.ShieldBroken
+	elseif now < guard.stunnedUntil - tolerance then
+		return false, Reasons.ShieldStunned
+	elseif guard.up then
+		return false, Reasons.Shielding
+	elseif onLedge then
+		return false, Reasons.OnLedge
+	end
+	return true, nil
+end
+
+-- Cette méthode permet de donner l'heure (ticks) à laquelle un contre a pu commencer au plus tôt lorsque le serveur
+-- l'accepte : la fin possible du coup précédent, parti à `previousAt`, ou la fin de l'éjection reçue. Annoncé en avance
+-- (dans la tolérance), il compte depuis là : enchaîner les annonces ne donne pas plus de temps protégé qu'en jouant. Un
+-- spécial neutre changé en contre (Moves.canUpgrade) ne fait pas attendre.
+function HitValidation.counterEarliest(
+	guard: Shield.Guard,
+	moves: Types.MoveSet,
+	slot: string,
+	previousId: string?,
+	previousAt: number,
+	previousCharge: number?
+): number
+	local free = math.max(guard.stunnedUntil, guard.brokenUntil)
+	local previous = if previousId then moves[previousId] else nil
+	if not previous or Moves.canUpgrade(previousId :: string, slot) then
+		return free
+	end
+	return math.max(free, previousAt + Moves.minimumInterval(previous, previousCharge))
 end
 
 -- Cette méthode permet de décider si une saisie annoncée est plausible lorsque le serveur reçoit "grab" : le coup

@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage.Shared.Characters.Types)
 
 local Characters: { [string]: Types.Character } = {
+	Chud = require(ReplicatedStorage.Shared.Characters.Chud),
 	Novice = require(ReplicatedStorage.Shared.Characters.Novice),
 }
 
