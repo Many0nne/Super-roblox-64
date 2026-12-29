@@ -29,6 +29,7 @@ local StageGeometry = require(Shared.StageGeometry)
 local StageTypes = require(Shared.Stages.Types)
 local Types = require(Shared.Combat.Types)
 
+local HookedPrey = require(script.Parent.HookedPrey)
 local MovementController = require(script.Parent.MovementController)
 local PropDisplay = require(script.Parent.PropDisplay)
 local RigJoints = require(script.Parent.RigJoints)
@@ -47,6 +48,9 @@ local AIRBORNE_HEIGHT = 0.25
 -- et sa place devant son teneur
 local MOVING_SPEED = 4
 local TURN_WINDOW = 0.15
+-- Esquive aérienne lancée au ras du sol : ticks pendant lesquels le sol n'est pas encore une réception (l'annonce peut arriver
+-- avant la position)
+local DODGE_GRACE_TICKS = 10
 local HOLD_TOLERANCE = 1.5
 
 local RENDER_STEP_NAME = "FighterGroundClearance"
@@ -75,6 +79,8 @@ type Rig = {
 	joints: { [string]: Instance },
 	pose: { [string]: CFrame }?,
 	weight: number,
+	-- Mouvement du bassin d'une proie pendue à un hameçon, tant que sa pose se voit
+	hang: CFrame?,
 	move: string?,
 	-- Vrai tant que le coup annoncé est un smash en charge ; `charge` : ticks de charge faits quand il est parti
 	charging: boolean,
@@ -110,6 +116,11 @@ type Rig = {
 	before: number,
 	hurt: Gesture.Flags,
 	hurtSeen: boolean,
+	-- Vrai : il a été vu presque immobile depuis le coup ; son mouvement est alors celui de l'éjection, plus celui d'avant
+	hurtStill: boolean,
+	hurtVelocity: Vector3?,
+	-- Vrai : il a été vu en l'air depuis le début du coup annoncé
+	flown: boolean,
 	-- Heure de réception des annonces du bouclier (levé, dernier coup bloqué), de la prise et de la chute impuissante
 	shieldStamp: unknown,
 	shieldKind: string?,
@@ -117,6 +128,8 @@ type Rig = {
 	blockStart: number,
 	grabStamp: unknown,
 	grabStart: number,
+	-- Vrai à l'image où la prise annoncée prend fin (autrement que par une projection de son auteur)
+	grabEnded: boolean,
 	helplessStart: number?,
 	-- Récupération déduite de la fin d'une annonce (réception, bouclier baissé, prise lâchée) : état, début, durée (ticks)
 	after: { key: string, at: number, duration: number }?,
@@ -161,6 +174,7 @@ local function rigOf(model: Model): Rig
 		joints = RigJoints.track(model),
 		pose = nil,
 		weight = 0,
+		hang = nil,
 		move = nil,
 		charging = false,
 		charge = 0,
@@ -185,12 +199,16 @@ local function rigOf(model: Model): Rig
 		before = 1,
 		hurt = {},
 		hurtSeen = false,
+		hurtStill = false,
+		hurtVelocity = nil,
+		flown = false,
 		shieldStamp = nil,
 		shieldKind = nil,
 		shieldStart = 0,
 		blockStart = -math.huge,
 		grabStamp = nil,
 		grabStart = 0,
+		grabEnded = false,
 		helplessStart = nil,
 		after = nil,
 		playing = nil,
@@ -415,7 +433,7 @@ local function hurtMoment(model: Model, rig: Rig, root: BasePart?, now: number):
 		rig.stunStamp = stunStamp
 		rig.stunTicks = tonumber(parse(stunStamp)) or 0
 		rig.stunStart = now
-		rig.hurtSeen = false
+		rig.hurtSeen, rig.hurtStill, rig.hurtVelocity = false, false, nil
 		rig.memory.seq += 1
 		rig.hurt = Gesture.hurtFlags(rig.stunTicks, pushedFrom(model, root) * 10, 0, rig.look)
 	end
@@ -424,8 +442,17 @@ local function hurtMoment(model: Model, rig: Rig, root: BasePart?, now: number):
 		return nil
 	end
 	if root and not rig.hurtSeen then
+		-- À l'arrivée de l'annonce, il a encore son élan d'avant ; l'arrêt sur image l'annule, puis l'éjection part
 		local velocity = root.AssemblyLinearVelocity
-		if math.abs(velocity.X) + math.abs(velocity.Y) > MOVING_SPEED then
+		local moving = math.abs(velocity.X) + math.abs(velocity.Y) > MOVING_SPEED
+		local before = rig.hurtVelocity or velocity
+		rig.hurtVelocity = before
+		-- Arrêt trop court pour être vu : un élan inversé, ou bien plus vif, est aussi celui de l'éjection
+		rig.hurtStill = rig.hurtStill
+			or not moving
+			or velocity.X * before.X < 0
+			or velocity.Magnitude > before.Magnitude + 2 * MOVING_SPEED
+		if moving and rig.hurtStill then
 			rig.hurtSeen = true
 			rig.hurt = Gesture.hurtFlags(rig.stunTicks, velocity.X, velocity.Y, rig.look)
 		end
@@ -510,6 +537,45 @@ local function readMove(model: Model, rig: Rig, character: CharacterTypes.Charac
 		rig.riposteLag = Counter.parseSuffix(suffix)
 		rig.moveStart = now
 		rig.turned = nil
+		rig.flown = false
+	end
+end
+
+-- Cette méthode permet de retenir la prise annoncée d'un combattant distant lorsqu'une image est rendue : ce qu'il était avant, et
+-- depuis quand.
+local function readGrab(model: Model, rig: Rig, now: number)
+	local stamp = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
+	if stamp ~= rig.grabStamp then
+		rig.grabEnded = parse(rig.grabStamp) ~= nil and parse(stamp) == nil
+		-- Une projection finit la prise de son auteur sans qu'il ait lâché
+		if rig.move and Moves.THROWS[rig.move] and rig.moveStart > rig.grabStart then
+			rig.grabEnded = false
+		end
+		rig.grabStamp = stamp
+		rig.grabStart = now
+	else
+		rig.grabEnded = false
+	end
+end
+
+-- Cette méthode permet de déduire d'une annonce qui finit la récupération d'un combattant distant lorsqu'une image est rendue :
+-- prise lâchée, chute impuissante finie au sol. Lue avant tout le reste : un coup reçu ou un rebord y met fin sans récupération,
+-- et abandonne aussi le coup annoncé avant lui.
+local function readEnds(model: Model, rig: Rig, hurt: boolean, now: number)
+	local grounded = rig.clearance < AIRBORNE_HEIGHT
+	if rig.grabEnded and not hurt then
+		recover(rig, Fighter.States.GrabRelease, CombatTuning.current().grab.releaseLag, now)
+	end
+	if model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE) == true then
+		rig.helplessStart = rig.helplessStart or now
+	elseif rig.helplessStart then
+		rig.helplessStart = nil
+		if grounded and not hurt then
+			recover(rig, Fighter.States.AttackLand, SpecialConfig.HELPLESS_LANDING_TICKS, now)
+		end
+	end
+	if hurt and rig.moveStart <= rig.stunStart then
+		rig.move = nil
 	end
 end
 
@@ -528,8 +594,14 @@ local function remotePose(
 	local root = if part and part:IsA("BasePart") then part else nil
 	readMove(model, rig, character, now)
 	readLook(rig, root, now)
+	readGrab(model, rig, now)
 	local hurt = hurtMoment(model, rig, root, now)
 	local shield = shieldMoment(model, rig, character, now)
+	if character.animations then
+		readEnds(model, rig, hurt ~= nil, now)
+	end
+	local grab = parse(rig.grabStamp)
+	local grabbed = grab == DefenseConfig.KIND_HOLD or grab == DefenseConfig.KIND_HELD
 	if hurt or shield then
 		rig.after = nil
 	end
@@ -546,20 +618,13 @@ local function remotePose(
 	-- L'attaque de remontée est annoncée pendant que la remontée se termine : elle l'emporte
 	local onLedge = ledgeMoment(model, rig, now)
 	if onLedge and not (rig.move and rig.moveStart > rig.ledgeStart) then
+		if character.animations then
+			-- L'accroche a mis fin à ce qu'il faisait : une esquive ne reprend pas après
+			rig.move = nil
+		end
 		return show(character, onLedge)
 	end
 
-	local grabStamp = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
-	if grabStamp ~= rig.grabStamp then
-		local throwing = rig.move ~= nil and Moves.THROWS[rig.move] == true and rig.moveStart > rig.grabStart
-		if parse(rig.grabStamp) and not parse(grabStamp) and not throwing then
-			recover(rig, Fighter.States.GrabRelease, CombatTuning.current().grab.releaseLag, now)
-		end
-		rig.grabStamp = grabStamp
-		rig.grabStart = now
-	end
-	local grab = parse(grabStamp)
-	local grabbed = grab == DefenseConfig.KIND_HOLD or grab == DefenseConfig.KIND_HELD
 	-- Une saisie qui réussit n'annonce pas la fin de son coup : le maintien, plus récent, l'emporte
 	if grabbed and character.animations and rig.grabStart >= rig.moveStart then
 		local key = if grab == DefenseConfig.KIND_HOLD then Fighter.States.Hold else Fighter.States.Held
@@ -579,13 +644,18 @@ local function remotePose(
 	if dodge and (rig.move == DefenseConfig.AIR_DODGE_MOVE or rig.move == DefenseConfig.AIR_DODGE_DIRECTED_MOVE) then
 		local stats = CombatTuning.current().dodge
 		local directed = rig.move == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
-		-- L'atterrissage l'interrompt, sans annonce ; la réception suit
-		if own <= (if directed then stats.airDirectedDuration else stats.airDuration) and rig.clearance > 0.01 then
-			local moment = { key = Fighter.States.AirDodge, tick = own, duration = nil, flags = {}, seq = 0 }
-			return nil, 0, stand(dodge, moment)
-		elseif rig.clearance <= 0.01 then
+		local duration = if directed then stats.airDirectedDuration else stats.airDuration
+		rig.flown = rig.flown or rig.clearance > AIRBORNE_HEIGHT
+		if own > duration then
+			-- Finie en l'air : ce qui suit, jusqu'au sol, n'est plus elle
+			rig.move = nil
+		elseif rig.clearance <= 0.01 and (rig.flown or own > DODGE_GRACE_TICKS) then
+			-- L'atterrissage l'interrompt, sans annonce ; la réception suit
 			rig.move = nil
 			recover(rig, Fighter.States.DodgeLand, stats.airLandingLag, now)
+		else
+			local moment = { key = Fighter.States.AirDodge, tick = own, duration = nil, flags = {}, seq = 0 }
+			return nil, 0, stand(dodge, moment)
 		end
 	end
 	local move = riposte or announcedMove(character, rig.move)
@@ -637,20 +707,14 @@ local function remotePose(
 		)
 	end
 	if model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE) == true then
-		local since = rig.helplessStart or now
-		rig.helplessStart = since
 		return show(character, {
 			key = Fighter.States.Helpless,
-			tick = (now - since) * tickRate + 1,
+			tick = (now - (rig.helplessStart or now)) * tickRate + 1,
 			duration = nil,
 			flags = {},
 			seq = 0,
 		})
 	end
-	if rig.helplessStart and rig.clearance < AIRBORNE_HEIGHT then
-		recover(rig, Fighter.States.AttackLand, SpecialConfig.HELPLESS_LANDING_TICKS, now)
-	end
-	rig.helplessStart = nil
 	local after = rig.after
 	if after and character.animations then
 		local tick = (now - after.at) * tickRate + 1
@@ -780,6 +844,7 @@ local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 	local playing = rig.pose
 	if not playing or rig.weight <= 0 then
 		rig.pose = if pose then rig.pose else nil
+		rig.hang = if pose then rig.hang else nil
 		return
 	end
 	for name, transform in playing do
@@ -788,6 +853,23 @@ local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 			joint.Transform = (joint.Transform :: CFrame):Lerp(transform, rig.weight)
 		end
 	end
+	local pelvis = if rig.hang then rig.joints.Root :: any else nil
+	if pelvis and rig.hang then
+		pelvis.Transform = (pelvis.Transform :: CFrame):Lerp(rig.hang, rig.weight)
+	end
+end
+
+-- Cette méthode permet de pendre un combattant tenu par un hameçon lorsqu'une image est rendue : sa pose de proie remplace celle
+-- d'un combattant tenu à la main, et son bassin suit l'hameçon.
+local function hangPose(model: Model, rig: Rig, character: CharacterTypes.Character, pose: Types.Pose?): Types.Pose?
+	if not pose or pose ~= character.poses[Fighter.States.Held] then
+		if pose then
+			rig.hang = nil
+		end
+		return pose
+	end
+	rig.hang = HookedPrey.rootOf(model)
+	return if rig.hang then character.poses.Hooked or pose else pose
 end
 
 -- Cette méthode permet de donner le geste d'une cible tenue lorsque celui de son teneur le prévoit (`victim`) : les deux corps
@@ -853,6 +935,7 @@ function PoseController.start(stage: StageTypes.Stage)
 		local now = os.clock()
 		-- Les combattants tenus passent en dernier : leur geste suit celui que leur teneur montre à cette image
 		local waiting = {}
+		-- Cette méthode permet de poser un combattant lorsqu'une image est rendue ; tenu, il attend le second passage (`late`)
 		local function pose(model: Model, late: boolean)
 			local rig = rigOf(model)
 			local own = if model == localModel then localState else nil
@@ -871,9 +954,13 @@ function PoseController.start(stage: StageTypes.Stage)
 			else
 				shape, weight, playing = remotePose(model, rig, character, now)
 			end
-			if held and playing then
+			if held and HookedPrey.rootOf(model) then
+				-- Pendu à un hameçon : sa pose de proie, quel que soit son geste
+				shape, weight, playing = character.poses[Fighter.States.Held], 1, nil
+			elseif held and playing then
 				playing = heldGesture(model) or playing
 			end
+			shape = hangPose(model, rig, character, shape)
 			rig.playing = playing
 			-- Une animation part de la pose provisoire telle qu'affichée : sans temps écoulé, elle ne faiblit pas
 			apply(rig, shape, weight, if playing then 0 else dt)

@@ -2,8 +2,8 @@
 
 Modèles originaux des combattants, fabriqués par script Blender : style, contraintes, fabrication et pièges. Premier
 modèle : le **Livreur de pizza** (`PizzaCourier`, issue #59), à l'état de **prototype** ; second : le **Chud** (issue #62),
-plat et au trait, décrit dans sa propre section en fin de document. Rien n'est encore branché dans
-le jeu ; `Novice` reste le R15 en blocs (`docs/movement.md`, « Rig »).
+plat et au trait, décrit dans sa propre section en fin de document, **publié et affiché en jeu** depuis l'issue #81. Le
+Livreur n'est pas branché ; `Novice` reste le R15 en blocs (`docs/movement.md`, « Rig »).
 
 ## Style retenu
 
@@ -104,10 +104,129 @@ Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à 
   gauche, il montrera son dos ; à juger à l'intégration.
 - **Dépassements :** l'interpolation ne dépasse jamais une clé. Un dépassement voulu est une clé de plus.
 
-## Chud (issue #62, prototype)
+## Chud (issue #62)
 
 Personnage du mème, dessiné au trait noir et blanc et **plat**, animé par poses tenues, dans l'esprit d'un personnage de
-console à cristaux liquides. Rien n'est branché dans le jeu.
+console à cristaux liquides. Affiché chez tous les joueurs depuis l'issue #81 (« Du modèle au jeu »).
+
+### Du modèle au jeu
+
+Seule la **géométrie** est publiée sur Roblox, une fois, en maillages ; les **dessins** (poses, tenues, pièces visibles) sont des
+données du dépôt. Chaque client dessine tous les Chud. Aucune interpolation possible, une pièce se cache vraiment, et une pose
+se retouche sans rien republier.
+
+| Module | Rôle |
+|---|---|
+| `tools/blender/bake_chud.py` | Du `.blend` aux données : dessins dans `src/shared/Drawings/Chud/`, maillages à publier dans `out/` |
+| `Shared.Drawings` | Registre des jeux de dessins ; un personnage désigne le sien par `drawings` |
+| `Shared.Drawn.Choice` | Pur : ce que fait le combattant à un tick → piste, image, pièces montrées |
+| `Shared.Drawn.Remote` | Pur : ce que fait un combattant simulé ailleurs, d'après les annonces du serveur et la piste de son `Animator` |
+| `Shared.Drawn.Placement`, `Shared.Drawn.NeonColor` | Purs : place d'une pièce, ombre, corps pendu ; couleur Neon qui s'affiche comme voulu |
+| `Shared.DrawnConfig` | Réglages d'affichage : ombre, plans, chargement, hameçon |
+| `Client.DrawnMeshes` | Charge les maillages ; tant qu'il en manque un, le rig en blocs reste à l'écran |
+| `Client.DrawnFighters` | Pose les pièces de chaque combattant, son ombre, sa couleur ; cache son rig |
+| `Client.DrawnObjects` | Bombe, champignon, titre (appelé par `Client.SpecialDisplay`) |
+| `Client.HookedPrey` | Proie pendue à l'hameçon, quel que soit son personnage |
+| `tools/publish/` | Publication des maillages et rangement de leurs identifiants |
+
+- **Pièces :** une par pièce du modèle, ses couleurs dans les sommets, plus une à part pour ce qui prend la couleur du joueur (8).
+  88 en tout au lieu de 210, une par couleur, dans l'essai local.
+- **Joueur local :** le dessin suit sa simulation. **Autres joueurs :** le rig, caché, joue toujours les pistes du `Novice`, que
+  l'`Animator` réplique : la piste dit l'état de déplacement (`Remote.movementTracks`), donc **le jeu d'animations du
+  personnage doit donner un asset distinct à chaque état**. Le reste vient des attributs du serveur (`docs/combat.md`, « Réseau »).
+  **Mannequin :** sans `Animator`, repos, chute et réception se lisent à ses pieds.
+- **Déduit, pas annoncé :** figement d'un coup bloqué (d'après la réserve perdue), récupération d'un coup aérien ou d'une esquive
+  qui touche le sol, baisse du bouclier, libération d'une prise. Un déplacement libre y met fin.
+- **Plans :** deux Chud au même endroit mêleraient leurs couches. Le joueur local est devant, les autres 0,6 stud plus loin chacun.
+- **Ombre :** un disque sur le bloc sous lui, plus petit et plus pâle avec la hauteur, absent au-delà de 20 studs et dans le vide.
+
+#### Retoucher
+
+```bash
+B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"
+"$B" -b --factory-startup --python-exit-code 1 -P tools/blender/build_chud.py  # après un changement dans chud_*.py
+"$B" -b --factory-startup --python-exit-code 1 -P tools/blender/bake_chud.py   # données du jeu, et maillages dans out/
+```
+
+- **Une pose, une tenue, une piste** (`chud_anims.py`, `chud_attacks.py`, `chud_states.py`) : ces deux commandes, puis commiter
+  `src/shared/Drawings/Chud/`. **Rien à publier.**
+- **Une forme ou une couleur** (`chud_model.py`, `chud_props.py`, `chud_front.py`, `chud_objects.py`) : les deux commandes, puis
+  « Publier les pièces ». Un test échoue tant qu'une pièce n'a pas de maillage publié.
+- **Un accessoire en plus** : pareil ; rien à changer dans le code du jeu, qui lit les pièces par leur nom.
+
+#### Publier les pièces
+
+L'outil compare l'empreinte de chaque pièce cuite à celle de `Meshes.json` et n'envoie que ce qui a changé. Roblox ne sait pas
+mettre à jour un asset `Mesh` : une pièce changée reçoit un nouvel identifiant, les autres gardent le leur.
+
+1. Permission `asset:write` du MCP Studio (Assistant Settings → MCP Permissions), Studio réservé et en mode Edit.
+2. Servir `rojo serve publish.project.json` sur le port du worktree à la place du projet habituel : il ajoute l'outil et `out/`
+   dans `ServerStorage`.
+3. Par `execute_luau` (Edit), répéter jusqu'à `remaining = 0` :
+   `require(game.ServerStorage.DrawingPublisher).run("Chud", { limit = 20, done = … })` (`only = { "Keyboard" }` : une seule
+   pièce ; `done` : ce que les appels précédents ont rendu).
+4. Écrire les `published` rendus dans un fichier JSON, puis `lune run tools/publish/record.luau Chud <fichier>`.
+5. Revenir au projet habituel et supprimer `DrawingPublisher` et `DrawingMeshes` de `ServerStorage`.
+
+**Un refus arrête tout** (`refused` : message exact). Ne pas renvoyer la pièce, ne pas la maquiller : demander à l'utilisateur.
+Les assets appartiennent au créateur de l'expérience ; accord de l'utilisateur du 2026-12-29 pour le Chud, visage actuel, en
+connaissance du risque de modération. Aucune image de référence n'est envoyée.
+
+#### Mesures (2026-12-29, Studio)
+
+| Mesure | Essai local (`EditableMesh`) | Maillages publiés |
+|---|---|---|
+| Pièces du modèle | 210, une par couleur | 88 |
+| Pièces par combattant affiché | 185 | 80, et l'ombre |
+| Chargement, partie solo, maillages déjà en cache | une dizaine de secondes | 1,8 à 3,2 s (3 lancements) |
+| Chargement, premier téléchargement, partie solo | sans objet | 6,8 s avec 24 demandes à la fois ; **non remesuré** depuis qu'elles partent toutes ensemble |
+| Chargement, serveur et deux clients lancés ensemble sur le même poste | non mesuré | 5,7 à 10,2 s (poste saturé) |
+| Images par seconde, 0 / 1 / 4 Chud, fenêtre au premier plan | non mesuré | 60 / 60 / 60, 99e centile 18,2 / 18,5 / 18,8 ms (plafond de 60) |
+| Décalage des dessins chez l'autre joueur | rien n'était montré | 0,05 à 0,15 s, mêmes pistes dans le même ordre |
+| Modération | rien d'envoyé | 88 assets, tous `Approved` |
+
+Les trois Chud ajoutés pour la mesure à 4 étaient de faux combattants créés chez le client, immobiles.
+
+#### Assets publiés
+
+88 assets `Mesh` (`Chud_<pièce>`), au nom du créateur de l'expérience. Source de vérité :
+`src/shared/Drawings/Chud/Meshes.json`.
+
+`Blast1` 79153245689263 · `Blast2` 124495785186689 · `Blast3` 76918114036634 · `Blast4` 140211226641152 ·
+`Blast5` 86388258341894 · `Blast6` 106982518841557 · `BombHeld` 129965236605273 · `Cake` 122813407169073 ·
+`Chair` 74257673859686 · `ChipsA` 81035202081314 · `ChipsB` 111950346344851 · `ChipsBurst` 79068328860251 ·
+`ChipsC` 117364978915768 · `ChipsD` 80060555535372 · `ChipsFloor` 96572060458839 · `Coal` 123660147384592 ·
+`Crash` 112551859855987 · `CrashBack` 70575110110367 · `CrashBackFull` 117773599027479 · `CrashFull` 81373452910547 ·
+`DropA` 73658219258298 · `DropB` 88098097894033 · `DropC` 85149409220872 · `DropD` 132309214428822 ·
+`FaceCalm` 102146287261844 · `FacePuff` 81400504052076 · `FaceTeeth` 108473211183596 · `Flick` 131684028749488 ·
+`FlickReady` 85336468318868 · `Folded` 123989559645828 · `Halo` 115413239137953 · `Head` 100270214335537 ·
+`HeadBig` 98353545799714 · `Keyboard` 131974015034865 · `Keys` 108355832790096 · `LeftFoot` 106231561553987 ·
+`LeftHand` 102852717769588 · `LeftLowerArm` 138403340674079 · `LeftLowerLeg` 121553719367587 · `LeftUpperArm` 77092604230865 ·
+`LeftUpperArm_player` 132856003411223 · `LeftUpperLeg` 118855293035148 · `LineCast` 83641448152316 ·
+`LineFly` 115289881317125 · `LineHang` 87944535815324 · `LineTaut` 86769448243055 · `LineUp` 99973133980050 ·
+`Lotus` 94140628675273 · `Lotus_player` 133562680521931 · `LowerTorso` 79426435140726 · `LowerTorso_player` 78846389897755 ·
+`Mouse` 136001441711480 · `MouseCord` 116015062831354 · `NukeBomb` 97001685781728 · `NukeHold` 102281851210316 ·
+`NukeHold_player` 87362789007315 · `NukeProud` 105736805350287 · `NukeProud_player` 132146892747148 ·
+`NukeThrow` 107353209645862 · `NukeThrow_player` 119138438249961 · `NukeTitle` 90832249986230 · `Puff` 105196945353561 ·
+`RightFoot` 125120266549350 · `RightHand` 131256819090287 · `RightLowerArm` 105591324552864 · `RightLowerLeg` 78469243434727 ·
+`RightUpperArm` 82874227002557 · `RightUpperArm_player` 126700314217138 · `RightUpperLeg` 115602392907768 ·
+`RiseA` 139303271181959 · `RiseB` 93760365446941 · `RiseC` 91895144492990 · `RiseD` 89926464490614 · `Rod` 117045334237453 ·
+`RodBent` 124873000400337 · `Screen` 108023671206182 · `Smoke` 75355238113272 · `Spark` 135347471459818 ·
+`Speed` 124923631210543 · `Surge` 96602008669317 · `SurgeFull` 140682538388834 · `Tear` 137828796457261 ·
+`Tube` 109981599065867 · `UpperTorso` 133890192304381 · `UpperTorso_player` 138746702775752 · `Whip` 106205501198918 ·
+`WhipBack` 126174270667155 · `WhipSlack` 119432111604368
+
+#### Pièges de l'affichage
+
+- **Couleurs dans les sommets :** `EditableMesh` les garde à la publication, et `Neon` les montre comme une couleur de pièce ; la
+  couleur de la pièce les multiplie, elle reste donc blanche.
+- **Une vague de demandes coûte une image**, et les images du démarrage sont longues : demander tous les maillages d'un coup a
+  ramené le chargement de 2,8 à 1,8 s, maillages en cache.
+- **Un état de quelques ticks échappe à l'autre joueur** (freinage d'un demi-tour) : c'est la piste d'entrée qui le suit
+  (`TurnRun`) qui le révèle. Une piste d'entrée jouée depuis un seul état dit donc d'où il vient (`via`).
+- **Le Novice a de l'épaisseur, le Chud non :** l'un contre l'autre, les bras du Novice passent devant le Chud et le cachent.
+- **Essai à deux clients :** les clients sont d'autres processus `RobloxStudioBeta`, invisibles du MCP. Les capturer par leur
+  fenêtre (`PrintWindow`), et chercher les processus pendant l'essai, pas avant.
 
 ### Style
 
@@ -416,7 +535,8 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 - **Couleurs franches dans le jeu :** une matière éclairée bleuit les blancs et grise les noirs. `Neon` les garde francs,
   mais le blanc pur déclenche le bloom : visage brûlé, noirs lavés. Un gris `Neon` de 0,61 s'affiche blanc sans halo ; la
   courbe est raide (0,20 → 27, 0,32 → 90, 0,40 → 153, 0,48 → 203, 0,60 → 241 sur 255) : convertir chaque couleur, t-shirt
-  compris. À refaire si l'éclairage ou le bloom de la place change.
+  compris (`Shared.Drawn.NeonColor`). Si l'éclairage ou le bloom de la place change, refaire la courbe **et republier** : les
+  couleurs fixes sont dans les maillages.
 - **Couches vues de loin :** aux écarts du modèle, aucun mélange de couches visible sur des captures à 41 et 124 studs (zoom
   le plus serré et le plus large). Non jugé en mouvement.
 - **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent. Les étages 1 et 3 partagent un

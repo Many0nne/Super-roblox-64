@@ -40,6 +40,7 @@ return function(T, Loader)
 	end
 
 	T.describe("Gesture : choix du moment", function()
+		-- Cette méthode permet de lire le moment d'un combattant lorsqu'un test l'avance.
 		local function step(state, memory)
 			return Gesture.ofState(state, memory, TUNING)
 		end
@@ -84,6 +85,40 @@ return function(T, Loader)
 				moment = step(state, memory)
 			end
 			T.expect(seen >= 44, "jusqu'à la fin : " .. seen)
+		end)
+
+		T.it("reconnaît un second coup plus faible que ce qu'il reste du premier", function()
+			local memory = Gesture.newMemory()
+			local state = Fighter.newState(0, 0, 1, NOVICE, STAGE)
+			state = Fighter.applyHit(state, { vx = -40, vy = 40, hitstun = 60, hitlag = 6 }, TUNING)
+			local seq = step(state, memory).seq
+			for _ = 1, 15 do
+				state =
+					Fighter.step(state, { moveX = 0, run = false, jump = false, down = false }, NOVICE, STAGE, TUNING)
+				step(state, memory)
+			end
+			state = Fighter.applyHit(state, { vx = 12, vy = 10, hitstun = 12, hitlag = 3 }, TUNING)
+			local moment = step(state, memory)
+			T.expect(moment.seq ~= seq, "nouveau coup")
+			T.expectEqual(moment.tick, 1)
+			T.expect(moment.flags.behind and not moment.flags.heavy, "petit coup, dans le dos")
+		end)
+
+		T.it("fait avancer l'esquive aérienne jusqu'à sa dernière image", function()
+			local memory = Gesture.newMemory()
+			local state = Fighter.newState(0, 60, 1, NOVICE, STAGE)
+			state.body.grounded = false
+			local previous = 0
+			for index = 1, 60 do
+				local input = { moveX = 0, run = false, jump = false, down = false, shield = index >= 3 }
+				state = Fighter.step(state, input, NOVICE, STAGE, TUNING)
+				local moment = step(state, memory)
+				if moment.key == "AirDodge" then
+					T.expectEqual(moment.tick, previous + 1, "tick suivant")
+					previous = moment.tick
+				end
+			end
+			T.expectEqual(previous, TUNING.dodge.airDuration, "toute l'esquive")
 		end)
 
 		T.it("lit la force et le sens d'un coup d'après sa durée et sa poussée", function()
@@ -176,6 +211,7 @@ return function(T, Loader)
 			end)
 			-- Tous les gestes : ceux des états, et ceux du kit qui se jouent à deux ou en boucle
 			local all = {}
+			-- Cette méthode permet de ranger un geste, ses variantes et celui de sa cible lorsqu'on les contrôle tous.
 			local function add(name: string, animation)
 				all[name] = animation
 				for index, case in animation.cases or {} do
@@ -187,6 +223,10 @@ return function(T, Loader)
 			end
 			for state, animation in character.animations do
 				add(state, animation)
+			end
+			local grab = character.moves.Grab
+			if grab and grab.pummel and grab.pummel.animation then
+				add("Pummel", grab.pummel.animation)
 			end
 			for slot, move in character.moves do
 				if move.animation and (move.animation.cases or move.animation.victim) then
@@ -245,6 +285,18 @@ return function(T, Loader)
 				end)
 			end
 		end
+
+		T.it("signale une faute dans le petit coup du maintien", function()
+			local kit = table.clone(NOVICE.moves)
+			local grab = table.clone(kit.Grab)
+			grab.pummel = table.clone(grab.pummel)
+			grab.pummel.animation = { legs = "ground", keys = { { at = 99, pose = { bras = 3 } } } }
+			kit.Grab = grab
+			local problems = table.concat(Moves.validate(kit), " ; ")
+			for _, expected in { "clé de pose inconnue bras", "pose clé au tick 99" } do
+				T.expect(string.find(problems, expected, 1, true) ~= nil, expected .. " absent de : " .. problems)
+			end
+		end)
 
 		T.it("un personnage sans gestes garde ses poses provisoires", function()
 			T.expect(Characters.Chud.animations == nil, "le Chud n'a pas de gestes")

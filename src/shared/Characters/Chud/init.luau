@@ -1,6 +1,7 @@
 -- Chud (issue #75) : deuxième personnage, son kit et son contre « Nothing ever happens ». Il se déplace comme le Novice
--- pour l'instant (mêmes stats, même table) et en garde les poses d'états. Son apparence est provisoire : le modèle dessiné
--- (docs/characters.md) n'est pas publié, le rig en blocs commun le remplace. Voir docs/combat.md, « Kit du Chud ».
+-- pour l'instant (mêmes stats, même table) et en garde les poses d'états. Ses dessins (`drawings`, docs/characters.md)
+-- remplacent le rig à l'écran ; l'apparence et les poses en blocs ne se voient que le temps de les charger. Voir
+-- docs/combat.md, « Kit du Chud ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Novice = require(ReplicatedStorage.Shared.Characters.Novice)
@@ -21,7 +22,9 @@ local Chud: Types.Character = {
 		legColor = { 27, 27, 30 },
 		playerColorParts = { "UpperTorso", "LeftUpperArm", "RightUpperArm" },
 	},
+	-- Le rig, caché, joue toujours ces pistes : elles disent aux autres joueurs comment il se déplace (Shared.Drawn.Remote)
 	animationSet = "Novice",
+	drawings = "Chud",
 	-- Dessin au repos : 5,22 studs de haut, 2,4 de large, nez compris ; la boîte s'arrête au corps et au crâne
 	hurtbox = { halfWidth = 0.9, height = 5.2 },
 	moves = moves,

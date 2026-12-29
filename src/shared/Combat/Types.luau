@@ -68,8 +68,9 @@ export type ExplosionDef = {
 	radius: number,
 	hit: Hit,
 	hurtsOwner: boolean?,
-	-- Rendu provisoire : couleur de la sphère (RVB 0-255) et durée de l'effet (secondes)
-	visual: { color: { number }, duration: number },
+	-- Rendu : couleur de la sphère (RVB 0-255) et durée de l'effet (secondes) ; `drawings` : personnage dessiné
+	-- (Shared.Drawings) dont l'explosion remplace la sphère une fois ses dessins chargés
+	visual: { color: { number }, duration: number, drawings: string? },
 }
 
 -- Objet de combat lancé par un coup et qui lui survit (issue #29 : la fusée et la bombe du Novice). Il vole seul, en
@@ -109,6 +110,8 @@ export type ProjectileDef = {
 		-- Côté droit du lanceur d'où l'objet est dessiné à son départ (studs) : il rejoint ensuite le plan de combat. La
 		-- simulation, elle, l'y place dès le départ
 		side: number?,
+		-- Personnage dessiné (Shared.Drawings) dont la bombe remplace cet objet une fois ses dessins chargés
+		drawings: string?,
 	},
 }
 

@@ -632,6 +632,10 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 				table.insert(problems, name .. " : petit coup négatif")
 			end
 			validatePose(problems, name .. " petit coup", pummel.pose)
+			if pummel.animation then
+				local length = pummel.startup + pummel.active + pummel.recovery
+				validateGesture(problems, name .. " petit coup", pummel.animation, length)
+			end
 		end
 	elseif Moves.THROWS[slot] then
 		if not move.hit then

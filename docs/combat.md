@@ -45,6 +45,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Client.MovementController` | Fait tourner `Fighter.step` pour le joueur local et pose son personnage |
 | `Client.CombatController` | Annonce les coups, détecte ceux qui touchent, applique les éjections reçues |
 | `Client.PoseController` | Joue les animations de coups, les gestes des états et les poses provisoires de tous les combattants |
+| `Client.DrawnFighters`, `Client.HookedPrey` | Personnages dessinés à la place de leur rig, proie pendue à l'hameçon (`docs/characters.md`, « Du modèle au jeu ») |
 | `Client.RigJoints` | Articulations d'un personnage par nom, complétées à mesure qu'elles arrivent |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
@@ -219,8 +220,8 @@ lesquelles les dessins de ses accessoires sont calés (`docs/characters.md`) : *
 le haut. Une cible debout au contact est encore touchée par la zone du dessus de la tête : 2,56 studs au plus au lieu de
 3,40 pour l'écran, 2,48 au lieu de 3,69 pour le smash.
 
-**Apparence provisoire** : le rig en blocs commun, blanc et noir, avec des poses en données. Le modèle dessiné n'est pas publié.
-Dans Studio, `C` échange Novice et Chud ; le Novice reste le personnage par défaut.
+**Apparence** : ses dessins, chez tous les joueurs (`docs/characters.md`, « Du modèle au jeu ») ; le rig en blocs, blanc et noir, ne
+se voit que le temps de les charger. Dans Studio, `C` échange Novice et Chud ; le Novice reste le personnage par défaut.
 
 ## Contre
 
@@ -594,7 +595,8 @@ modernes du genre ; seul le tout premier interdisait de sauter depuis le bouclie
 | `ShieldBreak` | Étourdi après une casse | Aucun |
 
 Rendu provisoire (`Client.ShieldDisplay`) : une bulle centrée sur le corps, de 1,3 stud de rayon (vide) à 3,3
-(pleine), bleue pleine et rouge vide, plus claire pendant le figement d'un coup bloqué. Poses `Shield` (accroupi,
+(pleine), bleue pleine et rouge vide, plus claire pendant le figement d'un coup bloqué. Pour un personnage dessiné, elle part du
+rayon qui le contient accroupi (2,92 pour le Chud) : il n'en dépasse jamais. Affichage seul, les règles sont les mêmes. Poses `Shield` (accroupi,
 avant-bras croisés, aussi jouée pendant `ShieldStun`) et `ShieldBreak` (sonné) dans `Characters.<id>.poses`.
 
 **Réseau et contrôle du serveur.** Le client annonce `shield` (`up`, `down` ou `break` quand sa réserve s'est vidée en
@@ -1020,7 +1022,8 @@ Les effets visuels ont leurs propres messages (`Effects`, `MotionEffects` : `doc
 Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres clients : `CharacterId`,
 `CombatantId` (son entrée dans `MatchState`),
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
-`numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
+`numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatFreeze` (`numéro:ticks`, issue #81 : arrêt sur image de celui qui porte
+ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés seulement), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
 explose. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
@@ -1755,8 +1758,8 @@ pour un autre, intangibilité vue d'un autre client).
 
 ## Limites connues
 
-- **Arrêt sur image des autres combattants** : leur coup est minuté sur l'horloge locale depuis l'annonce, il ne se fige pas à
-  l'impact comme celui du joueur local.
+- **Arrêt sur image des autres combattants** : le coup d'un Novice est minuté sur l'horloge locale depuis l'annonce, il ne se fige
+  pas à l'impact comme celui du joueur local. Un personnage dessiné, lui, se fige (`CombatFreeze`, issue #81).
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
 - **Retour vers le stage** : un saut en l'air, 23,5 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le

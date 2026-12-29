@@ -90,6 +90,8 @@ export type Character = {
 	appearance: Appearance,
 	-- Jeu d'animations du personnage (clé du registre `Shared.Animations`)
 	animationSet: string,
+	-- Personnage dessiné : ses dessins (clé du registre `Shared.Drawings`) remplacent le rig à l'écran, une fois chargés
+	drawings: string?,
 	-- Boîte dans laquelle le personnage peut être touché
 	hurtbox: CombatTypes.Hurtbox,
 	-- Kit de coups : un coup par emplacement du moveset (Shared.Combat.Moves.Slots), au moins ceux de Moves.REQUIRED

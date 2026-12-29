@@ -25,3 +25,6 @@ __pycache__/
 
 # Réglages Claude Code propres au poste
 .claude/settings.local.json
+
+# Maillages cuits pour la publication (tools/blender/bake_chud.py), refaits à la demande
+/out/

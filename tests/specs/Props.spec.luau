@@ -89,6 +89,7 @@ return function(T, Loader)
 					continue
 				end
 				T.it(id .. " " .. slot .. " : chargé jusqu'au tir, flamme au tick du tir", function()
+					-- Cette méthode permet de lister les pièces visibles à un tick lorsqu'un test les compare.
 					local function visible(tick: number): { [string]: boolean }
 						local seen = {}
 						for _, placed in Props.layout(prop, tick, Moves.duration(move)) do

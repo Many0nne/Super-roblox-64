@@ -5,7 +5,8 @@ return function(T, Loader)
 	local TICK = 1 / 60
 
 	-- Cette méthode permet de monter une scène avec un seul combattant distant lorsqu'un test veut voir ce qu'il affiche.
-	local function scene(missing: { [string]: boolean }?)
+	-- `hook` : mouvement du bassin d'un combattant pendu à un hameçon (Client.HookedPrey).
+	local function scene(missing: { [string]: boolean }?, hook: CFrame?)
 		local clock = 100
 		local step, draw
 		local parts = {}
@@ -14,6 +15,7 @@ return function(T, Loader)
 		loader = Loader.new({
 			Players = { LocalPlayer = {} },
 			UserInputService = {},
+			AssetService = {},
 			Workspace = {},
 			RunService = {
 				PreSimulation = {
@@ -80,6 +82,11 @@ return function(T, Loader)
 		loader.services.CollectionService.GetTagged = function()
 			return { model }
 		end
+		if hook then
+			loader:require("src/client/HookedPrey").rootOf = function()
+				return hook
+			end
+		end
 		loader:require("src/client/PoseController").start(loader:require("src/shared/Stages").Test)
 
 		local self = { attributes = attributes, kit = kit }
@@ -140,6 +147,9 @@ return function(T, Loader)
 		function self.fly(vx: number, height: number)
 			self.place(height)
 			parts.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(vx, 0, 0)
+		end
+		function self.pelvis(): CFrame
+			return joints.Root.Transform
 		end
 		function self.rest(): number
 			local worst = 0
@@ -228,6 +238,18 @@ return function(T, Loader)
 			T.expect(s.rest() < 0.5, "puis rend la main : " .. s.rest())
 		end)
 
+		T.it("pend à l'hameçon de celui qui le tient, plutôt que son geste de cible tenue", function()
+			local hook = CFrame.new(0, 1, 0) * CFrame.Angles(0.4, 0, 0)
+			local s = scene(nil, hook)
+			s.place(0)
+			s.attributes.CombatGrab = "1:Held"
+			s.advance(20)
+			T.expect((s.pelvis().Position - hook.Position).Magnitude < 0.01, "le bassin suit l'hameçon")
+			s.attributes.CombatGrab = ""
+			s.advance(40)
+			T.expect(s.rest() < 0.5, "puis il revient : " .. s.rest())
+		end)
+
 		T.it("montre un coup bloqué quand la réserve change bouclier levé", function()
 			local s = scene()
 			s.place(0)
@@ -241,21 +263,77 @@ return function(T, Loader)
 			T.expect(s.stateGap("Shield", 1) < 8, "bouclier encore levé")
 		end)
 
-		T.it("lit le sens d'un coup reçu dans le vol, et sa force dans la durée", function()
-			for _, case in { { 30, "behind" }, { -30, nil } } do
+		T.it("lit le sens d'un coup reçu dans l'éjection, pas dans l'élan d'avant", function()
+			-- Élan au moment du coup, puis éjection : tourné vers +X, poussé vers +X il est frappé de dos
+			for _, case in { { 0, 30, true }, { 0, -30, false }, { 25, -30, false }, { -25, 30, true } } do
+				for _, frozen in { 4, 0 } do
+					local s = scene()
+					s.place(0)
+					s.fly(case[1], 5)
+					s.advance(5)
+					s.attributes.CombatStun = "1:20"
+					s.advance(1)
+					s.fly(0, 5)
+					s.advance(frozen)
+					s.fly(case[2], 5)
+					s.advance(4)
+					local flags = { behind = case[3], air = true }
+					local gap = s.stateGap("Tumble", 5 + frozen, flags)
+					T.expect(
+						gap < 0.5,
+						string.format("élan %d, éjection %d, figé %d : %.1f", case[1], case[2], frozen, gap)
+					)
+				end
+			end
+		end)
+
+		T.it(
+			"montre une esquive lancée au ras du sol, sa réception, et rien après une esquive finie en l'air",
+			function()
 				local s = scene()
 				s.place(0)
 				s.advance(5)
-				s.attributes.CombatStun = "1:20"
-				s.fly(case[1], 5)
-				s.advance(6)
-				local flags = { behind = case[2] ~= nil, air = true }
-				T.expect(
-					s.stateGap("Tumble", 6, flags) < 0.5,
-					"poussée " .. case[1] .. " : " .. s.stateGap("Tumble", 6, flags)
-				)
+				s.attributes.CombatMove = "1:AirDodge"
+				s.advance(2)
+				s.place(4)
+				s.advance(8)
+				T.expect(s.stateGap("AirDodge", 10) < 0.5, "esquive : " .. s.stateGap("AirDodge", 10))
+				s.place(0)
+				s.advance(4)
+				T.expect(s.stateGap("DodgeLand", 4) < 0.5, "réception : " .. s.stateGap("DodgeLand", 4))
+				s.advance(30)
+				s.place(8)
+				s.attributes.CombatMove = "2:AirDodge"
+				s.advance(75)
+				s.place(0)
+				s.advance(4)
+				T.expect(s.rest() < 0.5, "réception ordinaire, longtemps après : " .. s.rest())
 			end
-		end)
+		)
+
+		T.it(
+			"ne montre pas de récupération quand un coup ou le rebord met fin à une prise ou à une chute impuissante",
+			function()
+				local s = scene()
+				s.place(0)
+				s.attributes.CombatGrab = "1:Held"
+				s.advance(10)
+				s.attributes.CombatGrab = ""
+				s.attributes.CombatStun = "2:10"
+				s.advance(18)
+				T.expect(s.rest() < 0.5, "projeté, puis libre : " .. s.rest())
+				s.place(8)
+				s.attributes.CombatHelpless = true
+				s.advance(10)
+				s.attributes.CombatHelpless = nil
+				s.attributes.CombatLedge = "3:Climb:0:"
+				s.advance(30)
+				s.place(0)
+				s.attributes.CombatLedge = ""
+				s.advance(8)
+				T.expect(s.rest() < 0.5, "remonté, puis libre : " .. s.rest())
+			end
+		)
 
 		T.it("ne reprend pas un coup interrompu par un coup reçu", function()
 			local s = scene()

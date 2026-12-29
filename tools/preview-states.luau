@@ -73,6 +73,7 @@ local function newClient(names: { string }, localName: string?)
 	loader = Loader.new({
 		Players = { LocalPlayer = {} },
 		UserInputService = {},
+		AssetService = {},
 		Workspace = {},
 		RunService = {
 			PreSimulation = {
@@ -356,6 +357,7 @@ local function export(scene: any)
 		-- Petit serveur : coups portés, coups bloqués, saisies, petits coups, projections, et événements de la scène
 		for name, actor in actors do
 			local other = actors[if name == "A" then "B" else "A"]
+			-- Cette méthode permet de faire encaisser un coup lorsqu'il touche, avec ses annonces.
 			local function hurt(target: any, hit: any, facing: number, side: number)
 				target.percent = Knockback.percentAfter(target.percent, hit)
 				local launch = Knockback.launch(hit, target.percent, NOVICE.movement.weight, facing, side, TUNING)

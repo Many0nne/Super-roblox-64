@@ -26,6 +26,8 @@ export type Memory = {
 	remaining: number,
 	total: number,
 	hurt: Flags,
+	-- Dernière éjection vue en attente : une autre est un nouveau coup, même plus faible que ce qu'il reste du précédent
+	pending: unknown,
 	seq: number,
 	ledge: string?,
 	facing: number,
@@ -35,7 +37,17 @@ export type Memory = {
 
 -- Cette méthode permet de créer la mémoire d'un combattant lorsqu'on commence à l'afficher.
 function Gesture.newMemory(): Memory
-	return { remaining = 0, total = 0, hurt = {}, seq = 0, ledge = nil, facing = 0, moveSeq = 0, turned = false }
+	return {
+		remaining = 0,
+		total = 0,
+		hurt = {},
+		pending = nil,
+		seq = 0,
+		ledge = nil,
+		facing = 0,
+		moveSeq = 0,
+		turned = false,
+	}
 end
 
 -- Cette méthode permet de décrire un coup reçu lorsqu'on choisit son geste. `ticks` : arrêt sur image et étourdissement ;
@@ -49,11 +61,13 @@ function Gesture.hurtFlags(ticks: number, vx: number, vy: number, facing: number
 end
 
 -- Cette méthode permet de suivre les coups reçus d'un combattant simulé lorsqu'une image est rendue : son temps restant qui
--- remonte est un nouveau coup. Retourne vrai tant qu'il est étourdi.
+-- remonte, ou une nouvelle éjection en attente, est un nouveau coup. Retourne vrai tant qu'il est étourdi.
 local function followHurt(state: Fighter.State, memory: Memory): boolean
 	local pending = state.pending
 	local remaining = if pending then state.hitlag + pending.hitstun else state.hitstun
-	if remaining > memory.remaining then
+	local struck = pending ~= nil and pending ~= memory.pending
+	memory.pending = pending
+	if struck or remaining > memory.remaining then
 		memory.total = remaining
 		memory.seq += 1
 		local body = state.body
@@ -96,8 +110,6 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 		for flag, value in memory.hurt do
 			flags[flag] = value
 		end
-	elseif name == States.AirDodge then
-		tick = state.airDodgeTick
 	elseif name == States.Hold then
 		tick = state.holdTicks
 	elseif name == States.Pummel then
