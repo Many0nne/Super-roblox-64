@@ -81,8 +81,10 @@ return function(T, Loader)
 			T.expectEqual(world.respawns, 0)
 			T.expectEqual(player.attributes.CharacterPlayed, "Novice")
 			T.expectEqual(player.attributes.CharacterRequested, "Chud")
+			T.expectEqual(player.attributes.CharacterHeld, true)
 			T.expectEqual(world.service.take(player).id, "Chud", "prochaine apparition")
 			T.expectEqual(player.attributes.CharacterRequested, nil)
+			T.expectEqual(player.attributes.CharacterHeld, nil)
 			T.expectEqual(world.service.take(player).id, "Chud", "vies et parties suivantes")
 		end)
 
@@ -110,6 +112,24 @@ return function(T, Loader)
 			T.expectEqual(world.respawns, 1)
 			world.heartbeat()
 			T.expectEqual(world.respawns, 1)
+		end)
+
+		T.it("demandé en l'air : appliqué à l'atterrissage, ou retenu et publié au premier coup", function()
+			for _, hit in { false, true } do
+				local world, player = newService(false), newPlayer()
+				world.service.take(player)
+				world.situation.grounded = false
+				world.handlers.CharacterChoice(player, "Chud")
+				world.heartbeat()
+				T.expectEqual(player.attributes.CharacterRequested, "Chud")
+				T.expectEqual(player.attributes.CharacterHeld, nil, "elle ne vaut pas encore pour la prochaine vie")
+				world.situation.engaged = hit
+				world.heartbeat()
+				T.expectEqual(player.attributes.CharacterHeld, if hit then true else nil)
+				world.situation.grounded = true
+				world.heartbeat()
+				T.expectEqual(world.respawns, if hit then 0 else 1)
+			end
 		end)
 
 		T.it("ignore ce qui n'est pas un personnage, et un joueur parti", function()

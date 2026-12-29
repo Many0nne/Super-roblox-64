@@ -2,6 +2,7 @@
 -- ni le combat, ni les vies, ni les contrôles tactiles n'y passent. Souris, doigt, et bouton Select de la manette. Ils ne
 -- décident rien : ils envoient une demande et montrent ce que le serveur publie (Server.CharacterService). Voir
 -- docs/combat.md, « Choix du personnage ».
+local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +14,7 @@ local CharacterChoice = require(Shared.CharacterChoice)
 local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
 local CombatConfig = require(Shared.CombatConfig)
+local GameConfig = require(Shared.GameConfig)
 local InputConfig = require(Shared.InputConfig)
 local SelectionConfig = require(Shared.SelectionConfig)
 
@@ -46,6 +48,15 @@ local PULSE = TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.In
 local PULSE_TRANSPARENCY = 0.75
 -- Un second clic aussi proche (double clic, tape nerveuse) n'annule pas la demande que le premier vient de faire
 local DOUBLE_CLICK_TIME = 0.35
+-- Explication d'une demande retenue, montrée quelques secondes sous son bouton : à une taille lisible, elle ne tient pas dedans
+local CAPTIONS = {
+	[CharacterChoice.Delays.NextLife] = "Prochaine vie",
+	[CharacterChoice.Delays.NextMatch] = "Prochaine partie",
+}
+local CAPTION_TEXT_SIZE = 13
+local CAPTION_HEIGHT = 22
+local CAPTION_GAP = 6
+local CAPTION_TIME = 4
 
 type Button = {
 	id: string,
@@ -166,6 +177,34 @@ local function createButton(parent: Instance, id: string, order: number): Button
 	}
 end
 
+-- Cette méthode permet de créer l'explication d'une demande retenue lorsque le client démarre ; elle s'accroche sous le bouton
+-- concerné, alignée à droite pour ne jamais sortir de l'écran.
+local function createCaption(): TextLabel
+	local caption = Instance.new("TextLabel")
+	caption.Name = "Caption"
+	caption.AnchorPoint = Vector2.new(1, 0)
+	caption.Position = UDim2.new(1, 0, 1, CAPTION_GAP)
+	caption.Size = UDim2.fromOffset(0, CAPTION_HEIGHT)
+	caption.AutomaticSize = Enum.AutomaticSize.X
+	caption.BackgroundColor3 = PANEL_COLOR
+	caption.BackgroundTransparency = PANEL_TRANSPARENCY
+	caption.BorderSizePixel = 0
+	caption.Font = Enum.Font.GothamMedium
+	caption.TextColor3 = TEXT_COLOR
+	caption.TextSize = CAPTION_TEXT_SIZE
+	caption.Visible = false
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = caption
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0, 8)
+	padding.PaddingRight = UDim.new(0, 8)
+	padding.Parent = caption
+	return caption
+end
+
 -- Cette méthode permet de placer le contenu d'un bouton lorsque la place dans la barre change : vignette, et nom s'il tient.
 local function resizeButton(button: Button, height: number, named: boolean)
 	local side = height - 2 * PORTRAIT_INSET
@@ -222,21 +261,27 @@ local function bindGamepad(callback: () -> ())
 	context.Parent = ReplicatedStorage
 end
 
--- Cette méthode permet de suivre la couleur du joueur local lorsqu'il entre dans la partie : elle est écrite dans son entrée de
--- l'état de la partie, comme pour les panneaux des vies.
-local function watchPlayerColor(callback: (Color3) -> ())
+-- Cette méthode permet de suivre la partie du joueur local lorsqu'il y entre : `callback` reçoit son entrée (couleur, vies) à
+-- chaque changement, et si la partie est finie.
+local function watchMatch(callback: (Instance?, boolean) -> ())
 	local folder = ReplicatedStorage:WaitForChild(CombatConfig.MATCH_FOLDER)
 	local name = CombatConfig.PLAYER_ID_PREFIX .. Players.LocalPlayer.UserId
-	-- Cette méthode permet de lire la couleur lorsqu'une entrée apparaît, si c'est celle du joueur local.
-	local function read(entry: Instance)
-		local color = entry:GetAttribute(CombatConfig.COLOR_ATTRIBUTE)
-		if entry.Name == name and typeof(color) == "Color3" then
-			callback(color)
+	-- Cette méthode permet de transmettre l'état lorsqu'il vient de changer.
+	local function read()
+		local ended = folder:GetAttribute(CombatConfig.PHASE_ATTRIBUTE) == CombatConfig.PHASE_ENDED
+		callback(folder:FindFirstChild(name), ended)
+	end
+	-- Cette méthode permet de suivre une entrée lorsqu'elle apparaît, si c'est celle du joueur local.
+	local function add(entry: Instance)
+		if entry.Name == name then
+			entry:GetAttributeChangedSignal(CombatConfig.LIVES_ATTRIBUTE):Connect(read)
+			read()
 		end
 	end
-	folder.ChildAdded:Connect(read)
+	folder.ChildAdded:Connect(add)
+	folder:GetAttributeChangedSignal(CombatConfig.PHASE_ATTRIBUTE):Connect(read)
 	for _, entry in folder:GetChildren() do
-		read(entry)
+		add(entry)
 	end
 end
 
@@ -284,11 +329,44 @@ function CharacterPicker.start()
 
 	local playerColor = TEXT_COLOR
 	local requestedAt = 0
+	local lives, ended = CombatConfig.LIVES, false
+	local caption = createCaption()
+	-- Demande et texte déjà expliqués (vide : aucun)
+	local explained = ""
 
 	-- Cette méthode permet de lire l'état publié par le serveur : personnage joué (nil tant qu'il n'a rien écrit), demandé.
 	local function published(): (string?, string?)
 		return player:GetAttribute(SelectionConfig.PLAYED_ATTRIBUTE) :: string?,
 			player:GetAttribute(SelectionConfig.REQUESTED_ATTRIBUTE) :: string?
+	end
+
+	-- Cette méthode permet d'expliquer une demande retenue lorsqu'elle vient de l'être, ou que ce qu'elle attend a changé : un
+	-- court texte sous son bouton. Une demande qui s'appliquera dans un instant n'a pas besoin d'explication.
+	local function explain(requested: string?)
+		local held = requested ~= nil and player:GetAttribute(SelectionConfig.HELD_ATTRIBUTE) == true
+		local model = player.Character
+		local inPlay = model ~= nil and CollectionService:HasTag(model, GameConfig.FIGHTER_TAG)
+		local text = if held then CAPTIONS[CharacterChoice.delayOf(lives, inPlay, ended)] else ""
+		local key = if held then requested .. text else ""
+		if key == explained then
+			return
+		end
+		explained = key
+		caption.Visible = held
+		if not held then
+			return
+		end
+		caption.Text = text
+		for _, button in buttons do
+			if button.id == requested then
+				caption.Parent = button.frame
+			end
+		end
+		task.delay(CAPTION_TIME, function()
+			if explained == key then
+				caption.Visible = false
+			end
+		end)
 	end
 
 	-- Cette méthode permet de redessiner les boutons lorsque l'état, la couleur ou le survol change.
@@ -299,6 +377,7 @@ function CharacterPicker.start()
 			for _, button in buttons do
 				paint(button, CharacterChoice.stateOf(button.id, played, requested), playerColor)
 			end
+			explain(requested)
 		end
 	end
 
@@ -357,13 +436,18 @@ function CharacterPicker.start()
 
 	player:GetAttributeChangedSignal(SelectionConfig.PLAYED_ATTRIBUTE):Connect(refresh)
 	player:GetAttributeChangedSignal(SelectionConfig.REQUESTED_ATTRIBUTE):Connect(refresh)
+	player:GetAttributeChangedSignal(SelectionConfig.HELD_ATTRIBUTE):Connect(refresh)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(updateHint)
 	gui.Parent = player:WaitForChild("PlayerGui")
 	updateHint()
 	refresh()
-	watchPlayerColor(function(color)
-		playerColor = color
+	watchMatch(function(entry, isEnded)
+		local color = if entry then entry:GetAttribute(CombatConfig.COLOR_ATTRIBUTE) else nil
+		local remaining = if entry then entry:GetAttribute(CombatConfig.LIVES_ATTRIBUTE) else nil
+		playerColor = if typeof(color) == "Color3" then color else playerColor
+		lives = if typeof(remaining) == "number" then remaining else lives
+		ended = isEnded
 		refresh()
 	end)
 end

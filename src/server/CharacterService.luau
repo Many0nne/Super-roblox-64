@@ -35,6 +35,7 @@ local function store(player: Player, choice: CharacterChoice.Choice)
 	choices[player] = choice
 	player:SetAttribute(SelectionConfig.PLAYED_ATTRIBUTE, choice.played)
 	player:SetAttribute(SelectionConfig.REQUESTED_ATTRIBUTE, choice.requested)
+	player:SetAttribute(SelectionConfig.HELD_ATTRIBUTE, if choice.requested and not choice.waiting then true else nil)
 end
 
 -- Cette méthode permet d'appliquer le résultat d'un jugement lorsqu'une demande arrive ou n'attend plus : le choix est
@@ -92,7 +93,11 @@ local function settleAll()
 	end
 	for player, choice in choices do
 		if choice.waiting then
-			apply(player, CharacterChoice.settle(choice, spawner.situation(player)))
+			-- Tant qu'elle attend, rien à retenir ni à publier
+			local settled, now = CharacterChoice.settle(choice, spawner.situation(player))
+			if now or not settled.waiting then
+				apply(player, settled, now)
+			end
 		end
 	end
 end

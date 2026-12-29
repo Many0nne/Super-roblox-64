@@ -4,9 +4,11 @@ local SelectionConfig = {
 	-- RemoteEvent de ReplicatedStorage : le client demande un personnage (clé de Shared.Characters) ; demander celui qu'il
 	-- joue annule sa demande en attente
 	REMOTE = "CharacterChoice",
-	-- Attributs du Player, écrits par le serveur : personnage joué, et personnage demandé qui attend (absent sinon)
+	-- Attributs du Player, écrits par le serveur : personnage joué, personnage demandé qui attend (absent sinon), et vrai si cette
+	-- demande est retenue pour la prochaine apparition (absent si elle s'appliquera dès que possible)
 	PLAYED_ATTRIBUTE = "CharacterPlayed",
 	REQUESTED_ATTRIBUTE = "CharacterRequested",
+	HELD_ATTRIBUTE = "CharacterHeld",
 
 	-- Temps de jeu minimal (secondes) entre une apparition et un changement immédiat : pendant qu'un personnage se charge, on ne
 	-- peut pas le toucher. Une demande faite plus tôt attend ce délai, puis elle est jugée

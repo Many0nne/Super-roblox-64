@@ -971,7 +971,8 @@ par `Server.CharacterService`).
 | Situation du joueur | Changement |
 |---|---|
 | Partie disputée (deux combattants qui comptent, ou plus), vie intacte, au sol et libre | tout de suite |
-| Partie disputée, tout autre cas | à la prochaine apparition |
+| Partie disputée, vie intacte, mais en l'air, occupé ou tout juste apparu | dès qu'il est au sol et libre, si sa vie est toujours intacte |
+| Partie disputée, vie entamée | à la prochaine apparition |
 | Seul en jeu (partie pas commencée) | dès qu'il est au sol et libre, même abîmé : il ne se sauve pas d'une chute |
 | Partie finie | tout de suite ; éliminé, à la partie suivante |
 
@@ -981,19 +982,24 @@ par `Server.CharacterService`).
   contre ou esquive en cours, ni objet en vol, le sien (il disparaîtrait) ou celui d'un autre (il serait esquivé).
 - **Au sol** : vu par le serveur au ras d'un bloc depuis `GROUND_SETTLE` (0,1 s).
 - **Rien à gagner** : vies et pourcentage ne changent pas, et l'invulnérabilité de réapparition garde sa fin d'origine. Pendant un
-  chargement on ne peut pas être touché : il faut donc `MIN_TIME_IN_PLAY` (1,5 s) en jeu entre deux changements. Une demande
-  faite plus tôt attend ce délai, puis elle est jugée.
-- **Retenue**, une demande se remplace, ou s'annule en demandant le personnage joué. Répétée ou inconnue, elle est ignorée. Une fois
-  retenue pour la prochaine apparition, redevenir libre ne l'applique pas.
+  chargement on ne peut pas être touché : il faut donc `MIN_TIME_IN_PLAY` (1,5 s) en jeu entre deux changements.
+- **En attente d'un instant** (saut, coup dans le vide, objet en vol, délai de 1,5 s), une demande est rejugée à chaque image
+  serveur : appliquée à la première occasion, ou retenue pour la prochaine apparition au premier coup donné ou reçu. Retenue,
+  redevenir libre ne l'applique plus. Précisé le 2026-12-29 : un clic fait un instant trop tôt ne doit pas
+  attendre toute une vie.
+- Une demande qui attend se remplace, ou s'annule en demandant le personnage joué. Répétée ou inconnue, elle est ignorée.
 - Le choix dure d'une vie et d'une partie à l'autre, tant que le joueur reste connecté ; `Novice` au début.
-- État publié en attributs du `Player` : `CharacterPlayed`, `CharacterRequested` (absent sans demande). Les boutons ne lisent
-  qu'eux.
+- État publié en attributs du `Player` : `CharacterPlayed`, `CharacterRequested` (absent sans demande), `CharacterHeld` (vrai
+  si elle est retenue pour la prochaine apparition).
 
 Interface (`Client.CharacterPicker`) :
 
 - **Place** : à droite dans la barre du haut de Roblox (`ScreenInsets.TopbarSafeInsets`), que le combat, les vies, la liste des
   joueurs et de futurs contrôles tactiles n'occupent pas, encoche comprise. Sans place pour les noms, vignettes seules.
 - **États** : joué, fond et liseré à la couleur du joueur ; demandé, liseré blanc qui bat et horloge ; disponible, éteint.
+- **Explication** : une demande retenue montre 4 s sous son bouton « Prochaine vie », ou « Prochaine partie » si le joueur est
+  éliminé, joue sa dernière vie ou que la partie est finie (`CharacterChoice.delayOf`). Pas dans le bouton : sous le nom il
+  reste 56 points de large, et « Prochaine partie » n'y tiendrait qu'en dessous d'une taille lisible.
 - **Commandes** : clic ou doigt sur un bouton (sur celui déjà demandé : annule) ; manette, `Select` passe au suivant, et revenir sur
   le personnage joué annule. Les boutons ne sont pas sélectionnables et la navigation de Roblox dans l'interface est coupée
   (`GuiNavigationEnabled`) : ouverte par `Select`, elle prendrait la croix et `R2` au combat.

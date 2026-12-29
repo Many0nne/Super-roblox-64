@@ -33,6 +33,8 @@ local CharacterChoice = {}
 CharacterChoice.Phases = table.freeze({ Contested = "Contested", Alone = "Alone", Ended = "Ended" })
 -- Décision : tout de suite, dès que ce sera possible, ou à la prochaine apparition
 CharacterChoice.Verdicts = table.freeze({ Now = "Now", Wait = "Wait", Later = "Later" })
+-- Ce qu'attend une demande retenue : la prochaine vie, ou la prochaine partie
+CharacterChoice.Delays = table.freeze({ NextLife = "NextLife", NextMatch = "NextMatch" })
 -- État d'un bouton
 CharacterChoice.States = table.freeze({ Played = "Played", Requested = "Requested", Available = "Available" })
 
@@ -43,23 +45,22 @@ function CharacterChoice.new(played: string): Choice
 	return { played = played, requested = nil, waiting = false }
 end
 
--- Cette méthode permet de décider du sort d'un changement lorsqu'un joueur le demande. Partie disputée : tout de suite sur une
--- vie intacte, au sol et libre, sinon à la prochaine apparition. Seul en jeu : dès qu'il est au sol et libre, pour ne pas
--- sauver une vie en tombant. Partie finie : tout de suite.
+-- Cette méthode permet de décider du sort d'un changement lorsqu'un joueur le demande. Partie disputée : sur une vie intacte, dès
+-- qu'il est au sol et libre ; entamée, à la prochaine apparition. Seul en jeu : dès qu'il est au sol et libre, pour ne pas sauver
+-- une vie en tombant. Partie finie : tout de suite.
 function CharacterChoice.verdict(situation: Situation): string
-	local contested = situation.phase == Phases.Contested
 	if situation.loading then
 		return Verdicts.Wait
 	elseif not situation.inPlay then
 		return Verdicts.Later
-	elseif contested and (situation.engaged or situation.percent > 0) then
+	elseif situation.phase == Phases.Contested and (situation.engaged or situation.percent > 0) then
 		return Verdicts.Later
 	elseif situation.sinceSpawn < SelectionConfig.MIN_TIME_IN_PLAY then
 		return Verdicts.Wait
 	elseif situation.phase == Phases.Ended or (situation.grounded and situation.occupation == nil) then
 		return Verdicts.Now
 	end
-	return if contested then Verdicts.Later else Verdicts.Wait
+	return Verdicts.Wait
 end
 
 -- Cette méthode permet de juger une demande retenue ou nouvelle lorsque la situation est connue. Retourne le choix mis à
@@ -99,6 +100,14 @@ function CharacterChoice.stateOf(id: string, played: string, requested: string?)
 		return States.Requested
 	end
 	return if id == played then States.Played else States.Available
+end
+
+-- Cette méthode permet de dire ce qu'attend une demande retenue lorsqu'on l'explique au joueur : la prochaine partie s'il n'a
+-- plus de vie, joue sa dernière ou que la partie est finie, sinon la prochaine vie. `inPlay` : son personnage est en jeu ;
+-- entre deux vies, celle qui vient compte encore.
+function CharacterChoice.delayOf(lives: number, inPlay: boolean, ended: boolean): string
+	local left = if inPlay then lives - 1 else lives
+	return if ended or left <= 0 then CharacterChoice.Delays.NextMatch else CharacterChoice.Delays.NextLife
 end
 
 -- Cette méthode permet de donner la demande à envoyer lorsqu'un bouton est cliqué : son personnage, l'annulation s'il est

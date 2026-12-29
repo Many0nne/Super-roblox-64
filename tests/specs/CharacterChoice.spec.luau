@@ -38,8 +38,8 @@ return function(T, Loader)
 			local cases = {
 				{ "abîmé", { percent = 0.1 } },
 				{ "coup ou prise donné ou reçu", { engaged = true } },
-				{ "en l'air", { grounded = false } },
-				{ "occupé", { occupation = "prise" } },
+				{ "tenu, donc entamé", { engaged = true, occupation = "prise" } },
+				{ "entamé et en l'air", { percent = 12, grounded = false } },
 				{ "sorti des limites ou éliminé", { inPlay = false } },
 				{ "éliminé, partie finie", { inPlay = false, phase = Phases.Ended } },
 				{ "touché juste après son apparition", { sinceSpawn = 0, engaged = true } },
@@ -54,6 +54,42 @@ return function(T, Loader)
 				T.expectEqual(later, false, case[1])
 				T.expectEqual(after, choice, case[1])
 				T.expectEqual(Choice.appear(choice).played, "Chud", case[1])
+			end
+		end)
+
+		T.it("sur une vie intacte, attend le sol, la fin du coup, de l'objet ou du délai, puis change", function()
+			local cases = {
+				{ "en l'air", { grounded = false } },
+				{ "coup dans le vide", { occupation = "coup en cours" } },
+				{ "objet en vol", { occupation = "objet en vol" } },
+				{ "bouclier levé", { occupation = "bouclier" } },
+				{ "vient d'apparaître", { sinceSpawn = 0 } },
+			}
+			for _, case in cases do
+				local choice, now = Choice.request(Choice.new("Novice"), "Chud", situation(case[2]))
+				T.expectEqual(now, false, case[1])
+				T.expect(choice.waiting, case[1])
+				-- Rien n'a changé : elle attend toujours
+				local still, again = Choice.settle(choice, situation(case[2]))
+				T.expectEqual(again, false, case[1])
+				T.expect(still.waiting, case[1])
+				local _, applied = Choice.settle(still, situation())
+				T.expect(applied, case[1])
+				-- Premier coup donné ou reçu avant : prochaine vie, même une fois au sol et libre
+				local held, late = Choice.settle(still, situation({ engaged = true, grounded = false }))
+				T.expectEqual(late, false, case[1])
+				T.expectEqual(held.waiting, false, case[1])
+				T.expectEqual(held.requested, "Chud", case[1])
+				local _, never = Choice.settle(held, situation())
+				T.expectEqual(never, false, case[1])
+				-- Tombé dans le vide avant d'avoir touché le sol : la vie est perdue, la demande vaut pour la suivante
+				local fallen, saved = Choice.settle(still, situation({ inPlay = false, grounded = false }))
+				T.expectEqual(saved, false, case[1])
+				T.expectEqual(Choice.appear(fallen).played, "Chud", case[1])
+				-- Annulée pendant l'attente : plus rien
+				local cancelled = Choice.request(still, "Novice", situation(case[2]))
+				local _, ghost = Choice.settle(cancelled, situation())
+				T.expectEqual(ghost, false, case[1])
 			end
 		end)
 
@@ -158,6 +194,16 @@ return function(T, Loader)
 			T.expectEqual(Choice.stateOf("Chud", "Novice", nil), States.Available)
 			T.expectEqual(Choice.stateOf("Chud", "Novice", "Chud"), States.Requested)
 			T.expectEqual(Choice.stateOf("Novice", "Novice", "Chud"), States.Played)
+		end)
+
+		T.it("dit ce qu'attend une demande retenue : la prochaine vie, ou la prochaine partie", function()
+			local Delays = Choice.Delays
+			T.expectEqual(Choice.delayOf(3, true, false), Delays.NextLife)
+			T.expectEqual(Choice.delayOf(2, true, false), Delays.NextLife)
+			T.expectEqual(Choice.delayOf(1, true, false), Delays.NextMatch, "dernière vie")
+			T.expectEqual(Choice.delayOf(1, false, false), Delays.NextLife, "entre deux vies, la dernière arrive")
+			T.expectEqual(Choice.delayOf(0, false, false), Delays.NextMatch, "éliminé")
+			T.expectEqual(Choice.delayOf(3, true, true), Delays.NextMatch, "partie finie")
 		end)
 
 		T.it("un clic demande, annule, ou ne fait rien", function()
