@@ -2,8 +2,8 @@
 -- ensuite comme assets Animation. Usage, depuis la racine du dépôt :
 --   lune run tools/build-animations.luau [jeu]        (Novice par défaut)
 -- Sources des pistes : tools/animations/<jeu>.luau. Sortie : assets/animations/<jeu>/<piste>.rbxm. Le rapport
--- imprimé donne, par piste, l'allonge maximale des jambes et, pour la marche et la course, le recul du pied d'appui
--- (la `groundSpeed` à reporter dans src/shared/Animations/<jeu>.luau). Voir docs/animations.md.
+-- imprimé donne, par piste, l'allonge maximale des jambes et, pour la marche et la course, la cadence, le recul du pied
+-- d'appui et son glissement à la `groundSpeed` du jeu (src/shared/Animations/<jeu>.luau). Voir docs/animations.md.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -68,11 +68,13 @@ for _, clip in set.clips do
 	if expected then
 		local low, high, mean = stanceSpeeds(report)
 		line ..= string.format(
-			"\n           recul du pied posé %.2f à %.2f studs/s (moyenne %.2f), groundSpeed %.2f",
+			"\n           %.1f pas/s à %.2f studs/s, recul du pied posé %.2f à %.2f (moyenne %.2f), glissement %.0f %%",
+			2 / clip.length,
+			expected,
 			low,
 			high,
 			mean,
-			expected
+			(1 - mean / expected) * 100
 		)
 	end
 	print(line)

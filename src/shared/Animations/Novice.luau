@@ -6,8 +6,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Animations.Types)
 
--- Départ de course : grand écart buste penché, posé presque sans fondu et tenu 0,15 s, puis relâché vers le cycle
-local RUN_START: Types.Lead = { clip = "RunStart", duration = 0.15, fade = 0.025, release = 0.08 }
+-- Départ de course : le buste plonge, posé presque sans fondu, puis la poussée mène au cycle ; il dure autant que le
+-- départ de course de la simulation (dashTicks, 14 ticks)
+local RUN_START: Types.Lead = { clip = "RunStart", duration = 0.233, fade = 0.025, release = 0.06 }
 
 local Novice: Types.AnimationSet = {
 	fade = 0.1,
@@ -17,16 +18,20 @@ local Novice: Types.AnimationSet = {
 	maxRate = 3,
 
 	clips = {
-		-- Garde qui rebondit sur les jambes, pieds immobiles (boucle de 0,9 s)
+		-- Garde qui rebondit sur les jambes, pieds immobiles (boucle de 0,83 s)
 		Idle = { id = "rbxassetid://72335461167234" },
-		-- Vitesses au sol : le pied posé recule à vitesse constante pendant tout l'appui (cinématique inverse), à la
-		-- vitesse donnée par l'outil de fabrication. Les deux cycles posent le pied gauche au début du cycle.
-		Walk = { id = "rbxassetid://88299192466995", groundSpeed = 8.5, cycle = "Stride" },
-		Run = { id = "rbxassetid://80592496224332", groundSpeed = 24, cycle = "Stride" },
+		-- Vitesses au sol : celles de la marche et de la course du personnage, où les cycles sont lus à vitesse 1 (3,75 et
+		-- 4,8 pas par seconde). En course le pied posé ne glisse pas ; en marche il glisse, pour ne pas emballer les
+		-- jambes (docs/animations.md, « Cadence des jambes »). Les deux cycles posent le pied gauche au début du cycle.
+		Walk = { id = "rbxassetid://88299192466995", groundSpeed = 18.77, cycle = "Stride" },
+		Run = { id = "rbxassetid://80592496224332", groundSpeed = 34.41, cycle = "Stride" },
 		Skid = { id = "rbxassetid://138730040869308" },
 		JumpSquat = { id = "rbxassetid://75331000612261" },
 		Jump = { id = "rbxassetid://107438684375104" },
 		AirJump = { id = "rbxassetid://84099934557069" },
+		-- Sauts arrière : identifiants provisoires (ceux des sauts avant), en attendant leur publication
+		JumpBack = { id = "rbxassetid://107438684375104" },
+		AirJumpBack = { id = "rbxassetid://84099934557069" },
 		Fall = { id = "rbxassetid://140175793445898" },
 		FastFall = { id = "rbxassetid://111754744244613" },
 		Land = { id = "rbxassetid://93449857075934" },
@@ -37,13 +42,14 @@ local Novice: Types.AnimationSet = {
 	},
 
 	states = {
-		-- Après un freinage ou une réception, une remontée (rebond au-delà de la garde) précède la garde
+		-- Après un freinage ou une réception, une remontée (rebond au-delà de la garde) précède la garde ; celle du
+		-- freinage tient d'abord sa pose, le temps que la glisse finisse
 		Idle = {
 			clip = "Idle",
 			fade = 0.15,
 			leads = {
-				Skid = { clip = "SkidRecover", duration = 0.14, fade = 0.03, release = 0.1 },
-				Land = { clip = "LandRecover", duration = 0.14, fade = 0.03, release = 0.1 },
+				Skid = { clip = "SkidRecover", duration = 0.283, fade = 0.03, release = 0.1 },
+				Land = { clip = "LandRecover", duration = 0.15, fade = 0.03, release = 0.1 },
 			},
 		},
 		Walk = { clip = "Walk" },
@@ -54,16 +60,17 @@ local Novice: Types.AnimationSet = {
 			minRate = 0.75,
 			leads = { Idle = RUN_START, Walk = RUN_START, Land = RUN_START, Skid = RUN_START },
 		},
-		-- Freinage et demi-tour : pied avant planté, buste en arrière, atteint en 0,03 s et tenu (l'état dure 5 à
-		-- 7 images)
+		-- Freinage et demi-tour : assis sur la jambe arrière, talon planté, atteint en 0,03 s et tenu (l'état dure 3 ticks
+		-- au demi-tour, 10 au freinage)
 		Skid = { clip = "Skid", fade = 0.02 },
 		-- Préparation : accroupi bras en arrière ; le saut repart toujours du début
 		JumpSquat = { clip = "JumpSquat", fade = 0.03, restart = true },
-		Jump = { clip = "Jump", fade = 0.05 },
-		-- Salto avant groupé, puis ouverture en ciseaux
-		AirJump = { clip = "AirJump", fade = 0.05, restart = true },
+		-- Vers l'avant ou sur place, une pose tenue ; dos au regard, un tour vers l'arrière
+		Jump = { clip = "Jump", backClip = "JumpBack", fade = 0.05 },
+		-- Salto avant groupé, ou salto arrière jambes tendues
+		AirJump = { clip = "AirJump", backClip = "AirJumpBack", fade = 0.05, restart = true },
 		Fall = { clip = "Fall", fade = 0.2 },
-		-- Corps gainé, bras plaqués en arrière : se distingue de la chute bras levés
+		-- Corps gainé, bras plaqués en arrière : se distingue de la chute bras écartés
 		FastFall = { clip = "FastFall", fade = 0.08 },
 		-- Impact recroquevillé, posé à la première image : l'état ne dure que 4 ticks
 		Land = { clip = "Land", fade = 0 },

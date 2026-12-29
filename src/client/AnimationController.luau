@@ -22,7 +22,8 @@ local PRIORITY = Enum.AnimationPriority[AnimationConfig.TRACK_PRIORITY]
 
 -- Personnage en cours d'animation : ses pistes chargées (par nom de piste du jeu d'animations), la piste en cours,
 -- l'état du mouvement à l'image précédente, l'état d'où il venait et l'heure (os.clock) d'entrée dans l'état en cours
--- (pistes d'entrée), la vitesse de lecture, et si la piste est figée sur sa dernière pose.
+-- (pistes d'entrée), s'il y est entré dos à son regard (variante arrière), la vitesse de lecture, et si la piste est
+-- figée sur sa dernière pose.
 type Session = {
 	model: Model,
 	root: BasePart,
@@ -32,6 +33,7 @@ type Session = {
 	state: string?,
 	from: string?,
 	since: number,
+	backward: boolean,
 	rate: number,
 	held: boolean,
 }
@@ -67,6 +69,7 @@ local function beginSession(model: Model, set: AnimationTypes.AnimationSet): Ses
 		state = nil,
 		from = nil,
 		since = os.clock(),
+		backward = false,
 		rate = 1,
 		held = false,
 	}
@@ -130,17 +133,27 @@ local function update(session: Session)
 	if typeof(stateName) ~= "string" then
 		return
 	end
+	-- Vitesse de la simulation, posée sur la racine par MovementController juste avant dans la même image
+	local velocityX = session.root.AssemblyLinearVelocity.X
 	local entered = stateName ~= session.state
 	if entered then
 		session.from = session.state
 		session.since = os.clock()
+		local facing = session.model:GetAttribute(MovementConfig.FACING_ATTRIBUTE)
+		session.backward = typeof(facing) == "number" and AnimationPlayback.isBackward(velocityX, facing)
 	end
 	session.state = stateName
-	-- Vitesse de la simulation, posée sur la racine par MovementController juste avant dans la même image
-	local groundSpeed = math.abs(session.root.AssemblyLinearVelocity.X)
 	local elapsed = os.clock() - session.since
-	local step =
-		AnimationPlayback.next(session.set, session.playing, stateName, groundSpeed, entered, session.from, elapsed)
+	local step = AnimationPlayback.next(
+		session.set,
+		session.playing,
+		stateName,
+		math.abs(velocityX),
+		entered,
+		session.from,
+		elapsed,
+		session.backward
+	)
 	if not step then
 		return
 	end

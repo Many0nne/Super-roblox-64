@@ -6,8 +6,9 @@
 export type Clip = {
 	-- Identifiant de l'asset, "rbxassetid://…"
 	id: string,
-	-- Vitesse au sol (studs/s) à laquelle le pied d'appui ne glisse pas quand la piste est lue à vitesse 1. Présente :
-	-- la vitesse de lecture suit la vitesse réelle du personnage. Absente : piste sans déplacement.
+	-- Vitesse au sol (studs/s) à laquelle la piste est lue à vitesse 1. Présente : la vitesse de lecture suit la
+	-- vitesse réelle du personnage. Égale au recul du pied d'appui, les pieds ne glissent pas ; plus haute, ils
+	-- glissent mais les jambes tournent moins vite. Absente : piste sans déplacement.
 	groundSpeed: number?,
 	-- Famille de cycles en phase (même pied au même instant du cycle) : passer d'une piste à une autre de la même
 	-- famille reprend le cycle là où il en était, au lieu de repartir du début
@@ -32,6 +33,10 @@ export type Lead = {
 export type StateAnimation = {
 	-- Nom de la piste (clé de `clips`)
 	clip: string,
+	-- Variante arrière : piste jouée à la place de `clip` quand le combattant entre dans l'état en se déplaçant dos à
+	-- son regard (saut arrière). Le sens est lu à l'entrée et gardé tant que l'état dure. Absente : `clip` dans les
+	-- deux sens
+	backClip: string?,
 	-- Durée (secondes) du fondu vers cette piste ; par défaut celle du jeu
 	fade: number?,
 	-- Vitesse de lecture des pistes sans `groundSpeed` ; 1 par défaut

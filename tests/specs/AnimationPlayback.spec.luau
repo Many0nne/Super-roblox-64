@@ -26,8 +26,8 @@ return function(T, Loader)
 	local DOWN = { moveX = 0, run = false, jump = false, down = true }
 
 	-- État d'origine et ticks passés dans l'état en cours, suivis comme Client.AnimationController le fait (pistes
-	-- d'entrée) ; remis à zéro par `standing`
-	local scenario = { from = nil :: string?, ticks = 0 }
+	-- d'entrée), et s'il y est entré dos à son regard (variante arrière) ; remis à zéro par `standing`
+	local scenario = { from = nil :: string?, ticks = 0, backward = false }
 
 	-- Cette méthode permet de rejouer un scénario de mouvement en suivant l'animation choisie à chaque tick lorsqu'un
 	-- test vérifie un enchaînement ; `onTick` reçoit l'état du mouvement et ce que la logique demande de jouer.
@@ -40,6 +40,7 @@ return function(T, Loader)
 			if entered then
 				scenario.from = previousName
 				scenario.ticks = 0
+				scenario.backward = AnimationPlayback.isBackward(state.vx, state.facing)
 			end
 			scenario.ticks += 1
 			local step = AnimationPlayback.next(
@@ -49,7 +50,8 @@ return function(T, Loader)
 				state.vx,
 				entered,
 				scenario.from,
-				(scenario.ticks - 1) * MovementConfig.TICK_DURATION
+				(scenario.ticks - 1) * MovementConfig.TICK_DURATION,
+				scenario.backward
 			)
 			if step then
 				playing = step.clip
@@ -65,6 +67,7 @@ return function(T, Loader)
 	local function standing(x: number)
 		scenario.from = nil
 		scenario.ticks = 0
+		scenario.backward = false
 		return Movement.step(Movement.newState(x, 0, 1, STATS, STAGE), NEUTRAL, STATS, STAGE)
 	end
 
@@ -132,21 +135,25 @@ return function(T, Loader)
 	end)
 
 	T.describe("AnimationPlayback.rate", function()
-		T.it("lit la marche et la course à la vitesse du personnage : le pied d'appui ne glisse pas", function()
-			for clipName, speed in { Walk = STATS.walkSpeed, Run = STATS.runSpeed } do
-				local clip = SET.clips[clipName]
-				local rate = AnimationPlayback.rate(SET, clip, SET.states[clipName], speed)
-				-- Recul du pied d'appui à cette vitesse de lecture, comparé à la vitesse au sol
-				T.expectNear(rate * clip.groundSpeed, speed, 1e-9, clipName)
-				T.expect(rate > SET.minRate and rate < SET.maxRate, clipName .. " : vitesse de lecture bornée")
+		T.it(
+			"lit la marche et la course à vitesse 1 quand le personnage est à sa vitesse de marche ou de course",
+			function()
+				for clipName, speed in { Walk = STATS.walkSpeed, Run = STATS.runSpeed } do
+					local clip = SET.clips[clipName]
+					local rate = AnimationPlayback.rate(SET, clip, SET.states[clipName], speed)
+					-- Cadence voulue (docs/animations.md, « Cadence des jambes ») : changer une vitesse du personnage sans
+					-- reprendre la piste la ferait dériver
+					T.expectNear(rate, 1, 0.01, clipName)
+					T.expect(rate > SET.minRate and rate < SET.maxRate, clipName .. " : vitesse de lecture bornée")
+				end
 			end
-		end)
+		)
 
 		T.it("suit la vitesse quel que soit le sens du déplacement", function()
 			local clip = SET.clips.Run
-			local forward = AnimationPlayback.rate(SET, clip, SET.states.Run, 20)
-			T.expectNear(AnimationPlayback.rate(SET, clip, SET.states.Run, -20), forward)
-			T.expectNear(forward, 20 / clip.groundSpeed)
+			local forward = AnimationPlayback.rate(SET, clip, SET.states.Run, 30)
+			T.expectNear(AnimationPlayback.rate(SET, clip, SET.states.Run, -30), forward)
+			T.expectNear(forward, 30 / clip.groundSpeed)
 		end)
 
 		T.it("borne la vitesse de lecture à l'arrêt et aux très grandes vitesses", function()
@@ -376,6 +383,114 @@ return function(T, Loader)
 			end
 		)
 	end)
+	T.describe("AnimationPlayback, variante arrière", function()
+		local SYNTHETIC = {
+			fade = 0.1,
+			minRate = 0.4,
+			maxRate = 3,
+			clips = {
+				Rest = { id = "rbxassetid://1" },
+				Hop = { id = "rbxassetid://2" },
+				HopBack = { id = "rbxassetid://3" },
+				Start = { id = "rbxassetid://4" },
+			},
+			states = {
+				Idle = { clip = "Rest" },
+				Jump = {
+					clip = "Hop",
+					backClip = "HopBack",
+					fade = 0.05,
+					restart = true,
+					leads = { Walk = { clip = "Start", duration = 0.1 } },
+				},
+			},
+		}
+
+		T.it("reconnaît un déplacement dos au regard, dans les deux sens, pas un résidu de vitesse", function()
+			T.expectEqual(AnimationPlayback.isBackward(-20, 1), true)
+			T.expectEqual(AnimationPlayback.isBackward(20, -1), true)
+			T.expectEqual(AnimationPlayback.isBackward(20, 1), false)
+			T.expectEqual(AnimationPlayback.isBackward(-20, -1), false)
+			T.expectEqual(AnimationPlayback.isBackward(0, 1), false)
+			T.expectEqual(AnimationPlayback.isBackward(-0.5, 1), false)
+		end)
+
+		T.it("joue la variante arrière avec les réglages de l'état, et la garde tant qu'il dure", function()
+			local step = AnimationPlayback.next(SYNTHETIC, "Rest", "Jump", 20, true, "Idle", 0, true)
+			T.expectEqual(step.clip, "HopBack")
+			T.expectEqual(step.switch, true)
+			T.expectEqual(step.fade, 0.05)
+			T.expectEqual(
+				AnimationPlayback.next(SYNTHETIC, "HopBack", "Jump", 20, false, "Idle", 0.2, true).switch,
+				false
+			)
+			-- Un second saut arrière pendant que la piste joue encore la relance
+			T.expectEqual(AnimationPlayback.next(SYNTHETIC, "HopBack", "Jump", 20, true, "Jump", 0, true).restart, true)
+			T.expectEqual(AnimationPlayback.next(SYNTHETIC, "Rest", "Jump", 20, true, "Idle", 0, false).clip, "Hop")
+			T.expectEqual(AnimationPlayback.next(SYNTHETIC, "Rest", "Jump", 20, true, "Idle", 0).clip, "Hop")
+		end)
+
+		T.it("laisse la piste d'entrée passer avant la variante", function()
+			T.expectEqual(AnimationPlayback.next(SYNTHETIC, "Rest", "Jump", 20, true, "Walk", 0, true).clip, "Start")
+			T.expectEqual(
+				AnimationPlayback.next(SYNTHETIC, "Start", "Jump", 20, false, "Walk", 0.2, true).clip,
+				"HopBack"
+			)
+		end)
+
+		T.it("ne change rien pour un jeu sans variante", function()
+			for stateName, entry in DEFAULT.states do
+				T.expectEqual(entry.backClip, nil)
+				local forward = AnimationPlayback.next(DEFAULT, nil, stateName, 12, true, "Idle", 0, false)
+				local back = AnimationPlayback.next(DEFAULT, nil, stateName, 12, true, "Idle", 0, true)
+				for key, value in forward do
+					T.expectEqual(back[key], value, stateName .. "." .. key)
+				end
+			end
+		end)
+
+		T.it("signale une variante arrière inconnue", function()
+			local broken = table.clone(SYNTHETIC)
+			broken.states = { Jump = { clip = "Hop", backClip = "Absente" } }
+			local problems = table.concat(AnimationPlayback.validate(broken, { Jump = "Jump" }), " ; ")
+			T.expect(string.find(problems, "état Jump : variante arrière inconnue Absente", 1, true), problems)
+		end)
+
+		-- Cette méthode permet de relever les pistes jouées par état lorsqu'un scénario enchaîne un saut puis un saut en
+		-- l'air avec une direction tenue (`moveX`, le personnage regarde vers +X).
+		local function jumpClips(moveX: number)
+			local seen = {}
+			local function note(current, step)
+				seen[current.name] = seen[current.name] or {}
+				seen[current.name][step.clip] = true
+			end
+			local hold = { moveX = moveX, run = true, jump = true, down = false }
+			local release = { moveX = moveX, run = true, jump = false, down = false }
+			local state, playing = play(standing(0), nil, hold, 20, note)
+			state, playing = play(state, playing, release, 2, note)
+			play(state, playing, hold, 20, note)
+			return seen
+		end
+
+		T.it(
+			"donne au premier personnage ses sauts arrière, au sol et en l'air, sans mélange avec les sauts avant",
+			function()
+				local back = jumpClips(-1)
+				T.expect(back.Jump.JumpBack, "saut arrière au sol")
+				T.expectEqual(back.Jump.Jump, nil)
+				T.expect(back.AirJump.AirJumpBack, "saut arrière en l'air")
+				T.expectEqual(back.AirJump.AirJump, nil)
+				for _, moveX in { 0, 1 } do
+					local forward = jumpClips(moveX)
+					T.expect(forward.Jump.Jump, "saut avant ou sur place")
+					T.expectEqual(forward.Jump.JumpBack, nil)
+					T.expect(forward.AirJump.AirJump, "saut en l'air avant ou sur place")
+					T.expectEqual(forward.AirJump.AirJumpBack, nil)
+				end
+			end
+		)
+	end)
+
 	T.describe("AnimationPlayback, pistes d'entrée", function()
 		local LEAD = { clip = "Start", duration = 0.15, fade = 0.02, release = 0.08 }
 		local SYNTHETIC = {

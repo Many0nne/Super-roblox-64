@@ -30,30 +30,36 @@ serveur et aux autres joueurs.
 
 ## Correspondance état → piste (`Novice`)
 
-| État | Piste (asset) | Fondu | Vitesse de lecture | Pose |
+Pistes refaites le 2026-12-29 (lot 1, déplacements) d'après 12 personnages de référence, tempérament équilibré. Les
+identifiants du jeu sont ceux des **anciennes** pistes tant que les nouvelles ne sont pas publiées ; `JumpBack` et
+`AirJumpBack` empruntent d'ici là ceux des sauts avant.
+
+| État | Piste | Fondu | Vitesse de lecture | Pose |
 |---|---|---|---|---|
-| `Idle` | `Idle` (72335461167234), boucle 0,9 s | 0,15 s | 1 | Garde : pied gauche devant, pied arrière sur la pointe, poings hauts, léger rebond |
-| `Walk` | `Walk` (88299192466995), boucle 0,4 s | 0,1 s | vitesse au sol / 8,5 | Marche fléchie, bras qui balancent |
-| `Run` | `Run` (80592496224332), boucle 0,417 s | 0,1 s | vitesse au sol / 24, au moins 0,75 | Buste penché à 27°, regard horizontal, talon chassé, genou haut, coudes à 35° |
-| `Skid` | `Skid` (138730040869308) | 0,02 s | 1 | Pied avant planté, buste à 30° en arrière, atteint en 0,03 s et tenu ; la tête part en arrière avec retard |
-| `JumpSquat` | `JumpSquat` (75331000612261), relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière |
-| `Jump` | `Jump` (107438684375104) | 0,05 s | 1 | Détente bras au ciel, puis en 0,07 s genou gauche haut et jambe droite tendue, tenu |
-| `AirJump` | `AirJump` (84099934557069), relancée | 0,05 s | 1 | Salto avant groupé (un tour en 0,33 s), ouverture en ciseaux |
-| `Fall` | `Fall` (140175793445898), boucle 0,6 s | 0,2 s | 1 | Bras levés et écartés, jambe gauche repliée |
-| `FastFall` | `FastFall` (111754744244613), boucle 0,3 s | 0,08 s | 1 | Corps gainé, bras plaqués en arrière, pointes tendues |
-| `Land` | `Land` (93449857075934) | 0 | 1 | Impact recroquevillé vers l'avant, posé à la première image ; la tête plonge avec retard |
+| `Idle` | `Idle`, boucle 0,83 s | 0,15 s | 1 | Garde : poing gauche devant, coude droit tiré derrière, rebond de 0,16 stud, tête et bras en retard |
+| `Walk` | `Walk`, boucle 0,53 s | 0,1 s | vitesse au sol / 18,77 | Buste à 13°, haut quand les pieds s'écartent, bas quand ils se croisent (0,3 stud) |
+| `Run` | `Run`, boucle 0,417 s | 0,1 s | vitesse au sol / 34,41, au moins 0,75 | Buste à 32°, grand écart en l'air, appui écrasé, rebond de 0,55 stud, épaules en torsion |
+| `Skid` | `Skid` | 0,02 s | 1 | Assis sur la jambe arrière, jambe gauche tendue talon planté, bras écartés ; atteint en 2 images et tenu |
+| `JumpSquat` | `JumpSquat`, relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière (proche de l'ancienne) |
+| `Jump` | `Jump` | 0,05 s | 1 | Poing gauche levé, genou droit haut, membres opposés derrière ; tenu 21 images, puis déplié jusqu'à la pose de chute |
+| `Jump`, dos au regard | `JumpBack` | 0,05 s | 1 | Un tour vers l'arrière en 23 images, corps long et cambré, bras au-dessus de la tête |
+| `AirJump` | `AirJump`, relancée | 0,05 s | 1 | Salto avant groupé (un tour en 21 images) |
+| `AirJump`, dos au regard | `AirJumpBack`, relancée | 0,05 s | 1 | Salto arrière, jambes tendues en ciseaux |
+| `Fall` | `Fall`, boucle 0,27 s | 0,2 s | 1 | Bras à l'horizontale devant et derrière, regard vers le sol ; presque figé, seul le bras droit bat |
+| `FastFall` | `FastFall`, boucle 0,3 s | 0,08 s | 1 | Corps gainé, bras plaqués en arrière, pointes tendues (inchangée : aucun équivalent dans la référence) |
+| `Land` | `Land` | 0 | 1 | Plié en deux, main droite au sol, bras gauche en l'air ; la tête pique plus que le buste |
 
 Pistes d'entrée (`leads`) : jouées à la place de la piste de l'état pendant ses premiers instants, selon l'état
 d'origine.
 
-| État | Depuis | Piste (asset) | Durée | Fondu d'entrée, de relâche | Pose |
+| État | Depuis | Piste | Durée | Fondu d'entrée, de relâche | Pose |
 |---|---|---|---|---|---|
-| `Run` | `Idle`, `Walk`, `Land`, `Skid` | `RunStart` (100352530008799) | 0,15 s | 0,025 s, 0,08 s | Buste penché à 37°, bassin bas, grand écart, bras presque tendus en opposition |
-| `Idle` | `Skid` | `SkidRecover` (87153506443006) | 0,14 s | 0,03 s, 0,1 s | Le buste repart vers l'avant au-delà de la garde, le pied avant se replace |
-| `Idle` | `Land` | `LandRecover` (133330024994507) | 0,14 s | 0,03 s, 0,1 s | Le corps se redresse un peu au-delà de la garde, puis s'y pose |
+| `Run` | `Idle`, `Walk`, `Land`, `Skid` | `RunStart` | 0,233 s (les 14 ticks du départ) | 0,025 s, 0,06 s | Buste à 58° dès la 2e image, bassin au plus bas, puis poussée étirée en diagonale |
+| `Idle` | `Skid` | `SkidRecover` | 0,283 s | 0,03 s, 0,1 s | Tient le freinage tant que le personnage glisse (13 ticks), puis se relève au-delà de la garde |
+| `Idle` | `Land` | `LandRecover` | 0,15 s | 0,03 s, 0,1 s | Le corps dépasse la garde vers le haut, puis s'y pose |
 
-Le demi-tour (`Run` → `Skid` → `Run`) finit donc sur le départ de course ; la réception se lit environ 0,23 s
-(`Land` 4 ticks, puis la remontée).
+Le freinage complet se lit en 27 images (23 dans la référence), la réception en 13 (8). Au demi-tour, l'état `Skid` ne
+dure que 3 ticks (il cesse sous la vitesse de marche) : la pose de freinage s'y voit à peine.
 
 Les états de combat gardent la même correspondance que dans `DefaultR15` (tableau ci-dessous) : la piste de fond est
 la garde, la chute ou le saut du jeu `Novice`. Les tests vérifient que chaque état de déplacement du premier
@@ -84,12 +90,19 @@ pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articula
   pistes en phase entre elles.
 - **Un état (`states`)** : `clip`, `fade`, `rate` ; `keepCycle` (la piste en cours continue si elle est de la même
   famille de cycles que `clip`) ; `restart` (entrer dans l'état relance la piste même si elle joue déjà) ; `leads`
-  (pistes d'entrée par état d'origine : `clip`, `duration`, `fade`, `release`) ; `fadeFrom` (fondu vers la piste de
+  (pistes d'entrée par état d'origine : `clip`, `duration`, `fade`, `release`) ; `backClip` (variante arrière,
+  ci-dessous) ; `fadeFrom` (fondu vers la piste de
   l'état selon l'état d'origine) ; `minRate` (vitesse de lecture minimale propre à l'état).
 - **Transitions :** `Client.AnimationController` retient l'état d'où vient le personnage et l'heure d'entrée dans
   l'état en cours, et les passe à `AnimationPlayback.next` (`from`, `elapsed`). Tant que `elapsed` est sous la
   `duration` d'une piste d'entrée, elle joue (vitesse 1) ; ensuite la piste de l'état prend le relais avec le fondu
   `release`. Le moteur ne connaît aucun état par son nom : tout est dans le jeu d'animations.
+- **Variante arrière (`backClip`, issue #67) :** piste jouée à la place de `clip` quand le combattant entre dans l'état
+  en se déplaçant dos à son regard, à au moins `AnimationConfig.BACKWARD_SPEED`. Le sens est lu à l'entrée
+  (`AnimationPlayback.isBackward`) et gardé tant que l'état dure : dériver ensuite dans l'autre sens ne change pas la
+  piste. Un saut sur place prend `clip`. Un jeu sans `backClip` joue la même piste dans les deux sens. Une piste qui
+  tourne doit finir son tour avant la fin la plus précoce de l'état (24 ticks de montée pour un saut court), sinon le
+  fondu vers la chute la déroule à l'envers.
 - Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`),
   sauf si l'état d'arrivée porte `restart` (`JumpSquat` : un nouveau saut repart toujours du début).
 - `AnimationPlayback.validate` liste les incohérences d'un jeu ; un test vérifie que chaque état de
@@ -126,8 +139,8 @@ Application dans le jeu `Novice` :
   dérive de 2 à 3° pour qu'elle ne paraisse pas figée (freinage, réception, saut, départ de course) ;
 - relâche par une piste d'entrée de l'état suivant (`RunStart`, `SkidRecover`, `LandRecover`) qui passe au-delà de la
   pose d'arrivée avant de s'y poser, plutôt que par un long fondu ;
-- mouvement secondaire de la tête : elle suit avec 1 à 2 images de retard (−6° au freinage, plongée de 8° à la
-  réception), puis revient en 0,1 s.
+- mouvement secondaire de la tête : elle suit avec 1 à 2 images de retard (12° en arrière au freinage, plongée de 12° de
+  plus à la réception), puis revient en 0,1 s.
 
 ## Référence d'animation
 
@@ -152,11 +165,28 @@ Ce qu'il apprend :
 | Repos | boucle de 50 images |
 | Saut | piste **différente vers l'avant et vers l'arrière**, au sol comme en l'air (40 et 100 images ; 60 et 90 en l'air) |
 
-- **Saut selon la trajectoire :** apprécié par l'utilisateur, absent de notre moteur, où tous les sauts jouent la même
-  piste. À prévoir dans le format d'un jeu d'animations.
+- **Saut selon la trajectoire :** apprécié par l'utilisateur, repris par `backClip`.
 - **Cadence des jambes :** caler la vitesse de lecture sur la vitesse au sol supprime le glissement mais emballe les
-  jambes. À 34,4 studs/s, la course de `Novice` fait 6,9 pas par seconde ; un modèle à petites foulées montait à 14 et
-  faussait tout jugement sur la vitesse. Le glissement se voit moins qu'une cadence trop haute.
+  jambes. À 34,4 studs/s, la première course de `Novice` faisait 6,9 pas par seconde ; un modèle à petites foulées montait
+  à 14 et faussait tout jugement sur la vitesse. Le glissement se voit moins qu'une cadence trop haute. Raccourcir l'appui
+  règle les deux à la fois en course : 3 images au sol entre deux longs envols, 4,8 pas par seconde et pied qui ne glisse
+  pas. En marche l'appui doit rester long, le glissement est donc accepté.
+
+### Ce que les 12 ont en commun en déplacement
+
+Relevé image par image des 14 pistes de déplacement des 12 personnages (2026-12-29), médianes ; détail, planches et exceptions
+sur le poste dans `references/novice/releve-deplacements.md`.
+
+| Point | Médiane | Repris dans `Novice` |
+|---|---|---|
+| Course : buste, rebond du bassin | 31°, 9 % de la hauteur | 32°, 11 % |
+| Départ de course : buste | 58°, dont 43° dès l'image 2 | 58° à l'image 2 |
+| Réception : sommet au plus bas | 55 % de la hauteur, à l'image 2 | à l'image 1 |
+| Réception : tête, buste | 69°, 42° | 92°, 50° |
+| Saut avant | aucune rotation chez 8 sur 12, buste à −13°, tenu environ la moitié de la piste | tenu 21 images sur 34 |
+| Saut arrière au sol | rotation vers l'arrière chez 9 sur 12 | un tour |
+| Saut en l'air | rotation chez 9 sur 11 vers l'avant, 9 sur 12 vers l'arrière ; un seul tourne à l'envers | un tour, dans le sens du déplacement |
+| Chute | boucle de 8 images, buste 11°, tête 24° | 16 images, 9° et 24° |
 
 ### Les 12 personnages du jeu de référence
 
@@ -181,9 +211,15 @@ de `tools/animations/Builder.luau`.
 - **Pieds au sol en cinématique inverse :** les pistes au sol (`legs = "ik"`) donnent la position de chaque cheville
   (avance, hauteur du point le plus bas du pied, inclinaison du pied) ; hanche, genou et cheville en découlent, avec
   les longueurs du rig relevées dans Studio (`tools/animations/Rig.luau`). Un pied posé reste immobile quand le bassin
-  rebondit (repos, réception), et recule à vitesse constante pendant tout l'appui en marche et en course : la
-  `groundSpeed` vaut exactement avance pendant l'appui / durée de l'appui, et l'outil l'imprime.
+  rebondit (repos, réception), et recule à vitesse constante pendant tout l'appui en marche et en course. L'outil imprime
+  ce recul, la cadence et le glissement à la `groundSpeed` du jeu.
 - **Allonge :** l'outil échoue si une cheville est hors d'atteinte (jambe tendue à plus de 99,9 %).
+- **Voir sans Studio :** trois outils à la suite, à relancer après chaque retouche (seules les poses nouvelles sont
+  rendues). `tools/preview-animations.luau` exporte les pistes, les poses provisoires de combat sur leur fond, et un
+  enchaînement joué par la vraie simulation, le vrai choix de piste et les fondus ; `tools/blender/preview_novice.py` rend
+  le R15 en blocs de profil ; `tools/preview-montage.py` monte planches, silhouettes et vidéos avant / après. Pour
+  comparer, exporter aussi l'ancienne version, tirée de `git show` dans un dossier à part (sources et jeu). Donner à
+  Blender des chemins absolus : il résout un chemin relatif depuis la racine du disque.
 - **Publier :** `open_cloud_invoke` du MCP Studio, `POST /assets/v1/assets` (`assetType` `Animation`, fichier `.rbxm`
   en `model/x-rbxm`, créateur = propriétaire de l'expérience), puis lire l'opération pour l'id. Il faut les scopes
   `asset:read` et `asset:write`, et le dossier du fichier dans les dossiers d'envoi approuvés (Assistant Settings →
@@ -196,34 +232,39 @@ de `tools/animations/Builder.luau`.
 
 ## Vitesse de lecture et glissement des pieds
 
-Une piste de déplacement porte `groundSpeed` : la vitesse au sol (studs/s) à laquelle le pied d'appui ne glisse pas
-quand la piste est lue à vitesse 1. La vitesse de lecture vaut `vitesse au sol / groundSpeed`, bornée par `minRate` et
+Une piste de déplacement porte `groundSpeed` : la vitesse au sol (studs/s) à laquelle elle est lue à vitesse 1. Égale au
+recul du pied d'appui, les pieds ne glissent pas ; plus haute, ils glissent et les jambes tournent moins vite. La vitesse
+de lecture vaut `vitesse au sol / groundSpeed`, bornée par `minRate` et
 `maxRate` du jeu (0,4 à 3) : à l'arrêt contre un mur ou avec un stick à peine incliné, les jambes bougent au ralenti
 au lieu de se figer.
 
-`groundSpeed` est le recul du pied d'appui **au milieu de l'appui** (pied à l'aplomb du corps), là où un glissement se
-voit le plus. Sur les pistes par défaut, le pied recule moins vite au posé et au lever : aucune vitesse de lecture
+Le recul du pied d'appui se mesure **au milieu de l'appui** (pied à l'aplomb du corps), là où un glissement se voit le
+plus. Sur les pistes par défaut, le pied recule moins vite au posé et au lever : aucune vitesse de lecture
 n'annule le glissement sur tout l'appui.
 
 | Piste | Durée du cycle | Recul du pied au milieu de l'appui, lecture à 1 | Lecture à la vitesse du personnage |
 |---|---|---|---|
 | `DefaultR15` `Walk` | 0,625 s | 6,2 studs/s (3,9 studs par cycle) | 10 studs/s : × 1,61, 5,2 pas par seconde |
 | `DefaultR15` `Run` | 0,625 s | 11,3 studs/s (7,1 studs par cycle) | 24 studs/s : × 2,12, 6,8 pas par seconde |
-| `Novice` `Walk` | 0,4 s | 8,5 studs/s (3,4 studs par cycle, appui la moitié du cycle) | 10 studs/s : × 1,18, 5,9 pas par seconde |
-| `Novice` `Run` | 0,417 s | 24 studs/s (10 studs par cycle, appui 18 % du cycle) | 24 studs/s : × 1, 4,8 pas par seconde |
+| `Novice` `Walk` avant le 2026-12-29 | 0,4 s | 8,5 studs/s (appui la moitié du cycle) | 18,77 studs/s : × 2,21, 11 pas par seconde, glissement 0 % |
+| `Novice` `Run` avant le 2026-12-29 | 0,417 s | 24 studs/s (appui 18 % du cycle) | 34,41 studs/s : × 1,43, 6,9 pas par seconde, glissement 0 % |
+| `Novice` `Walk` | 0,533 s | 9,4 studs/s (appui 36 % du cycle) | 18,77 studs/s : × 1, 3,75 pas par seconde, glissement 50 % |
+| `Novice` `Run` | 0,417 s | 34,4 studs/s (appui 13 % du cycle, 3 images) | 34,41 studs/s : × 1, 4,8 pas par seconde, glissement 0 % |
+
+Les quatre lignes `Novice` sont calculées par `tools/build-animations.luau` et les vitesses du personnage ; les deux
+dernières restent à mesurer en jeu.
 
 Dans chaque jeu, les deux cycles posent le même pied au même instant (`DefaultR15` : pied gauche à 0,125 s ;
 `Novice` : pied gauche au début du cycle, pied droit à la moitié) : ils partagent `cycle = "Stride"`, et passer de
-l'un à l'autre reprend le cycle où il en était (`syncPhase`). La marche de `Novice` a une cadence un peu plus haute que
-celle de `DefaultR15` : les jambes du R15 en blocs (1,75 stud) limitent l'avance d'un pied posé à 1,7 stud sans
-tendre la jambe.
+l'un à l'autre reprend le cycle où il en était (`syncPhase`). Les jambes du
+R15 en blocs (1,75 stud) limitent l'avance d'un pied posé à 1,9 stud, bassin fléchi.
 
 ## Remplacer une piste, ajouter un jeu
 
 - **Remplacer une piste :** changer son `id` dans le jeu (`src/shared/Animations/`). Pour une piste de déplacement,
-  mesurer ensuite sa vitesse au sol : activer la sonde, marcher ou courir quelques secondes, et reporter dans
-  `groundSpeed` la « vitesse naturelle » qu'elle écrit (prendre les relevés à vitesse constante, pas celui du départ).
-  Relancer : le glissement au milieu de l'appui doit tomber sous 2 %.
+  mesurer ensuite sa vitesse au sol : activer la sonde, marcher ou courir quelques secondes, et lire la « vitesse
+  naturelle » qu'elle écrit (relevés à vitesse constante, pas celui du départ). La reporter dans `groundSpeed` annule le
+  glissement ; une valeur plus haute l'accepte pour ralentir les jambes (« Cadence des jambes »).
 - **Donner sa piste à un état** (atterrissage, freinage, saut en l'air) : ajouter la piste dans `clips` et la nommer
   dans `states`. Rien d'autre à toucher.
 - **Jeu propre à un personnage :** un module dans `src/shared/Animations/`, une ligne dans `Animations/init.luau`, et
@@ -256,7 +297,8 @@ Playtest Studio du 2026-12-06 (clavier simulé par le MCP), personnage `Novice`.
 | Hauteur de la racine vue du serveur, en déplacement au sol | 3,0000 | 3,0000 sur 992 images |
 | Écart au plan de combat vu du serveur | 0,0000 stud | 0,0000 stud |
 
-Mesures du jeu `Novice`, playtest Studio du 2026-12-07 (sonde, clavier simulé), relevés à vitesse constante :
+Mesures des **anciennes** pistes du jeu `Novice` (refaites depuis, à remesurer après publication), playtest Studio du
+2026-12-07 (sonde, clavier simulé), relevés à vitesse constante :
 
 | Mesure | `DefaultR15` | `Novice` |
 |---|---|---|
