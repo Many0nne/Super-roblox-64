@@ -336,7 +336,7 @@ local function exportReel()
 	for _, item in SCRIPT :: { any } do
 		for index = 1, item[2] do
 			local first = index == 1
-			local name = state.name
+			local name, movement = state.name, state.body.name
 			local press = item.press == true and first
 			state = Fighter.step(state, {
 				moveX = if item.neutral and first then 0 else item.x or 0,
@@ -354,7 +354,16 @@ local function exportReel()
 			local entered = state.name ~= name or playing == nil
 			if entered then
 				from, ticks = name, 0
+			end
+			-- Comme Client.AnimationController : le sens se lit au début du déplacement, qu'un coup le recouvre ou non
+			if body.name ~= movement or body.ticksInState == 0 then
 				backward = AnimationPlayback.isBackward(body.vx, body.facing)
+			end
+			local current = nil
+			for _, each in tracks do
+				if each.clip == playing and each.target == 1 then
+					current = each
+				end
 			end
 			local step = AnimationPlayback.next(
 				SET,
@@ -364,7 +373,9 @@ local function exportReel()
 				entered,
 				from,
 				ticks * DT,
-				backward
+				backward,
+				if entered and body.name == state.name then body.ticksInState * DT else nil,
+				if current then current.time else nil
 			)
 			ticks += 1
 			if step.switch then
@@ -377,7 +388,9 @@ local function exportReel()
 				end
 				table.insert(tracks, {
 					clip = step.clip,
-					time = phase * clips[step.clip].length,
+					time = if step.offset > 0 and not clips[step.clip].loop
+						then step.offset
+						else phase * clips[step.clip].length,
 					weight = if step.fade <= 0 then 1 else 0,
 					target = 1,
 					fade = step.fade,
