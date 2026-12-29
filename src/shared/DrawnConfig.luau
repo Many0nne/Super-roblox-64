@@ -10,8 +10,9 @@ return {
 	BLAST_DEPTH = 0.6,
 	-- Où attendent les pièces cachées : affichées loin sous le stage, elles restent en mémoire et reviennent sans délai
 	PARK_HEIGHT = -5000,
-	-- Maillages demandés en même temps au chargement, essais pour chacun et attente entre deux (secondes)
-	LOADERS = 24,
+	-- Maillages demandés en même temps au chargement (tous : une vague de plus coûte une image, longue au démarrage), essais
+	-- pour chacun et attente entre deux (secondes)
+	LOADERS = 128,
 	LOAD_TRIES = 3,
 	LOAD_RETRY_DELAY = 1,
 	-- Pieds tenus pour posés à cette hauteur au plus, sans monter plus vite que cela (studs/s) : un combattant qui traverse une

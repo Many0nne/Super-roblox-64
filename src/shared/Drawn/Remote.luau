@@ -18,6 +18,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
+local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 
 local States = Fighter.States
 local Slots = Moves.Slots
@@ -34,9 +35,14 @@ export type Signals = {
 	helpless: unknown,
 	freeze: unknown,
 	base: string?,
+	-- État d'où il vient, quand la piste le dit (piste d'entrée propre à une origine)
+	via: string?,
 	backwards: boolean,
 	grounded: boolean,
 }
+
+-- Ce que montre une piste de déplacement
+export type Movement = { state: string, via: string?, backwards: boolean }
 
 -- Suivi d'un combattant : dernières annonces lues, et compteurs en ticks. `moveTick` : tick du coup annoncé (1 : le premier ;
 -- nul ou négatif : il attend la fin d'un arrêt sur image) ; `flew` : il a quitté le sol depuis le début de ce coup ;
@@ -68,6 +74,10 @@ export type State = {
 	release: number,
 	airborne: boolean,
 	landed: number,
+	-- Dernier état de déplacement montré, dernière origine lue sur une piste ; chute impuissante au tick précédent
+	shownBase: string?,
+	via: string?,
+	helpless: boolean,
 }
 
 local Remote = {}
@@ -117,19 +127,25 @@ function Remote.new(): State
 		release = 0,
 		airborne = false,
 		landed = 0,
+		shownBase = nil,
+		via = nil,
+		helpless = false,
 	}
 end
 
 -- Cette méthode permet de savoir quel état de déplacement montre chaque piste d'un jeu d'animations lorsqu'on lit l'Animator
--- d'un autre joueur : identifiant de la piste -> état, et vrai pour sa variante arrière. Les états de combat, qui n'ont pas de
--- piste à eux, n'y sont pas.
-function Remote.movementTracks(set: AnimationTypes.AnimationSet): { [string]: { state: string, backwards: boolean } }
+-- d'un autre joueur : identifiant de la piste -> état, état d'origine quand elle n'en a qu'une (sortie de freinage, demi-tour,
+-- réception), et vrai pour une variante arrière. Les états de combat, qui n'ont pas de piste à eux, n'y sont pas.
+function Remote.movementTracks(set: AnimationTypes.AnimationSet): { [string]: Movement }
 	local result = {}
-	-- Cette méthode permet de noter l'état d'une piste lorsqu'elle existe et qu'aucun état ne l'a encore prise.
-	local function add(clipName: string?, state: string, backwards: boolean)
+	-- Cette méthode permet de noter l'état d'une piste lorsqu'elle existe ; prise par une deuxième origine, elle n'en dit plus
+	-- aucune.
+	local function add(clipName: string?, state: string, backwards: boolean, via: string?)
 		local clip = if clipName then set.clips[clipName] else nil
 		if clip and not result[clip.id] then
-			result[clip.id] = { state = state, backwards = backwards }
+			result[clip.id] = { state = state, via = via, backwards = backwards }
+		elseif clip and result[clip.id].via ~= via then
+			result[clip.id].via = nil
 		end
 	end
 	for _, name in Movement.States do
@@ -138,9 +154,9 @@ function Remote.movementTracks(set: AnimationTypes.AnimationSet): { [string]: { 
 		add(entry.backClip, name, true)
 	end
 	for _, name in Movement.States do
-		for _, lead in (set.states[name].leads or {}) :: { [string]: AnimationTypes.Lead } do
-			add(lead.clip, name, false)
-			add(lead.backClip, name, false)
+		for from, lead in (set.states[name].leads or {}) :: { [string]: AnimationTypes.Lead } do
+			add(lead.clip, name, false, from)
+			add(lead.backClip, name, false, from)
 		end
 	end
 	return result
@@ -266,7 +282,12 @@ local function movementState(state: State, signals: Signals, landingTicks: numbe
 		state.landed = landingTicks
 	end
 	if signals.base then
-		return signals.base
+		-- Un état de quelques ticks (freinage d'un demi-tour) passe entre deux images : la piste qui le suit dit qu'il a eu
+		-- lieu, il est montré un tick
+		local missed = signals.via and signals.via ~= state.via and state.shownBase ~= signals.via
+		state.via = signals.via
+		state.shownBase = if missed then signals.via else signals.base
+		return state.shownBase :: string
 	elseif not signals.grounded then
 		return States.Fall
 	end
@@ -351,6 +372,16 @@ function Remote.step(
 		-- Premier regard : un coup ou une réaction annoncés avant ne se rejouent pas ; bouclier, rebord et prise durent
 		state.move, state.charging, state.riposting = nil, false, false
 		state.stun, state.frozen, state.shieldBreak, state.release = 0, 0, 0, 0
+	end
+
+	if signals.helpless == true then
+		state.helpless = true
+	elseif state.helpless then
+		-- Fin d'une chute impuissante : au sol, sa récupération ; au rebord ou touché, autre chose l'annonce
+		state.helpless = false
+		if signals.grounded and state.stun <= 0 then
+			state.landing, state.landingState = SpecialConfig.HELPLESS_LANDING_TICKS, States.AttackLand
+		end
 	end
 
 	local base = movementState(state, signals, character.movement.landingTicks)

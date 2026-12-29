@@ -103,6 +103,13 @@ return function(T, Loader)
 			expectShown(hold(memory, 1, States.Attack, counter), "CounterHit", 7)
 		end)
 
+		T.it("tient le dessin d'un coup à son dernier tick, sans rien intercaler avant la suite", function()
+			local memory = Choice.newMemory()
+			hold(memory, 1, States.AirAttack, { moveId = "SpecialUp", moveTick = 33, grounded = false })
+			expectShown(hold(memory, 1, States.AirAttack, { grounded = false }), "SpecialUp", 33)
+			expectShown(hold(memory, 1, States.Helpless, { grounded = false }), "Helpless", 1)
+		end)
+
 		T.it("distingue petit et gros coup reçu, et continue la réaction au sol", function()
 			local memory = Choice.newMemory()
 			expectShown(hold(memory, 1, States.Tumble, { hitstun = 22 }), "HitLight", 1)

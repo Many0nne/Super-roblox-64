@@ -172,7 +172,61 @@ mettre à jour un asset `Mesh` : une pièce changée reçoit un nouvel identifia
 Les assets appartiennent au créateur de l'expérience ; accord de l'utilisateur du 2026-12-29 pour le Chud, visage actuel, en
 connaissance du risque de modération. Aucune image de référence n'est envoyée.
 
-@@MESURES@@
+#### Mesures (2026-12-29, Studio)
+
+| Mesure | Essai local (`EditableMesh`) | Maillages publiés |
+|---|---|---|
+| Pièces du modèle | 210, une par couleur | 88 |
+| Pièces par combattant affiché | 185 | 80, et l'ombre |
+| Chargement, partie solo, maillages déjà en cache | une dizaine de secondes | 1,8 à 3,2 s (3 lancements) |
+| Chargement, premier téléchargement, partie solo | sans objet | 6,8 s avec 24 demandes à la fois ; **non remesuré** depuis qu'elles partent toutes ensemble |
+| Chargement, serveur et deux clients lancés ensemble sur le même poste | non mesuré | 5,7 à 10,2 s (poste saturé) |
+| Images par seconde, 0 / 1 / 4 Chud, fenêtre au premier plan | non mesuré | 60 / 60 / 60, 99e centile 18,2 / 18,5 / 18,8 ms (plafond de 60) |
+| Décalage des dessins chez l'autre joueur | rien n'était montré | 0,05 à 0,15 s, mêmes pistes dans le même ordre |
+| Modération | rien d'envoyé | 88 assets, tous `Approved` |
+
+Les trois Chud ajoutés pour la mesure à 4 étaient de faux combattants créés chez le client, immobiles.
+
+#### Assets publiés
+
+88 assets `Mesh` (`Chud_<pièce>`), au nom du créateur de l'expérience. Source de vérité :
+`src/shared/Drawings/Chud/Meshes.json`.
+
+`Blast1` 79153245689263 · `Blast2` 124495785186689 · `Blast3` 76918114036634 · `Blast4` 140211226641152 ·
+`Blast5` 86388258341894 · `Blast6` 106982518841557 · `BombHeld` 129965236605273 · `Cake` 122813407169073 ·
+`Chair` 74257673859686 · `ChipsA` 81035202081314 · `ChipsB` 111950346344851 · `ChipsBurst` 79068328860251 ·
+`ChipsC` 117364978915768 · `ChipsD` 80060555535372 · `ChipsFloor` 96572060458839 · `Coal` 123660147384592 ·
+`Crash` 112551859855987 · `CrashBack` 70575110110367 · `CrashBackFull` 117773599027479 · `CrashFull` 81373452910547 ·
+`DropA` 73658219258298 · `DropB` 88098097894033 · `DropC` 85149409220872 · `DropD` 132309214428822 ·
+`FaceCalm` 102146287261844 · `FacePuff` 81400504052076 · `FaceTeeth` 108473211183596 · `Flick` 131684028749488 ·
+`FlickReady` 85336468318868 · `Folded` 123989559645828 · `Halo` 115413239137953 · `Head` 100270214335537 ·
+`HeadBig` 98353545799714 · `Keyboard` 131974015034865 · `Keys` 108355832790096 · `LeftFoot` 106231561553987 ·
+`LeftHand` 102852717769588 · `LeftLowerArm` 138403340674079 · `LeftLowerLeg` 121553719367587 · `LeftUpperArm` 77092604230865 ·
+`LeftUpperArm_player` 132856003411223 · `LeftUpperLeg` 118855293035148 · `LineCast` 83641448152316 ·
+`LineFly` 115289881317125 · `LineHang` 87944535815324 · `LineTaut` 86769448243055 · `LineUp` 99973133980050 ·
+`Lotus` 94140628675273 · `Lotus_player` 133562680521931 · `LowerTorso` 79426435140726 · `LowerTorso_player` 78846389897755 ·
+`Mouse` 136001441711480 · `MouseCord` 116015062831354 · `NukeBomb` 97001685781728 · `NukeHold` 102281851210316 ·
+`NukeHold_player` 87362789007315 · `NukeProud` 105736805350287 · `NukeProud_player` 132146892747148 ·
+`NukeThrow` 107353209645862 · `NukeThrow_player` 119138438249961 · `NukeTitle` 90832249986230 · `Puff` 105196945353561 ·
+`RightFoot` 125120266549350 · `RightHand` 131256819090287 · `RightLowerArm` 105591324552864 · `RightLowerLeg` 78469243434727 ·
+`RightUpperArm` 82874227002557 · `RightUpperArm_player` 126700314217138 · `RightUpperLeg` 115602392907768 ·
+`RiseA` 139303271181959 · `RiseB` 93760365446941 · `RiseC` 91895144492990 · `RiseD` 89926464490614 · `Rod` 117045334237453 ·
+`RodBent` 124873000400337 · `Screen` 108023671206182 · `Smoke` 75355238113272 · `Spark` 135347471459818 ·
+`Speed` 124923631210543 · `Surge` 96602008669317 · `SurgeFull` 140682538388834 · `Tear` 137828796457261 ·
+`Tube` 109981599065867 · `UpperTorso` 133890192304381 · `UpperTorso_player` 138746702775752 · `Whip` 106205501198918 ·
+`WhipBack` 126174270667155 · `WhipSlack` 119432111604368
+
+#### Pièges de l'affichage
+
+- **Couleurs dans les sommets :** `EditableMesh` les garde à la publication, et `Neon` les montre comme une couleur de pièce ; la
+  couleur de la pièce les multiplie, elle reste donc blanche.
+- **Une vague de demandes coûte une image**, et les images du démarrage sont longues : demander tous les maillages d'un coup a
+  ramené le chargement de 2,8 à 1,8 s, maillages en cache.
+- **Un état de quelques ticks échappe à l'autre joueur** (freinage d'un demi-tour) : c'est la piste d'entrée qui le suit
+  (`TurnRun`) qui le révèle. Une piste d'entrée jouée depuis un seul état dit donc d'où il vient (`via`).
+- **Le Novice a de l'épaisseur, le Chud non :** l'un contre l'autre, les bras du Novice passent devant le Chud et le cachent.
+- **Essai à deux clients :** les clients sont d'autres processus `RobloxStudioBeta`, invisibles du MCP. Les capturer par leur
+  fenêtre (`PrintWindow`), et chercher les processus pendant l'essai, pas avant.
 
 ### Style
 

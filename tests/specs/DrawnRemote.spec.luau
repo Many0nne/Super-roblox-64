@@ -194,6 +194,11 @@ return function(T, Loader)
 			fighter.signals.base = States.Fall
 			fighter.signals.helpless = true
 			T.expectEqual(fighter.run(1).name, States.Helpless)
+			fighter.signals.helpless = nil
+			fighter.signals.grounded = true
+			fighter.signals.base = States.Idle
+			T.expectEqual(fighter.run(1).name, States.AttackLand, "il se reçoit")
+			T.expectEqual(fighter.run(20).name, States.Idle)
 			local signals =
 				{ move = "8:TiltUp", stun = "9:40", shield = "7:up:30.00", base = States.Idle, grounded = true }
 			local view = Remote.step(Remote.new(), signals, CHUD, TUNING)
@@ -224,6 +229,24 @@ return function(T, Loader)
 			T.expectEqual(known[set.clips.JumpBack.id].state, "Jump")
 			T.expectEqual(known[set.clips.TurnRun.id].state, "Run")
 			T.expectEqual(known[set.clips.LandRecover.id].state, "Idle")
+			T.expectEqual(known[set.clips.TurnRun.id].via, "Skid")
+			T.expectEqual(known[set.clips.RunStart.id].via, nil, "plusieurs origines")
+		end)
+
+		T.it("montre un demi-tour en course dont le freinage est passé entre deux images", function()
+			local fighter = watch()
+			fighter.signals.base = States.Run
+			fighter.run(30)
+			fighter.signals.via = States.Skid
+			T.expectEqual(fighter.run(1).name, States.Skid)
+			T.expectEqual(fighter.run(1).name, States.Run)
+			T.expectEqual(fighter.run(20).name, States.Run)
+			-- Freinage vu : il n'est pas rejoué
+			fighter.signals.via = nil
+			fighter.signals.base = States.Skid
+			fighter.run(5)
+			fighter.signals.base, fighter.signals.via = States.Idle, States.Skid
+			T.expectEqual(fighter.run(1).name, States.Idle)
 		end)
 	end)
 

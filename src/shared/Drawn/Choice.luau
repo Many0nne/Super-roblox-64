@@ -36,14 +36,15 @@ export type View = {
 -- Dessin choisi : piste, image (à partir de 1), et ticks de charge qui décident des pièces montrées (nil : toutes)
 export type Shown = { track: string, frame: number, charge: number? }
 
--- Ce qu'il faut retenir d'un tick à l'autre : état affiché, état d'où il venait, ticks passés dedans, sens du saut, et piste du
--- coup reçu
+-- Ce qu'il faut retenir d'un tick à l'autre : état affiché, état d'où il venait, ticks passés dedans, sens du saut, piste du
+-- coup reçu, et dernier dessin du coup en cours
 export type Memory = {
 	state: string,
 	origin: string?,
 	ticks: number,
 	backwards: boolean,
 	hit: string,
+	move: Shown?,
 }
 
 local Choice = {}
@@ -68,7 +69,7 @@ local JUMPS = { [States.Jump] = true, [States.AirJump] = true }
 
 -- Cette méthode permet de créer la mémoire d'un combattant lorsqu'il apparaît.
 function Choice.newMemory(): Memory
-	return { state = States.Idle, origin = nil, ticks = 0, backwards = false, hit = LIGHT }
+	return { state = States.Idle, origin = nil, ticks = 0, backwards = false, hit = LIGHT, move = nil }
 end
 
 -- Cette méthode permet de tirer la vue du joueur local de sa simulation lorsqu'un tick vient d'être simulé.
@@ -142,12 +143,16 @@ function Choice.next(memory: Memory, view: View, set: Types.Set): Shown
 	local move = moveShown(view, set)
 	if move then
 		memory.state = if view.grounded then States.Attack else States.AirAttack
+		memory.move = move
 		return move
 	end
 	remember(memory, view)
 	local name = view.name
+	local finished = memory.move
+	memory.move = nil
 	if STAND_INS[name] then
-		return at(set, STAND_INS[name], 1)
+		-- Au dernier tick d'un coup, la simulation n'en a plus que le nom : son dessin tient jusqu'à la suite
+		return finished or at(set, STAND_INS[name], 1)
 	end
 	-- Petit coup du maintien : il a son propre compteur
 	if name == States.Pummel then

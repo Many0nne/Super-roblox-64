@@ -350,6 +350,17 @@ local function localCoil(state: Fighter.State, character: CharacterTypes.Charact
 	return move ~= nil and move.prop == COIL_NAME
 end
 
+-- Cette méthode permet de retirer le plus ancien objet d'un coup (`slot`) lorsqu'il vient d'exploser ; faux s'il n'y en a pas.
+local function removeOldest(objects: { any }, slot: string): boolean
+	for index, entry in objects do
+		if entry.slot == slot then
+			table.remove(objects, index)
+			return true
+		end
+	end
+	return false
+end
+
 -- Cette méthode permet de lire les annonces d'un autre combattant lorsqu'une image est rendue : un coup qui lance un
 -- objet le met en attente de son départ ; une explosion retire le plus ancien de ses objets de ce coup et se dessine
 -- là où le serveur l'a vue.
@@ -381,11 +392,9 @@ local function readRemote(model: Model, character: CharacterTypes.Character, fol
 		end
 		local move = if slot then character.moves[slot] else nil
 		if slot and x and y and move and move.projectile then
-			for index, entry in remote.flying do
-				if entry.slot == slot then
-					table.remove(remote.flying, index)
-					break
-				end
+			if not removeOldest(remote.flying, slot) then
+				-- À bout portant, l'explosion est annoncée avant que l'objet ne parte ici : il ne part plus
+				removeOldest(remote.pending, slot)
 			end
 			startBurst(folder, x, y, move.projectile.explosion, now)
 		end

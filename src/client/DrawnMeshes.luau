@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DrawingTypes = require(Shared.Drawings.Types)
 local Drawings = require(Shared.Drawings)
 local DrawnConfig = require(Shared.DrawnConfig)
+local NeonColor = require(Shared.Drawn.NeonColor)
 
 local DrawnMeshes = {}
 
@@ -51,7 +52,8 @@ local function prepare(part: MeshPart, piece: DrawingTypes.Piece, folder: Folder
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Material = DrawnConfig.MATERIAL
-	part.Color = Color3.new(1, 1, 1)
+	-- Couleurs dans les sommets ; ce qui prend celle du joueur est blanc, sans halo, le temps de la connaître
+	part.Color = if piece.tint then NeonColor.of(Color3.new(1, 1, 1)) else Color3.new(1, 1, 1)
 	part.CFrame = CFrame.new(0, DrawnConfig.PARK_HEIGHT, 0)
 	part.Parent = folder
 end

@@ -27,11 +27,13 @@ local PresetSwitcher = require(script.Parent.Debug.PresetSwitcher)
 local ShieldDisplay = require(script.Parent.ShieldDisplay)
 local SpecialDisplay = require(script.Parent.SpecialDisplay)
 
+-- Avant d'attendre le stage : ce sont des téléchargements
+DrawnMeshes.start()
+
 -- Le serveur construit le stage et l'identifie par un attribut du dossier
 local stageFolder = Workspace:WaitForChild(GameConfig.STAGE_FOLDER)
 local stage = Stages[stageFolder:GetAttribute(GameConfig.STAGE_ID_ATTRIBUTE)]
 
-DrawnMeshes.start()
 CameraController.start(stage)
 MovementController.start(stage)
 AnimationController.start()

@@ -64,7 +64,7 @@ type Shown = {
 local shown: { [Model]: Shown } = {}
 local spares: { Copy } = {}
 -- Pistes de déplacement par jeu d'animations : ce que montre l'Animator d'un autre joueur
-local movementTracks: { [string]: { [string]: { state: string, backwards: boolean } } } = {}
+local movementTracks: { [string]: { [string]: Remote.Movement } } = {}
 -- États du joueur local simulés depuis la dernière image
 local localTicks: { Fighter.State } = {}
 
@@ -180,11 +180,11 @@ end
 
 -- Cette méthode permet de lire le déplacement que montre l'Animator d'un autre joueur lorsqu'un tick passe : la piste vers
 -- laquelle il va (la plus lourde à terme) ; nil sans Animator ou sans piste connue.
-local function movementOf(model: Model, character: CharacterTypes.Character): (string?, boolean)
+local function movementOf(model: Model, character: CharacterTypes.Character): Remote.Movement?
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
 	if not animator then
-		return nil, false
+		return nil
 	end
 	local setId = character.animationSet
 	local known = movementTracks[setId]
@@ -200,16 +200,13 @@ local function movementOf(model: Model, character: CharacterTypes.Character): (s
 			best, weight = found, track.WeightTarget
 		end
 	end
-	if best then
-		return best.state, best.backwards
-	end
-	return nil, false
+	return best
 end
 
 -- Cette méthode permet de réunir ce qui est répliqué d'un autre combattant lorsqu'une image est rendue.
 local function signalsOf(entry: Shown, height: number, rise: number): Remote.Signals
 	local model = entry.model
-	local base, backwards = movementOf(model, entry.character)
+	local movement = movementOf(model, entry.character)
 	return {
 		move = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE),
 		stun = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE),
@@ -218,8 +215,9 @@ local function signalsOf(entry: Shown, height: number, rise: number): Remote.Sig
 		grab = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE),
 		helpless = model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE),
 		freeze = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
-		base = base,
-		backwards = backwards,
+		base = if movement then movement.state else nil,
+		via = if movement then movement.via else nil,
+		backwards = movement ~= nil and movement.backwards,
 		grounded = height <= DrawnConfig.GROUND_TOLERANCE and rise <= DrawnConfig.GROUND_MAX_RISE,
 	}
 end
