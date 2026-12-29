@@ -3,13 +3,15 @@
 -- résultat, les tests Lune le vérifient. Voir docs/animations.md.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AnimationConfig = require(ReplicatedStorage.Shared.AnimationConfig)
 local Types = require(ReplicatedStorage.Shared.Animations.Types)
 
 type AnimationSet = Types.AnimationSet
 
 -- Ce qu'il faut jouer pour un état. `switch` : la piste change (fondu de `fade` secondes) ; sinon la piste en cours
 -- continue et seule sa vitesse de lecture est ajustée. `syncPhase` : la nouvelle piste reprend le cycle de la
--- précédente au lieu de repartir du début. `restart` : la piste en cours repart du début.
+-- précédente au lieu de repartir du début. `restart` : la piste en cours repart du début. `offset` : secondes déjà
+-- écoulées d'une piste non bouclée, quand on revient dans un déplacement commencé plus tôt.
 export type Step = {
 	clip: string,
 	rate: number,
@@ -17,6 +19,7 @@ export type Step = {
 	switch: boolean,
 	syncPhase: boolean,
 	restart: boolean,
+	offset: number,
 }
 
 local AnimationPlayback = {}
@@ -43,11 +46,22 @@ local function fadeInto(set: AnimationSet, entry: Types.StateAnimation, from: st
 	return byOrigin or entry.fade or set.fade
 end
 
+-- Cette méthode permet de savoir si un combattant se déplace dos à son regard lorsqu'il entre dans un état :
+-- `velocityX` est sa vitesse horizontale, `facing` son sens (1 ou -1).
+function AnimationPlayback.isBackward(velocityX: number, facing: number): boolean
+	return velocityX * facing <= -AnimationConfig.BACKWARD_SPEED
+end
+
 -- Cette méthode permet de décider ce que joue un combattant lorsque son état du mouvement est connu : la piste
 -- d'entrée de l'état pendant ses premiers instants s'il en a une pour l'état d'origine, sinon la piste de l'état (ou
 -- la piste en cours si l'état la laisse continuer), sa vitesse de lecture, et s'il faut changer de piste ou la
 -- relancer. `entered` : l'état vient de commencer ; `from` : l'état précédent ; `elapsed` : secondes passées dans
--- l'état. Retourne nil pour un état sans animation.
+-- l'état ; `backward` : il y est entré dos à son regard, la variante arrière de l'état, ou de sa piste
+-- d'entrée, remplace alors la piste.
+-- `age` : secondes depuis que le déplacement en cours a commencé, plus grand que `elapsed` quand un coup l'a recouvert (un
+-- coup aérien fini pendant la montée d'un saut) ; la piste est reprise là où elle en serait, elle ne rejoue pas son début.
+-- `played` : position de lecture (secondes) de la piste en cours, pour laisser finir un mouvement qui ne se coupe pas.
+-- Retourne nil pour un état sans animation.
 function AnimationPlayback.next(
 	set: AnimationSet,
 	playing: string?,
@@ -55,30 +69,50 @@ function AnimationPlayback.next(
 	groundSpeed: number,
 	entered: boolean?,
 	from: string?,
-	elapsed: number?
+	elapsed: number?,
+	backward: boolean?,
+	age: number?,
+	played: number?
 ): Step?
 	local entry = set.states[stateName]
-	local target = if entry then set.clips[entry.clip] else nil
-	if not entry or not target then
+	if not entry then
+		return nil
+	end
+	local current = if playing then set.clips[playing] else nil
+	if entry.waits and playing and current and played and played < (current.finish or 0) then
+		return {
+			clip = playing,
+			rate = 1,
+			fade = 0,
+			switch = false,
+			syncPhase = false,
+			restart = false,
+			offset = 0,
+		}
+	end
+	local targetName = if backward and entry.backClip then entry.backClip else entry.clip
+	local target = set.clips[targetName]
+	if not target then
 		return nil
 	end
 	local lead = if from and entry.leads then entry.leads[from] else nil
-	if lead and set.clips[lead.clip] and (elapsed or 0) < lead.duration then
-		local switch = lead.clip ~= playing
+	local leadName = if lead then (if backward and lead.backClip then lead.backClip else lead.clip) else nil
+	if lead and leadName and set.clips[leadName] and (elapsed or 0) < lead.duration then
+		local switch = leadName ~= playing
 		return {
-			clip = lead.clip,
+			clip = leadName,
 			rate = 1,
 			fade = lead.fade or fadeInto(set, entry, from),
 			switch = switch,
 			syncPhase = false,
 			restart = not switch and entered == true,
+			offset = 0,
 		}
 	end
-	local name, clip = entry.clip, target
-	local previous = if playing then set.clips[playing] else nil
+	local name, clip = targetName, target
 	-- Freinage, demi-tour : la piste de déplacement en cours continue plutôt que de céder la place à celle de l'état
-	if entry.keepCycle and playing and previous and previous.cycle ~= nil and previous.cycle == target.cycle then
-		name, clip = playing, previous
+	if entry.keepCycle and playing and current and current.cycle ~= nil and current.cycle == target.cycle then
+		name, clip = playing, current
 	end
 	local switch = name ~= playing
 	return {
@@ -87,8 +121,9 @@ function AnimationPlayback.next(
 		-- Au bout de la piste d'entrée, le fondu de relâche
 		fade = if lead and lead.release then lead.release else fadeInto(set, entry, from),
 		switch = switch,
-		syncPhase = switch and previous ~= nil and clip.cycle ~= nil and previous.cycle == clip.cycle,
+		syncPhase = switch and current ~= nil and clip.cycle ~= nil and current.cycle == clip.cycle,
 		restart = not switch and entered == true and entry.restart == true,
+		offset = if switch and entered then age or 0 else 0,
 	}
 end
 
@@ -109,6 +144,9 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 		if clip.groundSpeed and clip.groundSpeed <= 0 then
 			table.insert(problems, "piste " .. name .. " : vitesse au sol nulle ou négative")
 		end
+		if clip.finish and clip.finish <= 0 then
+			table.insert(problems, "piste " .. name .. " : durée à ne pas couper nulle ou négative")
+		end
 	end
 	for _, stateName in stateNames do
 		local entry = set.states[stateName]
@@ -128,6 +166,9 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 		if not known[stateName] then
 			table.insert(problems, "état inconnu du mouvement : " .. stateName)
 		end
+		if entry.backClip and not set.clips[entry.backClip] then
+			table.insert(problems, "état " .. stateName .. " : variante arrière inconnue " .. entry.backClip)
+		end
 		for from, lead in entry.leads or {} do
 			local where = "état " .. stateName .. ", entrée depuis " .. from
 			if not known[from] then
@@ -135,6 +176,9 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 			end
 			if not set.clips[lead.clip] then
 				table.insert(problems, where .. " : piste inconnue " .. tostring(lead.clip))
+			end
+			if lead.backClip and not set.clips[lead.backClip] then
+				table.insert(problems, where .. " : variante arrière inconnue " .. lead.backClip)
 			end
 			if lead.duration <= 0 or (lead.fade or 0) < 0 or (lead.release or 0) < 0 then
 				table.insert(problems, where .. " : durée ou fondu invalide")
