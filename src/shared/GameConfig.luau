@@ -36,9 +36,12 @@ local GameConfig = {
 
 	-- Délai (secondes) entre la sortie des limites (ou la mort) et la réapparition
 	RESPAWN_DELAY = 1,
-	-- Délai (secondes) après une apparition pendant lequel le serveur ne contrôle pas les limites : le client renvoie
-	-- encore quelques images la position où Roblox a chargé le personnage, au-dessus des limites
-	SPAWN_GRACE = 1,
+	-- RemoteEvent de ReplicatedStorage : le client annonce qu'il est prêt à jouer (sans argument), puis, à chaque
+	-- apparition, qu'il pilote son personnage (le modèle)
+	DRIVEN_REMOTE = "FighterDriven",
+	-- Temps (secondes) laissé à un client prêt pour prendre la main après une apparition ; passé ce délai, il perd une vie
+	-- (Shared.SpawnGate). Large : 20 s relevées sur un poste saturé
+	DRIVE_TIMEOUT = 30,
 }
 
 return GameConfig

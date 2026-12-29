@@ -961,8 +961,10 @@ Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
 - **Fin de partie** : à plusieurs, dès qu'il reste au plus un combattant en jeu, qui gagne ; seul, quand il n'a plus
   de vie (pas de vainqueur). Les coups ne comptent plus, et `MATCH_RESTART_DELAY` (5 s) plus tard tout le monde
   réapparaît avec 3 vies.
-- Un joueur qui arrive en cours de partie entre avec 3 vies ; un joueur qui part est retiré (la partie peut s'en
-  trouver finie).
+- Un joueur qui arrive en cours de partie entre avec 3 vies, une fois son jeu chargé et son client prêt à piloter
+  (`docs/stage-camera.md`, « Apparition ») ; un joueur qui part est retiré (la partie peut s'en trouver finie).
+- Un client qui ne prend pas la main de son personnage en `GameConfig.DRIVE_TIMEOUT` (30 s) perd aussi une vie : personne ne
+  peut l'éjecter, la partie ne finirait pas.
 - HUD (`Client.HudController`) : un panneau par combattant (nom, pourcentage coloré du blanc au rouge, vies), et le
   bandeau « … gagne ! » ou « Partie terminée » avec le compte à rebours.
 - Pourcentage non entier (issue #41, petits coups à 1,5 %) : façon Smash Ultimate, partie entière en grand, puis
@@ -980,7 +982,7 @@ par `Server.CharacterService`).
 | Situation du joueur | Changement |
 |---|---|
 | Partie disputée (deux combattants qui comptent, ou plus), vie intacte, au sol et libre | tout de suite |
-| Partie disputée, vie intacte, mais en l'air, occupé ou tout juste apparu | dès qu'il est au sol et libre, si sa vie est toujours intacte |
+| Partie disputée, vie intacte, mais en l'air, occupé, tout juste apparu ou pas encore piloté par son client | dès qu'il est au sol et libre, si sa vie est toujours intacte |
 | Partie disputée, vie entamée | à la prochaine apparition |
 | Seul en jeu (partie pas commencée) | dès qu'il est au sol et libre, même abîmé : il ne se sauve pas d'une chute |
 | Partie finie | tout de suite ; éliminé, à la partie suivante |
@@ -1066,7 +1068,8 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
 - Départ d'un contre, coup contré, riposte : voir « Contre ».
 - Chaque argument est contrôlé en type ; une annonce refusée est ignorée (et écrite dans la console par la sonde).
 
-Le choix du personnage a le sien, `ReplicatedStorage.CharacterChoice` (client → serveur, l'identifiant demandé ; section « Choix du
+L'apparition a le sien, `ReplicatedStorage.FighterDriven` (client → serveur : prêt à jouer, puis le modèle qu'il pilote à chaque
+apparition ; `docs/stage-camera.md`). Le choix du personnage aussi, `ReplicatedStorage.CharacterChoice` (client → serveur, l'identifiant demandé ; section « Choix du
 personnage »).
 
 Les effets visuels ont leurs propres messages (`Effects`, `MotionEffects` : `docs/effects.md`).
@@ -1732,11 +1735,9 @@ pour un autre, intangibilité vue d'un autre client).
   plus le Coup d'élan comme avant l'issue #28. Les tests le vérifient (« donne la dash attack en pleine course, le
   tilt en marchant »).
 
-- **Roblox charge un personnage au-dessus des limites** (y = 103, plafond du stage de test à 95), et le client, qui
-  en est propriétaire, renvoie encore cette position quelques images après que le serveur l'a posé sur son point
-  d'apparition (relevé : y = 102,2, tag `Fighter` déjà posé). Avant les vies cela ne se voyait pas (une réapparition
-  de plus) ; avec, le joueur commençait à 2 vies. Les limites ne sont contrôlées que sur un personnage en jeu, passé
-  `GameConfig.SPAWN_GRACE` (1 s) après son apparition.
+- **Roblox charge un personnage au-dessus des limites** (y = 103, plafond du stage de test à 95), et un client lent renvoie
+  cette position pendant des secondes : le joueur commençait à 2 vies. Le serveur tient le personnage jusqu'à ce que son client
+  le pilote, et ne juge ses sorties qu'à partir de là (`docs/stage-camera.md`, « Apparition », issue #64).
 - **Un coup aérien horizontal doit descendre sous les pieds.** Le sommet d'un saut court est à 5,5 studs, une cible
   debout mesure 5,2 studs : avec des zones à hauteur de hanche, Fauchée et Ruade passaient au-dessus de la cible
   pendant le tiers central du saut (0 sur 4 en jeu). Leurs zones, et celle de la Toupie, descendent maintenant sous
