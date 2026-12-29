@@ -124,6 +124,8 @@ local ledgeHeld: { [string]: string } = {}
 local ledgeGrabs: { [string]: number } = {}
 local ledgeWindows: { [string]: HitValidation.Window } = {}
 local ledgeAttackAt: { [string]: number } = {}
+-- Combattants dont la vie en cours est entamée : un coup ou une prise, donné ou reçu (issue #83)
+local engaged: { [string]: boolean } = {}
 -- Spéciaux (issue #29) : objets lancés par chaque combattant
 local thrown: { [string]: { ThrownObject } } = {}
 local currentStage: StageTypes.Stage? = nil
@@ -693,6 +695,8 @@ local function applyStrike(
 	local tuning = CombatTuning.current()
 	local targetX = target.position()
 	local side = Explosion.side(fromX, targetX, facing)
+	-- Même bloqué ou contré, un coup entame la vie des deux
+	engaged[attacker.id], engaged[target.id] = true, true
 
 	local counterSlot = if attacker ~= target then openCounter(target, nowTicks()) else nil
 	if counterSlot then
@@ -1126,6 +1130,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	local hold = Defense.newHold(attacker.id, target.id, attack.facing, now, limit)
 	holds[attacker.id] = hold
 	heldBy[target.id] = attacker.id
+	engaged[attacker.id], engaged[target.id] = true, true
 	attack.struck[target.id] = { [1] = true }
 	-- Saisi, le bouclier tombe
 	local entry = guards[target.id]
@@ -1422,6 +1427,68 @@ function CombatService.register(combatant: Combatant, player: Player?)
 	end
 end
 
+-- Cette méthode permet de repartir d'une vie intacte lorsqu'un combattant en perd une ou qu'une partie recommence ; changer
+-- de personnage n'y suffit pas.
+function CombatService.startLife(id: string)
+	engaged[id] = nil
+end
+
+-- Cette méthode permet de savoir si la vie en cours d'un combattant est entamée lorsqu'il demande un autre personnage : un
+-- coup ou une prise, donné ou reçu.
+function CombatService.isEngaged(id: string): boolean
+	return engaged[id] == true
+end
+
+-- Cette méthode permet de savoir si un objet lancé vole encore lorsqu'un joueur demande un autre personnage : le sien
+-- disparaîtrait, celui d'un autre serait esquivé.
+local function objectInFlight(now: number): boolean
+	for _, list in thrown do
+		for _, object in list do
+			if not object.consumed and now - object.spawnAt <= object.def.lifetime then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Cette méthode permet de donner ce qui empêche un joueur de bouger librement lorsqu'il demande un autre personnage (nil :
+-- rien) : prise, rebord, étourdissement, bouclier, coup ou esquive en cours, objet en vol.
+function CombatService.occupation(id: string, player: Player): string?
+	local combatant = combatants[id]
+	if not combatant then
+		return nil
+	end
+	local now = nowTicks()
+	if holds[id] or heldBy[id] then
+		return "prise"
+	elseif ledgeHeld[id] then
+		return "rebord"
+	end
+	local entry = guards[id]
+	if entry and entry.model == combatant.model() then
+		if now < math.max(entry.guard.stunnedUntil, entry.guard.brokenUntil) then
+			return "étourdi"
+		elseif entry.guard.up then
+			return "bouclier"
+		end
+	end
+	local attack = attacks[player]
+	local move = if attack then kitOf(combatant, attack)[attack.moveId] else nil
+	if attack and move then
+		-- Smash en charge : sa durée n'est pas encore connue, la plus longue compte
+		local charge = attack.charge or (if move.chargeable then CombatConfig.SMASH_CHARGE_MAX_TICKS else nil)
+		local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE - attack.hitlag
+		if elapsed < Moves.duration(move, charge) then
+			return "coup en cours"
+		end
+	end
+	if isIntangible(combatant, now) then
+		return "esquive"
+	end
+	return if objectInFlight(now) then "objet en vol" else nil
+end
+
 -- Cette méthode permet d'oublier ce qu'un combattant faisait (prise, coup, bouclier, esquive, rebord, objets lancés)
 -- lorsqu'il quitte le jeu ou change de personnage en pleine action.
 function CombatService.reset(id: string, player: Player?)
@@ -1447,14 +1514,16 @@ end
 function CombatService.unregister(id: string, player: Player?)
 	CombatService.reset(id, player)
 	combatants[id] = nil
+	engaged[id] = nil
 	if player then
 		playerIds[player] = nil
 	end
 end
 
 -- Cette méthode permet de rendre un combattant invulnérable le temps prévu lorsqu'il réapparaît : un ForceField
--- visible, que la validation des coups et les clients reconnaissent.
-function CombatService.shield(model: Model)
+-- visible, que la validation des coups et les clients reconnaissent. `duration` (secondes) : ce qu'il en reste à un joueur qui
+-- change de personnage, par défaut la durée entière.
+function CombatService.shield(model: Model, duration: number?)
 	local previous = model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME)
 	if previous then
 		previous:Destroy()
@@ -1463,7 +1532,7 @@ function CombatService.shield(model: Model)
 	local shield = Instance.new("ForceField")
 	shield.Name = CombatConfig.SPAWN_SHIELD_NAME
 	shield.Parent = model
-	task.delay(CombatConfig.RESPAWN_INVULNERABILITY, function()
+	task.delay(duration or CombatConfig.RESPAWN_INVULNERABILITY, function()
 		shield:Destroy()
 	end)
 end

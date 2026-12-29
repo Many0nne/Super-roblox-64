@@ -15,6 +15,7 @@ poses.Helpless = moves.SpecialUp.pose
 
 local Chud: Types.Character = {
 	id = "Chud",
+	portrait = require(ReplicatedStorage.Shared.Characters.Chud.Portrait),
 	movement = Novice.movement,
 	-- Noir et blanc, sans cheveux ni accessoire du catalogue : on le distingue du Novice au premier coup d'œil
 	appearance = {

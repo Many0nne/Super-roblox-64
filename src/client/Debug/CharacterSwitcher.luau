@@ -1,5 +1,5 @@
--- Touche de debug du personnage joué (Studio seulement) : C passe au personnage suivant de Shared.Characters. Le serveur
--- vérifie la demande et fait réapparaître le joueur, sans lui prendre de vie (Server.Debug.CharacterService).
+-- Touche de debug du personnage joué (Studio seulement) : C passe au personnage suivant de Shared.Characters, tout de suite, même
+-- en plein combat. Les boutons du jeu, eux, suivent les règles (Client.CharacterPicker). Voir Server.CharacterService.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
