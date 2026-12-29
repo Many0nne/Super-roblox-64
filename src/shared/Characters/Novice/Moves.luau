@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
+local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
 local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAnimations)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -381,11 +382,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "box", x = 1.7, y = 2.8, halfWidth = 1, halfHeight = 1.8 },
 		},
-		pose = {
-			RightShoulder = { 90, 0, 0 },
-			LeftShoulder = { 90, 0, 0 },
-			Waist = { -12, 0, 0 },
-		},
+		animation = GrabAnimations.Grab,
 		-- Petit coup du maintien : genou dans le ventre, 1,5 point, toutes les 15 ticks au plus
 		pummel = {
 			startup = 4,
@@ -393,6 +390,7 @@ local Moves: Types.MoveSet = {
 			recovery = 10,
 			damage = 1.5,
 			hitlag = 3,
+			animation = GrabAnimations.Pummel,
 			pose = {
 				RightHip = { 70, 0, 0 },
 				RightKnee = { -60, 0, 0 },
@@ -411,13 +409,7 @@ local Moves: Types.MoveSet = {
 		recovery = 18,
 		hit = { damage = 9, angle = 42, baseKnockback = 30, knockbackGrowth = 30, hitlag = 4 },
 		hitboxes = {},
-		pose = {
-			RightShoulder = { 120, 0, 0 },
-			LeftShoulder = { 120, 0, 0 },
-			Waist = { -25, 0, 0 },
-			LeftHip = { 30, 0, 0 },
-			RightHip = { -25, 0, 0 },
-		},
+		animation = GrabAnimations.ThrowForward,
 	},
 	-- Projection arrière : le teneur pivote et lance la cible derrière lui, la projection qui sort du stage.
 	ThrowBack = {
@@ -429,12 +421,7 @@ local Moves: Types.MoveSet = {
 		recovery = 20,
 		hit = { damage = 11, angle = 140, baseKnockback = 26, knockbackGrowth = 38, hitlag = 5 },
 		hitboxes = {},
-		pose = {
-			Waist = { 15, 120, 0 },
-			RightShoulder = { 140, 0, 0 },
-			LeftShoulder = { 140, 0, 0 },
-			Neck = { -15, 0, 0 },
-		},
+		animation = GrabAnimations.ThrowBack,
 	},
 	-- Attaque de remontée (issue #22) : donnée à la fin de la remontée lancée par attaque depuis le rebord. Balayage
 	-- rasant devant soi, qui repousse vers le bord sans sortir (ordre de grandeur du genre : une dizaine de dégâts,

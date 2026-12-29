@@ -355,7 +355,9 @@ local function export(scene: any)
 				announce(target, CombatConfig.MOVE_ATTRIBUTE, nil)
 			end
 			local event = scene.events and scene.events[index] and scene.events[index][name]
-			if event and event.hit then
+			if event and event.release then
+				actor.state = Fighter.applyRelease(actor.state, event.release, DefenseConfig.GRAB.releaseLag)
+			elseif event and event.hit then
 				hurt(actor, event.hit, event.from or 1, event.from or 1)
 			elseif event and event.block then
 				local block = Shield.block(event.block, actor.state.shield, event.from or 1, TUNING)

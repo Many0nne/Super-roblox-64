@@ -206,7 +206,7 @@ return function(T, Loader)
 						local frames = placed(animation, tick)
 						if animation.legs == "ground" then
 							local lowest = Body.lowest(frames)
-							T.expect(lowest >= -0.06, string.format("tick %d : %.2f stud sous le sol", tick, -lowest))
+							T.expect(lowest >= -0.0505, string.format("tick %d : %.2f stud sous le sol", tick, -lowest))
 						elseif animation.whole then
 							local joints = BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs)
 							local raised = Body.place(MoveAnimation.aboveGround(joints, 0, true), Body.ROOT)

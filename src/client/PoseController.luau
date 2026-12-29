@@ -63,6 +63,8 @@ type Playing = {
 	prop: string?,
 	-- Geste décrit selon le regard d'avant (Types.MoveAnimation.before) : ce regard
 	facing: number?,
+	-- Vrai : geste d'une cible tenue, mené par son teneur
+	held: boolean?,
 }
 
 -- Pose en cours d'un modèle : ses articulations (par nom), la pose jouée et son poids (0 : animation seule, 1 :
@@ -117,6 +119,9 @@ type Rig = {
 	helplessStart: number?,
 	-- Geste montré à cette image : la cible tenue y lit le sien
 	playing: Playing?,
+	-- Geste de cible tenue montré à l'image précédente, et ticks du fondu qui l'a suivi
+	victim: Types.MoveAnimation?,
+	leaving: number,
 }
 
 local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
@@ -182,6 +187,8 @@ local function rigOf(model: Model): Rig
 		grabStart = 0,
 		helplessStart = nil,
 		playing = nil,
+		victim = nil,
+		leaving = 0,
 	}
 	rigs[model] = created
 	return created
@@ -659,8 +666,22 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	local length = if playing
 		then playing.animation.enter or MoveAnimation.ENTER_TICKS
 		else MoveAnimation.INTERRUPT_TICKS
+	-- Lâchée par son teneur, une cible part d'où il la tenait : elle rejoint sa trajectoire en `leave` ticks
 	local source = if playing then playing.source else nil
-	local image = MoveAnimation.fade(fade, source, target, length, dt * MovementConfig.TICK_RATE)
+	if source ~= fade.source then
+		rig.leaving = if rig.victim then rig.victim.leave or 0 else 0
+	end
+	length = math.max(length, rig.leaving)
+	rig.victim = if playing and playing.held then playing.animation else nil
+	local ticks = dt * MovementConfig.TICK_RATE
+	if rig.leaving > 0 and source == fade.source then
+		-- Figée par l'arrêt sur image, elle reste dans ses mains
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") and root.AssemblyLinearVelocity.Magnitude < 1 then
+			ticks = 0
+		end
+	end
+	local image = MoveAnimation.fade(fade, source, target, length, ticks)
 	if rig.aerial then
 		image = MoveAnimation.aboveGround(image, rig.clearance, rig.whole)
 	end
@@ -736,6 +757,7 @@ local function heldGesture(model: Model): Playing?
 					source = "tenu" .. tostring(playing.source),
 					prop = nil,
 					facing = nil,
+					held = true,
 				}
 			end
 		end

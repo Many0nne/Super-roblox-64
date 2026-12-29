@@ -67,7 +67,7 @@ local SHATTERED: Pose = {
 	rp = -60,
 }
 local DIZZY: Pose = {
-	py = -0.42,
+	py = -0.36,
 	hip = 6,
 	lean = 14,
 	look = -34,
@@ -79,7 +79,7 @@ local DIZZY: Pose = {
 	rel = 16,
 	lf = 0.5,
 	rf = -0.5,
-	rp = -14,
+	rp = -30,
 }
 
 -- Boule : genoux contre la poitrine, menton rentré. Elle tourne autour de son milieu (`cf`, `cy`), qui est plus bas que les

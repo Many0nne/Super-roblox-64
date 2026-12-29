@@ -1,10 +1,12 @@
--- Gestes du premier personnage hors de ses coups : coups reçus et éjection ici, défense dans DefenseAnimations. Clé : état de Shared.Combat.Fighter.States.
+-- Gestes du premier personnage hors de ses coups : coups reçus et éjection ici, défense dans DefenseAnimations,
+-- prises dans GrabAnimations. Clé : état de Shared.Combat.Fighter.States.
 -- Même format que les attaques (MoveAnimations) ; clés des poses et signes des angles : Shared.Combat.BodyPose ; choix du
 -- moment et des variantes : Shared.Combat.Gesture. Principes relevés sur 12 personnages de référence (docs/combat.md,
 -- « Gestes des états ») ; poses et courbes originales.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
+local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
 local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -295,10 +297,10 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 				at = 14,
 				pose = with(
 					GUARD,
-					{ px = -0.06, py = -0.38, lean = 20, look = -16, la = 34, lel = 60, ra = -22, rel = 62 }
+					{ px = -0.06, py = -0.38, lean = 20, look = -16, la = 34, lel = 60, ra = -22, rel = 62, rp = -26 }
 				),
 			},
-			{ at = 22, pose = with(GUARD, { py = -0.36, lean = 15, look = -8 }) },
+			{ at = 22, pose = with(GUARD, { py = -0.34, lean = 15, look = -8, rp = -26 }) },
 		},
 		cases = {
 			{
@@ -350,9 +352,12 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 						{ at = 7, pose = with(FLINCH_BEHIND, { px = 0.4, lean = 37 }), ease = "out" },
 						{
 							at = 14,
-							pose = with(GUARD, { px = 0.1, py = -0.37, lean = 6, look = 6, la = 20, ra = -30 }),
+							pose = with(
+								GUARD,
+								{ px = 0.1, py = -0.37, lean = 6, look = 6, la = 20, ra = -30, rp = -28 }
+							),
 						},
-						{ at = 22, pose = with(GUARD, { py = -0.36, lean = 15, look = -8 }) },
+						{ at = 22, pose = with(GUARD, { py = -0.34, lean = 15, look = -8, rp = -26 }) },
 					},
 				},
 			},
@@ -411,6 +416,9 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 
 for _, state in { "Shield", "ShieldStun", "ShieldDrop", "ShieldBreak", "AirDodge", "DodgeLand", "AttackLand" } do
 	StateAnimations[state] = DefenseAnimations[state]
+end
+for _, state in { "Hold", "Held", "GrabRelease" } do
+	StateAnimations[state] = GrabAnimations[state]
 end
 
 return StateAnimations

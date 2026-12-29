@@ -161,25 +161,9 @@ return function(novice: any, _fighter: any): { any }
 			ticks = 90,
 			keys = { 14, 30, 48, 50, 52, 55, 60, 66, 80 },
 			cx = 1,
-			A = {
-				x = 0,
-				facing = 1,
-				input = press({ { 5, 5, { grab = true, grabPressed = true } } }),
-				set = function(tick: number, state: any)
-					if tick == 49 then
-						state.holdLimit = 0
-					end
-				end,
-			},
-			B = {
-				x = 2.2,
-				facing = -1,
-				set = function(tick: number, state: any)
-					if tick == 49 then
-						state.heldTicks = -100
-					end
-				end,
-			},
+			A = { x = 0, facing = 1, input = press({ { 5, 5, { grab = true, grabPressed = true } } }) },
+			B = { x = 2.2, facing = -1 },
+			events = { [49] = { A = { release = -14 }, B = { release = 14 } } },
 		},
 		{
 			name = "coil_sol",
