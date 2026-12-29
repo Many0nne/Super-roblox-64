@@ -66,6 +66,10 @@ class Rig:
                 return ankle.x, ankle.y
             index = following
 
+    # Cette méthode permet de choisir de quel côté plie le genou : vers `pole`, perpendiculairement à la jambe (`down`).
+    def knee_axis(self, pole, down):
+        return (pole - down * pole.dot(down)).normalized()
+
     # Cette méthode permet d'obtenir la matrice de chaque pièce (repère du personnage) lorsqu'une pose est donnée.
     def solve(self, pose):
         # Cette méthode permet de lire un canal de la pose, 0 lorsqu'il manque.
@@ -120,7 +124,7 @@ class Rig:
                 ankle = hip_at + line
             pole = rot("Z", (foot_yaw + g("pyaw")) / 2 - sign * g(knee_tag)) @ FORWARD
             down = line / length
-            ahead_axis = (pole - down * pole.dot(down)).normalized()
+            ahead_axis = self.knee_axis(pole, down)
             cosine = (self.thigh**2 + length**2 - self.shin**2) / (2 * self.thigh * length)
             along = self.thigh * cosine
             out = math.sqrt(max(self.thigh**2 - along**2, 0))

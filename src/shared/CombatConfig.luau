@@ -130,6 +130,9 @@ local CombatConfig = {
 	-- l'écrit dans l'attribut HELPLESS_ATTRIBUTE du modèle (booléen) et l'efface au rebord, sur un coup reçu, à la mort
 	-- et à la réapparition ; les autres clients en jouent la pose
 	ACTION_HELPLESS = "helpless",
+	-- Contre (issue #75) : le serveur envoie "counter" au combattant dont le contre a encaissé un coup (emplacement, regard,
+	-- dégâts à rendre, arrêt sur image). Le client n'annonce rien : c'est le serveur qui juge et qui lance la riposte
+	ACTION_COUNTER = "counter",
 	HELPLESS_ATTRIBUTE = "CombatHelpless",
 	-- Ce qu'annonce "shield"
 	SHIELD_UP = "up",
@@ -146,7 +149,8 @@ local CombatConfig = {
 
 	-- Attributs du modèle d'un combattant, écrits par le serveur (répliqués) : personnage joué (clé de
 	-- Shared.Characters), coup en cours ("numéro:emplacement", vide sinon ; "numéro:emplacement:Charge" pendant la
-	-- charge d'un smash, réécrit sans suffixe quand le coup part) et étourdissement en cours ("numéro:ticks"), pour
+	-- charge d'un smash, réécrit sans suffixe quand le coup part ; "numéro:emplacement:Riposte:ticks" quand un contre a
+	-- pris, avec son arrêt sur image) et étourdissement en cours ("numéro:ticks"), pour
 	-- que chaque client joue les poses des autres combattants
 	CHARACTER_ATTRIBUTE = "CharacterId",
 	-- Écrit par le serveur aussi : identifiant du combattant, nom de son entrée dans l'état de la partie

@@ -4,99 +4,24 @@
 # Conventions des poses : en tête de rigid_rig.py. Le corps reste dans le plan de combat : ni lacet, ni bras écartés.
 # Jetons : <pièce>_f, _h (avance et hauteur du bas de la pile), _r (bascule en degrés, négative vers l'avant), _on (visible).
 import math
-import os
-import re
 
-from mathutils import Matrix, Vector
-
-import chud_model as model
-from rigid_rig import Rig, rot
-
-
-# Centre d'un salto (avance, hauteur) : celui de la silhouette de la chute, où chaque saut se termine
-SPIN_AT = (0.20, 2.75)
-
-
-class FlatRig(Rig):
-    """Le squelette commun, avec les jetons et la larme pour accessoires au lieu du sac et de la casquette."""
-
-    # Larme quand la pose n'en dit rien : masquée. Seul l'effondrement du smash la montre (Tear_on)
-    tear = False
-    sliding = ("LowerTorso", "Head", "RightLowerArm", "RightHand", "LeftLowerArm", "LeftHand", *model.PROPS)
-
-    # Cette méthode permet de placer les jetons dans le repère du personnage et la larme sur le visage lorsque le corps est
-    # posé. `h_in` rentre la tête dans les épaules (studs), le long du cou : son contour y glisse sans s'ouvrir.
-    def accessories(self, world, attach, g):
-        for prop in model.CHIPS:
-            attach(prop, rot("X", g(prop + "_r")), Vector((0, g(prop + "_f"), g(prop + "_h", model.ROOT_Z) - model.ROOT_Z)))
-        world["Head"] = Matrix.Translation(world["UpperTorso"].to_3x3() @ Vector((0, 0, -g("h_in")))) @ world["Head"]
-        attach("Tear", world["Head"].to_3x3())
-        # Salto (`spin`, degrés, positif vers l'arrière) : tout le corps tourne autour du centre de sa silhouette (`spin_cy`,
-        # `spin_cz` dans la pose non tournée), qui reste au point SPIN_AT pendant toute la rotation
-        if g("spin_cz"):
-            turn = Matrix.Translation(Vector((0, *SPIN_AT))) @ rot("X", g("spin")).to_4x4() @ Matrix.Translation(Vector((0, -g("spin_cy"), -g("spin_cz"))))
-            for part in model.BODY + ("Tear",):
-                world[part] = turn @ world[part]
-
-    # Cette méthode permet de poser l'armature et de cacher les accessoires absents (os réduit à rien) lorsqu'on rend ou
-    # enregistre une image. Dans le jeu, cette visibilité se pilotera par la transparence (rig.json, « props »).
-    def apply(self, rig, pose, frame=None):
-        super().apply(rig, pose, frame)
-        for prop in model.PROPS:
-            bone = rig.pose.bones[prop]
-            bone.scale = (1, 1, 1) if pose.get(prop + "_on", prop == "Tear" and self.tear) else (0.0001,) * 3
-            if frame is not None:
-                bone.keyframe_insert("scale", frame=frame)
-
-
-RIG = FlatRig(model.JOINTS, model.SOLE, model.ROOT_Z)
-
-
-# Cette méthode permet de lire les valeurs de mouvement du jeu lorsqu'on contrôle une durée ou qu'on simule une trajectoire :
-# pas de copie à tenir à jour. Le Chud n'a pas encore ses stats : ce sont celles du premier personnage.
-def game_stats():
-    shared = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared")
-    with open(os.path.join(shared, "Characters", "Novice", "init.luau"), encoding="utf-8") as file:
-        block = file.read().split("movement = {")[1].split("\n\t},")[0]
-    stats = {name: float(value) for name, value in re.findall(r"^\s*(\w+) = ([\d.]+),", block, re.M)}
-    with open(os.path.join(shared, "MovementConfig.luau"), encoding="utf-8") as file:
-        stats["turnTime"] = float(re.search(r"TURN_TIME = ([\d.]+)", file.read()).group(1))
-    return stats
+import chud_attacks as attacks
+import chud_states as states
+from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, RIG, SPIN_AT, STANCE, but, engine_setting, game_stats, spun, swapped
 
 
 STARTUP, ACTIVE, RECOVERY = 15, 3, 30
 SMASH_FRAMES = STARTUP + ACTIVE + RECOVERY
 RUN_SPEED = 24
-# Charge : tick où chaque étage de la pile apparaît (60 au plus dans le jeu)
-CHARGE_MAX = 60
+# Charge : tick où chaque étage de la pile apparaît
 LEVELS = ((0, "ChipsA"), (15, "ChipsB"), (30, "ChipsC"), (45, "ChipsD"))
 
 
-# Cette méthode permet de décrire une pose par ses différences avec une autre lorsqu'elles se ressemblent.
-def but(base, **changes):
-    return {**base, **changes}
-
-
-FEET = {"rf_x": model.LEG_X, "lf_x": -model.LEG_X}
-
-# Garde au repos : dos voûté, menton rentré, genoux mous, deux poings trop bas
-STANCE = {
-    **FEET,
-    "pf": -0.04, "pz": 1.38, "plean": 4, "clean": 16, "hnod": 4,
-    "ra_sw": -8, "ra_el": 92, "ra_wr": 8, "la_sw": 26, "la_el": 78, "la_wr": 6,
-    "rf_f": -0.34, "lf_f": 0.30,
-}
 # Repos : il s'affaisse (épaules, puis tête, bras qui pendent), puis se redresse d'un soupir. Une respiration, aucun geste
 SINK = but(STANCE, pz=1.34, pf=-0.06, clean=25, hnod=18, ra_sw=-4, ra_el=54, la_sw=20, la_el=46)
 SLUMP = but(STANCE, pz=1.26, pf=-0.12, plean=8, clean=38, hnod=36, ra_sw=4, ra_el=14, ra_wr=0, la_sw=14, la_el=12, la_wr=0)
 INHALE = but(STANCE, pz=1.40, pf=-0.02, plean=0, clean=6, hnod=-6, ra_sw=-14, ra_el=74, la_sw=16, la_el=66)
 IDLE = [(28, STANCE), (8, SINK), (36, SLUMP), (14, INHALE)]
-
-
-# Cette méthode permet d'échanger la gauche et la droite d'une pose lorsque la seconde foulée reprend la première.
-def swapped(pose):
-    pairs = {"ra_": "la_", "la_": "ra_", "rf_": "lf_", "lf_": "rf_"}
-    return {**{pairs.get(k[:3], k[:3]) + k[3:]: v for k, v in pose.items()}, **FEET}
 
 
 # Une foulée, pied gauche au sol : réception, poussée, envol, retombée. Entre les deux premières, le point d'appui recule
@@ -153,19 +78,6 @@ SQUAT = {
 }
 JUMP_SQUAT = [(3, SQUAT)]
 
-# Chute : bras aspirés vers le haut, derrière la tête (visage dégagé), jambes qui pédalent dans le vide, regard vers le sol
-FALLING = [
-    {
-        **FEET, "pf": 0.0, "pz": 1.62, "plean": -6, "clean": -10, "hnod": 24,
-        "ra_sw": -150, "ra_el": 8, "la_sw": -112, "la_el": 8, "ra_wr": 20, "la_wr": 20,
-        "lf_y": 0.62, "lf_z": 1.00, "lf_p": 16, "rf_y": -0.62, "rf_z": 1.10, "rf_p": -86,
-    },
-    {
-        **FEET, "pf": 0.0, "pz": 1.68, "plean": -4, "clean": -6, "hnod": 16,
-        "ra_sw": -124, "ra_el": 14, "la_sw": -140, "la_el": 4, "ra_wr": -20, "la_wr": 0,
-        "lf_y": 0.30, "lf_z": 0.62, "lf_p": -20, "rf_y": -0.10, "rf_z": 1.24, "rf_p": -50,
-    },
-]
 FALL = [(5, FALLING[0]), (4, FALLING[1]), (5, swapped(FALLING[0])), (4, swapped(FALLING[1]))]
 
 
@@ -188,11 +100,6 @@ def rise_ticks(stats):
     ground = [count(stats["jumpSpeed"], held) for held in range(1, 40)] + [count(stats["shortHopSpeed"], None)]
     air = count(stats["airJumpSpeed"], None)
     return {"Jump": (min(ground), max(ground)), "AirJump": (air, air)}
-
-
-# Cette méthode permet de faire tourner une pose autour du centre de sa silhouette lorsqu'elle entre dans un salto.
-def spun(pose, center, angle):
-    return {**pose, "spin": angle, "spin_cy": center[0], "spin_cz": center[1]}
 
 
 # Sauts. Le moteur tient l'état `Jump` 34 images au plus, 16 au moins (touche relâchée pendant la montée), et `AirJump` 30 :
@@ -366,8 +273,6 @@ BODIES = (
     (strain(0.08, -2, 0.03, 2.5), strain(0.41, 18, 0.16, -4.5)),
     (strain(0.08, -5, 0.04, 4), strain(0.41, 27, 0.24, -7)),
 )
-# (durée, palier) de chaque dessin
-EFFORT = ((8, 0), (7, 0), (7, 1), (7, 1), (5, 2), (5, 2), (5, 2), (4, 3), (4, 3), (4, 3), (4, 3))
 
 
 # Cette méthode permet de lister les dessins du corps pendant la charge : (premier tick, palier, pose), un sur deux plié.
@@ -416,23 +321,25 @@ TRACKS = {
     "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "JumpBack": JUMP_BACK, "AirJump": AIR_JUMP, "AirJumpBack": AIR_JUMP_BACK, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,
     "RunStart": RUN_START, "SkidRecover": SKID_RECOVER, "LandRecover": LAND_RECOVER,
     "SmashForwardCharge": charge_track(), "SmashForward": SMASH,
+    **attacks.TRACKS, **states.TRACKS,
 }
 # Nombre de dessins différents par piste (au moins, au plus) : peu pour un coup, assez pour un déplacement
 DRAWINGS = {
     "Idle": (3, 4), "Walk": (8, 8), "Run": (8, 8), "Skid": (1, 2), "JumpSquat": (1, 1), "Jump": (3, 4), "JumpBack": (6, 8), "AirJump": (6, 8), "AirJumpBack": (6, 8), "Fall": (4, 8), "FastFall": (1, 3), "Land": (1, 3),
     "RunStart": (1, 3), "SkidRecover": (1, 3), "LandRecover": (1, 3),
     "SmashForwardCharge": (8, 12), "SmashForward": (3, 4),
+    **attacks.DRAWINGS, **states.DRAWINGS,
 }
 # Pistes dont le jeu fixe la durée : nom de la stat (ticks)
 STATE_TICKS = {"JumpSquat": "jumpSquatTicks", "Land": "landingTicks", "RunStart": "dashTicks"}
 # État -> état d'origine -> piste d'entrée
-LEADS = {"Run": {name: "RunStart" for name in ("Idle", "Walk", "Land", "Skid")}, "Idle": {"Skid": "SkidRecover", "Land": "LandRecover"}}
+LEADS = {"Run": {name: "RunStart" for name in ("Idle", "Walk", "Land", "Skid")}, "Idle": {"Skid": "SkidRecover", "Land": "LandRecover"}, **states.LEADS}
 # Pistes qui avancent : vitesse au sol (studs/s) pour laquelle elles sont dessinées, sans glisse. Le jeu va plus vite : la
 # lecture garde quand même cette cadence, validée par l'utilisateur, et le pied glisse (docs/characters.md)
 GROUND_SPEEDS = {"Walk": WALK_SPEED, "Run": RUN_SPEED}
 # Durée d'une boucle de repos (images)
 IDLE_LENGTH = (72, 96)
-LOOPS = {name: name in ("Idle", "Walk", "Run", "Fall") for name in TRACKS}
+LOOPS = {name: name in ("Idle", "Walk", "Run", "Fall", *states.LOOPING) for name in TRACKS}
 
 
 # Cette méthode permet d'obtenir les instants où une piste change de dessin lorsqu'on n'enregistre que ceux-là.

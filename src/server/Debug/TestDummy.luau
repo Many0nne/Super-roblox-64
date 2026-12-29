@@ -2,8 +2,9 @@
 -- machine à états que les joueurs (Shared.Combat.Fighter). Il encaisse les coups, est éjecté, sort des limites et
 -- réapparaît ; la caméra le cadre. On le pilote par ses attributs (PlanePosition, Enabled, DebugPercent,
 -- Participant, DebugShield, DebugBehavior) ou par les touches de debug du client. Il peut aussi attaquer de
--- lui-même (DebugBehavior, issue #29) : ses coups sont détectés et appliqués par le serveur. Voir
--- docs/stage-camera.md et docs/combat.md.
+-- lui-même (DebugBehavior, issue #29) : ses coups et ses objets sont simulés et appliqués par le serveur. Voir
+-- docs/stage-camera.md et docs/combat.md. Pour essayer le contre (issue #75), il sait aussi tirer son spécial neutre, et
+-- contrer lui-même (il joue alors le personnage qui a un contre).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,8 +19,10 @@ local EjectionMeter = require(ReplicatedStorage.Shared.Combat.EjectionMeter)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
@@ -35,6 +38,8 @@ local DISPLAY_NAME = "Mannequin"
 -- Hauteur du centre du corps au-dessus des pieds (studs), comme un R15 standard
 local ROOT_HEIGHT = 3
 local BODY_COLOR = Color3.fromRGB(226, 88, 88)
+-- Couleur du mannequin pendant la fenêtre de son contre : sans rig, il ne peut pas montrer de pose
+local COUNTER_COLOR = Color3.fromRGB(255, 255, 255)
 local ANTI_GRAVITY_NAME = "AntiGravity"
 -- Rang du mannequin au HUD : après les joueurs
 local HUD_ORDER = 1000
@@ -118,6 +123,9 @@ function TestDummy.start(stage: Types.Stage)
 	local moveAnnounced = false
 	-- Dernier état du bouclier annoncé aux clients ("up", "break" ou nil)
 	local announcedShield: string? = nil
+	-- Objets qu'il a lancés, avec l'emplacement de leur coup ; couleur affichée
+	local projectiles: { { p: Projectile.State, slot: string } } = {}
+	local shownColor = BODY_COLOR
 	local meter = EjectionMeter.new()
 	-- Hors du jeu : en attente de réapparition, ou éliminé jusqu'à la partie suivante
 	local down = false
@@ -171,6 +179,7 @@ function TestDummy.start(stage: Types.Stage)
 	local function respawn(shielded: boolean)
 		state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
 		meter.record = nil
+		table.clear(projectiles)
 		down = false
 		refreshPresence()
 		render()
@@ -238,6 +247,12 @@ function TestDummy.start(stage: Types.Stage)
 			ledgeRefused = function(platform, side)
 				state = Fighter.applyLedgeRefused(state, platform, side)
 			end,
+			countering = function()
+				return if Fighter.isCountering(state, character) then state.moveId else nil
+			end,
+			countered = function(slot, facing, damage, hitlag)
+				state = Fighter.applyCounter(state, character, slot, facing, damage, hitlag)
+			end,
 		}
 		CombatService.register(combatant :: CombatService.Combatant)
 		eliminated = false
@@ -291,13 +306,17 @@ function TestDummy.start(stage: Types.Stage)
 	end
 
 	-- Cette méthode permet d'ajouter aux entrées du mannequin l'action de son comportement de debug lorsque son
-	-- intervalle est écoulé (`tick` : ticks simulés depuis le départ) : un Coup d'élan vers le joueur le plus proche
-	-- (direction tenue le tick de l'appui seulement).
+	-- intervalle est écoulé (`tick` : ticks simulés depuis le départ) : un Coup d'élan ou un spécial neutre vers le joueur
+	-- le plus proche (direction tenue le tick de l'appui seulement). Le contre, lui, est relancé dès qu'il est fini.
 	local function addBehavior(input: any, tick: number)
 		local behavior = model:GetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE)
-		if tick % DebugConfig.DUMMY_ACTION_PERIOD_TICKS ~= 0 then
+		if behavior == "counter" then
+			input.down = true
+			input.special = true
+			input.specialPressed = state.moveId == nil
+		elseif tick % DebugConfig.DUMMY_ACTION_PERIOD_TICKS ~= 0 then
 			return
-		elseif behavior == "attack" then
+		elseif behavior == "attack" or behavior == "projectile" then
 			local nearest, best = nil, math.huge
 			for _, target in CombatService.targetsFor(COMBATANT_ID) do
 				local distance = math.abs(target.x - state.body.x)
@@ -305,8 +324,10 @@ function TestDummy.start(stage: Types.Stage)
 					nearest, best = target, distance
 				end
 			end
-			input.attack = true
-			input.attackPressed = true
+			input.attack = behavior == "attack"
+			input.attackPressed = behavior == "attack"
+			input.special = behavior == "projectile"
+			input.specialPressed = behavior == "projectile"
 			if nearest then
 				input.moveX = if nearest.x >= state.body.x then 1 else -1
 			end
@@ -316,14 +337,60 @@ function TestDummy.start(stage: Types.Stage)
 	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est
 	-- simulé : il se fige (arrêt sur image), le serveur applique le coup à la cible (bouclier compris).
 	local function strike(tuning)
-		local slot = state.moveId
-		if not slot or not combatant then
+		local move = Fighter.currentMove(state, character)
+		if not move or not combatant then
 			return
 		end
-		local label = string.format("%s de %s", character.moves[slot].label, DISPLAY_NAME)
+		local label = string.format("%s de %s", move.label, DISPLAY_NAME)
 		for _, hit in Fighter.detectHits(state, character, CombatService.targetsFor(COMBATANT_ID)) do
 			state = Fighter.registerHit(state, hit.id, Knockback.hitlag(hit.hit, tuning), hit.group)
 			CombatService.serverHit(combatant, hit.id, hit.hit, state.body.facing, label)
+		end
+	end
+
+	-- Cette méthode permet de faire voler les objets du mannequin lorsqu'un tick est simulé : le nouveau part devant lui, un
+	-- objet de contact finit sur le premier combattant touché, et à sa fin le serveur applique son explosion.
+	local function fly(previous: Fighter.State, tuning)
+		local slot, def = Fighter.projectileLaunch(previous, state, character, tuning)
+		if slot and def then
+			local body = state.body
+			table.insert(projectiles, { p = Projectile.spawn(def, body.x, body.y, body.facing), slot = slot })
+		end
+		if #projectiles == 0 then
+			return
+		end
+		local targets = CombatService.targetsFor(COMBATANT_ID)
+		for index = #projectiles, 1, -1 do
+			local entry = projectiles[index]
+			local p = Projectile.step(entry.p, stage)
+			for _, target in targets do
+				if Projectile.touches(p, Hitboxes.hurtRect(target.x, target.y, target.hurtbox)) then
+					p = Projectile.finish(p, Projectile.Ends.Hit)
+					break
+				end
+			end
+			entry.p = p
+			if p.ended then
+				table.remove(projectiles, index)
+				state = Fighter.objectGone(state, entry.slot)
+				if combatant and Projectile.explodes(p) then
+					CombatService.serverExplosion(combatant, entry.slot, p)
+				end
+			end
+		end
+	end
+
+	-- Cette méthode permet de blanchir le mannequin pendant la fenêtre de son contre lorsqu'une image est rendue.
+	local function showCounter()
+		local color = if Fighter.isCountering(state, character) then COUNTER_COLOR else BODY_COLOR
+		if color == shownColor then
+			return
+		end
+		shownColor = color
+		for _, part in model:GetChildren() do
+			if part:IsA("BasePart") then
+				part.Color = color
+			end
 		end
 	end
 
@@ -357,6 +424,28 @@ function TestDummy.start(stage: Types.Stage)
 	model:GetAttributeChangedSignal(DebugConfig.DUMMY_PARTICIPANT_ATTRIBUTE):Connect(function()
 		if isEnabled() then
 			join()
+		end
+	end)
+	model:GetAttributeChangedSignal(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE):Connect(function()
+		-- Contrer demande un personnage qui a un contre ; les autres comportements gardent celui par défaut
+		local behavior = model:GetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE)
+		local played = Characters[if behavior == "counter"
+			then DebugConfig.DUMMY_COUNTER_CHARACTER
+			else GameConfig.DEFAULT_CHARACTER]
+		if played == character then
+			return
+		end
+		character = played
+		model:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, character.id)
+		if isEnabled() then
+			-- Il repart de zéro là où il est : prise, coup et objets de l'ancien personnage sont oubliés
+			CombatService.reset(COMBATANT_ID)
+			if combatant then
+				combatant.character = character
+			end
+			local body = state.body
+			state = Fighter.newState(body.x, body.y, body.facing, character, stage, CombatTuning.current())
+			table.clear(projectiles)
 		end
 	end)
 	model:GetAttributeChangedSignal(DebugConfig.DUMMY_POSITION_ATTRIBUTE):Connect(function()
@@ -425,6 +514,7 @@ function TestDummy.start(stage: Types.Stage)
 				moveAnnounced = false
 			end
 			strike(tuning)
+			fly(previous, tuning)
 			-- Rebord : accroche et lâcher annoncés au combat, qui tient l'occupant de chaque rebord
 			local kind, platform, side = Fighter.ledgeEvent(previous, state)
 			if kind and combatant then
@@ -446,6 +536,7 @@ function TestDummy.start(stage: Types.Stage)
 			end
 		end
 		render()
+		showCounter()
 	end)
 end
 

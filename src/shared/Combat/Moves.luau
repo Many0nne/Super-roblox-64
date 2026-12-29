@@ -506,9 +506,49 @@ local function validateSpecial(problems: { string }, name: string, move: Move)
 	end
 end
 
+-- Cette méthode permet de noter les incohérences d'un contre lorsqu'un kit est contrôlé : il encaisse sans frapper ni se
+-- déplacer, rend au moins ce qu'il reçoit entre deux bornes, ralentit la chute sans l'annuler, et sa riposte est un coup
+-- ordinaire qui frappe.
+local function validateCounter(problems: { string }, name: string, slot: string, move: Move)
+	local counter = move.counter :: Types.CounterDef
+	if Moves.CATEGORY_OF[slot] ~= Moves.Categories.Special then
+		table.insert(problems, name .. " : contre réservé aux spéciaux")
+	end
+	if move.hit or #move.hitboxes > 0 or move.projectile or move.motion or move.helpless then
+		table.insert(problems, name .. " : un contre n'a ni coup, ni zone, ni objet, ni déplacement")
+	end
+	if counter.damageScale < 1 or counter.minDamage < 0 or counter.maxDamage < counter.minDamage then
+		table.insert(problems, name .. " : dégâts rendus invalides")
+	end
+	local air = counter.air
+	if air.gravityScale <= 0 or air.gravityScale > 1 or air.maxFallSpeed <= 0 or air.brake < 0 then
+		table.insert(problems, name .. " : ralentissement en l'air invalide")
+	end
+	local riposte = counter.riposte
+	local riposteName = name .. " riposte"
+	if riposte.id ~= slot or riposte.counter or riposte.projectile or riposte.chargeable or riposte.motion then
+		table.insert(problems, riposteName .. " : attendue comme un coup simple du même emplacement")
+	end
+	if riposte.air or riposte.anywhere ~= move.anywhere then
+		table.insert(problems, riposteName .. " : utilisable là où l'est le contre")
+	end
+	if riposte.startup < 1 or riposte.active < 1 or riposte.recovery < 0 then
+		table.insert(problems, riposteName .. " : durées invalides")
+	end
+	if not Moves.strikes(riposte) then
+		table.insert(problems, riposteName .. " : elle ne frappe pas")
+	else
+		validateHit(problems, riposteName, riposte.hit :: Types.Hit)
+	end
+	for index, hitbox in riposte.hitboxes do
+		validateHitbox(problems, string.format("%s zone %d", riposteName, index), riposte, hitbox)
+	end
+	validatePose(problems, riposteName, riposte.pose)
+end
+
 -- Cette méthode permet de noter ce qui manque ou est de trop à un coup selon son emplacement lorsqu'un kit est
 -- contrôlé : un coup frappe (de quoi infliger, au moins une zone), la roulade se déplace sans frapper, la saisie
--- attrape avec sa zone et porte son petit coup, une projection inflige sans zone.
+-- attrape avec sa zone et porte son petit coup, une projection inflige sans zone, un contre rend ce qu'il reçoit.
 local function validateShape(problems: { string }, name: string, slot: string, move: Move)
 	local zones = #move.hitboxes
 	if slot == Slots.DodgeRoll then
@@ -547,6 +587,8 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 		if zones > 0 then
 			table.insert(problems, name .. " : une projection n'a pas de zone")
 		end
+	elseif move.counter then
+		validateCounter(problems, name, slot, move)
 	elseif move.projectile then
 		-- Objet lancé : c'est son explosion qui inflige, pas le coup
 		if move.hit or zones > 0 then

@@ -13,10 +13,11 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
-local Characters = require(Shared.Characters)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
+local Counter = require(Shared.Combat.Counter)
 local DebugConfig = require(Shared.DebugConfig)
 local Defense = require(Shared.Combat.Defense)
 local DefenseConfig = require(Shared.DefenseConfig)
@@ -75,13 +76,6 @@ function CombatController.onStrike(listener: StrikeListener)
 	table.insert(strikeListeners, listener)
 end
 
--- Cette méthode permet de retrouver le personnage joué par un modèle de combattant lorsqu'on a besoin de sa boîte
--- ou de son kit : l'attribut écrit par le serveur, sinon le personnage par défaut.
-local function characterOf(model: Instance)
-	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-	return (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
-end
-
 -- Cette méthode permet de savoir si la partie accepte les coups lorsqu'on cherche des cibles : pas entre deux
 -- parties.
 local function matchIsPlaying(): boolean
@@ -89,31 +83,53 @@ local function matchIsPlaying(): boolean
 	return folder ~= nil and folder:GetAttribute(CombatConfig.PHASE_ATTRIBUTE) == CombatConfig.PHASE_PLAYING
 end
 
--- Esquive annoncée par le serveur sur le modèle d'un autre combattant (attribut du coup en cours) : numéro de
--- l'annonce, emplacement ou nom de l'esquive, heure locale de sa réception
-local dodgeSeen: { [Model]: { stamp: unknown, slot: string?, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+-- Coup ou esquive annoncé par le serveur sur le modèle d'un autre combattant (attribut du coup en cours) : numéro de
+-- l'annonce, emplacement ou nom de l'esquive, ce qui le suit (riposte d'un contre), heure locale de sa réception
+type Announced = { stamp: unknown, slot: string?, suffix: string?, at: number }
+local moveSeen: { [Model]: Announced } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de lire le coup annoncé d'un autre combattant lorsqu'on le vise : relevé à sa réception.
+local function announcedMove(model: Model, now: number): Announced
+	local value = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
+	local seen = moveSeen[model]
+	if not seen or seen.stamp ~= value then
+		local slot, suffix = nil, nil
+		if typeof(value) == "string" then
+			slot, suffix = string.match(value, "^%d+:([^:]+):?(.*)$")
+		end
+		seen = { stamp = value, slot = slot, suffix = suffix, at = now }
+		moveSeen[model] = seen
+	end
+	return seen
+end
+
+-- Cette méthode permet de savoir si un autre combattant contre, vu par ce client, lorsqu'un coup du joueur le touche :
+-- son éclat se montre alors comme un coup arrêté. Le serveur reste seul juge.
+function CombatController.seemsCountering(model: Model, now: number): boolean
+	local seen = announcedMove(model, now)
+	local ticks = (now - seen.at) * MovementConfig.TICK_RATE
+	return (Counter.remoteStatus(CharacterRegistry.of(model).moves, seen.slot, seen.suffix, ticks))
+end
 
 -- Cette méthode permet de savoir si un autre combattant est intangible, vu par ce client, lorsqu'on cherche des
--- cibles : sa roulade ou son esquive aérienne annoncée par le serveur, minutée depuis la réception de l'annonce.
+-- cibles : sa roulade, son esquive aérienne ou la riposte de son contre, minutée depuis la réception de l'annonce.
 -- Sans cela l'attaquant se figerait sur un coup que le serveur refusera.
 local function seemsIntangible(model: Model, now: number): boolean
-	local value = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
-	local seen = dodgeSeen[model]
-	if not seen or seen.stamp ~= value then
-		local slot = if typeof(value) == "string" then string.match(value, "^%d+:([^:]+)") else nil
-		seen = { stamp = value, slot = slot, at = now }
-		dodgeSeen[model] = seen
-	end
+	local seen = announcedMove(model, now)
 	local slot = seen.slot
-	local character = characterOf(model)
+	local character = CharacterRegistry.of(model)
+	local ticks = (now - seen.at) * MovementConfig.TICK_RATE
+	local _, riposting = Counter.remoteStatus(character.moves, slot, seen.suffix, ticks)
+	if riposting then
+		return true
+	end
 	local airDodge = slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
 	if slot ~= Moves.Slots.DodgeRoll and not airDodge then
 		return false
 	end
 	local roll = if slot == Moves.Slots.DodgeRoll then character.moves[Moves.Slots.DodgeRoll] else nil
 	local from, to = Defense.intangibleWindow(roll, CombatTuning.current().dodge)
-	local tick = (now - seen.at) * MovementConfig.TICK_RATE + 1
-	return tick >= from and tick <= to
+	return ticks + 1 >= from and ticks + 1 <= to
 end
 
 -- Rebord annoncé par le serveur sur le modèle d'un autre combattant : numéro de l'annonce, sorte, ticks intangibles,
@@ -201,7 +217,7 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 			if model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
 				excluded = "invulnérable (réapparition)"
 			elseif seemsIntangible(model, now) then
-				excluded = "esquive intangible"
+				excluded = "esquive ou riposte intangible"
 			end
 		end
 		local ledgeKind, ledgeIntangible = ledgeStatus(model, now)
@@ -230,7 +246,7 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 				id = model,
 				x = x,
 				y = y,
-				hurtbox = characterOf(model).hurtbox,
+				hurtbox = CharacterRegistry.of(model).hurtbox,
 				grabbable = not (typeof(grab) == "string" and grab ~= "") and ledgeKind ~= LedgeConfig.Kinds.Hang,
 			})
 		end
@@ -288,6 +304,8 @@ function CombatController.start(stage: StageTypes.Stage)
 	local launches: { Types.Launch } = {}
 	local blocks: { Types.Block } = {}
 	local grabEvents: { { any } } = {}
+	-- Contres jugés par le serveur (emplacement, regard, dégâts à rendre, arrêt sur image), appliqués avant les éjections
+	local counters: { { any } } = {}
 	-- Rebords refusés par le serveur (bloc, côté) : déjà tenus, appliqués au tick suivant
 	local refusals: { { number } } = {}
 	MovementController.setLedgeBlocker(blockedLedges)
@@ -335,12 +353,20 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(second) == "number"
 		then
 			table.insert(refusals, { first, second })
+		elseif
+			action == CombatConfig.ACTION_COUNTER
+			and typeof(first) == "string"
+			and typeof(second) == "number"
+			and typeof(third) == "number"
+			and typeof(fourth) == "number"
+		then
+			table.insert(counters, { first, second, third, fourth } :: { any })
 		end
 	end)
 
 	MovementController.onFighterTick(function(previous: Fighter.State, current: Fighter.State, model: Model)
 		local state = current
-		local character = characterOf(model)
+		local character = CharacterRegistry.of(model)
 		local probing = RunService:IsStudio() and Workspace:GetAttribute(DebugConfig.COMBAT_PROBE_ATTRIBUTE) == true
 		local targetProbing = RunService:IsStudio()
 			and Workspace:GetAttribute(DebugConfig.TARGET_PROBE_ATTRIBUTE) == true
@@ -352,6 +378,7 @@ function CombatController.start(stage: StageTypes.Stage)
 			table.clear(blocks)
 			table.clear(grabEvents)
 			table.clear(refusals)
+			table.clear(counters)
 			table.clear(projectiles)
 			table.clear(projectileSlots)
 			meter.record = nil
@@ -395,6 +422,11 @@ function CombatController.start(stage: StageTypes.Stage)
 			state = Fighter.applyBlock(state, block)
 		end
 		table.clear(blocks)
+		-- Contre réussi : la riposte part, sans annonce (le serveur l'a lancée)
+		for _, counter in counters do
+			state = Fighter.applyCounter(state, character, counter[1], counter[2], counter[3], counter[4])
+		end
+		table.clear(counters)
 		for _, launch in launches do
 			if probing then
 				EjectionMeter.begin(meter, state.body.x, state.body.y, launch, "joueur local")
@@ -423,7 +455,7 @@ function CombatController.start(stage: StageTypes.Stage)
 			announcedSeq = state.moveSeq
 			remote:FireServer(CombatConfig.ACTION_START, state.moveId, state.body.facing)
 		elseif previous.moveId and not state.moveId then
-			local move = character.moves[previous.moveId]
+			local move = Fighter.currentMove(previous, character)
 			if move and previous.moveTick + 1 < Moves.duration(move, previous.charge) then
 				remote:FireServer(CombatConfig.ACTION_END)
 			end

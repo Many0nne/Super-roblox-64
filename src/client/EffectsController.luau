@@ -8,8 +8,8 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
-local Characters = require(Shared.Characters)
 local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local EffectEvents = require(Shared.EffectEvents)
@@ -189,12 +189,6 @@ local function percentOf(model: Model): number
 	return if typeof(percent) == "number" then percent else 0
 end
 
--- Cette méthode permet de retrouver le personnage d'un modèle de combattant lorsqu'un effet dépend de ses stats.
-local function characterOf(model: Model): CharacterTypes.Character
-	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-	return (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
-end
-
 -- Cette méthode permet d'afficher l'éclat d'un coup du joueur local au tick même où il touche, sans attendre le
 -- serveur : force et sens sont calculés comme il le fera, d'après ce que ce client sait de la cible.
 local function predictStrike(
@@ -204,12 +198,12 @@ local function predictStrike(
 	strike: Fighter.Strike
 )
 	local model = strike.id :: Model
-	local move = if state.moveId then character.moves[state.moveId] else nil
+	local move = Fighter.currentMove(state, character)
 	local x, y = feetOf(model)
 	if not move or not x or not y then
 		return
 	end
-	local target = characterOf(model)
+	local target = CharacterRegistry.of(model)
 	local body = state.body
 	local side = if x > body.x then 1 elseif x < body.x then -1 else body.facing
 	local shape = Hitboxes.place(move.hitboxes[strike.hitbox], body.x, body.y, body.facing)
@@ -217,7 +211,9 @@ local function predictStrike(
 	local percent = Knockback.percentAfter(percentOf(model), strike.hit)
 	local launch =
 		Knockback.launch(strike.hit, percent, target.movement.weight, body.facing, side, CombatTuning.current())
-	local blocked = ShieldDisplay.remoteStatus(model, os.clock()) == ShieldConfig.KIND_UP
+	local now = os.clock()
+	local blocked = ShieldDisplay.remoteStatus(model, now) == ShieldConfig.KIND_UP
+		or CombatController.seemsCountering(model, now)
 	local grounded = Ledge.isGrounded(stage, x, y, target.movement)
 	local angle, strength = EffectEvents.strikeAim(launch.vx, launch.vy, side, blocked, grounded)
 	playStrike(model, dx, dy, angle, strength, blocked)
@@ -327,7 +323,7 @@ function EffectsController.start(stage: StageTypes.Stage)
 	local remote = ReplicatedStorage:WaitForChild(EffectsConfig.REMOTE) :: RemoteEvent
 	local motionRemote = ReplicatedStorage:WaitForChild(EffectsConfig.MOTION_REMOTE) :: UnreliableRemoteEvent
 	MovementController.onFighterTick(function(previous: Fighter.State, current: Fighter.State, model: Model)
-		for _, motion in EffectEvents.motion(previous, current, characterOf(model).movement) do
+		for _, motion in EffectEvents.motion(previous, current, CharacterRegistry.of(model).movement) do
 			playMotion(motion)
 			motionRemote:FireServer(motion.kind, motion.x, motion.y, motion.direction, motion.strength)
 		end

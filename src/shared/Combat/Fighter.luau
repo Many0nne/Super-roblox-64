@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local Counter = require(ReplicatedStorage.Shared.Combat.Counter)
 local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
@@ -151,6 +152,10 @@ export type State = {
 	helpless: boolean,
 	helplessSlot: string?,
 	objectTicks: { [string]: number },
+	-- Contre (issue #75) : dégâts que rend la riposte en cours (nil : le coup en cours n'en est pas une), et numéro
+	-- (`moveSeq`) du contre qui a ralenti la chute depuis le dernier passage au sol (0 : aucun)
+	riposte: number?,
+	counterAirSeq: number,
 }
 
 -- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte. `grabbable` faux : une
@@ -261,6 +266,13 @@ local function actionStats(stats: Stats): Stats
 	action.dashReleaseDeceleration = 0
 	actionCache[stats] = action
 	return action
+end
+
+-- Cette méthode permet de donner le coup que joue un combattant lorsqu'on le déroule, le dessine ou cherche ses cibles :
+-- celui de son emplacement, ou la riposte de son contre quand il a pris. Nil sans coup en cours.
+function Fighter.currentMove(state: State, character: Character): Types.Move?
+	local move = if state.moveId then character.moves[state.moveId] else nil
+	return if state.riposte then Counter.riposteOf(move) else move
 end
 
 local motionCache: { [Stats]: Stats } = setmetatable({}, { __mode = "k" }) :: any
@@ -392,6 +404,7 @@ local function endMove(s: State)
 	s.moveTick = 0
 	s.charge = 0
 	s.charging = false
+	s.riposte = nil
 end
 
 -- Cette méthode permet de lire l'impulsion de direction d'un tick lorsque les entrées arrivent : haut, puis bas,
@@ -432,6 +445,7 @@ local function beginMove(s: State, input: Input, character: Character, slot: str
 	s.grabBuffer = 0
 	s.specialBuffer = 0
 	s.charge = 0
+	s.riposte = nil
 	s.charging = character.moves[slot].chargeable == true and input.attack == true
 end
 
@@ -543,6 +557,35 @@ local function stepMotion(
 	return moved
 end
 
+-- Cette méthode permet d'avancer d'un tick le corps d'un combattant qui contre en l'air, pendant sa fenêtre : direction
+-- tenue sans effet, élan horizontal amorti ; en descente la chute est ralentie, en montée la gravité reste entière (le
+-- contre ne fait jamais gagner de hauteur). La chute rapide s'arrête.
+local function stepCounterAir(
+	before: Movement.State,
+	input: Input,
+	character: Character,
+	stage: Stage,
+	air: Types.CounterAir
+): Movement.State
+	local stats = character.movement
+	local body = table.clone(before)
+	body.fastFalling = false
+	body.fastFallArmed = false
+	return Movement.step(body, lockedInput(input), Counter.airStats(stats, air, body.vy > 0), stage)
+end
+
+-- Cette méthode permet de savoir si le contre en cours ralentit la chute à ce tick lorsque son auteur est en l'air :
+-- pendant sa fenêtre, et une seule fois par passage en l'air (c'est alors retenu).
+local function takeCounterAir(s: State, move: Types.Move): Types.CounterAir?
+	local counter = move.counter
+	if not counter or Moves.phase(move, s.moveTick) ~= Moves.Phases.Active then
+		return nil
+	elseif s.counterAirSeq == 0 then
+		s.counterAirSeq = s.moveSeq
+	end
+	return if s.counterAirSeq == s.moveSeq then counter.air else nil
+end
+
 -- Cette méthode permet d'avancer d'un tick un combattant qui porte un coup : au sol il ne se déplace plus (il
 -- glisse sur son élan), en l'air il garde son élan et son regard ; l'atterrissage interrompt un coup aérien. Un
 -- smash charge tant que l'attaque est tenue, jusqu'au plafond où il part tout seul : le tick où la charge cesse est
@@ -552,7 +595,7 @@ end
 local function stepMove(s: State, input: Input, character: Character, stage: Stage, tuned: Types.Tuning?)
 	local specialStats = (tuned or CombatConfig.TUNING).special
 	local slot = s.moveId :: string
-	local move = character.moves[slot]
+	local move = Fighter.currentMove(s, character) :: Types.Move
 	local before = s.body
 	s.moveTick += 1
 	if s.charging then
@@ -566,7 +609,10 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 	local segment = if s.charging then nil else Moves.motionAt(move, ownTick)
 	local vy = if segment then Special.motionVy(slot, segment, specialStats) else nil
 	local airborne = not before.grounded
-	if segment and (airborne or (vy or 0) > 0) then
+	local counterAir = if airborne then takeCounterAir(s, move) else nil
+	if counterAir then
+		s.body = stepCounterAir(before, input, character, stage, counterAir)
+	elseif segment and (airborne or (vy or 0) > 0) then
 		s.body = stepMotion(before, input, character, stage, segment, ownTick, vy)
 	elseif move.air or (move.anywhere and airborne) then
 		local stats = controlStats(s, character)
@@ -921,6 +967,7 @@ local function grabLedge(s: State, ledge: Ledge.Ledge, character: Character, led
 	s.fallExcess = false
 	s.airDodgeTick = 0
 	s.airDodgeUsed = false
+	s.counterAirSeq = 0
 	s.dodgeLanding = false
 	s.landingLag = 0
 end
@@ -1133,6 +1180,8 @@ function Fighter.newState(
 		helpless = false,
 		helplessSlot = nil,
 		objectTicks = {},
+		riposte = nil,
+		counterAirSeq = 0,
 	}
 end
 
@@ -1286,7 +1335,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				tryUpgradeSpecial(s, input, character, tap)
 			end
 			local slot = s.moveId
-			local move = if slot then character.moves[slot] else nil
+			local move = Fighter.currentMove(s, character)
 			if s.shieldDrop > 0 then
 				stepLocked(s, input, character, stage)
 				s.shieldDrop = if s.body.grounded then s.shieldDrop - 1 else 0
@@ -1332,7 +1381,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 					tryStartMove(s, input, character)
 				end
 				slot = s.moveId
-				move = if slot then character.moves[slot] else nil
+				move = Fighter.currentMove(s, character)
 				if move then
 					stepMove(s, input, character, stage, tuned)
 					name = moveStateName(slot :: string, move, s.body)
@@ -1364,9 +1413,10 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		end
 	end
 
-	-- Au sol, l'esquive aérienne est rendue et le compte des accroches repart de zéro
+	-- Au sol, l'esquive aérienne et le ralentissement du contre sont rendus, le compte des accroches repart de zéro
 	if s.body.grounded then
 		s.airDodgeUsed = false
+		s.counterAirSeq = 0
 		s.ledgeGrabs = 0
 	end
 	name = updateShield(s, name, shieldStats)
@@ -1388,6 +1438,7 @@ local function interrupt(s: State)
 	s.releaseLag = 0
 	s.airDodgeTick = 0
 	s.airDodgeUsed = false
+	s.counterAirSeq = 0
 	s.dodgeLanding = false
 	s.grabBuffer = 0
 	clearLedge(s)
@@ -1473,6 +1524,56 @@ function Fighter.applyBlock(state: State, block: Types.Block): State
 	return s
 end
 
+-- Cette méthode permet de savoir si un combattant encaisserait un coup avec son contre lorsqu'on le vise : pendant la
+-- fenêtre active, pas pendant la riposte.
+function Fighter.isCountering(state: State, character: Character): boolean
+	local move = Fighter.currentMove(state, character)
+	return move ~= nil and move.counter ~= nil and Moves.phase(move, state.moveTick) == Moves.Phases.Active
+end
+
+-- Cette méthode permet de lancer la riposte d'un contre (`slot`) lorsque le serveur juge qu'il a encaissé un coup :
+-- tourné vers l'attaquant (`facing`), figé `hitlag` ticks, puis le coup rendu part avec `damage` points. Le serveur
+-- décide : le contre a pu finir chez le client entre-temps, il riposte quand même, sauf accroché ou pris dans une prise.
+-- Le ralentissement en l'air n'est pas rendu.
+function Fighter.applyCounter(
+	state: State,
+	character: Character,
+	slot: string,
+	facing: number,
+	damage: number,
+	hitlag: number
+): State
+	local occupied = state.held or state.holding ~= nil or state.ledgePlatform ~= nil
+	if occupied or not Counter.riposteOf(character.moves[slot]) then
+		return state
+	end
+	local s = table.clone(state)
+	endMove(s)
+	s.moveId = slot
+	s.riposte = damage
+	s.struck = {}
+	s.hitlag = hitlag
+	s.pending = nil
+	s.hitstun = 0
+	s.landingLag = 0
+	s.airDodgeTick = 0
+	s.attackBuffer = 0
+	s.attackTap = nil
+	s.grabBuffer = 0
+	s.specialBuffer = 0
+	s.shieldStun = 0
+	s.shieldDrop = 0
+	s.helpless = false
+	s.helplessSlot = nil
+	local body = table.clone(s.body)
+	body.facing = if facing < 0 then -1 else 1
+	body.jumpSquat = 0
+	s.body = body
+	s.name = if body.grounded then States.Attack else States.AirAttack
+	s.ticksInState = 0
+	return s
+end
+
 -- Cette méthode permet de savoir si un combattant a son bouclier levé lorsqu'on l'annonce ou qu'on le dessine
 -- (figé par un coup bloqué compris).
 function Fighter.isShielding(state: State): boolean
@@ -1489,7 +1590,7 @@ function Fighter.activeShapes(
 	tuning: Types.Tuning?
 ): { { index: number, shape: Hitboxes.Shape } }
 	local shapes = {}
-	local move = if state.moveId then character.moves[state.moveId] else nil
+	local move = Fighter.currentMove(state, character)
 	if not move then
 		return shapes
 	end
@@ -1511,7 +1612,7 @@ end
 -- objet lancé).
 function Fighter.detectHits(state: State, character: Character, targets: { Target }): { Strike }
 	local strikes = {}
-	local move = if state.moveId then character.moves[state.moveId] else nil
+	local move = Fighter.currentMove(state, character)
 	if not move or not Moves.strikes(move) then
 		return strikes
 	end
@@ -1526,10 +1627,13 @@ function Fighter.detectHits(state: State, character: Character, targets: { Targe
 			local hitbox = move.hitboxes[entry.index]
 			local group = Moves.groupOf(hitbox)
 			if not (struck and struck[group]) and Hitboxes.overlaps(entry.shape, rect) then
+				local hit = Moves.hitOf(move, hitbox)
 				table.insert(strikes, {
 					id = target.id,
 					hitbox = entry.index,
-					hit = Moves.chargedHit(Moves.hitOf(move, hitbox), state.charge),
+					hit = if state.riposte
+						then Counter.riposteHit(hit, state.riposte)
+						else Moves.chargedHit(hit, state.charge),
 					group = group,
 				})
 				break
@@ -1685,12 +1789,15 @@ function Fighter.applyRelease(state: State, vx: number, lag: number): State
 end
 
 -- Cette méthode permet de savoir si un combattant est intangible lorsqu'un coup ou une saisie le vise : accroche au
--- rebord ou façon de le quitter, fenêtre active de sa roulade, ou fenêtre intangible de son esquive aérienne
--- (`tuning` : réglages en vigueur).
+-- rebord ou façon de le quitter, fenêtre active de sa roulade, fenêtre intangible de son esquive aérienne, ou riposte
+-- jusqu'à la fin de sa fenêtre active (`tuning` : réglages en vigueur).
 function Fighter.isIntangible(state: State, character: Character, tuning: Types.Tuning?): boolean
 	local stats = (tuning or CombatConfig.TUNING).dodge
 	if state.ledgeIntangible > 0 then
 		return true
+	elseif state.riposte then
+		local riposte = Fighter.currentMove(state, character)
+		return riposte ~= nil and state.moveTick <= Counter.riposteIntangible(riposte, 0)
 	elseif state.moveId == Slots.DodgeRoll then
 		local from, to = Defense.intangibleWindow(character.moves[Slots.DodgeRoll], stats)
 		return state.moveTick >= from and state.moveTick <= to

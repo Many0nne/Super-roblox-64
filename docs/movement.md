@@ -176,6 +176,9 @@ standard accepte tel quel les animations par défaut de Roblox et les pistes fab
 `tools/build-animations.luau`. Limite : le type de rig vient des réglages d'avatar de l'expérience ; `FighterSpawner`
 avertit dans la console si le rig chargé n'est pas un R15.
 
+Le personnage joué se lit par `Shared.CharacterRegistry.of(modèle)` (attribut `CharacterId` écrit par le serveur), jamais par
+`GameConfig.DEFAULT_CHARACTER`, qui n'est que le choix de départ.
+
 Après le chargement, le serveur :
 
 - coupe la machine à états du `Humanoid` (`EvaluateStateMachine = false`) : il n'applique plus aucune force ;
