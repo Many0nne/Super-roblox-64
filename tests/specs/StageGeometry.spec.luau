@@ -26,7 +26,7 @@ return function(T, Loader)
 			blastZone = { left = -50, right = 50, bottom = -30, top = 40 },
 			cameraBounds = { left = -30, right = 30, bottom = -15, top = 25 },
 			spawnPoints = { { x = 0, y = 0, facing = 1 } },
-			visual = { depth = 10, solidColor = { 0, 0, 0 }, passThroughColor = { 255, 255, 255 } },
+			visual = { depth = 10, front = 2, solidColor = { 0, 0, 0 }, passThroughColor = { 255, 255, 255 } },
 		}
 	end
 
@@ -51,6 +51,26 @@ return function(T, Loader)
 			T.expectEqual(#passThrough, 2)
 			T.expect(passThrough[1].rect.top ~= passThrough[2].rect.top, "hauteurs différentes")
 			T.expectEqual(#Stages.Test.spawnPoints, 4, "4 points d'apparition")
+		end)
+
+		T.it(
+			"garde la face avant des blocs au ras des combattants, pour ne pas cacher un corps suspendu (#90)",
+			function()
+				local DrawnConfig = loader:require("src/shared/DrawnConfig")
+				for id, stage in Stages do
+					local visual = stage.visual
+					local front = StageGeometry.centerDepth(visual) + visual.depth / 2
+					T.expectNear(front, visual.front, 1e-9, id .. " : face avant")
+					T.expect(front <= 2, id .. " : pas plus avancée que le bras le plus proche de la caméra")
+					T.expect(front >= DrawnConfig.SHADOW_WIDTH / 2, id .. " : porte les pieds et leur ombre")
+				end
+			end
+		)
+
+		T.it("signale une face avant derrière le plan de combat", function()
+			local stage = validStage()
+			stage.visual.front = 0
+			T.expectEqual(#StageGeometry.validate(stage), 1)
 		end)
 
 		T.it("accepte un stage minimal valide", function()

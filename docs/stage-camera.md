@@ -14,7 +14,7 @@ exprimé dans le plan X/Y, en studs ; un rectangle est `{ left, right, bottom, t
 | `blastZone` | Limites d'éjection : en sortir fait perdre une vie |
 | `cameraBounds` | Cadre maximal de la caméra, contenu dans `blastZone` |
 | `spawnPoints` | Position des **pieds** (`x`, `y`) et sens du regard (`facing` : 1 vers +X, -1 vers -X) |
-| `visual` | Rendu seulement : profondeur des blocs en Z, couleurs RVB |
+| `visual` | Rendu seulement : profondeur des blocs en Z (`depth`), avancée de leur face avant vers la caméra (`front`), couleurs RVB |
 
 - `StageGeometry.validate(stage)` liste les incohérences (rectangle inversé, cadre hors des limites, point d'apparition
   dans le vide, aucun sol plein). Le serveur refuse de construire un stage invalide et un test valide tout le registre.
@@ -23,6 +23,8 @@ exprimé dans le plan X/Y, en studs ; un rectangle est `{ left, right, bottom, t
   `StageId` (le client retrouve la table par cet identifiant) et chaque pièce l'attribut `PassThrough`.
 - La baseplate et les `SpawnLocation` de la place sont détruits au démarrage du serveur : ils peuvent rester dans la
   place sans gêner.
+- **`front` reste petit (1,5 stud) :** en perspective, une face avant avancée se dessine devant un combattant suspendu au
+  rebord et n'en laisse que la tête et les mains (vu avec 6 studs, issue #90). En dessous de 1,3, l'ombre dépasse du bloc.
 
 ### Stage de test
 

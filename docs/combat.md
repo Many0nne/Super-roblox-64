@@ -1837,7 +1837,6 @@ pour un autre, intangibilité vue d'un autre client).
 - **Arrêt sur image des autres combattants** : le coup d'un Novice est minuté sur l'horloge locale depuis l'annonce, il ne se fige
   pas à l'impact comme celui du joueur local (issue #78) ; celui qui reçoit, si. Un personnage dessiné se fige dans les deux cas
   (`CombatFreeze`, issue #81).
-- **Suspendu au rebord, on ne voit que la tête et les mains** : la face avant du stage cache le reste du corps (issue #90).
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
 - **Retour vers le stage** : un saut en l'air, 23,5 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le

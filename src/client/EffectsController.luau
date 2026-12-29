@@ -305,7 +305,7 @@ end
 -- Cette méthode permet de brancher les effets lorsque le client démarre : effets du joueur local sur sa simulation,
 -- effets des autres sur les annonces du serveur, dessin à chaque image après le déplacement et la caméra.
 function EffectsController.start(stage: StageTypes.Stage)
-	screenZ = GameConfig.PLANE_Z + stage.visual.depth / 2 + EffectsConfig.KNOCK_OUT_FRONT
+	screenZ = GameConfig.PLANE_Z + stage.visual.front + EffectsConfig.KNOCK_OUT_FRONT
 	local container = Instance.new("Folder")
 	container.Name = FOLDER_NAME
 	container.Parent = Workspace

@@ -39,7 +39,11 @@ local function buildPlatform(stage: Types.Stage, platform: Types.Platform): Part
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.Color = toColor(if platform.passThrough then stage.visual.passThroughColor else stage.visual.solidColor)
 	part.Size = Vector3.new(rect.right - rect.left, rect.top - rect.bottom, stage.visual.depth)
-	part.Position = Vector3.new((rect.left + rect.right) / 2, (rect.bottom + rect.top) / 2, GameConfig.PLANE_Z)
+	part.Position = Vector3.new(
+		(rect.left + rect.right) / 2,
+		(rect.bottom + rect.top) / 2,
+		GameConfig.PLANE_Z + StageGeometry.centerDepth(stage.visual)
+	)
 	part:SetAttribute(GameConfig.PASS_THROUGH_ATTRIBUTE, platform.passThrough)
 	return part
 end
