@@ -1,0 +1,319 @@
+-- Scènes de tools/preview-states.luau : qui se trouve où, ce que chacun presse, et ce qui lui arrive. `keys` : ticks montrés
+-- sur la planche. `follow` : la caméra suit les combattants. Une scène = une table ; `events[tick][combattant]` donne un coup
+-- (`hit`, venu de `from` : sens de la poussée) ou un coup bloqué (`block`).
+return function(novice: any, _fighter: any): { any }
+	local moves = novice.moves
+	local light, heavy = moves.GroundNeutral.hit, moves.SmashForward.hit
+	local launcher = moves.SmashUp.hit
+	local idle = 8
+
+	-- Cette méthode permet de presser des touches pendant des intervalles de ticks lorsqu'on décrit une scène.
+	local function press(steps: { any })
+		return function(tick: number)
+			local input = {}
+			for _, step in steps do
+				if tick >= step[1] and tick <= step[2] then
+					for key, value in step[3] do
+						input[key] = value
+					end
+				end
+			end
+			return input
+		end
+	end
+
+	-- Cette méthode permet de décrire un coup reçu par un combattant seul lorsqu'on compare les réactions.
+	local function struck(name: string, title: string, hit: any, from: number, percent: number, more: any?)
+		local scene = {
+			name = name,
+			title = title,
+			ticks = idle + 62,
+			keys = { 6, 9, 11, 14, 18, 24, 32, 44, 60 },
+			follow = true,
+			A = { x = 0, facing = 1, percent = percent },
+			events = { [idle] = { A = { hit = hit, from = from } } },
+		}
+		for key, value in more or {} do
+			scene[key] = value
+		end
+		return scene
+	end
+
+	local shielding = press({ { 5, 60, { shield = true } } })
+	-- Départ accroché : lâché juste au-dessus de la position d'accroche du bord gauche
+	local ledge = { x = -14.9, y = -3.4, facing = 1 }
+
+	local list: { any } = {
+		struck("petit_face", "Petit coup, de face", light, -1, 0),
+		struck("petit_dos", "Petit coup, dans le dos", light, 1, 0),
+		struck("gros_face", "Gros coup, de face", heavy, -1, 40),
+		struck("gros_dos", "Gros coup, dans le dos", heavy, 1, 40),
+		struck("gros_haut", "Gros coup, vers le haut", launcher, -1, 40),
+		struck("petit_air", "Petit coup, en l'air", light, -1, 0, { A = { x = 0, y = 9, facing = 1 } }),
+		struck("rebond", "Rabattu au sol : rebond, puis étourdi", moves.AirDown.hit, -1, 60, {
+			A = { x = 0, y = 7, facing = 1, percent = 60 },
+			ticks = 90,
+			keys = { 6, 9, 12, 16, 22, 30, 40, 55, 75 },
+		}),
+		{
+			name = "bouclier",
+			title = "Bouclier : levé, coup bloqué, baissé",
+			ticks = 80,
+			keys = { 4, 6, 8, 14, 31, 33, 38, 63, 72 },
+			A = { x = 0, facing = 1, input = shielding },
+			events = { [30] = { A = { block = moves.TiltForward.hit, from = -1 } } },
+		},
+		{
+			name = "casse",
+			title = "Bouclier cassé",
+			ticks = 175,
+			keys = { 6, 10, 14, 20, 30, 45, 70, 110, 160 },
+			A = {
+				x = 0,
+				facing = 1,
+				input = press({ { 3, 12, { shield = true } } }),
+				set = function(tick: number, state: any)
+					if tick == 7 then
+						state.shield = 0.05
+					end
+				end,
+			},
+		},
+		{
+			name = "roulade_avant",
+			title = "Roulade avant",
+			ticks = 52,
+			keys = { 6, 11, 14, 17, 21, 25, 29, 34, 44 },
+			follow = true,
+			A = { x = 0, facing = 1, input = press({ { 4, 9, { shield = true } }, { 9, 9, { tapX = 1, moveX = 1 } } }) },
+		},
+		{
+			name = "roulade_arriere",
+			title = "Roulade arrière",
+			ticks = 52,
+			keys = { 6, 11, 14, 17, 21, 25, 29, 34, 44 },
+			follow = true,
+			A = {
+				x = 0,
+				facing = 1,
+				input = press({ { 4, 9, { shield = true } }, { 9, 9, { tapX = -1, moveX = -1 } } }),
+			},
+		},
+		{
+			name = "esquive_air",
+			title = "Esquive aérienne sur place, puis réception",
+			ticks = 75,
+			keys = { 4, 7, 10, 16, 24, 32, 42, 50, 58 },
+			follow = true,
+			A = { x = 0, y = 12, facing = 1, input = press({ { 5, 6, { shield = true } } }) },
+		},
+		{
+			name = "esquive_dirigee",
+			title = "Esquive aérienne dirigée vers le sol",
+			ticks = 60,
+			keys = { 4, 7, 10, 13, 16, 19, 22, 28, 40 },
+			follow = true,
+			A = { x = 0, y = 7, facing = 1, input = press({ { 5, 6, { shield = true, moveX = 1, down = true } } }) },
+		},
+		{
+			name = "saisie_vide",
+			title = "Saisie dans le vide",
+			ticks = 60,
+			keys = { 4, 7, 10, 11, 13, 18, 26, 36, 50 },
+			A = { x = 0, facing = 1, input = press({ { 5, 5, { grab = true, grabPressed = true } } }) },
+		},
+		{
+			name = "projection_avant",
+			title = "Saisie, maintien, petit coup, projection avant",
+			ticks = 150,
+			keys = { 11, 14, 30, 53, 55, 80, 86, 91, 100 },
+			cx = 2,
+			A = {
+				x = 0,
+				facing = 1,
+				input = press({
+					{ 5, 5, { grab = true, grabPressed = true } },
+					{ 50, 50, { attack = true, attackPressed = true } },
+					{ 81, 84, { moveX = 1, tapX = 1 } },
+				}),
+			},
+			B = { x = 2.2, facing = -1 },
+		},
+		{
+			name = "projection_arriere",
+			title = "Projection arrière",
+			ticks = 105,
+			keys = { 14, 30, 42, 46, 50, 53, 57, 62, 76 },
+			cx = 0,
+			A = {
+				x = 0,
+				facing = 1,
+				input = press({
+					{ 5, 5, { grab = true, grabPressed = true } },
+					{ 40, 43, { moveX = -1, tapX = -1 } },
+				}),
+			},
+			B = { x = 2.2, facing = -1 },
+		},
+		{
+			name = "liberation",
+			title = "Prise lâchée sans projection",
+			ticks = 90,
+			keys = { 14, 30, 48, 50, 52, 55, 60, 66, 80 },
+			cx = 1,
+			A = { x = 0, facing = 1, input = press({ { 5, 5, { grab = true, grabPressed = true } } }) },
+			B = { x = 2.2, facing = -1 },
+			events = { [49] = { A = { release = -14 }, B = { release = 14 } } },
+		},
+		{
+			name = "coil_sol",
+			title = "Gravity coil depuis le sol, chute impuissante, réception",
+			ticks = 150,
+			keys = { 4, 7, 9, 11, 16, 24, 45, 90, 146 },
+			follow = true,
+			lift = 1.6,
+			A = {
+				x = 0,
+				facing = 1,
+				input = press({ { 5, 5, { special = true, up = true } }, { 6, 9, { up = true } } }),
+			},
+		},
+		{
+			name = "coil_air",
+			title = "Gravity coil en l'air",
+			ticks = 60,
+			keys = { 4, 7, 9, 11, 14, 20, 28, 38, 55 },
+			follow = true,
+			lift = 1.6,
+			A = {
+				x = 0,
+				y = 10,
+				facing = 1,
+				input = press({ { 5, 5, { special = true, up = true } }, { 6, 9, { up = true } } }),
+			},
+		},
+		{
+			name = "bombe_sol",
+			title = "Bombe posée",
+			ticks = 50,
+			keys = { 4, 7, 10, 12, 13, 15, 19, 25, 40 },
+			A = { x = 0, facing = 1, input = press({ { 5, 5, { special = true, down = true } } }) },
+		},
+		{
+			name = "bombe_air",
+			title = "Bombe lâchée en l'air",
+			ticks = 45,
+			keys = { 4, 7, 10, 12, 13, 15, 19, 25, 38 },
+			follow = true,
+			A = { x = 0, y = 12, facing = 1, input = press({ { 5, 5, { special = true, down = true } } }) },
+		},
+	}
+	for _, exit in
+		{
+			{ "remontee", "Rebord : accroché, remontée", { up = true }, { 4, 8, 20, 46, 52, 60, 66, 72, 84 }, 95 },
+			{
+				"roulade_rebord",
+				"Rebord : roulade de remontée",
+				{ shield = true },
+				{ 20, 46, 50, 56, 62, 70, 78, 86, 96 },
+				108,
+			},
+			{ "saut_rebord", "Rebord : saut", { jump = true }, { 20, 44, 46, 48, 50, 52, 56, 64, 74 }, 80 },
+			{
+				"attaque_rebord",
+				"Rebord : attaque de remontée",
+				{ attack = true, attackPressed = true },
+				{ 20, 46, 52, 58, 64, 68, 70, 76, 90 },
+				100,
+			},
+		}
+	do
+		table.insert(list, {
+			name = exit[1],
+			title = exit[2],
+			keys = exit[4],
+			ticks = exit[5],
+			cx = -11.5,
+			cy = -2.2,
+			A = { x = ledge.x, y = ledge.y, facing = 1, input = press({ { 44, 44, exit[3] } }) },
+		})
+	end
+
+	-- Séquence de combat à deux : B (rouge) prend une frappe lourde, vole hors du stage, revient par le coil et le rebord,
+	-- bloque un coup, saisit A (bleu), le frappe du genou et le projette hors du stage. Chacun réagit à ce qu'il voit
+	local step, since = 1, 0
+	-- Cette méthode permet de passer à l'étape suivante du combat lorsque `done` est vrai ; rend l'âge de l'étape.
+	local function follow(tick: number, done: boolean): number
+		if done then
+			step, since = step + 1, tick
+		end
+		return tick - since
+	end
+	table.insert(list, {
+		name = "enchainement",
+		title = "Combat",
+		ticks = 520,
+		keys = { 24, 36, 60, 110, 170, 230, 300, 340, 400 },
+		follow = true,
+		floor = -6,
+		A = {
+			x = -9.4,
+			facing = -1,
+			input = function(tick: number, state: any, actors: any)
+				local other = actors.B.state
+				local gap = math.abs(other.body.x - state.body.x)
+				if tick == 12 then
+					return { tapX = -1, moveX = -1, attack = true, attackPressed = true }
+				elseif step == 6 and state.name ~= "Attack" and since > 0 then
+					-- Il s'approche du bouclier et frappe
+					if gap > 2.6 then
+						return { moveX = -1, run = false }
+					end
+					return { moveX = -1, run = false, attack = true, attackPressed = true }
+				end
+				return {}
+			end,
+		},
+		B = {
+			x = -11.8,
+			facing = 1,
+			percent = 30,
+			input = function(tick: number, state: any, actors: any)
+				local other, name = actors.A.state, state.name
+				if step == 1 then
+					follow(tick, state.hitstun > 0)
+				elseif step == 2 then
+					-- Éjecté : il attend de reprendre le contrôle, puis revient vers le stage
+					follow(tick, state.hitstun == 0 and state.pending == nil and state.body.y < -5)
+					return { moveX = if state.body.y < 6 then 1 else 0 }
+				elseif step == 3 then
+					local age = follow(tick, state.moveId == "SpecialUp")
+					return { moveX = 1, up = age > 2, special = age > 2 and age % 2 == 1 }
+				elseif step == 4 then
+					follow(tick, name == "LedgeHang" and state.ticksInState > 34)
+					-- Il redescend le long du bord, à portée du rebord
+					return { moveX = if name == "LedgeHang" then 0 else math.clamp((-15.4 - state.body.x) * 2, -1, 1) }
+				elseif step == 5 then
+					local age = follow(tick, name == "Idle" and state.body.grounded)
+					return { up = age < 3 }
+				elseif step == 6 then
+					-- Bouclier levé jusqu'au coup bloqué
+					follow(tick, name == "ShieldStun")
+					return { shield = true }
+				elseif step == 7 then
+					follow(tick, name == "Hold")
+					return { shield = true, grab = name == "Shield", grabPressed = name == "Shield" }
+				elseif step == 8 then
+					local age = follow(tick, state.moveId == "ThrowBack")
+					local back = -state.body.facing
+					if age == 26 or age == 46 then
+						return { attack = true, attackPressed = true }
+					end
+					return if age > 72 and other.held then { moveX = back, tapX = back } else {}
+				end
+				return {}
+			end,
+		},
+	})
+	return list
+end

@@ -6,57 +6,13 @@
 -- La caméra voit le côté droit : le bras et la jambe droits frappent.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Pose = Types.BodyPose
 
--- Cette méthode permet de décrire une pose clé par ce qui la distingue d'une autre lorsqu'un geste ne change que
--- quelques parties du corps.
-local function with(base: Pose, changes: Pose): Pose
-	local result = table.clone(base)
-	for key, value in changes do
-		result[key] = value
-	end
-	return result
-end
-
--- Garde au repos et chute (tools/animations/Novice.luau), décrites de profil : là où finissent les coups
-local GUARD: Pose = {
-	py = -0.3,
-	hip = 5,
-	hipy = -10,
-	lean = 12,
-	twist = -28,
-	look = -4,
-	looky = -6,
-	la = 44,
-	lz = 5,
-	lel = 76,
-	ra = -40,
-	rz = 8,
-	rel = 68,
-	lf = 0.6,
-	rf = -0.65,
-	rp = -20,
-}
-local FALL: Pose = {
-	lean = 9,
-	look = -24,
-	la = 71,
-	lz = 12,
-	lel = 12,
-	ra = -83,
-	rz = 16,
-	rel = 12,
-	lt = -10,
-	lk = 32,
-	lp = -72,
-	rt = 56,
-	rk = 78,
-	rp = -42,
-}
--- Fin d'un retour au sol : le corps se redresse un peu plus haut que la garde avant de s'y poser
-local REBOUND: Pose = with(GUARD, { py = -0.14, lean = 3, look = 4, la = 52, lel = 60, ra = -24, rel = 56 })
+local GUARD, FALL, REBOUND = Stances.GUARD, Stances.FALL, Stances.REBOUND
+local with, aloft = Stances.with, Stances.aloft
 
 -- Direct : coup de poing droit en fente. Le poing part de la hanche, l'épaule et le bassin tournent derrière lui
 local JAB_ARMED: Pose = with(GUARD, {
@@ -637,6 +593,109 @@ local LEDGE: Pose = {
 	rp = 84,
 }
 
+-- Fusée : il hisse le lance-fusée au-dessus de l'épaule, tombe un genou à terre pour viser, et le tir le rejette en
+-- arrière. La fusée part à 3,4 studs du sol : c'est le genou à terre qui met l'épaule, donc le tube, à cette hauteur.
+-- `ra + rel + rwr` donne l'inclinaison du tube : 90 à l'horizontale, plus : bouche en l'air
+local ROCKET_HEAVE: Pose = {
+	px = -0.1,
+	py = -0.08,
+	hip = -4,
+	hipy = -14,
+	lean = -14,
+	twist = -24,
+	look = 10,
+	looky = 6,
+	la = 96,
+	lz = -14,
+	lel = 40,
+	ra = 62,
+	rel = 78,
+	rwr = 8,
+	lf = 0.6,
+	lh = 0.12,
+	lp = 14,
+	rf = -0.62,
+	rp = -14,
+}
+local ROCKET_AIM: Pose = {
+	px = -0.12,
+	py = -0.78,
+	hip = 4,
+	hipy = -14,
+	lean = 12,
+	twist = -26,
+	look = 0,
+	looky = 8,
+	la = 76,
+	lz = -16,
+	lel = 16,
+	ra = 56,
+	rel = 22,
+	rwr = 12,
+	lf = 0.95,
+	rf = -1.52,
+	rp = -72,
+}
+-- Tick du tir : le tube recule à plat dans l'épaule pendant que la fusée en sort
+local ROCKET_KICK: Pose = with(ROCKET_AIM, {
+	px = -0.42,
+	lean = 3,
+	look = -6,
+	la = 74,
+	lel = 30,
+	rel = 24,
+	rwr = 11,
+	lp = 6,
+	rf = -1.82,
+})
+local ROCKET_KICK_END: Pose = with(ROCKET_KICK, {
+	px = -0.6,
+	py = -0.76,
+	hip = 0,
+	lean = -7,
+	la = 84,
+	rel = 34,
+	rwr = 8,
+	lh = 0.1,
+	lp = 14,
+	rf = -1.97,
+})
+-- Recul : le buste part en arrière, la bouche se lève, le pied avant décolle
+local ROCKET_RECOIL: Pose = with(ROCKET_AIM, {
+	px = -0.75,
+	py = -0.68,
+	hip = -10,
+	lean = -27,
+	look = 8,
+	la = 118,
+	lel = 24,
+	ra = 80,
+	rel = 42,
+	rwr = 3,
+	lf = 0.72,
+	lh = 0.4,
+	lp = 30,
+	rf = -1.97,
+	rp = -66,
+})
+-- Le tube redescend à la hanche, bouche vers le sol
+local ROCKET_LOWER: Pose = with(GUARD, {
+	px = -0.05,
+	py = -0.42,
+	lean = 16,
+	twist = -24,
+	look = -6,
+	la = 50,
+	lz = -8,
+	lel = 44,
+	ra = -16,
+	rel = 60,
+	rwr = -2,
+	lf = 0.68,
+	rf = -0.75,
+	rp = -24,
+})
+
 local MoveAnimations: { [string]: Types.MoveAnimation } = {
 	GroundNeutral = {
 		legs = "ground",
@@ -1139,6 +1198,114 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			},
 			{ at = 20, pose = with(FALL, { px = 0.2, lean = 20, rt = 72, rk = 60, lt = -20 }) },
 			{ at = 27, pose = FALL },
+		},
+	},
+	SpecialNeutral = {
+		legs = "ground",
+		enter = 4,
+		leave = 5,
+		keys = {
+			{ at = 4, pose = ROCKET_HEAVE },
+			-- Le tube tombe sur l'épaule en même temps que le corps, un peu trop bas, puis se cale
+			{
+				at = 9,
+				pose = with(
+					ROCKET_AIM,
+					{ py = -0.84, hip = 6, lean = 20, look = -4, ra = 38, rel = 56, rwr = -10, rf = -1.64 }
+				),
+				ease = "in",
+			},
+			{ at = 12, pose = ROCKET_AIM },
+			{ at = 14, pose = ROCKET_AIM },
+			{ at = 15, pose = ROCKET_KICK },
+			{ at = 17, pose = ROCKET_KICK_END },
+			{ at = 20, pose = ROCKET_RECOIL, ease = "out" },
+			{ at = 24, pose = with(ROCKET_RECOIL, { px = -0.68, lean = -23, lh = 0.24, lp = 20, ra = 74 }) },
+			{ at = 30, pose = ROCKET_LOWER },
+			{ at = 33, pose = with(REBOUND, { ra = -20, rel = 58 }) },
+			{ at = 36, pose = GUARD },
+		},
+		-- En l'air : mêmes bustes et mêmes ticks, donc même tube ; au tir, les jambes partent devant et le buste derrière
+		cases = {
+			{
+				needs = { "air" },
+				animation = {
+					legs = "air",
+					enter = 7,
+					leave = 8,
+					keys = {
+						{
+							at = 4,
+							pose = aloft(
+								ROCKET_HEAVE,
+								{ py = 0.1, lt = 40, lk = 54, lp = -30, rt = -20, rk = 40, rp = -70 }
+							),
+						},
+						{
+							at = 9,
+							pose = aloft(ROCKET_AIM, {
+								py = -0.84,
+								hip = 6,
+								lean = 20,
+								look = -4,
+								ra = 38,
+								rel = 56,
+								rwr = -10,
+								lt = 112,
+								lk = 110,
+								lp = -6,
+								rt = -18,
+								rk = 62,
+								rp = -86,
+							}),
+							ease = "in",
+						},
+						{
+							at = 12,
+							pose = aloft(ROCKET_AIM, { lt = 106, lk = 104, lp = -6, rt = -24, rk = 56, rp = -86 }),
+						},
+						{
+							at = 14,
+							pose = aloft(ROCKET_AIM, { lt = 106, lk = 104, lp = -6, rt = -24, rk = 56, rp = -86 }),
+						},
+						{
+							at = 15,
+							pose = aloft(ROCKET_KICK, { lt = 106, lk = 90, lp = 4, rt = -8, rk = 78, rp = -78 }),
+						},
+						{
+							at = 17,
+							pose = aloft(ROCKET_KICK_END, { lt = 106, lk = 62, lp = 20, rt = 26, rk = 98, rp = -46 }),
+						},
+						{
+							at = 20,
+							pose = aloft(ROCKET_RECOIL, { lt = 104, lk = 30, lp = 44, rt = 74, rk = 78, rp = 0 }),
+							ease = "out",
+						},
+						{
+							at = 24,
+							pose = aloft(ROCKET_RECOIL, {
+								px = -0.68,
+								lean = -23,
+								ra = 74,
+								lt = 96,
+								lk = 36,
+								lp = 32,
+								rt = 68,
+								rk = 80,
+								rp = -8,
+							}),
+						},
+						{
+							at = 30,
+							pose = aloft(
+								ROCKET_LOWER,
+								{ py = -0.15, lt = 24, lk = 48, lp = -36, rt = 52, rk = 80, rp = -36 }
+							),
+						},
+						{ at = 36, pose = with(FALL, { ra = -50, rel = 40 }) },
+					},
+				},
+			},
 		},
 	},
 }

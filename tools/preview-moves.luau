@@ -5,7 +5,8 @@
 -- Le kit d'avant sert de comparaison : `git show <commit>:src/shared/Characters/Novice/Moves.luau`. Imprime aussi, par
 -- coup, ce que le corps couvre des zones pendant la fenêtre active (docs/combat.md, « Animations des coups »).
 -- La sortie porte `moves` (chaque coup seul, sans charge et à pleine charge) et `reel` (un enchaînement joué par la vraie
--- simulation, avec les pistes de déplacement).
+-- simulation, avec les pistes de déplacement). Un coup utilisable partout (spécial) sort au sol et en l'air, tourné à droite
+-- et à gauche, avec son accessoire (Shared.Combat.Props) et l'objet qu'il lance.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -16,7 +17,7 @@ local Builder = require("./animations/Builder")
 local Loader = require("../tests/lib/Loader")
 local sources = require("./animations/Novice")
 
-local CFrame = roblox.CFrame
+local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 
 local out = process.args[1] or error("sortie manquante")
 local beforePath = if process.args[2] ~= "" then process.args[2] else nil
@@ -32,7 +33,9 @@ local Fighter = loader:require("src/shared/Combat/Fighter")
 local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 local MovementConfig = loader:require("src/shared/MovementConfig")
 local Moves = loader:require("src/shared/Combat/Moves")
+local Props = loader:require("src/shared/Combat/Props")
 local SET = loader:require("src/shared/Animations/Novice")
+local SpecialConfig = loader:require("src/shared/SpecialConfig")
 local StageGeometry = loader:require("src/shared/StageGeometry")
 
 local NOVICE = Characters.Novice
@@ -50,6 +53,7 @@ if beforePath then
 end
 
 local TOWARDS_X = Body.ROOT
+local TOWARDS_LEFT = CFrame.new(0, 3, 0) * CFrame.Angles(0, math.pi / 2, 0)
 
 local clips = {}
 for _, clip in sources.clips do
@@ -77,6 +81,63 @@ local function flat(frames: { any }): { number }
 		end
 	end
 	return result
+end
+
+-- Cette méthode permet de décrire une pièce hors du corps (forme, taille, couleur, place) lorsqu'on l'écrit après lui.
+local function extra(shape: string, size: any, color: { number }, frame: any): { any }
+	local values = { round(size.X), round(size.Y), round(size.Z) }
+	for _, value in { frame:GetComponents() } do
+		table.insert(values, round(value))
+	end
+	return { shape, color, values }
+end
+
+-- Cette méthode permet d'ajouter l'accessoire d'un coup aux pièces écrites lorsqu'il en tient un à ce tick.
+local function addProp(list: { any }, frames: { any }, move: any, tick: number)
+	local prop = Props.get(move.prop)
+	if not prop then
+		return
+	end
+	local limb
+	for index, joint in Body.JOINTS :: { any } do
+		limb = if joint[2] == prop.limb then frames[index] else limb
+	end
+	for _, placed in Props.layout(prop, tick, Moves.duration(move)) do
+		if placed.visible then
+			table.insert(list, extra(placed.part.shape, placed.size, placed.part.color, limb * placed.offset))
+		end
+	end
+end
+
+-- Cette méthode permet de donner l'avancée d'un changement d'aspect de la fusée (Client.SpecialDisplay) lorsqu'on la dessine.
+local function progress(age: number, span: { number }): number
+	local t = math.clamp((age - span[1]) / (span[2] - span[1]), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Cette méthode permet d'ajouter la fusée lancée par un coup lorsqu'elle est en vol, comme Client.SpecialDisplay ; le kit
+-- d'avant la dessinait dans le plan de combat, ailerons ouverts.
+local function addRocket(list: { any }, move: any, tick: number, facing: number)
+	local def = move.projectile
+	local age = tick - (def and def.spawnTick or math.huge) + 1
+	if not def or def.visual.kind ~= "Rocket" or age < 1 then
+		return
+	end
+	local length, diameter = def.visual.size[1], def.visual.size[2]
+	local side = def.visual.side or 0
+	local at = CFrame.new(facing * (def.x + def.vx * DT * age), def.y, 0)
+		* CFrame.Angles(0, if facing < 0 then math.pi else 0, 0)
+		* CFrame.new(0, 0, side * (1 - progress(age, SpecialConfig.ROCKET_SIDE_TICKS)))
+	local spread = if def.visual.side then 0.9 + 1.1 * progress(age, SpecialConfig.ROCKET_FIN_TICKS) else 2
+	local blue = { 13, 105, 172 }
+	table.insert(list, extra("Cylinder", Vector3.new(length, diameter, diameter), def.visual.color, at))
+	table.insert(list, extra("Ball", Vector3.one * diameter, blue, at * CFrame.new(length / 2, 0, 0)))
+	for _, angle in { 0, math.pi / 2 } do
+		local fin = at * CFrame.new(-length * 0.38, 0, 0) * CFrame.Angles(angle, 0, 0)
+		table.insert(list, extra("Block", Vector3.new(length * 0.3, diameter * spread, 0.08), blue, fin))
+	end
+	local flame = Vector3.new(length * 0.45, diameter * 0.7, diameter * 0.7)
+	table.insert(list, extra("Cylinder", flame, { 255, 150, 40 }, at * CFrame.new(-length * 0.7, 0, 0)))
 end
 
 -- Cette méthode permet de donner le poids d'une pose provisoire à un tick (charge non comprise) lorsqu'on rejoue l'ancien
@@ -116,9 +177,10 @@ local function render(
 	tick: number,
 	charge: number,
 	charging: boolean,
-	statePose: any
+	statePose: any,
+	airborne: boolean?
 ): { [string]: any }
-	local animation = move and move.animation
+	local animation = move and move.animation and MoveAnimation.pick(move.animation, { air = airborne == true })
 	local target, weight = nil, 0
 	if animation then
 		state.weight, state.pose = 0, nil
@@ -185,10 +247,12 @@ local function keyTicks(move: any, charge: number): { [number]: boolean }
 end
 
 -- Cette méthode permet d'exporter un coup seul lorsqu'on le juge : un peu de fond, le coup, puis le fond.
-local function exportMove(slot: string, charge: number)
+-- `airborne`, `facing` : coup utilisable partout, montré en l'air ou tourné à gauche (-1).
+local function exportMove(slot: string, charge: number, airborne: boolean?, facing: number?)
 	local move, old = NOVICE.moves[slot], oldMoves[slot]
 	local duration = Moves.duration(move, charge)
-	local clip = if move.air then "Fall" else "Idle"
+	local clip = if move.air or airborne then "Fall" else "Idle"
+	local root = if facing == -1 then TOWARDS_LEFT else TOWARDS_X
 	local before, after = newRender(), newRender()
 	local frames = {}
 	local keys = keyTicks(move, charge)
@@ -200,9 +264,9 @@ local function exportMove(slot: string, charge: number)
 		local charging = playing and index <= charge
 		local done = if charging then index else charge
 		local pose = if index < 1 then statePose else nil
-		local a = render(before, background, if playing then old else nil, slot, index, done, charging, pose)
-		local b = render(after, background, if playing then move else nil, slot, index, done, charging, pose)
-		local framesA, framesB = Body.place(a, TOWARDS_X), Body.place(b, TOWARDS_X)
+		local a = render(before, background, if playing then old else nil, slot, index, done, charging, pose, airborne)
+		local b = render(after, background, if playing then move else nil, slot, index, done, charging, pose, airborne)
+		local framesA, framesB = Body.place(a, root), Body.place(b, root)
 		local zones = {}
 		if playing and not charging then
 			for _, number in Moves.activeHitboxes(move, index, charge) do
@@ -224,20 +288,28 @@ local function exportMove(slot: string, charge: number)
 				end
 			end
 		end
+		local partsA: { any }, partsB: { any } = flat(framesA), flat(framesB)
+		if playing then
+			addProp(partsA, framesA, old, index - done)
+			addProp(partsB, framesB, move, index - done)
+		end
+		addRocket(partsA, old, index, facing or 1)
+		addRocket(partsB, move, index, facing or 1)
 		table.insert(frames, {
 			tick = index,
 			key = keys[index] == true,
 			phase = if playing then Moves.phase(move, index, charge) or "" else "",
 			zones = zones,
-			before = flat(framesA),
-			after = flat(framesB),
+			before = partsA,
+			after = partsB,
 		})
 	end
 	table.insert(exported.moves, {
 		slot = slot,
 		label = move.label,
 		charge = charge,
-		air = move.air,
+		air = move.air or airborne == true,
+		facing = facing or 1,
 		startup = move.startup,
 		active = move.active,
 		recovery = move.recovery,
@@ -245,7 +317,7 @@ local function exportMove(slot: string, charge: number)
 		frames = frames,
 		cover = worst,
 	})
-	if charge == 0 then
+	if charge == 0 and #move.hitboxes > 0 then
 		print(
 			string.format(
 				"%-14s %-20s centre de la zone %.2f -> %.2f   manque au bord %.2f -> %.2f",
@@ -263,6 +335,14 @@ end
 for _, slot in Moves.ORDER do
 	local move = NOVICE.moves[slot]
 	if move and move.animation and (not only or wanted[slot]) then
+		if move.anywhere then
+			for _, airborne in { false, true } do
+				for _, facing in { 1, -1 } do
+					exportMove(slot, 0, airborne, facing)
+				end
+			end
+			continue
+		end
 		exportMove(slot, 0)
 		if move.chargeable then
 			exportMove(slot, CombatConfig.SMASH_CHARGE_MAX_TICKS)

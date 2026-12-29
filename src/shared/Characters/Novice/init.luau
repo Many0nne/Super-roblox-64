@@ -90,7 +90,10 @@ local Novice: Types.Character = {
 	-- Boîte touchée par les coups : un peu plus large que le corps des collisions (bras et jambes en mouvement)
 	hurtbox = { halfWidth = 0.9, height = 5.2 },
 	moves = require(ReplicatedStorage.Shared.Characters.Novice.Moves),
-	-- Poses provisoires des états de combat (docs/combat.md) : éjecté en l'air, étourdi au sol, bouclier levé (et
+	-- Gestes des états de combat (docs/combat.md, « Gestes des états »)
+	animations = require(ReplicatedStorage.Shared.Characters.Novice.StateAnimations),
+	-- Poses provisoires des mêmes états : le Chud en part, le Novice ne les montre plus que pour un état sans geste.
+	-- Éjecté en l'air, étourdi au sol, bouclier levé (et
 	-- figé par un coup bloqué), étourdi après une casse du bouclier
 	poses = {
 		Tumble = {

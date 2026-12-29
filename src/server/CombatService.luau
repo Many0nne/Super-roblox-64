@@ -380,6 +380,13 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 		guard.reserve = 0
 		guard.brokenUntil = now + stats.breakStun
 		CombatService.announceShield(model, ShieldConfig.KIND_BREAK, stats.breakStun)
+	elseif kind == CombatConfig.SHIELD_BREAK then
+		-- Usé à zéro, il s'est déjà cassé de lui-même pour le serveur, dont l'horloge a pris un peu d'avance sur ce message :
+		-- les autres clients le croient encore levé. Cassé par un coup, c'est déjà annoncé
+		local announced = Shield.parseAnnouncement(model:GetAttribute(ShieldConfig.ATTRIBUTE))
+		if announced ~= ShieldConfig.KIND_BREAK then
+			CombatService.announceShield(model, ShieldConfig.KIND_BREAK, guard.brokenUntil - now)
+		end
 	end
 end
 

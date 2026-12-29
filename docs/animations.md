@@ -3,8 +3,8 @@
 Animations des combattants : correspondance entre les états du mouvement et les pistes, vitesse de lecture, réplication,
 fabrication des pistes originales, mesures et pièges. Le premier personnage (`Novice`) joue ses **pistes originales**
 pour tous les états de déplacement (issue #12, lot 1). Ses 14 attaques (lot 2) sont des poses clés jouées par-dessus par
-`Client.PoseController` (`docs/combat.md`, « Animations des coups ») ; les spéciaux, la défense et l'éjection gardent leurs
-poses provisoires. Le jeu provisoire `DefaultR15` (pistes R15 par défaut de Roblox) reste au registre.
+`Client.PoseController` (`docs/combat.md`, « Animations des coups »), comme ses spéciaux, ses prises, sa défense, ses coups reçus et
+le rebord (lot 3, « Gestes des états »). Le jeu provisoire `DefaultR15` (pistes R15 par défaut de Roblox) reste au registre.
 
 ## Architecture
 

@@ -198,6 +198,31 @@ return function(T, Loader)
 					)
 				end
 
+				local aloft = MoveAnimation.pick(animation, { air = true })
+				if aloft ~= animation then
+					T.it(name .. " : en l'air, mêmes ticks qu'au sol, sans plus de 90 degrés par image", function()
+						local ground, air = {}, {}
+						for _, key in animation.keys do
+							ground[key.at] = true
+						end
+						for _, key in aloft.keys do
+							air[key.at] = true
+						end
+						T.expect(air[move.startup] and air[move.startup + 1], "armé et tir sur leurs ticks")
+						T.expectEqual(aloft.keys[#aloft.keys].at, duration, "dernière pose clé")
+						local previous
+						for tick = 1, duration - 1 do
+							local joints = BodyPose.solve(MoveAnimation.sample(aloft, tick), aloft.legs)
+							local frames = Body.place(joints, Body.ROOT)
+							local body = { bassin = frames[1], buste = frames[2] }
+							local turned = if previous then turn(previous, body) else 0
+							T.expect(turned <= 90, string.format("tick %d : %.0f degrés", tick, turned))
+							T.expect(Body.lowest(frames) >= -0.5, string.format("tick %d : jambes trop basses", tick))
+							previous = body
+						end
+					end)
+				end
+
 				if move.air then
 					T.it(
 						name .. " : ne traverse pas le sol en arrivant dessus, et ne change pas loin du sol",
@@ -266,6 +291,22 @@ return function(T, Loader)
 			T.expectEqual(table.concat(Moves.validate(kit), " ; "), "")
 			jab.pose = nil
 			T.expectEqual(table.concat(Moves.validate(kit), " ; "), "GroundNeutral : ni animation ni pose")
+		end)
+
+		T.it("signale une variante en l'air mal formée ou inutile", function()
+			local kit = table.clone(Characters.Novice.moves)
+			local jab = table.clone(kit.GroundNeutral)
+			jab.animation = table.clone(jab.animation)
+			jab.animation.cases = {
+				{ needs = { "air", "mouille" }, animation = { legs = "eau", keys = { { at = 1, pose = {} } } } },
+			}
+			kit.GroundNeutral = jab
+			local problems = table.concat(Moves.validate(kit), " ; ")
+			for _, expected in
+				{ "réservée à un coup utilisable partout", "jambes inconnues eau", "circonstance inconnue mouille" }
+			do
+				T.expect(string.find(problems, expected, 1, true) ~= nil, expected .. " absent de : " .. problems)
+			end
 		end)
 
 		T.it("signale une animation incohérente", function()
