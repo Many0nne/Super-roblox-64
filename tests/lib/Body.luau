@@ -118,11 +118,12 @@ function Body.cover(frames: { any }, hitbox: any, slot: string): (number, number
 	return gap, far - reach
 end
 
--- Cette méthode permet de donner le point le plus bas du corps lorsqu'on vérifie qu'il ne traverse pas le sol (hauteur 0).
-function Body.lowest(frames: { any }): number
+-- Cette méthode permet de donner le point le plus bas du corps lorsqu'on vérifie qu'il ne traverse pas le sol (hauteur 0) ;
+-- `parts` : numéros des pièces données (toutes, dans l'ordre de JOINTS, par défaut).
+function Body.lowest(frames: { any }, parts: { number }?): number
 	local lowest = math.huge
 	for index, frame in frames do
-		for _, p in Body.outline(frame, JOINTS[index][6] :: any) do
+		for _, p in Body.outline(frame, JOINTS[if parts then parts[index] else index][6] :: any) do
 			lowest = math.min(lowest, p[2])
 		end
 	end

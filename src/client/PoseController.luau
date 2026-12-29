@@ -22,6 +22,8 @@ local MoveAnimation = require(Shared.Combat.MoveAnimation)
 local MovementConfig = require(Shared.MovementConfig)
 local Moves = require(Shared.Combat.Moves)
 local ShieldConfig = require(Shared.ShieldConfig)
+local StageGeometry = require(Shared.StageGeometry)
+local StageTypes = require(Shared.Stages.Types)
 local Types = require(Shared.Combat.Types)
 
 local MovementController = require(script.Parent.MovementController)
@@ -45,6 +47,8 @@ type Rig = {
 	charge: number,
 	-- Fondu entre une animation de coup et ce que le corps faisait avant ou fera après
 	fade: MoveAnimation.Fade,
+	-- Vrai : la dernière animation jouée est celle d'un coup aérien, ses pieds ne doivent pas entrer dans le sol
+	aerial: boolean,
 	moveStamp: unknown,
 	-- Annonce qui a commencé le coup : la charge d'un smash et le coup qui la suit sont le même geste
 	moveSource: unknown,
@@ -99,6 +103,7 @@ local function rigOf(model: Model): Rig
 		charging = false,
 		charge = 0,
 		fade = MoveAnimation.newFade(),
+		aerial = false,
 		moveStamp = nil,
 		moveSource = nil,
 		moveStart = 0,
@@ -348,9 +353,21 @@ local function playingTarget(playing: Playing, shown: { [string]: CFrame }): { [
 	return target
 end
 
+-- Cette méthode permet de donner la hauteur d'un combattant au-dessus du bloc sous lui, là où ce client le voit, lorsqu'un
+-- coup aérien descend vers le sol ; infinie dans le vide.
+local function clearanceOf(model: Model, stage: StageTypes.Stage): number
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
+	if not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
+		return math.huge
+	end
+	local halfWidth = Characters[GameConfig.DEFAULT_CHARACTER].movement.bodyHalfWidth
+	return StageGeometry.heightAbove(stage, root.Position.X, root.Position.Y - rootHeight, halfWidth)
+end
+
 -- Cette méthode permet de mener les fondus d'un modèle lorsqu'une image est rendue : une animation de coup remplace la pose
 -- provisoire et part de la dernière image affichée, ce qui la suit aussi. Sans animation ni fondu en cours, rien n'est lu.
-local function applyPlaying(rig: Rig, playing: Playing?, dt: number)
+local function applyPlaying(model: Model, stage: StageTypes.Stage, rig: Rig, playing: Playing?, dt: number)
 	local fade = rig.fade
 	if not playing and fade.source == nil and not fade.from then
 		return
@@ -361,6 +378,7 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number)
 	end
 	if playing then
 		rig.pose, rig.weight = nil, 0
+		rig.aerial = playing.animation.legs == BodyPose.Legs.Air
 		if next(fade.shown) == nil then
 			-- Rien n'a été posé à l'image précédente : le corps quitte l'animation de fond
 			fade.shown = shown
@@ -371,7 +389,11 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number)
 		then playing.animation.enter or MoveAnimation.ENTER_TICKS
 		else MoveAnimation.INTERRUPT_TICKS
 	local source = if playing then playing.source else nil
-	for name, transform in MoveAnimation.fade(fade, source, target, length, dt * MovementConfig.TICK_RATE) do
+	local image = MoveAnimation.fade(fade, source, target, length, dt * MovementConfig.TICK_RATE)
+	if rig.aerial then
+		image = MoveAnimation.aboveGround(image, clearanceOf(model, stage))
+	end
+	for name, transform in image do
 		local joint = rig.joints[name] :: any
 		if joint then
 			joint.Transform = transform
@@ -407,8 +429,8 @@ local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 end
 
 -- Cette méthode permet de jouer les poses de combat lorsque le client démarre : à chaque image, juste après
--- l'Animator et avant la physique, pour tous les combattants en jeu qui ont un rig articulé.
-function PoseController.start()
+-- l'Animator et avant la physique, pour tous les combattants en jeu qui ont un rig articulé. `stage` : le stage en cours.
+function PoseController.start(stage: StageTypes.Stage)
 	local player = Players.LocalPlayer
 	RunService.PreSimulation:Connect(function(dt: number)
 		local localState, localModel = MovementController.getState()
@@ -421,12 +443,13 @@ function PoseController.start()
 					or Characters[GameConfig.DEFAULT_CHARACTER]
 				if model == localModel and localState then
 					local pose, weight, playing = localPose(localState, character)
-					apply(rig, pose, weight, dt)
-					applyPlaying(rig, playing, dt)
+					-- Une animation part de la pose provisoire telle qu'affichée : sans temps écoulé, elle ne faiblit pas
+					apply(rig, pose, weight, if playing then 0 else dt)
+					applyPlaying(model, stage, rig, playing, dt)
 				elseif model ~= player.Character then
 					local pose, weight, playing = remotePose(model, rig, character, now)
-					apply(rig, pose, weight, dt)
-					applyPlaying(rig, playing, dt)
+					apply(rig, pose, weight, if playing then 0 else dt)
+					applyPlaying(model, stage, rig, playing, dt)
 				end
 			end
 		end

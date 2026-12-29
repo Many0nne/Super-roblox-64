@@ -191,6 +191,29 @@ return function(T, Loader)
 					)
 				end
 
+				if move.air then
+					T.it(
+						name .. " : ne traverse pas le sol en arrivant dessus, et ne change pas loin du sol",
+						function()
+							for tick = 1, duration do
+								local joints = posed(move, tick)
+								T.expect(
+									MoveAnimation.aboveGround(joints, 5) == joints,
+									"loin du sol, pose telle quelle"
+								)
+								for _, clearance in { 0, 0.3, 0.8 } do
+									local frames = Body.place(MoveAnimation.aboveGround(joints, clearance), Body.ROOT)
+									local lowest = Body.lowest({ frames[12], frames[15] }, { 12, 15 })
+									T.expect(
+										lowest >= -clearance - 0.06,
+										string.format("tick %d, à %.1f du sol : %.2f", tick, clearance, lowest)
+									)
+								end
+							end
+						end
+					)
+				end
+
 				if animation.legs == "ground" then
 					T.it(name .. " : ne traverse pas le sol", function()
 						for tick = 1, duration do

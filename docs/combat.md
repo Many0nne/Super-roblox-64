@@ -975,6 +975,8 @@ penche le buste de 40° même si le bassin est incliné. Au sol, `rf`, `rh`, `rp
 **Le moteur** (`Client.PoseController`) : le coup tient tout le corps, puis rend la main à l'animation de fond pendant ses
 derniers ticks. À chaque changement d'occupation (début, fin, atterrissage, coup reçu), le corps part de la dernière image
 affichée et rejoint la nouvelle en quelques ticks : ni la course, ni le saut en cours, ni une interruption ne font de saut.
+Près du sol, un coup aérien qui descend sous les pieds (Talon plongeant, 0,9 stud) pose son pied sur le bloc au lieu d'y
+entrer : le corps est relevé d'autant (`MoveAnimation.aboveGround`).
 
 **Le geste de chaque coup**, choisi parmi ceux de 12 personnages de référence (relevé et planches sur le poste,
 `references/novice/releve-attaques.md`), et ce que le corps couvre de la zone, au pire tick de la fenêtre active. « Centre » :

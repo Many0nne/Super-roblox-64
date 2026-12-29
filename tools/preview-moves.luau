@@ -1,7 +1,7 @@
 -- Exporte les coups d'un personnage en positions de pièces, tick par tick, pour les voir sans Studio : la pose provisoire
 -- d'avant et l'animation (Shared.Combat.MoveAnimation) sur la même animation de fond, avec les zones qui touchent.
 -- tools/blender/preview_novice.py en rend les images, tools/preview-moves-montage.py monte vidéos et planches. Usage :
---   lune run tools/preview-moves.luau <sortie.json> [kit d'avant.luau] [coups séparés par des virgules]
+--   lune run tools/preview-moves.luau <sortie.json> [kit d'avant.luau, ou ""] [coups séparés par des virgules]
 -- Le kit d'avant sert de comparaison : `git show <commit>:src/shared/Characters/Novice/Moves.luau`. Imprime aussi, par
 -- coup, ce que le corps couvre des zones pendant la fenêtre active (docs/combat.md, « Animations des coups »).
 -- La sortie porte `moves` (chaque coup seul, sans charge et à pleine charge) et `reel` (un enchaînement joué par la vraie
@@ -19,7 +19,7 @@ local sources = require("./animations/Novice")
 local CFrame = roblox.CFrame
 
 local out = process.args[1] or error("sortie manquante")
-local beforePath = process.args[2]
+local beforePath = if process.args[2] ~= "" then process.args[2] else nil
 local only = process.args[3]
 
 local loader = Loader.new()
@@ -33,6 +33,7 @@ local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 local MovementConfig = loader:require("src/shared/MovementConfig")
 local Moves = loader:require("src/shared/Combat/Moves")
 local SET = loader:require("src/shared/Animations/Novice")
+local StageGeometry = loader:require("src/shared/StageGeometry")
 
 local NOVICE = Characters.Novice
 local DT = MovementConfig.TICK_DURATION
@@ -327,12 +328,15 @@ local function mix(tracks: { any }): { [string]: any }
 	return result
 end
 
+-- Cette méthode permet d'exporter l'enchaînement joué par la simulation lorsqu'on juge les raccords : pistes de déplacement,
+-- coups et sol compris.
 local function exportReel()
 	local state = Fighter.newState(0, 0, 1, NOVICE, STAGE)
 	local tracks: { any } = {}
 	local playing: string?, from: string?, backward = nil, nil, false
 	local ticks, turn = 0, 0
 	local before, after = newRender(), newRender()
+	local aerial = false
 	for _, item in SCRIPT :: { any } do
 		for index = 1, item[2] do
 			local first = index == 1
@@ -414,8 +418,15 @@ local function exportReel()
 			local move = if slot then NOVICE.moves[slot] else nil
 			local old = if slot then oldMoves[slot] else nil
 			local statePose = NOVICE.poses[state.name]
+			if move then
+				aerial = move.air
+			end
 			local a = render(before, background, old, state.moveSeq, state.moveTick, state.charge, state.charging, statePose)
 			local b = render(after, background, move, state.moveSeq, state.moveTick, state.charge, state.charging, statePose)
+			-- Comme en jeu : pendant le coup et le fondu qui le suit, pas au-delà
+			if aerial and (move or after.fade.from) then
+				b = MoveAnimation.aboveGround(b, StageGeometry.heightAbove(STAGE, body.x, body.y, 0.5))
+			end
 			local maxDelta = DT / MovementConfig.TURN_TIME
 			local goal = if body.facing > 0 then 0 else 1
 			turn = if turn < goal then math.min(turn + maxDelta, goal) else math.max(turn - maxDelta, goal)

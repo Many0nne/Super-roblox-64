@@ -111,6 +111,26 @@ function BodyPose.solve(pose: Types.BodyPose, legs: string): { [string]: CFrame 
 	return joints
 end
 
+-- Cette méthode permet de donner la hauteur du point le plus bas des deux pieds (0 : la semelle d'un corps debout) lorsqu'on
+-- veut savoir si une image passerait sous le sol. `joints` : les transformations affichées.
+function BodyPose.lowestFoot(joints: { [string]: CFrame }): number
+	local lowest = math.huge
+	local pelvis = CFrame.new(0, HIP_HEIGHT, 0) * (joints.Root or CFrame.new())
+	for _, side in { "Left", "Right" } do
+		local ankle = pelvis
+			* CFrame.new(if side == "Left" then -HIP_X else HIP_X, 0, 0)
+			* (joints[side .. "Hip"] or CFrame.new())
+			* CFrame.new(0, -THIGH, 0)
+			* (joints[side .. "Knee"] or CFrame.new())
+			* CFrame.new(0, -SHIN, 0)
+			* (joints[side .. "Ankle"] or CFrame.new())
+		for _, z in { -FOOT_HALF_LENGTH, FOOT_HALF_LENGTH } do
+			lowest = math.min(lowest, (ankle * Vector3.new(0, -ANKLE_TO_SOLE, z)).Y)
+		end
+	end
+	return lowest
+end
+
 -- Cette méthode permet de mélanger deux poses lorsqu'un geste passe de l'une à l'autre (`alpha` de 0 à 1) ; une clé
 -- absente d'une pose y vaut 0.
 function BodyPose.blend(a: Types.BodyPose, b: Types.BodyPose, alpha: number): Types.BodyPose

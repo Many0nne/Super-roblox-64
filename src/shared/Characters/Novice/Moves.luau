@@ -194,7 +194,7 @@ local Moves: Types.MoveSet = {
 		},
 		animation = MoveAnimations.AirBack,
 	},
-	-- Percée : bras au-dessus de la tête, envoie à la verticale. Pour poursuivre une cible soulevée ou l'achever
+	-- Percée : le corps se renverse et le pied droit monte au-dessus, envoie à la verticale. Pour poursuivre une cible soulevée ou l'achever
 	-- près du plafond.
 	AirUp = {
 		id = "AirUp",

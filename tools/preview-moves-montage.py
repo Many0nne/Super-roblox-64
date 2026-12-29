@@ -184,6 +184,7 @@ def video(slot):
             cache[key] = page.tobytes()
         return cache[key]
 
+    # Cette méthode permet de dérouler les images de la vidéo d'un coup lorsqu'on l'encode : vitesse réelle, puis au quart.
     def frames():
         for move in versions(slot):
             for _ in range(3 if not move["charge"] else 2):
@@ -203,6 +204,7 @@ def reel():
     width, height, scale = 800, 620, 27
     size = round(SPAN * scale)
 
+    # Cette méthode permet de dérouler les images de l'enchaînement lorsqu'on l'encode, caméra lissée.
     def frames():
         camera_x, camera_y = 0.0, 0.0
         for shot in DATA["reel"]:

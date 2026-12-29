@@ -79,6 +79,22 @@ function MoveAnimation.weight(animation: Types.MoveAnimation, tick: number, dura
 	return EASES.smooth(math.clamp((duration - tick) / leave, 0, 1))
 end
 
+-- Ce qu'un pied peut dépasser sous le sol sans que cela se voie (studs)
+local SOLE_MARGIN = 0.05
+
+-- Cette méthode permet de relever le corps lorsqu'un coup aérien descend sous les pieds (talon tendu) près du sol : le pied
+-- se pose sur le dessus du bloc au lieu d'y entrer. `clearance` : hauteur du combattant au-dessus du sol. Loin du sol, les
+-- transformations sont rendues telles quelles.
+function MoveAnimation.aboveGround(joints: { [string]: CFrame }, clearance: number): { [string]: CFrame }
+	local lift = -SOLE_MARGIN - clearance - BodyPose.lowestFoot(joints)
+	if lift <= 0 then
+		return joints
+	end
+	local raised = table.clone(joints)
+	raised.Root = CFrame.new(0, lift, 0) * (joints.Root or CFrame.new())
+	return raised
+end
+
 -- Fondu entre deux occupations du corps : les dernières transformations affichées, ce qui les a produites, et le fondu en
 -- cours (ce qu'il quitte, temps écoulé et durée en ticks)
 export type Fade = {
