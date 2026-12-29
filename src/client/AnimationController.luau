@@ -24,8 +24,8 @@ local PRIORITY = Enum.AnimationPriority[AnimationConfig.TRACK_PRIORITY]
 
 -- Personnage en cours d'animation : ses pistes chargées (par nom de piste du jeu d'animations), la piste en cours,
 -- l'état du mouvement à l'image précédente, l'état d'où il venait et l'heure (os.clock) d'entrée dans l'état en cours
--- (pistes d'entrée), s'il y est entré dos à son regard (variante arrière), la vitesse de lecture, et si la piste est
--- figée sur sa dernière pose.
+-- (pistes d'entrée), s'il y est entré dos à son regard (variante arrière) ou après un départ relâché tôt (variante
+-- courte), la vitesse de lecture, et si la piste est figée sur sa dernière pose.
 type Session = {
 	model: Model,
 	root: BasePart,
@@ -36,6 +36,7 @@ type Session = {
 	from: string?,
 	since: number,
 	backward: boolean,
+	brief: boolean,
 	rate: number,
 	held: boolean,
 }
@@ -43,6 +44,8 @@ type Session = {
 -- Sens du déplacement en cours (Movement.State), lu à son premier tick simulé : vrai s'il a commencé dos au regard. Lu au
 -- tick et non à l'image, il ne dépend pas de la cadence d'affichage ; un coup qui recouvre le déplacement ne le change pas
 local movementBackward = false
+-- Vrai si le déplacement en cours vient d'un départ relâché tôt (petit pas), lu au même tick
+local movementBrief = false
 
 -- Cette méthode permet de charger les pistes d'un personnage lorsqu'il vient d'apparaître ; retourne nil tant que
 -- son Animator n'est pas arrivé chez le client.
@@ -76,6 +79,7 @@ local function beginSession(model: Model, set: AnimationTypes.AnimationSet): Ses
 		from = nil,
 		since = os.clock(),
 		backward = false,
+		brief = false,
 		rate = 1,
 		held = false,
 	}
@@ -89,6 +93,12 @@ local function movementAge(stateName: string): number
 		return 0
 	end
 	return fighter.body.ticksInState * MovementConfig.TICK_DURATION
+end
+
+-- Cette méthode permet de borner la position de départ d'une piste non bouclée lorsqu'elle n'est pas lue du début :
+-- jamais au-delà de sa dernière pose.
+local function startPosition(track: AnimationTrack, offset: number): number
+	return math.min(offset, math.max(track.Length - AnimationConfig.HOLD_MARGIN, 0))
 end
 
 -- Cette méthode permet de passer d'une piste à une autre lorsque l'état du mouvement l'exige : fondu croisé, reprise du
@@ -105,7 +115,7 @@ local function switchTrack(session: Session, step: AnimationPlayback.Step)
 	end
 	track:Play(step.fade, 1, step.rate)
 	track.TimePosition = if step.offset > 0 and not track.Looped
-		then math.min(step.offset, math.max(track.Length - AnimationConfig.HOLD_MARGIN, 0))
+		then startPosition(track, step.offset)
 		else phase * track.Length
 	session.playing = step.clip
 	session.rate = step.rate
@@ -121,7 +131,7 @@ local function restartTrack(session: Session, step: AnimationPlayback.Step)
 	else
 		track:Play(0, 1, step.rate)
 	end
-	track.TimePosition = 0
+	track.TimePosition = if step.offset > 0 then startPosition(track, step.offset) else 0
 	session.rate = step.rate
 	session.held = false
 end
@@ -158,6 +168,7 @@ local function update(session: Session)
 		session.from = session.state
 		session.since = os.clock()
 		session.backward = movementBackward
+		session.brief = movementBrief
 	end
 	session.state = stateName
 	local elapsed = os.clock() - session.since
@@ -172,7 +183,8 @@ local function update(session: Session)
 		elapsed,
 		session.backward,
 		if entered then movementAge(stateName) else nil,
-		if current then current.TimePosition else nil
+		if current then current.TimePosition else nil,
+		session.brief
 	)
 	if not step then
 		return
@@ -198,6 +210,8 @@ function AnimationController.start()
 	MovementController.onTick(function(previous, current)
 		if current.name ~= previous.name or current.ticksInState == 0 then
 			movementBackward = AnimationPlayback.isBackward(current.vx, current.facing)
+			-- Le tick d'arrêt efface le freinage retenu : celui d'avant le dit encore
+			movementBrief = previous.releaseBraking > 0 or current.releaseBraking > 0
 		end
 	end)
 

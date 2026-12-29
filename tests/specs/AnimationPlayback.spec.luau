@@ -725,6 +725,62 @@ return function(T, Loader)
 			T.expectEqual(AnimationPlayback.next(SET, "Fall", States.Run, 10, true, States.Fall, 0).clip, "Run")
 		end)
 
+		T.it("se redresse sans tenir la pose basse après un petit pas, et la tient après la course", function()
+			local TICK = MovementConfig.TICK_DURATION
+			-- Cette méthode permet de suivre un appui de `held` ticks à direction tenue jusqu'au repos, comme
+			-- Client.AnimationController ; retourne le tick d'entrée au repos, le tick d'arrêt et la première piste.
+			local function release(held: number, input: any)
+				local state = standing(0)
+				local playing, from, since, brief = "Idle", nil, 0, false
+				local idleTick, stopTick, first
+				for tick = 1, 120 do
+					local previous = state
+					state = Movement.step(state, if tick <= held then input else NEUTRAL, STATS, STAGE)
+					local entered = state.name ~= previous.name
+					if entered then
+						from, since = previous.name, tick
+						brief = previous.releaseBraking > 0 or state.releaseBraking > 0
+					end
+					local elapsed = (tick - since) * TICK
+					local step = AnimationPlayback.next(
+						SET,
+						playing,
+						state.name,
+						math.abs(state.vx),
+						entered,
+						from,
+						elapsed,
+						false,
+						nil,
+						nil,
+						brief
+					)
+					playing = step.clip
+					if tick > held and state.name == States.Idle and not idleTick then
+						idleTick, first = tick, step
+					end
+					if tick > held and state.vx == 0 and not stopTick then
+						stopTick = tick
+					end
+				end
+				return idleTick, stopTick, first
+			end
+
+			local lead = SET.states.Idle.leads.Skid
+			for _, input in { RIGHT, LEFT } do
+				for _, held in { 3, 5, 7 } do
+					local idleTick, stopTick, first = release(held, input)
+					T.expectEqual(first.clip, lead.brief.clip)
+					T.expectNear(first.offset, lead.brief.offset, 1e-9)
+					local standingTick = idleTick + math.round(lead.brief.duration / TICK)
+					T.expect(standingTick - stopTick <= 6, held .. " ticks : debout " .. standingTick - stopTick)
+				end
+				local _, _, full = release(STATS.dashTicks + 10, input)
+				T.expectEqual(full.clip, "SkidRecover")
+				T.expectEqual(full.offset, 0)
+			end
+		end)
+
 		T.it("pose une remontée avant la garde après un freinage ou une réception", function()
 			T.expectEqual(AnimationPlayback.next(SET, "Skid", States.Idle, 0, true, States.Skid, 0).clip, "SkidRecover")
 			T.expectEqual(AnimationPlayback.next(SET, "Land", States.Idle, 0, true, States.Land, 0).clip, "LandRecover")

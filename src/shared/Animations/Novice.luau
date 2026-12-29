@@ -53,7 +53,15 @@ local Novice: Types.AnimationSet = {
 			clip = "Idle",
 			fade = 0.15,
 			leads = {
-				Skid = { clip = "SkidRecover", duration = 0.283, fade = 0.03, release = 0.1 },
+				Skid = {
+					clip = "SkidRecover",
+					duration = 0.283,
+					fade = 0.03,
+					release = 0.1,
+					-- Après un petit pas, la glisse est courte : seulement le redressement (6 images à partir de la
+					-- 11e), sans tenir la pose basse
+					brief = { clip = "SkidRecover", offset = 11 / 60, duration = 6 / 60, fade = 0.03, release = 0.1 },
+				},
 				Land = { clip = "LandRecover", duration = 0.15, fade = 0.03, release = 0.1 },
 			},
 		},
