@@ -54,7 +54,8 @@ end
 -- d'entrée de l'état pendant ses premiers instants s'il en a une pour l'état d'origine, sinon la piste de l'état (ou
 -- la piste en cours si l'état la laisse continuer), sa vitesse de lecture, et s'il faut changer de piste ou la
 -- relancer. `entered` : l'état vient de commencer ; `from` : l'état précédent ; `elapsed` : secondes passées dans
--- l'état ; `backward` : il y est entré dos à son regard, la variante arrière de l'état remplace alors sa piste.
+-- l'état ; `backward` : il y est entré dos à son regard, la variante arrière de l'état, ou de sa piste
+-- d'entrée, remplace alors la piste.
 -- Retourne nil pour un état sans animation.
 function AnimationPlayback.next(
 	set: AnimationSet,
@@ -76,10 +77,11 @@ function AnimationPlayback.next(
 		return nil
 	end
 	local lead = if from and entry.leads then entry.leads[from] else nil
-	if lead and set.clips[lead.clip] and (elapsed or 0) < lead.duration then
-		local switch = lead.clip ~= playing
+	local leadName = if lead then (if backward and lead.backClip then lead.backClip else lead.clip) else nil
+	if lead and leadName and set.clips[leadName] and (elapsed or 0) < lead.duration then
+		local switch = leadName ~= playing
 		return {
-			clip = lead.clip,
+			clip = leadName,
 			rate = 1,
 			fade = lead.fade or fadeInto(set, entry, from),
 			switch = switch,
@@ -151,6 +153,9 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 			end
 			if not set.clips[lead.clip] then
 				table.insert(problems, where .. " : piste inconnue " .. tostring(lead.clip))
+			end
+			if lead.backClip and not set.clips[lead.backClip] then
+				table.insert(problems, where .. " : variante arrière inconnue " .. lead.backClip)
 			end
 			if lead.duration <= 0 or (lead.fade or 0) < 0 or (lead.release or 0) < 0 then
 				table.insert(problems, where .. " : durée ou fondu invalide")

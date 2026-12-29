@@ -14,7 +14,7 @@ local serde = require("@lune/serde")
 
 local Loader = require("../tests/lib/Loader")
 
-local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
+local CFrame = roblox.CFrame
 
 local out = process.args[1] or error("sortie manquante")
 local source = process.args[2] or "tools/animations/Novice"
@@ -93,7 +93,7 @@ local function parts(joints: { [string]: any }, root: any): { number }
 end
 
 -- Le personnage regarde vers +X, la caméra est du côté +Z : son côté droit est vers elle
-local TOWARDS_X = CFrame.lookAt(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
+local TOWARDS_X = CFrame.new(0, 3, 0) * CFrame.Angles(0, -math.pi / 2, 0)
 
 local exported = { clips = {}, reel = {}, poses = {} }
 for name, clip in clips do
@@ -115,6 +115,7 @@ local SCRIPT = {
 	{ "Repos", 50 },
 	{ "Départ et course", 48, x = 1 },
 	{ "Demi-tour", 40, x = -1 },
+	{ "Demi-tour", 40, x = 1 },
 	{ "Freinage", 60 },
 	{ "Marche", 60, x = 1, walk = true },
 	{ "Repos", 25 },
@@ -219,16 +220,16 @@ do
 			local target = if state.facing > 0 then 0 else 1
 			turn = if turn < target then math.min(turn + maxDelta, target) else math.max(turn - maxDelta, target)
 			-- Posé à l'origine : la trajectoire (x, y) est exportée à part, le montage déplace l'image
-			local position = Vector3.new(0, 3, 0)
-			local angle = turn * math.pi
-			local look = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			-- Le pivot passe face à la caméra (+Z), comme MovementController. Pas de CFrame.lookAt : celui de Lune rend une
+			-- orientation en miroir hors des axes
+			local root = CFrame.new(0, 3, 0) * CFrame.Angles(0, -math.pi / 2 - turn * math.pi, 0)
 			table.insert(entries, {
 				label = item[1],
 				state = state.name,
 				clip = playing,
 				x = round(state.x),
 				y = round(state.y),
-				parts = parts(mix(tracks), CFrame.lookAt(position, position + look)),
+				parts = parts(mix(tracks), root),
 			})
 		end
 	end

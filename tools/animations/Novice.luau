@@ -4,6 +4,7 @@
 -- La caméra voit le côté droit du personnage : la silhouette se construit d'abord avec le bras et la jambe droits.
 -- Durées et principes tirés de 12 personnages de référence : docs/animations.md, « Référence d'animation ».
 local Builder = require("./Builder")
+local Rig = require("./Rig")
 
 type Spec = Builder.Spec
 
@@ -11,8 +12,9 @@ local TAU = 2 * math.pi
 -- Durée d'une image à 60 par seconde : les pistes se calent sur les ticks de la simulation
 local FRAME = 1 / 60
 
--- Cycle de marche : durée à vitesse de lecture 1, avance du pied pendant l'appui, part du cycle où un pied est posé
-local WALK = { length = 32 * FRAME, stride = 1.8, stance = 0.36 }
+-- Cycle de marche : durée à vitesse de lecture 1, avance de la semelle pendant l'appui, part du cycle où un pied est
+-- posé (plus de la moitié : les deux pieds touchent le sol quand les jambes sont en compas)
+local WALK = { length = 27 * FRAME, stride = 2.95, stance = 0.52 }
 -- Cycle de course : 4,8 pas par seconde, appuis très courts entre deux envols ; l'avance pendant l'appui vaut la vitesse de
 -- course du personnage (34,41 studs/s), le pied posé ne glisse donc pas
 local RUN = { length = 25 * FRAME, stride = 1.9, stance = 0.1325 }
@@ -37,7 +39,7 @@ local function spline(points: { { number } }, w: number): { number }
 	return result
 end
 
--- Cette méthode permet de placer un pied dans un cycle de marche ou de course lorsque sa phase est connue (0 : pose
+-- Cette méthode permet de placer un pied dans le cycle de course lorsque sa phase est connue (0 : pose
 -- du pied) : appui en ligne droite à vitesse constante, puis oscillation le long de `swing`.
 local function foot(cycle, swing: { { number } }, u: number): (number, number, number)
 	local half = cycle.stride / 2
@@ -48,14 +50,39 @@ local function foot(cycle, swing: { { number } }, u: number): (number, number, n
 	return point[1], math.max(point[2], 0), point[3]
 end
 
--- Oscillation de la marche : pointe qui pousse, pied levé bas, talon qui se présente avant la pose
+-- Marche : inclinaison du pied à la pose (talon) et au lever (pointe), et décalage de la foulée vers l'arrière
+local WALK_HEEL, WALK_TOE, WALK_SHIFT = 20, -45, -0.16
+
+-- Cette méthode permet de placer la cheville d'un pied qui se déroule lorsque sa semelle reste fixée au sol : elle tourne
+-- autour du talon (inclinaison positive) ou de la pointe (négative). `x` : la cheville si le pied était à plat.
+local function rolled(x: number, pitch: number): number
+	local angle, half, sole = math.rad(pitch), Rig.FOOT_HALF_LENGTH, Rig.ANKLE_TO_SOLE
+	local pivot = if pitch > 0 then -half else half
+	return x + pivot - pivot * math.cos(angle) - sole * math.sin(angle)
+end
+
+local WALK_FRONT = rolled(WALK.stride / 2 + WALK_SHIFT, WALK_HEEL)
+local WALK_BACK = rolled(-WALK.stride / 2 + WALK_SHIFT, WALK_TOE)
+-- Oscillation de la marche : pointe qui quitte le sol en dernier, pied levé bas, talon qui se présente loin devant
 local WALK_SWING = {
-	{ 0, -0.9, 0, 0 },
-	{ 0.15, -1.05, 0.2, -40 },
-	{ 0.5, 0, 0.42, -15 },
-	{ 0.8, 1.0, 0.2, 18 },
-	{ 1, 0.9, 0, 0 },
+	{ 0, WALK_BACK, 0, WALK_TOE },
+	{ 0.2, WALK_BACK + 0.15, 0.22, -55 },
+	{ 0.5, 0.05, 0.36, -20 },
+	{ 0.8, WALK_FRONT - 0.05, 0.2, 15 },
+	{ 1, WALK_FRONT, 0, WALK_HEEL },
 }
+
+-- Cette méthode permet de placer un pied dans le cycle de marche lorsque sa phase est connue (0 : pose du talon) : la
+-- semelle recule à vitesse constante, le pied se pose à plat puis se déroule jusqu'à la pointe.
+local function walkFoot(u: number): (number, number, number)
+	if u >= WALK.stance then
+		local point = spline(WALK_SWING, (u - WALK.stance) / (1 - WALK.stance))
+		return point[1], math.max(point[2], 0), point[3]
+	end
+	local a = u / WALK.stance
+	local pitch = WALK_HEEL * math.max(1 - a / 0.25, 0) + WALK_TOE * math.max((a - 0.5) / 0.5, 0) ^ 1.5
+	return rolled(WALK.stride * (0.5 - a) + WALK_SHIFT, pitch), 0, pitch
+end
 
 -- Oscillation de la course : talon chassé derrière pendant l'envol, genou qui passe, jambe lancée loin devant puis posée
 local RUN_SWING = {
@@ -69,15 +96,15 @@ local RUN_SWING = {
 }
 
 -- Cette méthode permet de donner la pose de la marche lorsque la phase du cycle est connue (0 : pose du pied gauche) :
--- buste à 13°, corps haut quand les pieds s'écartent, bas quand ils se croisent.
+-- buste à 13°, jambes en compas et corps haut à la pose du talon, corps bas quand les pieds se croisent.
 local function walk(t: number): Spec
 	local phase = (t / WALK.length) % 1
-	local lf, lh, lp = foot(WALK, WALK_SWING, phase)
-	local rf, rh, rp = foot(WALK, WALK_SWING, (phase + 0.5) % 1)
+	local lf, lh, lp = walkFoot(phase)
+	local rf, rh, rp = walkFoot((phase + 0.5) % 1)
 	local swing = math.cos(TAU * phase)
 	local dip = 0.5 - 0.5 * math.cos(2 * TAU * (phase - 0.02))
 	return {
-		py = -0.28 - 0.3 * dip,
+		py = -0.37 - 0.26 * dip,
 		prx = -5,
 		waist_x = -8 - 3 * dip,
 		waist_y = 10 * swing,
@@ -131,7 +158,7 @@ local function run(t: number): Spec
 end
 
 -- Garde : pied gauche devant, pied arrière sur la pointe, buste ouvert vers la caméra ; le poing gauche mène à hauteur
--- d'épaule, le coude droit est tiré derrière le dos
+-- de poitrine, avant-bras relevé, le coude droit est tiré derrière le dos
 local GUARD: Spec = {
 	py = -0.3,
 	prx = -5,
@@ -140,9 +167,9 @@ local GUARD: Spec = {
 	waist_y = -18,
 	neck_x = 8,
 	neck_y = 22,
-	lsh_x = 62,
+	lsh_x = 56,
 	lsh_z = -5,
-	lel = 50,
+	lel = 76,
 	rsh_x = -28,
 	rsh_z = 8,
 	rel = 68,
@@ -160,11 +187,11 @@ local function idle(t: number): Spec
 	-- Retard nul au début de la boucle, pour que la garde des remontées s'y raccorde sans saut
 	local late = 0.5 - 0.5 * math.cos(TAU * (phase - 0.12 * math.sin(math.pi * phase)))
 	return Builder.with(GUARD, {
-		py = GUARD.py - 0.16 * dip,
+		py = GUARD.py - 0.24 * dip,
 		waist_x = GUARD.waist_x - 5 * dip,
 		neck_x = GUARD.neck_x + 6 * late,
-		lsh_x = GUARD.lsh_x - 14 * late,
-		lel = GUARD.lel + 8 * late,
+		lsh_x = GUARD.lsh_x - 8 * late,
+		lel = GUARD.lel + 4 * late,
 		rsh_x = GUARD.rsh_x + 14 * late,
 		rel = GUARD.rel - 8 * late,
 	})
@@ -414,31 +441,33 @@ local LAND_RISE: Spec = Builder.with(GUARD, {
 	rel = 45,
 })
 
--- Freinage : assis sur la jambe arrière, jambe gauche tendue devant talon planté, bras écartés devant et derrière
+-- Freinage : corps ramassé sur la jambe arrière pliée, buste à 30° en arrière, jambe gauche tendue loin devant talon
+-- planté, bras écartés, regard devant
 local SKID_HOLD: Spec = {
-	px = -0.5,
-	py = -0.62,
-	prx = 6,
+	px = -0.6,
+	py = -1.24,
+	prx = 12,
 	pry = -8,
-	waist_x = 8,
+	waist_x = 18,
 	waist_y = -14,
-	neck_x = -6,
+	neck_x = -29,
 	neck_y = 16,
-	lsh_x = 78,
+	lsh_x = 66,
 	lsh_z = -12,
 	lel = 15,
 	rsh_x = -62,
 	rsh_z = 20,
 	rel = 25,
-	lf = 0.84,
+	lf = 1.18,
 	lp = 24,
-	rf = -0.72,
+	rf = -0.8,
+	rp = -20,
 }
--- Le pied avant se plante : le corps arrive encore haut
-local SKID_START: Spec = Builder.with(SKID_HOLD, { px = -0.25, py = -0.45, prx = 0, waist_x = 0, rf = -0.65 })
--- Fin de la glisse : le buste revient lentement au-dessus des appuis
-local SKID_DRIFT: Spec =
-	Builder.with(SKID_HOLD, { px = -0.38, prx = 1, waist_x = 1, neck_x = 2, lsh_x = 72, rsh_x = -56 })
+-- Le pied avant se plante : le corps tombe en arrière, il arrive encore un peu haut
+local SKID_START: Spec =
+	Builder.with(SKID_HOLD, { px = -0.42, py = -0.9, prx = 7, waist_x = 10, neck_x = -16, lf = 1.1 })
+-- Fin de la glisse : la pose tient, le buste revient de quelques degrés
+local SKID_DRIFT: Spec = Builder.with(SKID_HOLD, { waist_x = 15, neck_x = -26, lsh_x = 62, rsh_x = -56 })
 
 -- Remontée après le freinage : le buste passe vers l'avant au-delà de la garde, le pied avant se replace
 local SKID_REBOUND: Spec = Builder.with(GUARD, {
@@ -494,6 +523,42 @@ local RUN_PUSH: Spec = {
 }
 local RUN_START_LENGTH = 14 * FRAME
 
+-- Demi-tour en course : quand cette piste commence, le personnage est déjà affiché presque tourné et glisse encore quatre
+-- ticks à reculons. La pose de freinage y est donc retournée : jambe droite tendue derrière, plantée contre la glisse,
+-- corps ramassé sur la jambe gauche, tête en retard sur le buste. Le corps bascule ensuite et pousse dans le nouveau sens
+local TURN_HOLD: Spec = {
+	px = 0.4,
+	py = -0.95,
+	prx = -8,
+	waist_x = -12,
+	waist_y = 10,
+	neck_x = 38,
+	lsh_x = 70,
+	lsh_z = -12,
+	lel = 20,
+	rsh_x = -72,
+	rsh_z = 18,
+	rel = 15,
+	lf = 0.6,
+	rf = -1.17,
+	rp = -12,
+}
+-- Bascule : le buste plonge vers le nouveau sens, la tête suit avec un temps de retard
+local TURN_TIP: Spec = Builder.with(TURN_HOLD, {
+	py = -0.68,
+	prx = -20,
+	waist_x = -36,
+	waist_y = 4,
+	neck_x = 44,
+	lsh_x = 45,
+	rsh_x = -30,
+	lf = 0.75,
+	lh = 0.1,
+	rf = -1.05,
+	rp = -40,
+})
+local TURN_RUN_LENGTH = 14 * FRAME
+
 local clips: { Builder.Clip } = {
 	{ name = "Idle", length = IDLE_LENGTH, loop = true, rate = 30, legs = "ik", at = idle },
 	{ name = "Walk", length = WALK.length, loop = true, rate = 60, legs = "ik", at = walk },
@@ -513,6 +578,20 @@ local clips: { Builder.Clip } = {
 		}),
 	},
 	{
+		name = "TurnRun",
+		length = TURN_RUN_LENGTH,
+		loop = false,
+		rate = 60,
+		legs = "ik",
+		at = Builder.keyed({
+			{ t = 0, pose = TURN_HOLD },
+			{ t = 4 * FRAME, pose = Builder.with(TURN_HOLD, { py = TURN_HOLD.py - 0.04 }), ease = "linear" },
+			{ t = 7 * FRAME, pose = TURN_TIP },
+			{ t = 10 * FRAME, pose = RUN_PUSH },
+			{ t = TURN_RUN_LENGTH, pose = run(0.97 * RUN.length) },
+		}),
+	},
+	{
 		name = "Skid",
 		length = 12 * FRAME,
 		loop = false,
@@ -522,7 +601,7 @@ local clips: { Builder.Clip } = {
 			{ t = 0, pose = SKID_START },
 			{ t = 2 * FRAME, pose = SKID_HOLD, ease = "out" },
 			-- La tête part en arrière avec un temps de retard, puis revient
-			{ t = 4 * FRAME, pose = Builder.with(SKID_HOLD, { neck_x = 6 }) },
+			{ t = 4 * FRAME, pose = Builder.with(SKID_HOLD, { neck_x = SKID_HOLD.neck_x + 12 }) },
 			{ t = 8 * FRAME, pose = SKID_HOLD },
 			{ t = 12 * FRAME, pose = SKID_HOLD, ease = "linear" },
 		}),
@@ -536,8 +615,8 @@ local clips: { Builder.Clip } = {
 		-- Le personnage glisse encore 13 ticks : la pose de freinage tient, puis il se relève quand il s'arrête
 		at = Builder.keyed({
 			{ t = 0, pose = SKID_HOLD },
-			{ t = 8 * FRAME, pose = SKID_DRIFT },
-			{ t = 13 * FRAME, pose = SKID_REBOUND },
+			{ t = 11 * FRAME, pose = SKID_DRIFT },
+			{ t = 14.5 * FRAME, pose = SKID_REBOUND },
 			{ t = 17 * FRAME, pose = GUARD },
 		}),
 	},
@@ -548,7 +627,7 @@ local clips: { Builder.Clip } = {
 		rate = 60,
 		legs = "ik",
 		at = Builder.keyed({
-			{ t = 0, pose = Builder.blend(GUARD, CROUCH, 0.75) },
+			{ t = 0, pose = Builder.blend(Builder.with(GUARD, { lsh_x = 62, lel = 50 }), CROUCH, 0.75) },
 			{ t = 1.5 * FRAME, pose = CROUCH, ease = "out" },
 			{ t = 3 * FRAME, pose = CROUCH },
 		}),

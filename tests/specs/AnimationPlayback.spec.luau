@@ -314,25 +314,29 @@ return function(T, Loader)
 			end
 		)
 
-		T.it("pose la piste de freinage pendant un demi-tour en course, puis finit sur le départ de course", function()
-			local state, playing = play(standing(-20), nil, RIGHT, 40)
-			local skidClips = {}
-			local afterSkid = {}
-			state, playing = play(state, playing, LEFT, 40, function(current, step)
-				if current.name == States.Skid then
-					skidClips[step.clip] = true
-				elseif skidClips.Skid and current.name == States.Run then
-					table.insert(afterSkid, step.clip)
-				end
-			end)
-			T.expectEqual(afterSkid[1], "RunStart")
-			T.expectEqual(afterSkid[#afterSkid], "Run")
-			T.expect(skidClips.Skid, "le demi-tour joue la piste de freinage")
-			T.expectEqual(skidClips.Run, nil)
-			T.expectEqual(skidClips.RunStart, nil)
-			T.expectEqual(playing, "Run")
-			T.expectEqual(state.name, States.Run)
-		end)
+		T.it(
+			"pose la piste de freinage pendant un demi-tour en course, puis finit sur sa propre piste d'entrée",
+			function()
+				local state, playing = play(standing(-20), nil, RIGHT, 40)
+				local skidClips = {}
+				local afterSkid = {}
+				state, playing = play(state, playing, LEFT, 40, function(current, step)
+					if current.name == States.Skid then
+						skidClips[step.clip] = true
+					elseif skidClips.Skid and current.name == States.Run then
+						table.insert(afterSkid, step.clip)
+					end
+				end)
+				T.expectEqual(afterSkid[1], "TurnRun")
+				T.expectEqual(table.find(afterSkid, "RunStart"), nil)
+				T.expectEqual(afterSkid[#afterSkid], "Run")
+				T.expect(skidClips.Skid, "le demi-tour joue la piste de freinage")
+				T.expectEqual(skidClips.Run, nil)
+				T.expectEqual(skidClips.RunStart, nil)
+				T.expectEqual(playing, "Run")
+				T.expectEqual(state.name, States.Run)
+			end
+		)
 
 		T.it("cale la vitesse de lecture sur la vitesse réelle à chaque tick de marche et de course", function()
 			for clipName, input in { Walk = WALK, Run = RIGHT } do
@@ -436,6 +440,43 @@ return function(T, Loader)
 				AnimationPlayback.next(SYNTHETIC, "Start", "Jump", 20, false, "Walk", 0.2, true).clip,
 				"HopBack"
 			)
+		end)
+
+		T.it("joue la variante arrière d'une piste d'entrée, avec les réglages de celle-ci", function()
+			local set = table.clone(SYNTHETIC)
+			set.states = {
+				Jump = {
+					clip = "Hop",
+					leads = {
+						Walk = { clip = "Start", backClip = "HopBack", duration = 0.1, fade = 0.02, release = 0.06 },
+					},
+				},
+			}
+			local step = AnimationPlayback.next(set, "Rest", "Jump", 20, true, "Walk", 0, true)
+			T.expectEqual(step.clip, "HopBack")
+			T.expectEqual(step.fade, 0.02)
+			T.expectEqual(AnimationPlayback.next(set, "Rest", "Jump", 20, true, "Walk", 0, false).clip, "Start")
+			local released = AnimationPlayback.next(set, "HopBack", "Jump", 20, false, "Walk", 0.2, true)
+			T.expectEqual(released.clip, "Hop")
+			T.expectEqual(released.fade, 0.06)
+			set.states.Jump.leads.Walk.backClip = "Absente"
+			local problems = table.concat(AnimationPlayback.validate(set, { Jump = "Jump", Walk = "Walk" }), " ; ")
+			T.expect(
+				string.find(problems, "entrée depuis Walk : variante arrière inconnue Absente", 1, true),
+				problems
+			)
+		end)
+
+		T.it("repart par un départ de course quand un freinage reprend dans le même sens, sans demi-tour", function()
+			local state, playing = play(standing(-20), nil, RIGHT, 40)
+			state, playing = play(state, playing, NEUTRAL, 4)
+			T.expectEqual(state.name, States.Skid)
+			local clips = {}
+			play(state, playing, RIGHT, 10, function(_, step)
+				clips[step.clip] = true
+			end)
+			T.expect(clips.RunStart, "départ de course")
+			T.expectEqual(clips.TurnRun, nil)
 		end)
 
 		T.it("ne change rien pour un jeu sans variante", function()

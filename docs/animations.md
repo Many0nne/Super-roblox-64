@@ -31,15 +31,15 @@ serveur et aux autres joueurs.
 ## Correspondance état → piste (`Novice`)
 
 Pistes refaites le 2026-12-29 (lot 1, déplacements) d'après 12 personnages de référence, tempérament équilibré. Les
-identifiants du jeu sont ceux des **anciennes** pistes tant que les nouvelles ne sont pas publiées ; `JumpBack` et
-`AirJumpBack` empruntent d'ici là ceux des sauts avant.
+identifiants du jeu sont ceux des **anciennes** pistes tant que les nouvelles ne sont pas publiées ; `JumpBack`,
+`AirJumpBack` et `TurnRun` empruntent d'ici là ceux des sauts avant et du départ de course.
 
 | État | Piste | Fondu | Vitesse de lecture | Pose |
 |---|---|---|---|---|
-| `Idle` | `Idle`, boucle 0,83 s | 0,15 s | 1 | Garde : poing gauche devant, coude droit tiré derrière, rebond de 0,16 stud, tête et bras en retard |
-| `Walk` | `Walk`, boucle 0,53 s | 0,1 s | vitesse au sol / 18,77 | Buste à 13°, haut quand les pieds s'écartent, bas quand ils se croisent (0,3 stud) |
+| `Idle` | `Idle`, boucle 0,83 s | 0,15 s | 1 | Garde : poing gauche devant à hauteur de poitrine, avant-bras relevé, coude droit tiré derrière ; rebond de 0,24 stud, tête et bras en retard |
+| `Walk` | `Walk`, boucle 0,45 s | 0,1 s | vitesse au sol / 18,77 | Buste à 13°, jambes en compas à la pose du talon (chevilles à 2,5 studs), pied qui se déroule, corps bas quand les pieds se croisent (0,26 stud) |
 | `Run` | `Run`, boucle 0,417 s | 0,1 s | vitesse au sol / 34,41, au moins 0,75 | Buste à 32°, grand écart en l'air, appui écrasé, rebond de 0,55 stud, épaules en torsion |
-| `Skid` | `Skid` | 0,02 s | 1 | Assis sur la jambe arrière, jambe gauche tendue talon planté, bras écartés ; atteint en 2 images et tenu |
+| `Skid` | `Skid` | 0,02 s | 1 | Ramassé à 78 % de sa hauteur, buste à 30° en arrière, jambe gauche tendue loin devant, bras écartés, regard devant ; atteint en 2 images et tenu |
 | `JumpSquat` | `JumpSquat`, relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière (proche de l'ancienne) |
 | `Jump` | `Jump` | 0,05 s | 1 | Poing gauche levé, genou droit haut, membres opposés derrière ; tenu 21 images, puis déplié jusqu'à la pose de chute |
 | `Jump`, dos au regard | `JumpBack` | 0,05 s | 1 | Un tour vers l'arrière en 23 images, corps long et cambré, bras au-dessus de la tête |
@@ -54,12 +54,16 @@ d'origine.
 
 | État | Depuis | Piste | Durée | Fondu d'entrée, de relâche | Pose |
 |---|---|---|---|---|---|
-| `Run` | `Idle`, `Walk`, `Land`, `Skid` | `RunStart` | 0,233 s (les 14 ticks du départ) | 0,025 s, 0,06 s | Buste à 58° dès la 2e image, bassin au plus bas, puis poussée étirée en diagonale |
-| `Idle` | `Skid` | `SkidRecover` | 0,283 s | 0,03 s, 0,1 s | Tient le freinage tant que le personnage glisse (13 ticks), puis se relève au-delà de la garde |
+| `Run` | `Idle`, `Walk`, `Land`, `Skid` (même sens) | `RunStart` | 0,233 s (les 14 ticks du départ) | 0,025 s, 0,06 s | Buste à 58° dès la 2e image, bassin au plus bas, puis poussée étirée en diagonale |
+| `Run` | `Skid`, dos au regard (demi-tour) | `TurnRun` | 0,233 s | 0,025 s, 0,06 s | Jambe tendue derrière contre la glisse, corps retenu, tête en retard (4 images), puis bascule et poussée |
+| `Idle` | `Skid` | `SkidRecover` | 0,283 s | 0,03 s, 0,1 s | Tient la pose basse du freinage 11 images, tant que le personnage glisse, puis se relève en 6 au-delà de la garde |
 | `Idle` | `Land` | `LandRecover` | 0,15 s | 0,03 s, 0,1 s | Le corps dépasse la garde vers le haut, puis s'y pose |
 
 Le freinage complet se lit en 27 images (23 dans la référence), la réception en 13 (8). Au demi-tour, l'état `Skid` ne
-dure que 3 ticks (il cesse sous la vitesse de marche) : la pose de freinage s'y voit à peine.
+dure que 3 ticks (il cesse sous la vitesse de marche) : c'est `TurnRun` qui montre la retenue. À son début, le personnage est
+déjà affiché presque tourné et glisse encore 4 ticks à reculons : la jambe plantée est donc derrière lui. La tête y est
+en retard par l'inclinaison, pas par le lacet : le pivot passe toujours face à la caméra, un regard en retard changerait de
+côté selon le sens du demi-tour et demanderait deux pistes.
 
 Les états de combat gardent la même correspondance que dans `DefaultR15` (tableau ci-dessous) : la piste de fond est
 la garde, la chute ou le saut du jeu `Novice`. Les tests vérifient que chaque état de déplacement du premier
@@ -100,7 +104,8 @@ pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articula
 - **Variante arrière (`backClip`, issue #67) :** piste jouée à la place de `clip` quand le combattant entre dans l'état
   en se déplaçant dos à son regard, à au moins `AnimationConfig.BACKWARD_SPEED`. Le sens est lu à l'entrée
   (`AnimationPlayback.isBackward`) et gardé tant que l'état dure : dériver ensuite dans l'autre sens ne change pas la
-  piste. Un saut sur place prend `clip`. Un jeu sans `backClip` joue la même piste dans les deux sens. Une piste qui
+  piste. Une piste d'entrée peut avoir la sienne (`leads`, demi-tour en course). Un saut sur place prend `clip`.
+  Un jeu sans `backClip` joue la même piste dans les deux sens. Une piste qui
   tourne doit finir son tour avant la fin la plus précoce de l'état (24 ticks de montée pour un saut court), sinon le
   fondu vers la chute la déroule à l'envers.
 - Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`),
@@ -170,7 +175,8 @@ Ce qu'il apprend :
   jambes. À 34,4 studs/s, la première course de `Novice` faisait 6,9 pas par seconde ; un modèle à petites foulées montait
   à 14 et faussait tout jugement sur la vitesse. Le glissement se voit moins qu'une cadence trop haute. Raccourcir l'appui
   règle les deux à la fois en course : 3 images au sol entre deux longs envols, 4,8 pas par seconde et pied qui ne glisse
-  pas. En marche l'appui doit rester long, le glissement est donc accepté.
+  pas. En marche les deux pieds doivent toucher le sol ensemble (jambes en compas) : l'appui dure la moitié du cycle, le
+  glissement est donc accepté, réduit par une foulée longue et un pied qui se déroule du talon à la pointe.
 
 ### Ce que les 12 ont en commun en déplacement
 
@@ -219,7 +225,8 @@ de `tools/animations/Builder.luau`.
   enchaînement joué par la vraie simulation, le vrai choix de piste et les fondus ; `tools/blender/preview_novice.py` rend
   le R15 en blocs de profil ; `tools/preview-montage.py` monte planches, silhouettes et vidéos avant / après. Pour
   comparer, exporter aussi l'ancienne version, tirée de `git show` dans un dossier à part (sources et jeu). Donner à
-  Blender des chemins absolus : il résout un chemin relatif depuis la racine du disque.
+  Blender des chemins absolus : il résout un chemin relatif depuis la racine du disque. Sous Lune, ne pas se servir de
+  `CFrame.lookAt` : hors des axes, il rend une orientation en miroir (vérifié) ; passer par `CFrame.Angles`.
 - **Publier :** `open_cloud_invoke` du MCP Studio, `POST /assets/v1/assets` (`assetType` `Animation`, fichier `.rbxm`
   en `model/x-rbxm`, créateur = propriétaire de l'expérience), puis lire l'opération pour l'id. Il faut les scopes
   `asset:read` et `asset:write`, et le dossier du fichier dans les dossiers d'envoi approuvés (Assistant Settings →
@@ -248,7 +255,7 @@ n'annule le glissement sur tout l'appui.
 | `DefaultR15` `Run` | 0,625 s | 11,3 studs/s (7,1 studs par cycle) | 24 studs/s : × 2,12, 6,8 pas par seconde |
 | `Novice` `Walk` avant le 2026-12-29 | 0,4 s | 8,5 studs/s (appui la moitié du cycle) | 18,77 studs/s : × 2,21, 11 pas par seconde, glissement 0 % |
 | `Novice` `Run` avant le 2026-12-29 | 0,417 s | 24 studs/s (appui 18 % du cycle) | 34,41 studs/s : × 1,43, 6,9 pas par seconde, glissement 0 % |
-| `Novice` `Walk` | 0,533 s | 9,4 studs/s (appui 36 % du cycle) | 18,77 studs/s : × 1, 3,75 pas par seconde, glissement 50 % |
+| `Novice` `Walk` | 0,45 s | 12,6 studs/s (appui 52 % du cycle) | 18,77 studs/s : × 1, 4,4 pas par seconde, glissement 33 % |
 | `Novice` `Run` | 0,417 s | 34,4 studs/s (appui 13 % du cycle, 3 images) | 34,41 studs/s : × 1, 4,8 pas par seconde, glissement 0 % |
 
 Les quatre lignes `Novice` sont calculées par `tools/build-animations.luau` et les vitesses du personnage ; les deux

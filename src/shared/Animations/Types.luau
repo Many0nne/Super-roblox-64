@@ -21,6 +21,9 @@ export type Clip = {
 export type Lead = {
 	-- Nom de la piste (clé de `clips`)
 	clip: string,
+	-- Variante arrière : piste jouée à la place de `clip` quand le combattant entre dans l'état en se déplaçant dos à
+	-- son regard (demi-tour en course : il regarde déjà le nouveau sens et glisse encore dans l'ancien)
+	backClip: string?,
 	-- Durée (secondes) pendant laquelle elle remplace la piste de l'état
 	duration: number,
 	-- Durée (secondes) du fondu vers la piste d'entrée ; par défaut celui de l'état

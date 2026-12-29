@@ -1,7 +1,7 @@
 # Monte les vidéos et les planches « avant / après » d'un jeu d'animations, à partir des exports de
 # tools/preview-animations.luau et des images de tools/blender/preview_novice.py. Rien ne passe par Studio.
 #   uv run --no-project --python 3.13 --with pillow python tools/preview-montage.py <images> <avant.json> <apres.json> \
-#       <sortie> <planches|silhouettes|poses|videos|enchainement> [pistes...]
+#       <sortie> <planches|silhouettes|poses|videos|enchainement|demi_tour> [pistes...]
 # Références facultatives d'une planche : <sortie>/../data/ref/<piste>.json ({"label", "cells": [png ou null]}).
 import functools
 import hashlib
@@ -23,11 +23,11 @@ SIZE, SPAN, CENTER_Y = 440, 8.8, 2.8
 BACK, INK, GROUND = (219, 224, 230), (25, 27, 32), (112, 102, 90)
 
 # Piste sans équivalent avant : celle que le jeu jouait à la place. Vitesses au sol en jeu et `groundSpeed` d'avant
-FALLBACK = {"JumpBack": "Jump", "AirJumpBack": "AirJump"}
+FALLBACK = {"JumpBack": "Jump", "AirJumpBack": "AirJump", "TurnRun": "RunStart"}
 SPEEDS = {"Walk": (18.77, 8.5), "Run": (34.41, 24.0)}
 # Instants des planches (images à 60 par seconde) ; les cycles sont comparés à la même fraction du cycle
 STEPS = {
-    "Idle": [0, 7, 13, 19, 25, 31, 38, 44], "RunStart": [0, 1, 2, 4, 6, 8, 10, 13], "Skid": [0, 1, 2, 3, 4, 6, 8, 11],
+    "Idle": [0, 7, 13, 19, 25, 31, 38, 44], "RunStart": [0, 1, 2, 4, 6, 8, 10, 13], "TurnRun": [0, 2, 4, 6, 7, 8, 10, 13], "Skid": [0, 1, 2, 3, 4, 6, 8, 11],
     "SkidRecover": [0, 2, 4, 7, 9, 11, 13, 16], "JumpSquat": [0, 1, 2, 3], "Jump": [0, 2, 4, 10, 18, 24, 29, 34],
     "JumpBack": [0, 3, 6, 9, 12, 15, 19, 24, 34], "AirJump": [0, 2, 5, 8, 12, 15, 19, 24, 31], "AirJumpBack": [0, 3, 6, 9, 12, 15, 19, 24, 31],
     "Fall": [0, 2, 4, 6, 8, 10, 12, 14], "FastFall": [0, 2, 5, 7, 9, 11, 14, 16], "Land": [0, 1, 2, 3], "LandRecover": [0, 1, 2, 3, 4, 5, 7, 9],
@@ -130,9 +130,9 @@ def sheet(name):
 # Cette méthode permet d'aligner la pose clé de chaque piste en noir lorsqu'on vérifie qu'aucune ne se confond.
 def silhouettes():
     keys = {"Idle": 0, "Walk": 2, "Run": 8, "RunStart": 4, "Skid": 4, "SkidRecover": 12, "JumpSquat": 3, "Jump": 12, "JumpBack": 9,
-            "AirJump": 10, "AirJumpBack": 8, "Fall": 0, "FastFall": 0, "Land": 2, "LandRecover": 5}
+            "AirJump": 10, "AirJumpBack": 8, "Fall": 0, "FastFall": 0, "Land": 2, "LandRecover": 5, "TurnRun": 3}
     size = 190
-    page = Image.new("RGB", (5 * size, 3 * (size + 24)), BACK)
+    page = Image.new("RGB", (5 * size, math.ceil(len(keys) / 5) * (size + 24)), BACK)
     for k, (name, index) in enumerate(keys.items()):
         x, y = k % 5 * size, k // 5 * (size + 24)
         cell(page, x, y + 24, size, frame("apres", name, index), name, None, True)
@@ -233,6 +233,72 @@ def reel():
     encode(OUT / "enchainement.mp4", (width * 2, height), frames())
 
 
+# Cette méthode permet de retrouver le premier instant d'une étape de l'enchaînement lorsqu'on en monte un extrait.
+def moment(label, rank=0):
+    starts = [i for i, shot in enumerate(DATA["apres"]["reel"]) if shot["label"] == label and (i == 0 or DATA["apres"]["reel"][i - 1]["label"] != label)]
+    return starts[rank]
+
+
+# Cette méthode permet de juger le demi-tour tel qu'il s'affiche lorsqu'on veut le voir de près : sens affiché, glisse et
+# piste d'entrée compris. Planche aux mêmes instants que la référence, puis vidéo avec le freinage.
+def half_turn():
+    turn, brake = moment("Demi-tour"), moment("Freinage")
+    size, left, steps = 176, 118, [0, 2, 4, 6, 8, 10, 12, 15, 18]
+    reference = json.loads((OUT.parent / "data" / "ref" / "demi_tour.json").read_text("utf8"))
+    page = Image.new("RGB", (left + size * len(steps), size * 3), BACK)
+    draw = ImageDraw.Draw(page)
+    for row, version in enumerate(("avant", "apres")):
+        draw.text((8, row * size + 60), TITLES[version], font=font(20), fill=INK)
+        for k, step in enumerate(steps):
+            shot = DATA[version]["reel"][turn + step]
+            cell(page, left + k * size, row * size, size, shot["parts"], "", f"{step}  {shot['clip']}")
+    draw.text((8, 2 * size + 60), "RÉF.", font=font(20), fill=INK)
+    for k, line in enumerate(reference["label"].split("\n")):
+        draw.text((8, 2 * size + 86 + 17 * k), line, font=font(14), fill=INK)
+    for k, path in enumerate(reference["cells"]):
+        ground = 2 * size + round(size * reference["ground"])
+        draw.rectangle((left + k * size, ground, left + (k + 1) * size, ground + 2), fill=GROUND)
+        image = Image.open(path).convert("RGBA").resize((size, size), Image.LANCZOS)
+        page.paste(image, (left + k * size, 2 * size), image)
+    for k in range(len(steps)):
+        draw.line((left + k * size, 0, left + k * size, page.height), fill=(150, 155, 162))
+    page.save(OUT / "planche_demi_tour.png")
+
+    # Les deux demi-tours (vers la gauche, puis vers la droite) et le freinage
+    spans = [(turn - 14, turn + 26), (turn + 28, turn + 66), (brake - 12, brake + 40)]
+    order = [i for a, b in spans for i in range(a, b)] * 2
+    timeline = [(i, 1) for i in order] + [(i, 4) for a, b in spans for i in range(a, b)]
+
+    def frames():
+        width, height, scale = 640, 480, SIZE / SPAN
+        camera = None
+        for index, slow in timeline:
+            new = DATA["apres"]["reel"][index]
+            # Caméra lissée, recalée à chaque coupe
+            camera = new["x"] if camera is None or abs(new["x"] - camera) > 6 else camera + (new["x"] - camera) * 0.3
+            page = Image.new("RGB", (width * 2, height), BACK)
+            for k, version in enumerate(("avant", "apres")):
+                shot = DATA[version]["reel"][index]
+                panel = Image.new("RGB", (width, height), BACK)
+                draw = ImageDraw.Draw(panel)
+                ground = height - 60
+                for tile in range(math.floor((camera - 8) / 2.2), math.ceil((camera + 8) / 2.2) + 1):
+                    x = width / 2 + (tile * 2.2 - camera) * scale
+                    draw.rectangle((x, ground, x + 2.2 * scale, height), fill=(176, 166, 152) if tile % 2 else (150, 140, 127))
+                draw.rectangle((0, ground, width, ground + 2), fill=GROUND)
+                image = sprite(shot["parts"])
+                panel.paste(image, (round(width / 2 + (shot["x"] - camera) * scale - SIZE / 2), round(ground - CENTER_Y * scale - SIZE / 2)), image)
+                draw.text((12, 8), f"{TITLES[version]}  {shot['label']}", font=font(24), fill=INK)
+                draw.text((12, 38), f"état {shot['state']}, piste {shot['clip']}", font=font(16), fill=(80, 84, 92))
+                draw.text((width - 170, 12), "vitesse × 0,25" if slow > 1 else "vitesse réelle", font=font(18), fill=(170, 60, 30) if slow > 1 else INK)
+                page.paste(panel, (k * width, 0))
+            ImageDraw.Draw(page).line((width, 0, width, height), fill=(120, 125, 132), width=2)
+            for _ in range(slow):
+                yield page
+
+    encode(OUT / "demi_tour.mp4", (1280, 480), frames())
+
+
 os.makedirs(OUT, exist_ok=True)
 names = ONLY or list(DATA["apres"]["clips"])
 if MODE == "planches":
@@ -242,4 +308,4 @@ elif MODE == "videos":
     for each in names:
         video(each)
 else:
-    {"silhouettes": silhouettes, "poses": poses, "enchainement": reel}[MODE]()
+    {"silhouettes": silhouettes, "poses": poses, "enchainement": reel, "demi_tour": half_turn}[MODE]()

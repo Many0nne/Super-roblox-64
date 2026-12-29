@@ -26,15 +26,18 @@ local outDir = "assets/animations/" .. setName
 fs.writeDir(outDir)
 
 -- Cette méthode permet de mesurer le recul du pied posé lorsqu'une piste de déplacement est fabriquée : vitesse de
--- la cheville vers l'arrière, à vitesse de lecture 1, sur les échantillons où le pied est au sol des deux côtés.
+-- la semelle vers l'arrière, à vitesse de lecture 1, sur les échantillons où le pied est au sol des deux côtés ; un pied
+-- incliné ne touche que par le talon ou la pointe.
 local function stanceSpeeds(report: Builder.Report): (number, number, number)
 	local low, high, total, count = math.huge, -math.huge, 0, 0
-	for index = 2, #report.ankles do
-		local a, b = report.ankles[index - 1], report.ankles[index]
+	for index = 2, #report.feet do
+		local a, b = report.feet[index - 1], report.feet[index]
 		local dt = b.t - a.t
 		for _, side in { "left", "right" } do
-			local onGround = (a :: any)[side .. "Low"] == 0 and (b :: any)[side .. "Low"] == 0
-			local moving = (a :: any)[side] - (b :: any)[side]
+			local before, after = (a :: any)[side], (b :: any)[side]
+			local onGround = before[2] == 0 and after[2] == 0
+			local contact = if before[3] + after[3] > 0 then -1 else 1
+			local moving = Builder.soleEnd(before[1], before[3], contact) - Builder.soleEnd(after[1], after[3], contact)
 			if onGround and moving > 0 then
 				local speed = moving / dt
 				low, high = math.min(low, speed), math.max(high, speed)

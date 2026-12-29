@@ -9,6 +9,9 @@ local Types = require(ReplicatedStorage.Shared.Animations.Types)
 -- Départ de course : le buste plonge, posé presque sans fondu, puis la poussée mène au cycle ; il dure autant que le
 -- départ de course de la simulation (dashTicks, 14 ticks)
 local RUN_START: Types.Lead = { clip = "RunStart", duration = 0.233, fade = 0.025, release = 0.06 }
+-- Sortie de freinage : au demi-tour, le personnage glisse encore dos à son regard, il se retient puis bascule ; s'il repart
+-- dans le même sens, c'est un départ de course
+local TURN_RUN: Types.Lead = { clip = "RunStart", backClip = "TurnRun", duration = 0.233, fade = 0.025, release = 0.06 }
 
 local Novice: Types.AnimationSet = {
 	fade = 0.1,
@@ -20,7 +23,7 @@ local Novice: Types.AnimationSet = {
 	clips = {
 		-- Garde qui rebondit sur les jambes, pieds immobiles (boucle de 0,83 s)
 		Idle = { id = "rbxassetid://72335461167234" },
-		-- Vitesses au sol : celles de la marche et de la course du personnage, où les cycles sont lus à vitesse 1 (3,75 et
+		-- Vitesses au sol : celles de la marche et de la course du personnage, où les cycles sont lus à vitesse 1 (4,4 et
 		-- 4,8 pas par seconde). En course le pied posé ne glisse pas ; en marche il glisse, pour ne pas emballer les
 		-- jambes (docs/animations.md, « Cadence des jambes »). Les deux cycles posent le pied gauche au début du cycle.
 		Walk = { id = "rbxassetid://88299192466995", groundSpeed = 18.77, cycle = "Stride" },
@@ -37,6 +40,8 @@ local Novice: Types.AnimationSet = {
 		Land = { id = "rbxassetid://93449857075934" },
 		-- Pistes d'entrée (`leads` des états)
 		RunStart = { id = "rbxassetid://100352530008799" },
+		-- Identifiant provisoire (celui du départ de course), en attendant sa publication
+		TurnRun = { id = "rbxassetid://100352530008799" },
 		SkidRecover = { id = "rbxassetid://87153506443006" },
 		LandRecover = { id = "rbxassetid://133330024994507" },
 	},
@@ -58,9 +63,9 @@ local Novice: Types.AnimationSet = {
 		Run = {
 			clip = "Run",
 			minRate = 0.75,
-			leads = { Idle = RUN_START, Walk = RUN_START, Land = RUN_START, Skid = RUN_START },
+			leads = { Idle = RUN_START, Walk = RUN_START, Land = RUN_START, Skid = TURN_RUN },
 		},
-		-- Freinage et demi-tour : assis sur la jambe arrière, talon planté, atteint en 0,03 s et tenu (l'état dure 3 ticks
+		-- Freinage et demi-tour : ramassé en arrière, jambe avant tendue, atteint en 0,03 s et tenu (l'état dure 3 ticks
 		-- au demi-tour, 10 au freinage)
 		Skid = { clip = "Skid", fade = 0.02 },
 		-- Préparation : accroupi bras en arrière ; le saut repart toujours du début

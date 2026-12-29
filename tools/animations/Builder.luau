@@ -39,12 +39,13 @@ export type Clip = {
 }
 
 -- Rapport de fabrication d'une piste : nombre d'images clés, allonge maximale des jambes (1 = tendues), point le
--- plus bas des pieds par rapport au sol, et position de la cheville de chaque pied à chaque échantillon.
+-- plus bas des pieds par rapport au sol, et position de chaque pied à chaque échantillon (avance de la cheville,
+-- hauteur du point le plus bas, inclinaison).
 export type Report = {
 	keyframes: number,
 	reach: number,
 	lowest: number,
-	ankles: { { t: number, left: number, right: number, leftLow: number, rightLow: number } },
+	feet: { { t: number, left: { number }, right: { number } } },
 }
 
 local EASES: { [string]: (number) -> number } = {
@@ -117,6 +118,13 @@ function Builder.ankleHeight(pitch: number): number
 	return -lowest
 end
 
+-- Cette méthode permet de donner l'avance du talon ou de la pointe (`side` : -1 ou 1) lorsqu'on suit la semelle d'un
+-- pied incliné de `pitch` degrés, la cheville étant en `ankleF`.
+function Builder.soleEnd(ankleF: number, pitch: number, side: number): number
+	local angle = math.rad(pitch)
+	return ankleF + side * Rig.FOOT_HALF_LENGTH * math.cos(angle) + Rig.ANKLE_TO_SOLE * math.sin(angle)
+end
+
 -- Cette méthode permet de calculer les angles de hanche, genou et cheville d'une jambe lorsque la cheville doit
 -- atteindre un point (repère du HumanoidRootPart, plan de profil) : genou vers l'avant, pied à l'inclinaison voulue.
 -- Retourne aussi l'allonge (distance hanche-cheville rapportée à la jambe tendue).
@@ -182,7 +190,7 @@ function Builder.solve(pose: Spec, legs: "ik" | "angles"): ({ [string]: any }, n
 			joints[side .. "Hip"] = angles(hipX, 0, v(prefix .. "hip_z"))
 			joints[side .. "Knee"] = angles(kneeX, 0, 0)
 			joints[side .. "Ankle"] = angles(ankleX, 0, 0)
-			feet[side] = { ankleF, v(prefix .. "h") }
+			feet[side] = { ankleF, v(prefix .. "h"), footPitch }
 		else
 			joints[side .. "Hip"] = angles(v(prefix .. "hip"), 0, v(prefix .. "hip_z"))
 			joints[side .. "Knee"] = angles(v(prefix .. "knee"), 0, 0)
@@ -208,19 +216,13 @@ function Builder.sequence(clip: Clip): (any, Report)
 	if not clip.loop then
 		table.insert(times, clip.length + Builder.HOLD_TAIL)
 	end
-	local report: Report = { keyframes = #times, reach = 0, lowest = math.huge, ankles = {} }
+	local report: Report = { keyframes = #times, reach = 0, lowest = math.huge, feet = {} }
 	for _, t in times do
 		local joints, reach, feet = Builder.solve(clip.at(math.min(t, clip.length)), clip.legs)
 		report.reach = math.max(report.reach, reach)
 		if feet.Left then
 			report.lowest = math.min(report.lowest, feet.Left[2], feet.Right[2])
-			table.insert(report.ankles, {
-				t = t,
-				left = feet.Left[1],
-				right = feet.Right[1],
-				leftLow = feet.Left[2],
-				rightLow = feet.Right[2],
-			})
+			table.insert(report.feet, { t = t, left = feet.Left, right = feet.Right })
 		end
 
 		local keyframe = Instance.new("Keyframe")
