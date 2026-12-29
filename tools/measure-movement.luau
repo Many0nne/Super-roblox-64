@@ -72,12 +72,13 @@ end
 -- sommet, temps en l'air.
 local function measureJump(holdTicks: number, moving: boolean)
 	-- En course : élan pris au milieu du sol, là où aucune plateforme n'est au-dessus de la trajectoire à l'atterrissage
-	local state = if moving then run(standing(-7, 0), RIGHT, 30) else standing(0, 0)
+	local state = if moving then run(standing(-35, 0), RIGHT, 20) else standing(0, 0)
 	local startX = state.x
 	local apex, apexTick, airTicks, tick = 0, 0, 0, 0
 	local leftAt = startX
 	repeat
 		tick += 1
+		assert(tick < 1200, "saut sans atterrissage")
 		local held = tick <= holdTicks
 		local input = if moving then (if held then RUN_JUMP else RIGHT) else (if held then JUMP else NEUTRAL)
 		local wasGrounded = state.grounded
@@ -105,7 +106,10 @@ do
 	state, ticks = runUntil(standing(-35, 0), RIGHT, function(s)
 		return s.vx >= STATS.runSpeed
 	end)
-	print(string.format("Course        : %.1f studs/s, atteinte en %.2f s", state.vx, ticks * DT))
+	print(string.format("Départ        : %.1f studs/s, atteints en %.2f s", state.vx, ticks * DT))
+	-- Le départ de course est passé : vitesse de croisière
+	state = run(standing(-35, 0), RIGHT, 20)
+	print(string.format("Course        : %.1f studs/s après 20 ticks, %.1f studs parcourus", state.vx, state.x + 35))
 	local startX = state.x
 	local stopped, stopTicks = runUntil(state, NEUTRAL, function(s)
 		return s.vx == 0
@@ -144,11 +148,14 @@ end
 -- Cette méthode permet de mesurer l'élan gardé par un saut haut lancé en pleine course lorsque la direction est
 -- tenue ou relâchée à l'appui : vitesse horizontale à l'appui, au décollage et à l'atterrissage.
 local function measureTakeoff(held: boolean)
-	local state = run(standing(-30, 0), RIGHT, 60)
+	local state = run(standing(-35, 0), RIGHT, 20)
 	local atPress = state.vx
 	local atTakeoff = atPress
 	local airborne = false
+	local tick = 0
 	repeat
+		tick += 1
+		assert(tick < 1200, "saut sans atterrissage")
 		local wasGrounded = state.grounded
 		if wasGrounded and not airborne then
 			atTakeoff = state.vx

@@ -247,6 +247,21 @@ local function dodgeStats(stats: Stats): Stats
 	return dodge
 end
 
+local actionCache: { [Stats]: Stats } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de donner les stats de mouvement d'un combattant occupé au sol (coup, bouclier,
+-- récupération) : l'élan qu'il avait se perd au freinage des actions, plus fort que celui de la course lâchée.
+local function actionStats(stats: Stats): Stats
+	local cached = actionCache[stats]
+	if cached then
+		return cached
+	end
+	local action = table.clone(stats)
+	action.groundDeceleration = stats.actionDeceleration
+	actionCache[stats] = action
+	return action
+end
+
 local motionCache: { [Stats]: Stats } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Cette méthode permet de donner les stats de mouvement d'un segment de déplacement imposé par un coup (issue #29) :
@@ -587,7 +602,7 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 		end
 		s.body = body
 	else
-		local body = Movement.step(before, lockedInput(input), character.movement, stage)
+		local body = Movement.step(before, lockedInput(input), actionStats(character.movement), stage)
 		s.body = body
 		-- Glissé hors du bord : le coup au sol est abandonné, le combattant tombe (un spécial continue en l'air)
 		if not body.grounded and not move.anywhere then
@@ -676,7 +691,7 @@ end
 -- Cette méthode permet d'avancer d'un tick un combattant sans contrôle mais posé (figé derrière son bouclier,
 -- bouclier qui se baisse, étourdi après une casse) : il glisse sur son élan, freiné par le sol.
 local function stepLocked(s: State, input: Input, character: Character, stage: Stage)
-	s.body = Movement.step(s.body, lockedInput(input), character.movement, stage)
+	s.body = Movement.step(s.body, lockedInput(input), actionStats(character.movement), stage)
 end
 
 -- Cette méthode permet de faire évoluer la réserve du bouclier à la fin d'un tick, selon l'état qu'il a simulé :
@@ -1265,7 +1280,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			s.shieldStun = if s.body.grounded then s.shieldStun - 1 else 0
 			name = if s.body.grounded then States.ShieldStun else s.body.name
 		elseif s.landingLag > 0 then
-			s.body = Movement.step(s.body, lockedInput(input), character.movement, stage)
+			s.body = Movement.step(s.body, lockedInput(input), actionStats(character.movement), stage)
 			s.landingLag = if s.body.grounded then s.landingLag - 1 else 0
 			name = if s.dodgeLanding then States.DodgeLand else States.AttackLand
 			if s.landingLag == 0 then

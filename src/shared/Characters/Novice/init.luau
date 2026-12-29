@@ -23,35 +23,40 @@ local Types = require(ReplicatedStorage.Shared.Characters.Types)
 local Novice: Types.Character = {
 	id = "Novice",
 	movement = {
-		walkSpeed = 10,
-		runSpeed = 24,
-		-- Inertie au sol : pleine course en 0,20 s, arrêt en 0,20 s (2,2 studs de glisse)
-		groundAcceleration = 120,
-		groundDeceleration = 120,
-		-- Demi-tour en course : l'élan se perd en 0,13 s (1,4 stud de glisse), puis la course repart aussitôt
-		turnDeceleration = 180,
-		-- Élan d'un saut en course : la préparation du saut ne freine pas, l'air freine doucement (direction
-		-- relâchée, on retombe avec 60 % de la vitesse de course)
-		jumpSquatDeceleration = 0,
+		-- Proportions relevées sur une référence du genre et ramenées à la taille du rig (2026-12-29) : calculs dans
+		-- docs/movement.md, « Réglage du 2026-12-29 »
+		walkSpeed = 18.77,
+		runSpeed = 34.41,
+		-- La marche est atteinte en un tick ; lâchée, la course glisse 0,39 s
+		groundAcceleration = 1126,
+		groundDeceleration = 88,
+		turnDeceleration = 281.5,
+		-- Un coup ou un bouclier pris en pleine course glisse 2,1 studs
+		actionDeceleration = 281.5,
+		jumpSquatDeceleration = 88,
+		-- Départ de course : plus vite que la course dès le premier tick, puis la course au 14e
+		dashSpeed = 42.23,
+		dashHoldTicks = 6,
+		dashTicks = 14,
+		dashDeceleration = 131.4,
 
-		-- Contrôle en l'air : 40 % de l'accélération au sol, changement de sens complet en 0,80 s
-		airMaxSpeed = 19,
-		airAcceleration = 48,
-		airDeceleration = 10,
-		-- Le saut en l'air annule l'élan contraire à la direction tenue, sans rien donner dans l'autre sens
-		airJumpRelaunchSpeed = 0,
+		airMaxSpeed = 23.46,
+		airAcceleration = 93.8,
+		airDeceleration = 9.38,
+		-- Les sauts ne gardent pas l'élan : la direction tenue leur donne cette vitesse, au sol comme en l'air
+		jumpDriftSpeed = 21.9,
+		airJumpRelaunchSpeed = 21.9,
 
-		-- Gravité modérée : le saut haut dure près d'une seconde. Les vitesses de saut en découlent, pour des
-		-- hauteurs de 13,4 (haut), 5,5 (court) et 11,5 studs (en l'air)
-		gravity = 120,
-		maxFallSpeed = 45,
-		fastFallSpeed = 70,
+		-- Hauteurs : 17,7 studs (haut), 8,6 (court), 14,3 (en l'air)
+		gravity = 112.6,
+		maxFallSpeed = 34.41,
+		fastFallSpeed = 54.74,
 
 		jumpSquatTicks = 3,
-		jumpSpeed = 57.8,
-		shortHopSpeed = 37.4,
-		jumpReleaseSpeed = 16,
-		airJumpSpeed = 53.5,
+		jumpSpeed = 64.12,
+		shortHopSpeed = 44.96,
+		jumpReleaseSpeed = 15,
+		airJumpSpeed = 57.7,
 		airJumps = 1,
 
 		landingTicks = 4,

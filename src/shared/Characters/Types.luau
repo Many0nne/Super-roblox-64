@@ -14,9 +14,17 @@ export type MovementStats = {
 	groundAcceleration: number,
 	groundDeceleration: number,
 	turnDeceleration: number,
+	-- Freinage au sol pendant un coup, un bouclier ou une récupération lancés avec de l'élan
+	actionDeceleration: number,
 	-- Freinage sans direction pendant la préparation du saut : groundDeceleration freine comme en course, 0 garde
 	-- tout l'élan jusqu'au décollage
 	jumpSquatDeceleration: number,
+	-- Départ de course : vitesse prise d'un coup depuis l'arrêt ou la marche (0 : pas de départ, la course accélère),
+	-- tenue dashHoldTicks ticks puis freinée de dashDeceleration ; au tick dashTicks, la course prend le relais
+	dashSpeed: number,
+	dashHoldTicks: number,
+	dashTicks: number,
+	dashDeceleration: number,
 
 	-- Air : vitesse horizontale que le joueur peut atteindre en l'air, accélération pour y arriver, et freinage
 	-- appliqué sans direction ou quand on va plus vite que airMaxSpeed (élan d'un saut en course)
@@ -26,6 +34,9 @@ export type MovementStats = {
 	-- Vitesse horizontale donnée d'un coup par le saut en l'air dans la direction tenue (0 : il annule seulement
 	-- l'élan contraire)
 	airJumpRelaunchSpeed: number,
+	-- Vitesse horizontale d'un saut, à direction tenue à fond : elle remplace l'élan au décollage (sans direction, le
+	-- saut part droit), et le saut en l'air remplace le sien par airJumpRelaunchSpeed. 0 : les sauts gardent l'élan
+	jumpDriftSpeed: number,
 
 	-- Chute
 	gravity: number,
