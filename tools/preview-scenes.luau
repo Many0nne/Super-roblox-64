@@ -84,7 +84,7 @@ return function(novice: any, _fighter: any): { any }
 			title = "Roulade avant",
 			ticks = 52,
 			keys = { 6, 11, 14, 17, 21, 25, 29, 34, 44 },
-			cx = 4,
+			follow = true,
 			A = { x = 0, facing = 1, input = press({ { 4, 9, { shield = true } }, { 9, 9, { tapX = 1, moveX = 1 } } }) },
 		},
 		{
@@ -92,7 +92,7 @@ return function(novice: any, _fighter: any): { any }
 			title = "Roulade arrière",
 			ticks = 52,
 			keys = { 6, 11, 14, 17, 21, 25, 29, 34, 44 },
-			cx = -4,
+			follow = true,
 			A = {
 				x = 0,
 				facing = 1,

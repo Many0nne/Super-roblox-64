@@ -8,6 +8,7 @@
 -- provisoire : rotations en degrés (x positif lève un membre vers l'avant, négatif vers l'arrière).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
 local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAnimations)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -365,16 +366,7 @@ local Moves: Types.MoveSet = {
 		recovery = 12,
 		travel = 9,
 		hitboxes = {},
-		pose = {
-			Waist = { 45, 0, 0 },
-			Neck = { 30, 0, 0 },
-			LeftShoulder = { 60, 0, 0 },
-			RightShoulder = { 60, 0, 0 },
-			LeftHip = { 80, 0, 0 },
-			RightHip = { 80, 0, 0 },
-			LeftKnee = { -100, 0, 0 },
-			RightKnee = { -100, 0, 0 },
-		},
+		animation = DefenseAnimations.DodgeRoll,
 	},
 	-- Saisie : rapide, courte (moins loin que le Direct), longue récupération si elle ne prend rien. Attrape la
 	-- première cible que recouvre sa zone, la tient à 2 studs devant soi.

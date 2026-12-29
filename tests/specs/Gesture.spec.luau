@@ -12,6 +12,8 @@ return function(T, Loader)
 	local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 	local Moves = loader:require("src/shared/Combat/Moves")
 
+	local ShieldConfig = loader:require("src/shared/ShieldConfig")
+
 	local NOVICE = Characters.Novice
 	local TUNING = CombatConfig.TUNING
 	local STAGE = {
@@ -168,6 +170,33 @@ return function(T, Loader)
 			end
 			for state, animation in character.animations do
 				add(state, animation)
+			end
+			for slot, move in character.moves do
+				if move.animation and (move.animation.cases or move.animation.victim) then
+					add(slot, move.animation)
+				end
+			end
+			if all.Shield then
+				T.it(id .. " : le corps tient dans la bulle pleine", function()
+					local center = Vector3.new(0, character.hurtbox.height * ShieldConfig.BUBBLE_CENTER, 0)
+					for _, name in { "Shield", "ShieldStun" } do
+						for tick = 1, all[name].keys[#all[name].keys].at do
+							for index, frame in placed(all[name], tick) do
+								local size = Body.JOINTS[index][6]
+								for corner = 0, 7 do
+									local point = frame
+										* Vector3.new(
+											size[1] * (corner % 2 - 0.5),
+											size[2] * (corner // 2 % 2 - 0.5),
+											size[3] * (corner // 4 - 0.5)
+										)
+									local out = (point - center).Magnitude - ShieldConfig.BUBBLE_MAX_RADIUS
+									T.expect(out <= 0, string.format("%s tick %d : dépasse de %.2f", name, tick, out))
+								end
+							end
+						end
+					end
+				end)
 			end
 			for name, animation in all do
 				local last = animation.keys[#animation.keys].at

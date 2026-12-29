@@ -1,9 +1,10 @@
--- Gestes du premier personnage hors de ses coups : coups reçus et éjection. Clé : état de Shared.Combat.Fighter.States.
+-- Gestes du premier personnage hors de ses coups : coups reçus et éjection ici, défense dans DefenseAnimations. Clé : état de Shared.Combat.Fighter.States.
 -- Même format que les attaques (MoveAnimations) ; clés des poses et signes des angles : Shared.Combat.BodyPose ; choix du
 -- moment et des variantes : Shared.Combat.Gesture. Principes relevés sur 12 personnages de référence (docs/combat.md,
 -- « Gestes des états ») ; poses et courbes originales.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
 local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -407,5 +408,9 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 		},
 	},
 }
+
+for _, state in { "Shield", "ShieldStun", "ShieldDrop", "ShieldBreak", "AirDodge", "DodgeLand", "AttackLand" } do
+	StateAnimations[state] = DefenseAnimations[state]
+end
 
 return StateAnimations
