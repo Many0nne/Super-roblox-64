@@ -273,6 +273,10 @@ depuis l'arrêt jusqu'à l'arrêt, simulation, identiques dans les deux sens.
 | 233 ms (14, course) | 15,2, 0,63 s | 15,2, 0,63 s | 15,2, 0,63 s |
 | 500 ms (30) | 24,3, 0,90 s | 24,3, 0,90 s | 24,3, 0,90 s |
 
+**En jeu** (playtest Studio du 2026-12-29, clavier simulé, position affichée) : 4,22 à 9,16 studs pour des appuis de
+62 à 132 ms, chaque valeur égale à celle de la simulation pour 2 à 8 ticks ; redressé au plus 0,04 s après l'arrêt
+pour ces appuis. Course tenue, arrêt en course (`SkidRecover` entier) et demi-tour (`TurnRun`) comme avant.
+
 **Pose à l'arrêt :** après un petit pas, le personnage se redresse sans tenir la pose de freinage (`docs/animations.md`,
 « Petit pas »).
 
