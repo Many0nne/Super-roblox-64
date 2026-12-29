@@ -43,6 +43,8 @@ export type State = {
 	landing: number,
 	-- Ticks écoulés du départ de course en cours (0 : aucun)
 	dash: number,
+	-- Freinage retenu au relâchement d'un départ de course, jusqu'à l'arrêt ou une nouvelle direction (0 : aucun)
+	releaseBraking: number,
 	-- Montée d'un saut du sol que relâcher la touche peut encore écourter
 	jumpCut: boolean,
 	-- Hauteur des pieds au décollage du dernier saut du sol
@@ -124,6 +126,7 @@ local function leaveGround(s: State)
 	s.jumpSquat = 0
 	s.landing = 0
 	s.dash = 0
+	s.releaseBraking = 0
 end
 
 -- Cette méthode permet de donner l'impulsion du saut lorsque sa préparation se termine : saut haut si la touche
@@ -257,18 +260,39 @@ local function dashVelocity(s: State, input: Input, stats: Stats, direction: num
 	return true
 end
 
+-- Cette méthode permet de donner le freinage d'un départ de course relâché après `held` ticks : celui du départ tant
+-- que sa vitesse est tenue, puis de plus en plus proche de la course lâchée (glisse proportionnelle, sans marche à la
+-- fin du départ).
+local function dashReleaseBraking(stats: Stats, release: number, held: number): number
+	local run = stats.groundDeceleration
+	local progress = math.clamp((held - stats.dashHoldTicks) / (stats.dashTicks - stats.dashHoldTicks), 0, 1)
+	return release * run / ((1 - progress) * run + progress * release)
+end
+
 -- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est au sol : départ de
 -- course, accélération vers la marche ou la course, freinage sans direction, freinage propre au demi-tour.
 local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
 	local direction = directionOf(input.moveX)
+	-- Lu avant dashVelocity, qui remet le compteur à zéro en interrompant le départ
+	local dashTick = s.dash
 	if dashVelocity(s, input, stats, direction, dt) then
+		s.releaseBraking = 0
 		return
+	end
+	local release = stats.dashReleaseDeceleration or 0
+	if direction ~= 0 or s.jumpSquat > 0 or release <= 0 then
+		s.releaseBraking = 0
+	elseif dashTick > 0 and release ~= stats.groundDeceleration then
+		s.releaseBraking = dashReleaseBraking(stats, release, dashTick)
 	end
 	-- Pendant la préparation du saut, le freinage est celui du décollage : il peut garder l'élan de la course, que
 	-- la direction soit relâchée ou ramenée à la marche
 	local braking = if s.jumpSquat > 0 then stats.jumpSquatDeceleration else stats.groundDeceleration
 	if direction == 0 then
-		s.vx = approach(s.vx, 0, braking * dt)
+		s.vx = approach(s.vx, 0, (if s.releaseBraking > 0 then s.releaseBraking else braking) * dt)
+		if s.vx == 0 then
+			s.releaseBraking = 0
+		end
 		return
 	end
 	local speed = if input.run then stats.runSpeed else stats.walkSpeed * math.min(1, math.abs(input.moveX))
@@ -423,6 +447,7 @@ function Movement.newState(x: number, y: number, facing: number, stats: Stats, s
 		jumpBuffer = 0,
 		landing = 0,
 		dash = 0,
+		releaseBraking = 0,
 		jumpCut = false,
 		jumpStartY = y,
 		airJumping = false,

@@ -225,6 +225,7 @@ local function rollStats(stats: Stats): Stats
 	roll.groundAcceleration = 0
 	roll.groundDeceleration = 0
 	roll.turnDeceleration = 0
+	roll.dashReleaseDeceleration = 0
 	rollCache[stats] = roll
 	return roll
 end
@@ -241,6 +242,7 @@ local function dodgeStats(stats: Stats): Stats
 	dodge.airAcceleration = 0
 	dodge.airDeceleration = 0
 	dodge.maxFallSpeed = math.huge
+	dodge.dashReleaseDeceleration = 0
 	dodgeCache[stats] = dodge
 	return dodge
 end
@@ -256,6 +258,7 @@ local function actionStats(stats: Stats): Stats
 	end
 	local action = table.clone(stats)
 	action.groundDeceleration = stats.actionDeceleration
+	action.dashReleaseDeceleration = 0
 	actionCache[stats] = action
 	return action
 end
@@ -278,6 +281,7 @@ local function motionStats(stats: Stats): Stats
 	motion.groundAcceleration = 0
 	motion.groundDeceleration = 0
 	motion.turnDeceleration = 0
+	motion.dashReleaseDeceleration = 0
 	motionCache[stats] = motion
 	return motion
 end

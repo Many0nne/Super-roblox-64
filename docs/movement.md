@@ -98,6 +98,7 @@ réplique aux autres. La poussière des déplacements, elle, est annoncée au se
 - **Départ de course :** demander la course depuis l'arrêt ou la marche donne `dashSpeed` dès le premier tick, tenue
   `dashHoldTicks`, freinée de `dashDeceleration`, puis la course prend le relais au tick `dashTicks`. Relâcher, inverser la
   direction ou préparer un saut l'interrompt. `dashSpeed` à 0 : la course accélère de `groundAcceleration`.
+  Relâché avant le tick `dashTicks`, il freine de `dashReleaseDeceleration` (section « Appui bref »).
 - **Saut en l'air :** un seul, rechargé à l'atterrissage. Marcher hors d'un bord ne le consomme pas.
 - **Élan des sauts :** avec `jumpDriftSpeed` (cas de `Novice`), la vitesse horizontale est remplacée au décollage par
   cette valeur dans la direction tenue, dosée par le stick (0 sans direction), et par `airJumpRelaunchSpeed` au saut en
@@ -238,6 +239,40 @@ image² par 46,92.
   smash bas à 92 % au lieu de 96, smash avant à 3 points près.
 - **Retour vers le stage plus facile :** 34,2 studs au saut seul à hauteur du sol, contre 22,7. À revoir avec la taille du
   stage (issue #10).
+
+### Appui bref sur une direction (issue #80, 2026-12-29)
+
+Au clavier une direction demande la course : un simple appui lance donc le départ à 42,2 studs/s, et la glisse à
+88 studs/s² emmenait à 13 studs. `dashReleaseDeceleration` est un freinage propre au départ relâché avant sa fin ; 0 ou
+absent, c'est celui de la course lâchée.
+
+- **Retenu jusqu'à l'arrêt** (`state.releaseBraking`), oublié à une nouvelle direction, un saut, une éjection ou tout
+  déplacement imposé. La course tenue, son arrêt, le demi-tour, les sauts, les coups et le bouclier sont inchangés.
+- **Fondu vers la course lâchée :** plein freinage tant que la vitesse de départ est tenue (6 ticks), puis la glisse
+  s'allonge à parts égales jusqu'au 14e (l'inverse du freinage est interpolé). Sans fondu, un appui de 13 ticks allait à
+  9,5 studs (B) ou 8,7 (C) contre 15,2 à 14 ticks.
+- **Marche restante, 13 contre 14 ticks :** 3,5 studs en B, 3,6 en C. Elle vient de la reprise de la vitesse de course au
+  14e tick, et existait déjà (3,1 studs en A).
+- **Piège :** les stats dérivées de `Fighter` qui imposent leur freinage (roulade, action, segment de coup, esquive)
+  mettent `dashReleaseDeceleration` à 0, sinon une glisse en cours l'emporterait sur le leur.
+
+Préréglages à comparer (`P` en jeu), **choix de l'utilisateur en attente**. Distances depuis l'arrêt jusqu'à l'arrêt,
+simulation, identiques dans les deux sens ; « avant » est la colonne A.
+
+| Appui | A : 88 (en place) | B : 281,5 | C : 1126 |
+|---|---|---|---|
+| 50 ms (3 ticks) | 11,9 studs, 0,53 s | 4,9 studs, 0,22 s | 2,6 studs, 0,10 s |
+| 83 ms (5) | 13,3, 0,57 s | 6,3, 0,25 s | 4,0, 0,13 s |
+| 116 ms (7) | 13,7, 0,58 s | 8,2, 0,30 s | 6,3, 0,22 s |
+| 166 ms (10) | 12,8, 0,55 s | 10,6, 0,42 s | 9,8, 0,38 s |
+| 233 ms (14, course) | 15,2, 0,63 s | 15,2, 0,63 s | 15,2, 0,63 s |
+| 500 ms (30) | 24,3, 0,90 s | 24,3, 0,90 s | 24,3, 0,90 s |
+
+**Comparaison avec la référence.** Un appui de 5 images, aux valeurs relevées (départ à 54 unités tenu 6 images,
+freinage de course lâchée 1,875, 399 unités de haut), **si le relâchement freine aussitôt comme une course lâchée** :
+270 unités parcourues puis 751 de glisse, soit 1021 unités, **2,6 hauteurs** (13,3 studs, le réglage A). B donne 1,2
+hauteur, C 0,8. Ce que devient le départ quand le stick est relâché n'est **pas connu** : l'hypothèse ci-dessus n'est
+pas une mesure de la référence.
 
 Les sections suivantes décrivent les réglages **antérieurs** : elles expliquent les choix d'alors et le mode « inertie »
 du moteur, mais leurs valeurs ne sont plus celles de `Novice`.

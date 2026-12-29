@@ -25,6 +25,9 @@ export type MovementStats = {
 	dashHoldTicks: number,
 	dashTicks: number,
 	dashDeceleration: number,
+	-- Freinage d'un départ de course relâché avant sa fin (appui bref), jusqu'à l'arrêt ou une nouvelle direction ;
+	-- 0 ou absent : le freinage de la course lâchée
+	dashReleaseDeceleration: number?,
 
 	-- Air : vitesse horizontale que le joueur peut atteindre en l'air, accélération pour y arriver, et freinage
 	-- appliqué sans direction ou quand on va plus vite que airMaxSpeed (élan d'un saut en course)

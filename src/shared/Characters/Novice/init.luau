@@ -39,6 +39,8 @@ local Novice: Types.Character = {
 		dashHoldTicks = 6,
 		dashTicks = 14,
 		dashDeceleration = 131.4,
+		-- Départ relâché tôt (appui bref) : même freinage que la course lâchée pour l'instant, à choisir en jeu
+		dashReleaseDeceleration = 88,
 
 		airMaxSpeed = 23.46,
 		airAcceleration = 93.8,
