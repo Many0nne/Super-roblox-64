@@ -65,7 +65,8 @@ local function followHurt(state: Fighter.State, memory: Memory): boolean
 		)
 	end
 	memory.remaining = remaining
-	return remaining > 0
+	-- Au dernier tick, il ne reste rien mais l'état dure encore
+	return remaining > 0 or (memory.total > 0 and (state.name == States.Tumble or state.name == States.Stunned))
 end
 
 -- Durée de chaque façon de quitter le rebord : celle de son état

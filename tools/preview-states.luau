@@ -18,7 +18,9 @@ local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 local out = process.args[1] or error("sortie manquante")
 local only = process.args[2]
 local remoteView = process.args[3] == "remote"
-local SPAN = tonumber(process.env.STATES_SPAN or "15")
+-- Studs couverts par l'image et hauteur de son centre : les mêmes que `NOVICE_VIEW` au rendu
+local VIEW = string.split(process.env.NOVICE_VIEW or "480,15,3.3", ",")
+local SPAN, CENTER = tonumber(VIEW[2]), tonumber(VIEW[3])
 
 local clips = {}
 for _, clip in sources.clips do
@@ -538,7 +540,7 @@ local function export(scene: any)
 		local rect = STAGE.platforms[1].rect
 		local half = SPAN / 2 - 0.05
 		local left, right = math.max(rect.left - camera.x, -half), math.min(rect.right - camera.x, half)
-		local bottom, top = math.max(rect.bottom - camera.y, 3.3 - half), rect.top - camera.y
+		local bottom, top = math.max(rect.bottom - camera.y, CENTER - half), rect.top - camera.y
 		if right > left and top > bottom then
 			table.insert(
 				parts,

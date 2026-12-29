@@ -85,6 +85,12 @@ def solid(shape, color):
     return obj
 
 
+# Cette méthode permet de savoir si une pièce de demi-taille `half` tient dans sa case lorsqu'on la rend : au-delà, elle
+# déborderait sur la case voisine de la grille.
+def inside(x, y, half):
+    return abs(x) + half <= SPAN / 2 and abs(y - CENTER_Y) + half <= SPAN / 2
+
+
 # Cette méthode permet de dessiner un second combattant (haut de couleur `color`) lorsqu'une scène en a deux ; rend ses pièces.
 def second(values, color, shift):
     pieces = []
@@ -195,7 +201,7 @@ if __name__ == "__main__":
             column, row = index % GRID, index // GRID
             shift = Matrix.Translation(((column - (GRID - 1) / 2) * SPAN, 0, ((GRID - 1) / 2 - row) * SPAN))
             for obj in body + head:
-                obj.hide_render = parts is None
+                obj.hide_render = parts is None or not inside(parts[12], parts[13], 2.6)
             if parts is None:
                 continue
             for number, obj in enumerate(body):
@@ -205,11 +211,12 @@ if __name__ == "__main__":
                 obj.matrix_world = body[2].matrix_world
             for shape, color, values in parts[len(PARTS) * 12 :]:
                 if shape == "Body":
-                    extras += second(values, color, shift)
+                    if inside(values[12], values[13], 2.6):
+                        extras += second(values, color, shift)
                     continue
                 sx, sy, sz, x, y, z, *r = values
                 # Hors de sa case, elle déborderait sur la voisine
-                if abs(x) + (sx if shape == "Block" else max(sx, sy, sz)) / 2 > SPAN / 2:
+                if not (abs(x) + sx / 2 <= SPAN / 2 if shape == "Block" else inside(x, y, max(sx, sy, sz) / 2)):
                     continue
                 piece = solid(shape, color)
                 piece.matrix_world = shift @ TO_BLENDER @ Matrix(((*r[0:3], x), (*r[3:6], y), (*r[6:9], z), (0, 0, 0, 1))) @ Matrix.Diagonal((sx, sy, sz, 1))

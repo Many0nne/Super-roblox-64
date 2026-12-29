@@ -231,7 +231,8 @@ end
 
 local FLIGHT: Types.MoveAnimation = {
 	legs = "air",
-	enter = 1,
+	enter = 2,
+	leave = 14,
 	whole = true,
 	loop = 16,
 	keys = flight(
@@ -253,7 +254,8 @@ local FLIGHT: Types.MoveAnimation = {
 }
 local FLIGHT_BEHIND: Types.MoveAnimation = {
 	legs = "air",
-	enter = 1,
+	enter = 2,
+	leave = 14,
 	whole = true,
 	loop = 16,
 	keys = flight(
@@ -275,7 +277,8 @@ local FLIGHT_BEHIND: Types.MoveAnimation = {
 }
 local FLIGHT_UP: Types.MoveAnimation = {
 	legs = "air",
-	enter = 1,
+	enter = 3,
+	leave = 14,
 	whole = true,
 	loop = 8,
 	keys = flight({

@@ -263,7 +263,7 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 	},
 	AirDodge = {
 		legs = "air",
-		enter = 2,
+		enter = 4,
 		keys = {
 			{ at = 1, pose = with(TWIST, { la = 90, ra = 80, lel = 40, rel = 50, lk = 70, rk = 80, spin = 10 }) },
 			{ at = 4, pose = with(TWIST, { spin = 60 }) },
@@ -290,7 +290,7 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 	},
 	DodgeLand = {
 		legs = "ground",
-		enter = 1,
+		enter = 3,
 		stretch = true,
 		keys = {
 			{ at = 1, pose = CROUCH_LAND },
@@ -302,7 +302,7 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 	-- Récupération d'un coup aérien coupé par le sol, ou de la chute impuissante : même réception, plus appuyée
 	AttackLand = {
 		legs = "ground",
-		enter = 1,
+		enter = 2,
 		stretch = true,
 		keys = {
 			{ at = 1, pose = with(CROUCH_LAND, { ra = 20, rel = 40 }) },

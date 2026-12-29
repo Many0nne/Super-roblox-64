@@ -63,7 +63,9 @@ def sheet(name):
         y = 26 + row * size
         for k, tick in enumerate(keys):
             frame = scene["frames"][tick - 1]
-            crop = cell(frame).crop((int(SIZE * 0.13), int(SIZE * 0.2), int(SIZE * 0.87), int(SIZE * 0.94)))
+            crop = cell(frame)
+            if SPAN <= 16:
+                crop = crop.crop((int(SIZE * 0.13), int(SIZE * 0.2), int(SIZE * 0.87), int(SIZE * 0.94)))
             page.paste(crop.resize((size, size), Image.LANCZOS), (left + k * size, y))
             draw.text((left + k * size + 5, y + 3), f"{tick}  {frame['label']}", font=font(12), fill=INK)
         draw.text((6, y + 90), SIDES[row], font=font(17), fill=INK)

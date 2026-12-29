@@ -42,7 +42,8 @@ return function(T, Loader)
 		local BodyPose = loader:require("src/shared/Combat/BodyPose")
 		local CombatConfig = loader:require("src/shared/CombatConfig")
 		local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
-		local kit = loader:require("src/shared/Characters").Novice.moves
+		local novice = loader:require("src/shared/Characters").Novice
+		local kit = novice.moves
 
 		local attributes, joints, listeners = {}, {}, {}
 		local function joint(name: string)
@@ -105,7 +106,7 @@ return function(T, Loader)
 				end,
 				Position = { X = (ground.left + ground.right) / 2, Y = ground.top + rootHeight + height },
 				CFrame = CFrame.Angles(0, -math.pi / 2, 0),
-				AssemblyLinearVelocity = { X = 0, Y = 0 },
+				AssemblyLinearVelocity = Vector3.new(),
 			}
 		end
 		function self.arrive(name: string)
@@ -124,6 +125,21 @@ return function(T, Loader)
 				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
 			end
 			return worst
+		end
+		-- Cette méthode permet de donner l'écart (degrés) entre l'image affichée et un tick du geste d'un état.
+		function self.stateGap(state: string, tick: number, flags: { [string]: boolean }?): number
+			local animation = MoveAnimation.pick(novice.animations[state], flags or {})
+			local worst = 0
+			for name, wanted in BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs) do
+				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (joints[name].Transform:Inverse() * wanted):GetComponents()
+				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
+			end
+			return worst
+		end
+		-- Cette méthode permet de faire voler le combattant à une vitesse et une hauteur données.
+		function self.fly(vx: number, height: number)
+			self.place(height)
+			parts.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(vx, 0, 0)
 		end
 		function self.rest(): number
 			local worst = 0
@@ -195,6 +211,51 @@ return function(T, Loader)
 				T.expect(s.gap("SpecialNeutral", 15) < 0.5, "posé, au tick du tir : " .. s.gap("SpecialNeutral", 15))
 			end
 		)
+
+		T.it("montre le maintien dès la saisie, sans attendre la fin de son coup", function()
+			local s = scene()
+			s.place(0)
+			s.advance(5)
+			s.attributes.CombatMove = "1:Grab"
+			s.advance(8)
+			s.attributes.CombatGrab = "2:Hold"
+			s.advance(4)
+			T.expect(s.stateGap("Hold", 4) < 0.5, "maintien : " .. s.stateGap("Hold", 4))
+			s.attributes.CombatGrab = ""
+			s.advance(1)
+			T.expect(s.stateGap("Hold", 5) > 5, "lâchée : il recule")
+			s.advance(30)
+			T.expect(s.rest() < 0.5, "puis rend la main : " .. s.rest())
+		end)
+
+		T.it("montre un coup bloqué quand la réserve change bouclier levé", function()
+			local s = scene()
+			s.place(0)
+			s.attributes.CombatShield = "1:up:50"
+			s.advance(12)
+			T.expect(s.stateGap("Shield", 12) < 0.5, "bouclier : " .. s.stateGap("Shield", 12))
+			s.attributes.CombatShield = "2:up:38"
+			s.advance(2)
+			T.expect(s.stateGap("ShieldStun", 2) < 0.5, "repoussé : " .. s.stateGap("ShieldStun", 2))
+			s.advance(30)
+			T.expect(s.stateGap("Shield", 1) < 8, "bouclier encore levé")
+		end)
+
+		T.it("lit le sens d'un coup reçu dans le vol, et sa force dans la durée", function()
+			for _, case in { { 30, "behind" }, { -30, nil } } do
+				local s = scene()
+				s.place(0)
+				s.advance(5)
+				s.attributes.CombatStun = "1:20"
+				s.fly(case[1], 5)
+				s.advance(6)
+				local flags = { behind = case[2] ~= nil, air = true }
+				T.expect(
+					s.stateGap("Tumble", 6, flags) < 0.5,
+					"poussée " .. case[1] .. " : " .. s.stateGap("Tumble", 6, flags)
+				)
+			end
+		end)
 
 		T.it("ne reprend pas un coup interrompu par un coup reçu", function()
 			local s = scene()

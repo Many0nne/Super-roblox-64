@@ -125,6 +125,9 @@ type Rig = {
 	-- Geste de cible tenue montré à l'image précédente, et ticks du fondu qui l'a suivi
 	victim: Types.MoveAnimation?,
 	leaving: number,
+	-- Ticks que prendra la sortie du geste d'état en cours ; vrai : la cible lâchée attend la fin de l'arrêt sur image
+	exit: number,
+	frozen: boolean,
 }
 
 local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
@@ -193,6 +196,8 @@ local function rigOf(model: Model): Rig
 		playing = nil,
 		victim = nil,
 		leaving = 0,
+		exit = 0,
+		frozen = false,
 	}
 	rigs[model] = created
 	return created
@@ -716,15 +721,20 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	local length = if playing
 		then playing.animation.enter or MoveAnimation.ENTER_TICKS
 		else MoveAnimation.INTERRUPT_TICKS
-	-- Lâchée par son teneur, une cible part d'où il la tenait : elle rejoint sa trajectoire en `leave` ticks
+	-- Ce qui suit un geste d'état y met `leave` ticks : un corps qui culbutait se redresse, une cible lâchée par son teneur part
+	-- d'où il la tenait. Un nouveau geste ne l'attend pas, sauf pour cette cible
 	local source = if playing then playing.source else nil
 	if source ~= fade.source then
-		rig.leaving = if rig.victim then rig.victim.leave or 0 else 0
+		rig.frozen = rig.victim ~= nil and (rig.victim.leave or 0) > 0
+		rig.leaving = if rig.victim then rig.victim.leave or 0 elseif not playing then rig.exit else 0
 	end
 	length = math.max(length, rig.leaving)
 	rig.victim = if playing and playing.held then playing.animation else nil
+	if playing then
+		rig.exit = if playing.duration == math.huge then playing.animation.leave or 0 else 0
+	end
 	local ticks = dt * MovementConfig.TICK_RATE
-	if rig.leaving > 0 and source == fade.source then
+	if rig.frozen and source == fade.source then
 		-- Figée par l'arrêt sur image, elle reste dans ses mains
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") and root.AssemblyLinearVelocity.Magnitude < 1 then

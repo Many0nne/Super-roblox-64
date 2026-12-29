@@ -69,6 +69,23 @@ return function(T, Loader)
 			T.expect(moment.flags.behind and moment.flags.heavy, "gros coup dans le dos")
 		end)
 
+		T.it("garde le geste du coup reçu jusqu'au dernier tick de l'étourdissement", function()
+			local memory = Gesture.newMemory()
+			local state = Fighter.newState(0, 0, 1, NOVICE, STAGE)
+			state = Fighter.applyHit(state, { vx = 40, vy = 60, hitstun = 40, hitlag = 4 }, TUNING)
+			local moment = step(state, memory)
+			local seen = 0
+			while state.name == "Tumble" do
+				T.expect(moment.flags.heavy and moment.flags.behind, "même geste au tick " .. moment.tick)
+				T.expect(moment.tick > seen, "le geste avance")
+				seen = moment.tick
+				state =
+					Fighter.step(state, { moveX = 0, run = false, jump = false, down = false }, NOVICE, STAGE, TUNING)
+				moment = step(state, memory)
+			end
+			T.expect(seen >= 44, "jusqu'à la fin : " .. seen)
+		end)
+
 		T.it("lit la force et le sens d'un coup d'après sa durée et sa poussée", function()
 			local heavy = AnimationConfig.HEAVY_STUN_TICKS
 			T.expect(Gesture.hurtFlags(heavy, -30, 10, 1).heavy)

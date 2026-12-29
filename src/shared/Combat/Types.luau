@@ -145,7 +145,8 @@ export type MoveAnimation = {
 	-- Coup chargeable : poses clés de la charge, `at` en ticks de charge ; le geste part de celle où elle s'arrête
 	charge: { PoseKey }?,
 	-- Ticks pour quitter ce que le corps faisait avant, et derniers ticks où il rend la main à l'animation de fond
-	-- (Shared.Combat.MoveAnimation.ENTER_TICKS et LEAVE_TICKS par défaut)
+	-- (Shared.Combat.MoveAnimation.ENTER_TICKS et LEAVE_TICKS par défaut). Geste d'un état : ticks que met le corps à le quitter
+	-- quand rien ne le remplace (INTERRUPT_TICKS au moins)
 	enter: number?,
 	leave: number?,
 	-- Variantes selon les circonstances (Shared.Combat.MoveAnimation.FLAGS : en l'air, coup reçu fort, de dos...) : la première
