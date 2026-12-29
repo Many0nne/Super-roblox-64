@@ -4,6 +4,8 @@
 # Conventions des poses : en tête de rigid_rig.py. Le corps reste dans le plan de combat : ni lacet, ni bras écartés.
 # Jetons : <pièce>_f, _h (avance et hauteur du bas de la pile), _r (bascule en degrés, négative vers l'avant), _on (visible).
 import math
+import os
+import re
 
 from mathutils import Matrix, Vector
 
@@ -38,6 +40,19 @@ class FlatRig(Rig):
 
 
 RIG = FlatRig(model.JOINTS, model.SOLE, model.ROOT_Z)
+
+
+# Cette méthode permet de lire les valeurs de mouvement du jeu lorsqu'on contrôle une durée ou qu'on simule une trajectoire :
+# pas de copie à tenir à jour. Le Chud n'a pas encore ses stats : ce sont celles du premier personnage.
+def game_stats():
+    shared = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared")
+    with open(os.path.join(shared, "Characters", "Novice", "init.luau"), encoding="utf-8") as file:
+        block = file.read().split("movement = {")[1].split("\n\t},")[0]
+    stats = {name: float(value) for name, value in re.findall(r"^\s*(\w+) = ([\d.]+),", block, re.M)}
+    with open(os.path.join(shared, "MovementConfig.luau"), encoding="utf-8") as file:
+        stats["turnTime"] = float(re.search(r"TURN_TIME = ([\d.]+)", file.read()).group(1))
+    return stats
+
 
 STARTUP, ACTIVE, RECOVERY = 15, 3, 30
 SMASH_FRAMES = STARTUP + ACTIVE + RECOVERY
@@ -176,17 +191,18 @@ FALLING = [
 ]
 FALL = [(5, FALLING[0]), (4, FALLING[1]), (5, swapped(FALLING[0])), (4, swapped(FALLING[1]))]
 
-# Chute rapide : la tête, trop lourde, bascule et l'emporte ; il plonge, membres à la traîne
+# Chute rapide : il tombe comme un clou. Jambes jointes, pointes tendues, bras plaqués, tête enfoncée dans les épaules par la
+# vitesse ; les pieds arrivent les premiers, sur la réception
 FAST_FALL = [
-    (3, {
-        **FEET, "pf": -0.70, "pz": 2.60, "plean": 74, "clean": 88, "hnod": 96,
-        "ra_sw": -96, "ra_el": 0, "la_sw": -78, "la_el": 0,
-        "lf_y": -1.62, "lf_z": 3.06, "lf_p": -202, "rf_y": -1.74, "rf_z": 2.78, "rf_p": -192, "upside_down": 1,
+    (2, {
+        **FEET, "pf": 0.0, "pz": 1.74, "plean": 0, "clean": 2, "hnod": 14, "h_in": 0.12,
+        "ra_sw": -64, "ra_el": 10, "la_sw": -48, "la_el": 10,
+        "lf_y": 0.16, "lf_z": 0.74, "lf_p": -48, "rf_y": -0.18, "rf_z": 0.76, "rf_p": -60,
     }),
-    (12, {
-        **FEET, "pf": -1.05, "pz": 3.62, "plean": 134, "clean": 140, "hnod": 146,
-        "ra_sw": -150, "ra_el": 0, "la_sw": -132, "la_el": 0,
-        "lf_y": -1.70, "lf_z": 4.56, "lf_p": -232, "rf_y": -1.98, "rf_z": 4.30, "rf_p": -222, "upside_down": 1,
+    (13, {
+        **FEET, "pf": 0.0, "pz": 1.88, "plean": 0, "clean": 0, "hnod": 8, "h_in": 0.24,
+        "ra_sw": -10, "ra_el": 0, "la_sw": 6, "la_el": 0, "ra_wr": 0, "la_wr": 0,
+        "lf_y": 0.06, "lf_z": 0.70, "lf_p": -76, "rf_y": -0.06, "rf_z": 0.71, "rf_p": -80,
     }),
 ]
 
@@ -199,6 +215,39 @@ LAND = [
     (2, {
         **FEET, "pf": -0.40, "pz": 0.66, "plean": 40, "clean": 74, "hnod": 74, "h_in": 0.06,
         "ra_sw": -100, "ra_el": 0, "la_sw": -84, "la_el": 0, "rf_f": -0.40, "lf_f": 0.34,
+    }),
+]
+
+
+# Pistes d'entrée, jouées au début d'un état selon celui d'où il vient (LEADS), comme les `leads` de docs/animations.md.
+# Après la réception : le corps remonte d'abord, la tête pend encore, puis elle suit et dépasse un peu la garde
+LAND_RECOVER = [
+    (4, but(STANCE, pf=-0.28, pz=0.94, plean=22, clean=46, hnod=52, ra_sw=-30, ra_el=6, la_sw=-14, la_el=6, ra_wr=0, la_wr=0, rf_f=-0.38, lf_f=0.33)),
+    (5, but(STANCE, pf=-0.14, pz=1.22, plean=9, clean=25, hnod=26, ra_sw=2, ra_el=22, la_sw=16, la_el=18, rf_f=-0.36, lf_f=0.32)),
+    (5, but(STANCE, pz=1.40, plean=2, clean=11, hnod=1, ra_sw=-12, ra_el=78, la_sw=20, la_el=68)),
+]
+# Après le freinage : rejetée en arrière, la tête retombe vers l'avant et l'entraîne, puis il se cale
+SKID_RECOVER = [
+    (5, but(STANCE, pf=-0.14, pz=1.22, plean=6, clean=27, hnod=27, ra_sw=30, ra_el=20, la_sw=46, la_el=16, rf_f=-0.20, lf_f=0.50)),
+    (5, but(STANCE, pf=-0.06, pz=1.36, plean=2, clean=10, hnod=-2, ra_sw=-14, ra_el=70, la_sw=14, la_el=62, rf_f=-0.30, lf_f=0.36)),
+]
+# Départ de course (14 images, plus vite que la course) : le corps part, la tête reste en arrière, puis elle le rattrape et
+# l'entraîne ; le dernier dessin tombe sur le premier pied de la course
+RUN_START = [
+    (5, {
+        **FEET, "pf": 0.30, "pz": 1.08, "plean": 34, "clean": 28, "hnod": -26,
+        "ra_sw": -104, "ra_el": 6, "la_sw": -84, "la_el": 8, "ra_wr": 30, "la_wr": 30,
+        "lf_f": -0.80, "lf_p": -40, "rf_y": 1.18, "rf_z": 0.98, "rf_p": 22,
+    }),
+    (5, {
+        **FEET, "pf": 0.10, "pz": 1.28, "plean": 22, "clean": 44, "hnod": 24,
+        "ra_sw": -40, "ra_el": 20, "la_sw": 66, "la_el": 16, "ra_wr": 20, "la_wr": -50,
+        "rf_f": 0.30, "rf_p": 0, "lf_y": -0.86, "lf_z": 1.00, "lf_p": -86,
+    }),
+    (4, {
+        **FEET, "pf": 0.06, "pz": 1.44, "plean": 14, "clean": 30, "hnod": 8,
+        "ra_sw": 54, "ra_el": 40, "la_sw": -46, "la_el": 24, "ra_wr": -40, "la_wr": 30,
+        "rf_f": -0.62, "rf_p": -46, "lf_y": 0.66, "lf_z": 0.94, "lf_p": 4,
     }),
 ]
 
@@ -252,44 +301,29 @@ def strain(sink, hunch, duck, tilt):
     return carried(but(HUG, pz=1.27 - sink, pf=-0.28 - 0.25 * sink, clean=-2 + hunch, hnod=-2 + 0.7 * hunch, h_in=duck), tilt)
 
 
-# Deux dosages à comparer (2026-12-29), A par défaut ; le perdant sera retiré après le choix de l'utilisateur. Par palier :
-# le corps qui porte, puis qui plie ; `holds` : durée de chaque dessin, `steps` : palier de chaque dessin.
-CHARGES = {
-    "A": {
-        "bodies": [
-            (strain(0.0, 0, 0.0, 0), strain(0.12, 1.5, 0.02, -0.5)),
-            (strain(0.06, 1, 0.02, 0.5), strain(0.24, 5, 0.05, -1.5)),
-            (strain(0.12, 1, 0.04, 1.5), strain(0.35, 9, 0.09, -2.5)),
-            (strain(0.14, 0, 0.05, 2.5), strain(0.41, 13, 0.14, -4)),
-        ],
-        "holds": (8, 7, 7, 7, 6, 6, 5, 5, 5, 4),
-        "steps": (0, 0, 1, 1, 2, 2, 2, 3, 3, 3),
-    },
-    "B": {
-        "bodies": [
-            (strain(0.0, 0, 0.0, 0), strain(0.15, 2.5, 0.03, -0.5)),
-            (strain(0.05, 0, 0.02, 1), strain(0.32, 10, 0.08, -2.5)),
-            (strain(0.08, -2, 0.03, 2.5), strain(0.41, 18, 0.16, -4.5)),
-            (strain(0.08, -5, 0.04, 4), strain(0.41, 27, 0.24, -7)),
-        ],
-        "holds": (8, 7, 7, 7, 5, 5, 5, 4, 4, 4, 4),
-        "steps": (0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3),
-    },
-}
+# Dessins du corps, palier par palier : il porte, puis il plie. Dosage choisi par l'utilisateur le 2026-12-29
+BODIES = (
+    (strain(0.0, 0, 0.0, 0), strain(0.15, 2.5, 0.03, -0.5)),
+    (strain(0.05, 0, 0.02, 1), strain(0.32, 10, 0.08, -2.5)),
+    (strain(0.08, -2, 0.03, 2.5), strain(0.41, 18, 0.16, -4.5)),
+    (strain(0.08, -5, 0.04, 4), strain(0.41, 27, 0.24, -7)),
+)
+# (durée, palier) de chaque dessin
+EFFORT = ((8, 0), (7, 0), (7, 1), (7, 1), (5, 2), (5, 2), (5, 2), (4, 3), (4, 3), (4, 3), (4, 3))
 
 
-# Cette méthode permet de lister les dessins du corps d'un dosage : (premier tick, palier, pose), une fois sur deux plié.
-def charge_drawings(dose):
-    data, at, result = CHARGES[dose], 0, []
-    for index, (ticks, step) in enumerate(zip(data["holds"], data["steps"])):
-        result.append((at, step, data["bodies"][step][index % 2]))
+# Cette méthode permet de lister les dessins du corps pendant la charge : (premier tick, palier, pose), un sur deux plié.
+def charge_drawings():
+    at, result = 0, []
+    for index, (ticks, step) in enumerate(EFFORT):
+        result.append((at, step, BODIES[step][index % 2]))
         at += ticks
     return result
 
 
 # Cette méthode permet de monter la piste de charge : un étage de jetons apparaît à son tick, même au milieu d'une tenue.
-def charge_track(dose):
-    drawn = charge_drawings(dose)
+def charge_track():
+    drawn = charge_drawings()
     edges = sorted({at for at, _, _ in drawn} | {tick for tick, _ in LEVELS} | {CHARGE_MAX})
     return [(b - a, at_level([pose for at, _, pose in drawn if at <= a][-1], a)) for a, b in zip(edges, edges[1:])]
 
@@ -322,16 +356,21 @@ SMASH = [(STARTUP, HOIST), (ACTIVE + 15, SHOVE), (RECOVERY - 15, BROKE)]
 
 TRACKS = {
     "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "AirJump": AIR_JUMP, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,
-    "SmashForwardCharge": charge_track("A"), "SmashForward": SMASH,
+    "RunStart": RUN_START, "SkidRecover": SKID_RECOVER, "LandRecover": LAND_RECOVER,
+    "SmashForwardCharge": charge_track(), "SmashForward": SMASH,
 }
 # Nombre de dessins différents par piste (au moins, au plus) : peu pour un coup, assez pour un déplacement
 DRAWINGS = {
     "Idle": (3, 4), "Walk": (8, 8), "Run": (8, 8), "Skid": (1, 2), "JumpSquat": (1, 1), "Jump": (1, 3), "AirJump": (1, 3), "Fall": (4, 8), "FastFall": (1, 3), "Land": (1, 3),
+    "RunStart": (1, 3), "SkidRecover": (1, 3), "LandRecover": (1, 3),
     "SmashForwardCharge": (8, 12), "SmashForward": (3, 4),
 }
-# États dont la simulation fixe la durée (images) ; les autres pistes d'état sont tenues sur leur dernier dessin
-STATE_TICKS = {"JumpSquat": 3, "Land": 4}
-# Pistes qui avancent : vitesse au sol (studs/s) à laquelle le pied posé ne glisse pas
+# Pistes dont le jeu fixe la durée : nom de la stat (ticks)
+STATE_TICKS = {"JumpSquat": "jumpSquatTicks", "Land": "landingTicks", "RunStart": "dashTicks"}
+# État -> état d'origine -> piste d'entrée
+LEADS = {"Run": {name: "RunStart" for name in ("Idle", "Walk", "Land", "Skid")}, "Idle": {"Skid": "SkidRecover", "Land": "LandRecover"}}
+# Pistes qui avancent : vitesse au sol (studs/s) pour laquelle elles sont dessinées, sans glisse. Le jeu va plus vite : la
+# lecture garde quand même cette cadence, validée par l'utilisateur, et le pied glisse (docs/characters.md)
 GROUND_SPEEDS = {"Walk": WALK_SPEED, "Run": RUN_SPEED}
 # Durée d'une boucle de repos (images)
 IDLE_LENGTH = (72, 96)

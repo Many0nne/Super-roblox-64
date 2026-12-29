@@ -1,7 +1,6 @@
 # Rendus de contrôle du Chud : têtes A et B, modèle, planches (trait et noir) et vidéo de chaque piste, demi-tour en course.
 # Cadrages fixes.
-# blender -b --factory-startup -P tools/blender/sheet_chud.py -- <dossier de sortie> [tetes|modele|idle|run|smash|charge|demitour ...] [--tete B] [--brouillon] [--larme] [--charge B]
-# `charge` : la charge du smash seule, puis le coup (charge_A ou charge_B selon le dosage, option provisoire).
+# blender -b --factory-startup -P tools/blender/sheet_chud.py -- <dossier de sortie> [tetes|modele|idle|run|smash|demitour ...] [--tete B] [--brouillon] [--larme]
 # `--larme` : larme montrée partout (portrait, écran de défaite) ; sinon seul l'effondrement du smash la montre.
 # `--brouillon` : planches en demi-résolution, sans vidéo, pour itérer vite.
 import math
@@ -21,8 +20,6 @@ from lowpoly import flat_material
 FONT = r"C\:/Windows/Fonts/arialbd.ttf"
 args = sys.argv[sys.argv.index("--") + 1 :]
 VERSION = args.pop(args.index("--tete") + 1) if "--tete" in args else "A"
-DOSE = args.pop(args.index("--charge") + 1) if "--charge" in args else "A"
-anims.TRACKS["SmashForwardCharge"] = anims.charge_track(DOSE)
 DRAFT = "--brouillon" in args
 anims.RIG.tear = "--larme" in args
 args = [a for a in args if not a.startswith("--")]
@@ -215,7 +212,7 @@ if "demitour" in WANTED:
         os.link(made[key], os.path.join(folder, f"{n:05d}.png"))
     ffmpeg("-framerate", "60", "-i", os.path.join(folder, "%05d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-r", "60", "-movflags", "+faststart", os.path.join(OUT, "gauche_droite.mp4"))
 
-if "smash" in WANTED or "charge" in WANTED:
+if "smash" in WANTED:
     idle = listed("Idle", "i", label=False)
     shots = idle[:24]
     # Charge complète : une étiquette par dessin, puis la frappe avec toute la pile
@@ -227,10 +224,6 @@ if "smash" in WANTED or "charge" in WANTED:
         shots.append((f"c{index}", pose, 0, f"charge {t} palier {level}" if t in begins else None))
     full = [(key, pose, scroll, label) for key, pose, scroll, label in listed("SmashForward", "s")]
     shots += full + idle[:30]
-    if "charge" in WANTED:
-        # Même suite et même cadrage que le début de la vidéo du smash, pour comparer les dosages image par image
-        film(f"charge_{DOSE}", [(key, pose, scroll, label if label and label.startswith("charge") else None) for key, pose, scroll, label in shots], frame=8.0, ahead=1.35, high=3.05, columns=5, videos=[("", lambda o: o, 1, 1)])
-if "smash" in WANTED:
     # Sans charge : un seul étage
     shots += [("q" + key, anims.at_level(pose, 0), scroll, f"sans charge {label}" if label and int(label.split("-")[0]) in [at for at, _ in anims.keys("SmashForward")[0]] else None) for key, pose, scroll, label in full]
     shots += idle[:30]

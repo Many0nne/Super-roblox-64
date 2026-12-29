@@ -1,5 +1,5 @@
 # Fabrique le Chud : .blend, .fbx (modèle, squelette, pistes), texture, pivots et accessoires (rig.json), mesures.
-# blender -b --factory-startup -P tools/blender/build_chud.py -- [dossier de sortie] [--mesures] [--tete B] [--charge B]
+# blender -b --factory-startup -P tools/blender/build_chud.py -- [dossier de sortie] [--mesures] [--tete B]
 # `--mesures` : mesure sans écrire les fichiers. Code de sortie 1 si une mesure sort des limites.
 import json
 import math
@@ -17,9 +17,6 @@ import chud_model as model
 
 args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 VERSION = args.pop(args.index("--tete") + 1) if "--tete" in args else "A"
-# Dosage de la charge du smash : provisoire, le temps que l'utilisateur choisisse entre A et B
-DOSE = args.pop(args.index("--charge") + 1) if "--charge" in args else "A"
-anims.TRACKS["SmashForwardCharge"] = anims.charge_track(DOSE)
 WRITE = "--mesures" not in args
 folders = [a for a in args if not a.startswith("--")]
 OUT = os.path.normpath(os.path.abspath(folders[0]) if folders else os.path.join(HERE, "..", "..", "assets", "characters", "Chud"))
@@ -28,6 +25,8 @@ if WRITE:
 
 # Zones du coup SmashForward (src/shared/Characters/Novice/Moves.luau) : avance, hauteur, rayon
 HITS = ((3.2, 3.0, 1.7), (1.4, 3.0, 1.3))
+
+STATS = anims.game_stats()
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -221,6 +220,11 @@ for name in anims.TRACKS:
 # Dessins tenus en l'air : le saut, le saut en l'air, la chute et la chute rapide ne doivent pas se confondre
 held = {name: (name, len(anims.TRACKS[name]) - 1) for name in ("Jump", "AirJump", "FastFall")} | {"Fall": ("Fall", 0)}
 airborne = {f"{a} / {b}": change(held[a], held[b]) for a, b in (("Jump", "Fall"), ("Jump", "FastFall"), ("Fall", "FastFall"), ("Jump", "AirJump"), ("AirJump", "Fall"))}
+# Retour au repos par une piste d'entrée : changements successifs, comparés au passage direct
+returns = {}
+for origin, lead in anims.LEADS["Idle"].items():
+    path = [(origin, len(anims.TRACKS[origin]) - 1), *((lead, i) for i in range(len(anims.TRACKS[lead]))), ("Idle", 0)]
+    returns[lead] = [[change(a, b) for a, b in zip(path, path[1:])], change(path[0], path[-1])]
 changes["charge -> SmashForward"] = change(("SmashForwardCharge", len(anims.TRACKS["SmashForwardCharge"]) - 1), ("SmashForward", 0))
 changes["SmashForward -> Idle"] = change(("SmashForward", len(anims.TRACKS["SmashForward"]) - 1), ("Idle", 0))
 
@@ -228,9 +232,9 @@ changes["SmashForward -> Idle"] = change(("SmashForward", len(anims.TRACKS["Smas
 
 # Cette méthode permet de suivre le pied posé dans le monde, dessin par dessin, lorsqu'une piste avance à `speed` studs/s.
 # Tenu, il avance avec le corps (recul imprimé) ; s'il reste posé au dessin suivant, il doit retomber au même point.
-def footing(name, speed):
+def footing(name, speed, actual):
     show(name)
-    slips, jumps, lowest, before = [], [], 9, {}
+    slips, jumps, glides, lowest, before = [], [], [], 9, {}
     for index, (start, _) in enumerate(anims.keys(name)[0]):
         scene.frame_set(start)
         ticks, down = anims.TRACKS[name][index][0], {}
@@ -245,12 +249,16 @@ def footing(name, speed):
                 slips.append((ticks - 1) * speed / 60)
                 if side in before:
                     jumps.append(abs(down[side] - before[side]))
+                    # Vitesse du pied posé dans le monde quand le corps avance à la vitesse du jeu
+                    since = start - anims.keys(name)[0][index - 1][0]
+                    glides.append((down[side] - before[side]) * 60 / since + actual - speed)
         before = down
-    tracks[name].update(groundSpeed=speed, slipWhileHeld=round(max(slips), 3), slipBetweenPoses=round(max(jumps, default=0), 4), lowestFoot=round(lowest, 3))
+    steps = 2 * 60 / tracks[name]["frames"]
+    tracks[name].update(groundSpeed=speed, gameSpeed=actual, stepsPerSecond=round(steps, 1), footGlide=round(sum(glides) / len(glides), 1), slipWhileHeld=round(max(slips), 3), slipBetweenPoses=round(max(jumps, default=0), 4), lowestFoot=round(lowest, 3))
 
 
 for name, speed in anims.GROUND_SPEEDS.items():
-    footing(name, speed)
+    footing(name, speed, STATS[name.lower() + "Speed"])
 
 # Smash : étendue de la silhouette et zone couverte, pose par pose, à pleine charge et sans charge
 show("SmashForward")
@@ -273,7 +281,7 @@ tracks["SmashForward"].update(rows=rows)
 show("SmashForwardCharge")
 levels, feet, loose, skull = [], [], 0, []
 drawn = anims.keys("SmashForwardCharge")[0]
-bodies = anims.charge_drawings(DOSE)
+bodies = anims.charge_drawings()
 for at, _, _ in bodies:
     scene.frame_set(at)
     skull.append(rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted() @ Vector((0, model.NECK[0] + 0.4, model.NECK[1] + 1.4)))
@@ -290,7 +298,7 @@ for frame, _ in drawn:
     feet.append([list(row) for part in ("LeftFoot", "RightFoot") for row in rig.pose.bones[part].matrix])
     loose = max(loose, len(volumes(raster(model.JOINTS, 1))) - 1)
 planted = float(np.abs(np.array(feet) - np.array(feet[0])).max())
-tracks["SmashForwardCharge"].update(dose=DOSE, levels=levels, travelBetweenLevels=[round(m, 2) for m, _ in between], bodyDrawings=len(bodies), feetMove=round(planted, 5), looseChips=loose)
+tracks["SmashForwardCharge"].update(levels=levels, travelBetweenLevels=[round(m, 2) for m, _ in between], bodyDrawings=len(bodies), feetMove=round(planted, 5), looseChips=loose)
 
 joints = {name: list(model.JOINTS[name][2]) for name in model.BODY}
 CHECKS = {
@@ -307,8 +315,10 @@ CHECKS = {
     "rien ne bouge pendant une tenue": moved < 1e-6,
     "coup : 25 % de silhouette changée au moins à chaque dessin": min(*changes["SmashForward"], changes["charge -> SmashForward"], changes["SmashForward -> Idle"]) >= 0.25,
     "autres pistes : 10 % au moins": all(c >= 0.10 for name in anims.TRACKS for c in changes[name]),
-    "états courts : durée fixée par la simulation": all(tracks[name]["frames"] == ticks for name, ticks in anims.STATE_TICKS.items()),
+    "états courts : durée lue dans les stats du jeu": all(tracks[name]["frames"] == STATS[stat] for name, stat in anims.STATE_TICKS.items()),
     "saut, chute et chute rapide : silhouettes distinctes (40 % au moins)": min(airborne.values()) >= 0.40,
+    # Retour au repos : chaque dessin de la transition mène au suivant, sans saut plus grand que celui qu'on évite
+    "réception et freinage : retour au repos progressif": all(max(path) < direct for path, direct in returns.values()),
     "charge : 60 images, un changement de dessin à chaque palier": tracks["SmashForwardCharge"]["frames"] == anims.CHARGE_MAX and {tick for tick, _ in anims.LEVELS} <= {frame for frame, _ in drawn},
     "charge : 1,2 stud de tête au plus entre deux dessins, 4 images au moins par dessin": max(moves) <= 1.2 and levels[-1]["ticksPerDrawing"] >= 4,
     "charge : pas d'à-coup d'un palier à l'autre": all(move <= levels[step]["headTravel"] * 1.1 for move, step in between),
@@ -329,7 +339,7 @@ CHECKS = {
     "jambes à portée": not any(t["overReach"] for t in tracks.values()),
     "jetons d'un même plan sans recouvrement": crossed <= 3,
 }
-print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "changes": changes, "airborne": airborne, "clips": tracks}, ensure_ascii=False))
+print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "changes": changes, "airborne": airborne, "returns": returns, "clips": tracks}, ensure_ascii=False))
 
 if WRITE:
     # Cette méthode permet de donner une position (repère Blender) dans le repère de Roblox lorsqu'on écrit les pivots.

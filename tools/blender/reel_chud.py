@@ -1,14 +1,13 @@
 # Vidéos du Chud en déplacement, à vitesse réelle : parcours complet et une vidéo par état, avec la trajectoire du jeu ;
 # planche (trait et noir) de chaque piste de déplacement.
-# blender -b --factory-startup -P tools/blender/reel_chud.py -- <dossier de sortie> [parcours|planches|walk|skid|jumpsquat|jump|airjump|fall|fastfall|land ...]
+# blender -b --factory-startup -P tools/blender/reel_chud.py -- <dossier de sortie> [parcours|planches|<piste en minuscules> ...]
+# `planches:FastFall,Land` : ces planches seulement.
 #
 # Chaque dessin est rendu une seule fois sur fond transparent, puis posé image par image sur un décor peint. La simulation
-# reprend les règles de docs/movement.md et les valeurs du premier personnage (src/shared/Characters/Novice), sans le
-# détail des collisions : un sol plat, pas de plateforme.
+# suit `Shared.Movement` (départ de course, sauts dirigés, chute) avec les valeurs du premier personnage, sur un sol plat.
 import hashlib
 import math
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -25,7 +24,7 @@ import stage
 FONT = r"C\:/Windows/Fonts/arialbd.ttf"
 args = sys.argv[sys.argv.index("--") + 1 :]
 OUT = os.path.abspath(args[0])
-STATES = ("Walk", "Skid", "JumpSquat", "Jump", "AirJump", "Fall", "FastFall", "Land")
+STATES = ("Walk", "Skid", "JumpSquat", "Jump", "AirJump", "Fall", "FastFall", "Land", "RunStart", "SkidRecover", "LandRecover")
 WANTED = args[1:] or ["parcours", "planches", *(name.lower() for name in STATES)]
 
 WIDTH, HEIGHT = 1280, 720
@@ -37,18 +36,7 @@ SOIL = np.array(((214, 197, 168), (166, 147, 126)), np.float32)
 UNDER, TRAIL = np.array((120, 104, 90), np.float32), np.array((232, 120, 60), np.float32)
 
 
-# Cette méthode permet de lire les valeurs de mouvement du jeu lorsqu'on simule une trajectoire : pas de copie à tenir à jour.
-def game_stats():
-    shared = os.path.join(HERE, "..", "..", "src", "shared")
-    with open(os.path.join(shared, "Characters", "Novice", "init.luau"), encoding="utf-8") as file:
-        block = file.read().split("movement = {")[1].split("\n\t},")[0]
-    stats = {name: float(value) for name, value in re.findall(r"^\s*(\w+) = ([\d.]+),", block, re.M)}
-    with open(os.path.join(shared, "MovementConfig.luau"), encoding="utf-8") as file:
-        stats["turnTime"] = float(re.search(r"TURN_TIME = ([\d.]+)", file.read()).group(1))
-    return stats
-
-
-STATS = game_stats()
+STATS = anims.game_stats()
 
 
 # Cette méthode permet de rapprocher une vitesse de sa cible d'au plus `step` lorsqu'un tick passe.
@@ -57,60 +45,86 @@ def approach(value, target, step):
 
 
 # Cette méthode permet de rejouer des entrées (ticks, direction, course, saut, bas) lorsqu'on veut la suite des images :
-# position, sens du regard, dessin et état. `saut` : "haut" ou "court", pressé au premier tick du segment.
+# position, sens du regard, dessin et piste. `saut` : "haut" (tenu) ou "court", pressé au premier tick du segment. Mêmes
+# étapes que `Movement.step` : actions, vitesses, déplacement, état nommé.
 def simulate(inputs, x=0.0, y=0.0):
     s = STATS
     vx = vy = 0.0
-    facing, shown, state, ticks, phase = 1, 1.0, "Fall" if y > 0 else "Idle", 0, 0.0
-    grounded, air_jumps, high = y <= 0, 1, True
+    grounded, falling_fast, air_jumping, high = y <= 0, False, False, True
+    squat = landing = dash = 0
+    air_jumps, facing, shown = s["airJumps"], 1, 1.0
+    state, origin, ticks = "Idle" if grounded else "Fall", None, -1
     frames = []
     for length, move, run, jump, down in inputs:
         for i in range(length):
-            before = state
             press = jump if i == 0 else None
-            if move:
-                facing = move
+            facing = move or facing
+            # Actions
             if grounded:
-                if press and state != "JumpSquat":
-                    state, ticks, high = "JumpSquat", -1, press == "haut"
-                elif state == "JumpSquat" and ticks >= s["jumpSquatTicks"] - 1:
-                    vy, grounded, state = s["jumpSpeed"] if high else s["shortHopSpeed"], False, "Jump"
-                if grounded and state != "JumpSquat":
-                    target = move * (s["runSpeed"] if run else s["walkSpeed"])
-                    against = move and vx * move < 0
-                    rate = s["turnDeceleration"] if against else s["groundAcceleration"] if move and abs(target) > abs(vx) else s["groundDeceleration"]
-                    vx = approach(vx, 0 if against else target, rate / 60)
-                    if state != "Land" or ticks >= s["landingTicks"] - 1:
-                        fast = abs(vx) > s["walkSpeed"] + 1e-6
-                        state = "Skid" if (fast and not move) or against else "Idle" if not move else "Run" if run else "Walk"
-            if not grounded:
-                if press and air_jumps and before != "JumpSquat":
-                    vy, air_jumps, state = s["airJumpSpeed"], 0, "AirJump"
-                    vx = 0.0 if vx * move < 0 else vx
-                if move:
-                    vx = approach(vx, move * s["airMaxSpeed"], (s["airAcceleration"] if abs(vx) <= s["airMaxSpeed"] or vx * move < 0 else s["airDeceleration"]) / 60)
+                landing = max(landing - 1, 0)
+                if squat:
+                    squat -= 1
+                    if not squat:
+                        vy, vx, grounded, dash = s["jumpSpeed"] if high else s["shortHopSpeed"], s["jumpDriftSpeed"] * move, False, 0
+                elif press:
+                    landing, squat, high = 0, int(s["jumpSquatTicks"]), press == "haut"
+            elif press and air_jumps:
+                vy, vx, air_jumps, air_jumping, falling_fast = s["airJumpSpeed"], s["airJumpRelaunchSpeed"] * move, air_jumps - 1, True, False
+            # Vitesse horizontale : départ de course, course ou marche, freinage ; en l'air, contrôle limité
+            if grounded:
+                if not (run and move and not squat) or vx * move < 0:
+                    dash = 0
+                elif dash or abs(vx) <= s["walkSpeed"]:
+                    dash += 1
+                if dash:
+                    if dash == 1:
+                        vx = move * s["dashSpeed"]
+                    elif dash >= s["dashTicks"]:
+                        dash, vx = 0, move * s["runSpeed"]
+                    elif dash > s["dashHoldTicks"]:
+                        vx = approach(vx, 0, s["dashDeceleration"] / 60)
                 else:
-                    vx = approach(vx, 0, s["airDeceleration"] / 60)
+                    braking = s["jumpSquatDeceleration"] if squat else s["groundDeceleration"]
+                    target = move * s["runSpeed" if run else "walkSpeed"]
+                    rate = braking if not move or abs(vx) > abs(target) else s["groundAcceleration"]
+                    vx = approach(vx, target, (s["turnDeceleration"] if vx * move < 0 else rate) / 60)
+            else:
+                target = move * s["airMaxSpeed"]
+                rate = s["airAcceleration"] if move and vx * move <= abs(target) else s["airDeceleration"]
+                vx = approach(vx, target, rate / 60)
+                # Vitesse verticale : la chute rapide part dès qu'il descend, bas tenu
                 vy = max(vy - s["gravity"] / 60, -s["maxFallSpeed"])
-                if vy <= 0:
-                    state = "FastFall" if down or state == "FastFall" else "Fall"
-                    vy = -s["fastFallSpeed"] if state == "FastFall" else vy
+                falling_fast = falling_fast or (down and vy <= 0)
+                vy = -s["fastFallSpeed"] if falling_fast else vy
                 y += vy / 60
-                if y <= 0 and vy < 0:
-                    y, vy, grounded, air_jumps, state = 0.0, 0.0, True, 1, "Land"
+                if y <= 0 and vy <= 0:
+                    y, vy, grounded, landing = 0.0, 0.0, True, int(s["landingTicks"])
+                    air_jumps, air_jumping, falling_fast = s["airJumps"], False, False
             x += vx / 60
-            ticks = 0 if state != before else ticks + 1
-            if state == "JumpSquat" and ticks < 0:
-                ticks = 0
-            # Marche et course : la lecture suit la vitesse au sol ; le reste suit le temps passé dans l'état
-            if state in anims.GROUND_SPEEDS:
-                phase = 0.0 if state != before else phase + max(abs(vx) / anims.GROUND_SPEEDS[state], 0.4)
-            clip = CLIPS[state]
-            at = int(phase + 1e-6) if state in anims.GROUND_SPEEDS else ticks
-            at = at % len(clip) if anims.LOOPS[state] else min(at, len(clip) - 1)
+            # État nommé
+            before = state
+            if not grounded:
+                state = "FastFall" if falling_fast else ("AirJump" if air_jumping else "Jump") if vy > 0 else "Fall"
+            elif squat or landing:
+                state = "JumpSquat" if squat else "Land"
+            elif abs(vx) > s["walkSpeed"] + 1e-6 and vx * move <= 0:
+                state = "Skid"
+            else:
+                state = "Idle" if not move else "Run" if run else "Walk"
+            ticks += 1
+            if state != before:
+                origin, ticks = before, 0
+            # Piste d'entrée selon l'état d'origine, puis piste de l'état ; cadence fixe, marche et course comprises
+            lead = anims.LEADS.get(state, {}).get(origin)
+            if lead and ticks < len(CLIPS[lead]):
+                name, at = lead, ticks
+            else:
+                name, at = state, ticks - (len(CLIPS[lead]) if lead else 0)
+            clip = CLIPS[name]
+            at = at % len(clip) if anims.LOOPS[name] else min(at, len(clip) - 1)
             # Demi-tour affiché : la feuille pivote pendant TURN_TIME
             shown = approach(shown, float(facing), 2 / max(round(s["turnTime"] * 60), 1))
-            frames.append({"x": x, "y": y, "turn": math.sin(shown * math.pi / 2), "drawing": clip[at], "state": state})
+            frames.append({"x": x, "y": y, "vx": vx, "turn": math.sin(shown * math.pi / 2), "drawing": clip[at], "clip": name})
     return frames
 
 
@@ -194,7 +208,7 @@ def backdrop(left, bottom):
 def film(name, frames):
     view_w, view_h, low = WIDTH / SCALE, HEIGHT / SCALE, -1.3
     cx, cy = frames[0]["x"], max(low + view_h / 2, frames[0]["y"] + 2.6)
-    changes = [(i, f["state"]) for i, f in enumerate(frames) if i == 0 or frames[i - 1]["state"] != f["state"]]
+    changes = [(i, f["clip"]) for i, f in enumerate(frames) if i == 0 or frames[i - 1]["clip"] != f["clip"]]
     spans = [(start, (changes[k + 1][0] if k + 1 < len(changes) else len(frames)) - 1, state) for k, (start, state) in enumerate(changes)]
     labels = ",".join(f"drawtext=fontfile='{FONT}':text='{state}':x=16:y=14:fontsize=30:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6:enable='between(n,{a},{b})'" for a, b, state in spans)
     command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", "60", "-i", "-", "-vf", labels, "-c:v", "libx264", "-threads", "3", "-pix_fmt", "yuv420p", "-crf", "17", "-movflags", "+faststart", os.path.join(OUT, name + ".mp4")]
@@ -223,7 +237,7 @@ def film(name, frames):
     pipe.stdin.close()
     if pipe.wait():
         raise RuntimeError("ffmpeg a échoué pour " + name)
-    print("VIDEO", name, len(frames), "images, hauteur", round(max(f["y"] for f in frames), 2), [(state, b - a + 1) for a, b, state in spans])
+    print("VIDEO", name, len(frames), "images, hauteur", round(max(f["y"] for f in frames), 2), "vitesse", round(max(abs(f["vx"]) for f in frames), 2), [(state, b - a + 1) for a, b, state in spans])
 
 
 # Cette méthode permet d'assembler la planche d'une piste : chaque dessin en couleur, et dessous sa silhouette noire.
@@ -246,27 +260,36 @@ def board(track):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{raw.shape[1]}x{raw.shape[0]}", "-i", "-", "-vf", labels, "-frames:v", "1", os.path.join(OUT, track.lower() + "_planche.png")], input=raw.tobytes(), check=True)
 
 
-# Entrées de chaque vidéo : (ticks, direction, course, saut, bas), et hauteur de départ (studs)
-HOP = [(34, 0, False, "court", False), (40, 0, False, None, False)]
+# Cette méthode permet d'écrire un segment d'entrées sans répéter ce qui ne sert pas.
+def hold(ticks, move=0, run=False, jump=None, down=False):
+    return (ticks, move, run, jump, down)
+
+
+# Entrées de chaque vidéo, et hauteur de départ (studs)
+HOP = [hold(50, jump="court"), hold(45)]
+DASH = [hold(40, 1, True), hold(65)]
 SCRIPTS = {
-    "walk": ([(30, 0, False, None, False), (170, 1, False, None, False), (60, 0, False, None, False)], 0),
-    "skid": ([(12, 0, False, None, False), (45, 1, True, None, False), (50, 0, False, None, False), (45, 1, True, None, False), (50, -1, True, None, False), (50, 0, False, None, False)], 0),
-    "jumpsquat": ([(20, 0, False, None, False), *HOP, *HOP, *HOP], 0),
-    "jump": ([(20, 0, False, None, False), (110, 0, False, "haut", False), (25, 1, True, None, False), (75, 1, True, "haut", False), (50, 0, False, None, False)], 0),
-    "airjump": ([(20, 0, False, None, False), (18, 0, False, "court", False), (90, 0, False, "haut", False), (25, 1, True, None, False), (18, 1, True, "court", False), (85, 1, True, "haut", False), (40, 0, False, None, False)], 0),
-    "fall": ([(75, 0, False, None, False), (50, 0, False, None, False), (18, 0, False, "haut", False), (110, 1, False, "haut", False), (40, 0, False, None, False)], 24),
-    "fastfall": ([(20, 0, False, None, False), (34, 0, False, "haut", False), (50, 0, False, None, True), (18, 0, False, "haut", False), (30, 0, False, "haut", False), (70, 0, False, None, True)], 0),
-    "land": ([(16, 0, False, None, False), *HOP, (60, 0, False, "haut", False), (50, 0, False, None, False), (25, 1, True, None, False), (75, 1, True, "haut", False)], 0),
+    "walk": ([hold(30), hold(170, 1), hold(60)], 0),
+    "skid": ([hold(12), hold(45, 1, True), hold(60), hold(45, 1, True), hold(50, -1, True), hold(60)], 0),
+    "jumpsquat": ([hold(20), *HOP, *HOP, *HOP], 0),
+    "jump": ([hold(20), hold(130, jump="haut"), hold(25, 1, True), hold(90, 1, True, "haut"), hold(50)], 0),
+    "airjump": ([hold(20), hold(18, jump="court"), hold(110, jump="haut"), hold(25, 1, True), hold(18, 1, True, "court"), hold(105, 1, True, "haut"), hold(50)], 0),
+    "fall": ([hold(110), hold(22, jump="haut"), hold(130, 1, jump="haut"), hold(50)], 24),
+    "fastfall": ([hold(20), hold(38, jump="haut"), hold(70, down=True), hold(22, jump="haut"), hold(34, jump="haut"), hold(90, down=True)], 0),
+    "land": ([hold(16), *HOP, hold(130, jump="haut"), hold(25, 1, True), hold(90, 1, True, "haut")], 0),
+    "landrecover": ([hold(16), *HOP, *HOP, hold(140, jump="haut")], 0),
+    "skidrecover": ([hold(16), *DASH, hold(40, -1, True), hold(65), *DASH], 0),
+    "runstart": ([hold(40), *DASH, *DASH, hold(40, -1, True), hold(65)], 0),
     # Repos, marche, course, freinage, demi-tour, course, saut, saut en l'air, chute, réception, repos, saut, chute rapide, réception
     "parcours": ([
-        (88, 0, False, None, False), (80, 1, False, None, False), (56, 1, True, None, False), (13, 0, False, None, False), (64, -1, True, None, False),
-        (17, -1, True, "court", False), (62, -1, True, "haut", False), (92, 0, False, None, False), (36, 0, False, "haut", False), (100, 0, False, None, True),
+        hold(88), hold(80, 1), hold(60, 1, True), hold(32), hold(64, -1, True),
+        hold(20, -1, True, "court"), hold(66, -1, True, "haut"), hold(125), hold(40, jump="haut"), hold(100, down=True),
     ], 0),
 }
 
 for wanted in WANTED:
-    if wanted == "planches":
-        for track in STATES:
+    if wanted.startswith("planches"):
+        for track in wanted.partition(":")[2].split(",") if ":" in wanted else STATES:
             board(track)
     else:
         inputs, height = SCRIPTS[wanted]
