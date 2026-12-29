@@ -37,7 +37,7 @@ local GUARD: Pose = {
 	rel = 68,
 	lf = 0.6,
 	rf = -0.65,
-	rp = -15,
+	rp = -20,
 }
 local FALL: Pose = {
 	lean = 9,
@@ -62,9 +62,9 @@ local REBOUND: Pose = with(GUARD, { py = -0.14, lean = 3, look = 4, la = 52, lel
 local JAB_ARMED: Pose = with(GUARD, {
 	px = -0.18,
 	py = -0.42,
-	hipy = -30,
+	hipy = -26,
 	lean = -2,
-	twist = -55,
+	twist = -42,
 	look = 0,
 	looky = -10,
 	la = 48,
@@ -78,7 +78,7 @@ local JAB: Pose = {
 	hip = 12,
 	hipy = 28,
 	lean = 14,
-	twist = 48,
+	twist = 44,
 	look = 4,
 	looky = 12,
 	la = -40,
@@ -111,6 +111,7 @@ local HAMMER_COIL: Pose = {
 	lh = 0.05,
 	lp = 12,
 	rf = -0.72,
+	rp = -21,
 }
 -- Charge pleine : assis sur la jambe arrière, cambré, le pied avant quitte le sol
 local HAMMER_FULL: Pose = with(HAMMER_COIL, {
@@ -129,6 +130,7 @@ local HAMMER_FULL: Pose = with(HAMMER_COIL, {
 	lh = 0.34,
 	lp = 26,
 	rf = -0.78,
+	rp = -32,
 })
 local HAMMER: Pose = {
 	px = 1.1,
@@ -230,11 +232,11 @@ local KICK: Pose = {
 -- Montant : ramassé jusqu'au sol, puis uppercut droit, corps étiré sur la pointe du pied gauche, genou droit levé
 local UPPERCUT_ARMED: Pose = {
 	px = 0.05,
-	py = -0.95,
+	py = -0.92,
 	hip = 16,
 	hipy = -20,
 	lean = 44,
-	twist = -36,
+	twist = -32,
 	look = -14,
 	la = 34,
 	lel = 80,
@@ -242,8 +244,8 @@ local UPPERCUT_ARMED: Pose = {
 	rz = 10,
 	rel = 40,
 	lf = 0.6,
-	rf = -0.5,
-	rp = -20,
+	rf = -0.42,
+	rp = -40,
 }
 local UPPERCUT: Pose = {
 	px = 0.3,
@@ -283,7 +285,7 @@ local SWEEP_ARMED: Pose = {
 	lp = -15,
 	rf = -0.1,
 	rh = 0.3,
-	rp = -30,
+	rp = -42,
 }
 local SWEEP: Pose = {
 	px = 0.95,
@@ -296,8 +298,8 @@ local SWEEP: Pose = {
 	lz = 12,
 	ra = -22,
 	rz = 12,
-	lf = 0.95,
-	lp = -5,
+	lf = 1.5,
+	lp = 0,
 	rf = 2.64,
 	rh = 0.06,
 	rp = 62,
@@ -356,7 +358,9 @@ local RAM_COIL: Pose = {
 	rz = 8,
 	rel = 20,
 	lf = 0.42,
-	rf = -0.4,
+	rf = -0.32,
+	rp = -34,
+	lp = -8,
 }
 local RAM_FULL: Pose = with(RAM_COIL, {
 	px = -0.05,
@@ -367,7 +371,9 @@ local RAM_FULL: Pose = with(RAM_COIL, {
 	look = 14,
 	la = -76,
 	ra = -86,
-	rp = -18,
+	lp = -14,
+	rf = -0.2,
+	rp = -44,
 })
 local RAM: Pose = {
 	px = 0.15,
@@ -399,7 +405,8 @@ local RAM_LAND: Pose = {
 	rz = 12,
 	rel = 15,
 	lf = 0.55,
-	rf = -0.5,
+	rf = -0.36,
+	rp = -36,
 }
 
 -- Grand balayage : accroupi vrillé, la jambe droite fauche devant, bras ouverts, puis tout le corps fait demi-tour et fauche
@@ -420,7 +427,7 @@ local SPIN_COIL: Pose = {
 	rel = 40,
 	lf = 0.4,
 	rf = -0.45,
-	rp = -25,
+	rp = -31,
 }
 local SPIN_FULL: Pose = with(SPIN_COIL, {
 	px = -0.16,
@@ -445,8 +452,8 @@ local SPIN: Pose = {
 	lz = 10,
 	ra = 112,
 	rz = 12,
-	lf = 0.7,
-	lp = -10,
+	lf = 1.2,
+	lp = 0,
 	rf = 2.42,
 	rh = 0.04,
 	rp = 62,
@@ -525,7 +532,7 @@ local MULE: Pose = {
 local PIERCE_ARMED: Pose = {
 	py = 0.05,
 	hip = 10,
-	lean = 30,
+	lean = 26,
 	look = 4,
 	la = 46,
 	lel = 60,
@@ -636,10 +643,10 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 		enter = 2,
 		leave = 4,
 		keys = {
-			{ at = 1, pose = with(JAB_ARMED, { px = -0.1, twist = -45 }) },
+			{ at = 1, pose = with(JAB_ARMED, { px = -0.1, twist = -38 }) },
 			{ at = 3, pose = JAB_ARMED },
 			{ at = 4, pose = JAB },
-			{ at = 7, pose = with(JAB, { px = 0.62, twist = 52, ra = 95 }), ease = "out" },
+			{ at = 7, pose = with(JAB, { px = 0.62, twist = 49, ra = 95 }), ease = "out" },
 			{
 				at = 10,
 				pose = with(
@@ -659,31 +666,52 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 0, pose = HAMMER_COIL },
 			{
 				at = 14,
-				pose = with(
-					HAMMER_COIL,
-					{ px = -0.37, py = -0.56, lean = -18, twist = -27, la = 203, ra = 199, lh = 0.16, lp = 17 }
-				),
+				pose = with(HAMMER_COIL, {
+					px = -0.37,
+					py = -0.56,
+					lean = -18,
+					twist = -27,
+					la = 203,
+					ra = 199,
+					lh = 0.16,
+					lp = 17,
+					rp = -26,
+				}),
 			},
 			{
 				at = 24,
-				pose = with(
-					HAMMER_COIL,
-					{ px = -0.34, py = -0.51, lean = -16, twist = -25, la = 200, ra = 196, lh = 0.12, lp = 15 }
-				),
+				pose = with(HAMMER_COIL, {
+					px = -0.34,
+					py = -0.51,
+					lean = -16,
+					twist = -25,
+					la = 200,
+					ra = 196,
+					lh = 0.12,
+					lp = 15,
+					rp = -26,
+				}),
 			},
 			{
 				at = 38,
 				pose = with(
 					HAMMER_COIL,
-					{ px = -0.45, py = -0.7, lean = -23, twist = -31, la = 210, ra = 206, lh = 0.27, lp = 22 }
+					{ px = -0.45, py = -0.7, lean = -23, twist = -31, la = 210, ra = 206, lh = 0.27, lp = 22, rp = -26 }
 				),
 			},
 			{
 				at = 47,
-				pose = with(
-					HAMMER_COIL,
-					{ px = -0.42, py = -0.65, lean = -21, twist = -29, la = 207, ra = 203, lh = 0.23, lp = 20 }
-				),
+				pose = with(HAMMER_COIL, {
+					px = -0.42,
+					py = -0.65,
+					lean = -21,
+					twist = -29,
+					la = 207,
+					ra = 203,
+					lh = 0.23,
+					lp = 20,
+					rp = -26,
+				}),
 			},
 			{ at = 60, pose = HAMMER_FULL },
 		},
@@ -725,7 +753,7 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 					lf = 1.2,
 					lh = 0.12,
 					rf = -0.65,
-					rp = -20,
+					rp = -26,
 				}),
 			},
 			{ at = 42, pose = REBOUND },
@@ -791,7 +819,7 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 		enter = 5,
 		keys = {
 			{ at = 4, pose = UPPERCUT_ARMED },
-			{ at = 6, pose = with(UPPERCUT_ARMED, { py = -1.05, lean = 50, twist = -42, ra = -44 }) },
+			{ at = 6, pose = with(UPPERCUT_ARMED, { py = -0.98, lean = 50, twist = -36, ra = -44 }) },
 			-- Le poing passe devant (il touche aussi au contact), puis au-dessus de la tête
 			{ at = 7, pose = with(UPPERCUT, { py = 0.22, lean = -2, look = 28, ra = 152, rh = 0.75 }) },
 			{ at = 8, pose = UPPERCUT },
@@ -801,7 +829,7 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 				at = 18,
 				pose = with(
 					GUARD,
-					{ py = -0.62, lean = 24, twist = 6, look = -4, ra = 70, rel = 50, la = 20, rf = -0.4 }
+					{ py = -0.62, lean = 24, twist = 6, look = -4, ra = 70, rel = 50, la = 20, rf = -0.4, rp = -30 }
 				),
 			},
 			{ at = 22, pose = REBOUND },
@@ -822,7 +850,7 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 				at = 16,
 				pose = with(
 					SWEEP_ARMED,
-					{ px = 0.2, py = -0.85, lean = 24, twist = -10, rf = 0.3, rh = 0.12, lf = 0.5, lp = 0 }
+					{ px = 0.2, py = -0.85, lean = 24, twist = -10, rf = 0.3, rh = 0.12, lf = 0.45, lp = -14 }
 				),
 			},
 			{ at = 20, pose = with(REBOUND, { py = -0.2, lean = 8 }) },
@@ -834,16 +862,41 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 		enter = 5,
 		keys = {
 			{ at = 3, pose = CHARGE_ARMED },
-			{ at = 6, pose = with(CHARGE_ARMED, { px = -0.18, py = -0.58, lean = 2, twist = -52, ra = -56 }) },
+			{ at = 5, pose = with(CHARGE_ARMED, { px = -0.18, py = -0.58, lean = 2, twist = -52, ra = -56 }) },
+			-- Une image de passage : l'épaule part, le corps bascule
+			{
+				at = 6,
+				pose = with(CHARGE, {
+					px = 0.25,
+					py = -0.58,
+					hip = 14,
+					hipy = 10,
+					lean = 22,
+					twist = 6,
+					looky = 10,
+					la = 0,
+					ra = 10,
+					lf = 1.2,
+					rp = -40,
+				}),
+			},
 			{ at = 7, pose = CHARGE },
 			{ at = 12, pose = with(CHARGE, { px = 0.98, lean = 48, py = -0.66 }), ease = "out" },
 			{ at = 19, pose = with(CHARGE, { px = 0.85, py = -0.72, lean = 40, twist = 66, la = -64 }) },
 			{
 				at = 26,
-				pose = with(
-					GUARD,
-					{ px = 0.25, py = -0.45, lean = 14, twist = 4, la = 20, ra = 24, rel = 80, lf = 0.9, rf = -0.6 }
-				),
+				pose = with(GUARD, {
+					px = 0.25,
+					py = -0.45,
+					lean = 14,
+					twist = 4,
+					la = 20,
+					ra = 24,
+					rel = 80,
+					lf = 0.9,
+					rf = -0.6,
+					rp = -30,
+				}),
 			},
 			{ at = 30, pose = REBOUND },
 			{ at = 34, pose = GUARD },
@@ -856,8 +909,20 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 0, pose = RAM_COIL },
 			{ at = 14, pose = with(RAM_COIL, { py = -0.88, lean = 43, la = -55, ra = -64 }) },
 			{ at = 24, pose = with(RAM_COIL, { py = -0.83, lean = 40, la = -51, ra = -60 }) },
-			{ at = 38, pose = with(RAM_COIL, { py = -1.02, lean = 52, la = -67, ra = -77, look = 10, rp = -10 }) },
-			{ at = 47, pose = with(RAM_COIL, { py = -0.97, lean = 49, la = -63, ra = -73, look = 9, rp = -7 }) },
+			{
+				at = 38,
+				pose = with(
+					RAM_COIL,
+					{ py = -1.02, lean = 52, la = -67, ra = -77, look = 10, rp = -40, rf = -0.28, lp = -14 }
+				),
+			},
+			{
+				at = 47,
+				pose = with(
+					RAM_COIL,
+					{ py = -0.97, lean = 49, la = -63, ra = -73, look = 9, rp = -39, rf = -0.29, lp = -12 }
+				),
+			},
 			{ at = 60, pose = RAM_FULL },
 		},
 		keys = {
@@ -928,7 +993,7 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 14, pose = with(SPIN, { spin = -180 }) },
 			{ at = 16, pose = with(SPIN, { px = 0.78, rf = 2.48, spin = -184 }), ease = "out" },
 			{ at = 22, pose = with(SPIN, { py = -1.06, lean = -4, spin = -192 }) },
-			{ at = 30, pose = with(SPIN_COIL, { py = -0.85, twist = 0, la = 40, ra = 10, spin = -330 }) },
+			{ at = 30, pose = with(SPIN_COIL, { py = -0.85, twist = 0, la = 40, ra = 10, spin = -330, rp = -34 }) },
 			{ at = 37, pose = with(REBOUND, { spin = -366 }) },
 			{ at = 44, pose = with(GUARD, { spin = -360 }) },
 		},
@@ -967,10 +1032,28 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 	},
 	AirUp = {
 		legs = "air",
-		enter = 4,
+		enter = 3,
 		keys = {
-			{ at = 3, pose = PIERCE_ARMED },
-			{ at = 5, pose = with(PIERCE_ARMED, { lean = 36, rt = 104, rk = 128 }) },
+			-- Ramassé, puis le corps se renverse : dos à l'horizontale juste avant la frappe, qui finit la rotation
+			{ at = 2, pose = PIERCE_ARMED },
+			{
+				at = 5,
+				pose = with(PIERCE_ARMED, {
+					hip = 4,
+					lean = 12,
+					look = 24,
+					la = 20,
+					ra = -44,
+					rt = 104,
+					rk = 128,
+					lt = 84,
+					lk = 112,
+					roll = -102,
+					cf = PIERCE.cf,
+					cy = 0.9,
+				}),
+				ease = "linear",
+			},
 			{ at = 6, pose = with(PIERCE, { rt = 64, roll = -116 }) },
 			{ at = 7, pose = PIERCE },
 			{ at = 10, pose = with(PIERCE, { rt = 50, roll = -137 }), ease = "out" },
@@ -1000,7 +1083,26 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 		enter = 3,
 		keys = {
 			{ at = 2, pose = LEDGE_ARMED },
-			{ at = 4, pose = with(LEDGE_ARMED, { px = -0.22, lean = 58 }) },
+			{ at = 3, pose = with(LEDGE_ARMED, { px = -0.22, lean = 58 }) },
+			-- Une image de passage : le corps bascule par-dessus ses mains, pieds ramenés devant
+			{
+				at = 4,
+				pose = with(LEDGE, {
+					px = 0.35,
+					py = -1,
+					hip = -14,
+					lean = -6,
+					look = -8,
+					la = 6,
+					ra = 10,
+					lf = 1.15,
+					lh = 0.12,
+					lp = 20,
+					rf = 1.05,
+					rh = 0.25,
+					rp = 25,
+				}),
+			},
 			{ at = 5, pose = LEDGE },
 			{ at = 8, pose = with(LEDGE, { px = 1.08, rf = 2.76, lf = 2.7 }), ease = "out" },
 			{ at = 13, pose = with(LEDGE, { px = 0.98, lean = -58, rh = 0.5, lh = 0.2, rf = 2.6, lf = 2.54 }) },
@@ -1008,7 +1110,7 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 				at = 19,
 				pose = with(
 					SWEEP_ARMED,
-					{ px = 0.25, py = -0.9, lean = 26, twist = -10, lf = 0.75, lp = 0, rf = -0.3, rh = 0 }
+					{ px = 0.25, py = -0.9, lean = 26, twist = -10, lf = 0.75, lp = -10, rf = -0.05, rh = 0, rp = -46 }
 				),
 			},
 			{ at = 25, pose = REBOUND },

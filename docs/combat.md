@@ -962,6 +962,10 @@ penche le buste de 40° même si le bassin est incliné. Au sol, `rf`, `rh`, `rp
 - Une pose clé au dernier tick de préparation (l'armé), une au tick `startup + 1` (la frappe) : rien entre les deux, la frappe
   est sèche. Au plus une image de passage avant un smash. Un test exige la seconde et une dernière clé sur la durée du coup :
   **changer les durées d'un coup demande de recaler ses poses clés**.
+- **Le corps ne tourne pas de plus de 90° d'une image à la suivante** (test) : au-delà, on voit deux poses sans lien et pas un
+  élan. Un coup qui se retourne commence sa rotation pendant l'armé (Percée : dos à l'horizontale juste avant la frappe) ; une
+  grande vrille prend une image de passage (Ruée, Attaque de remontée). Seul le Grand balayage passe outre : son demi-tour entre
+  les deux zones se fait en deux images.
 - L'armé recule à l'opposé du coup et le bassin, le buste et les appuis bougent avec le membre. La frappe tient
   quelques ticks après la fenêtre, puis le retour dépasse la garde (`REBOUND`) avant de s'y poser.
 - **Charge** : la tension monte en deux respirations, le corps s'enroule de plus en plus loin. Ni immobile, ni tremblante :
@@ -979,7 +983,7 @@ zone. En studs, avant → après (`lune run tools/preview-moves.luau`) :
 
 | Coup | Geste | Centre | Bord |
 |---|---|---|---|
-| Direct | Direct du droit en fente, épaule et bassin derrière le poing | 0,62 → 0 | 1,38 → dépasse de 0,46 |
+| Direct | Direct du droit en fente, épaule et bassin derrière le poing | 0,62 → 0 | 1,38 → dépasse de 0,42 |
 | Coup d'élan | Jambe lancée loin derrière, puis coup de pied de côté, corps couché en arrière | 0,49 → 0,01 | 1,92 → 1,27 |
 | Montant | Ramassé au sol, uppercut droit sur la pointe du pied, genou levé | 1,57 → 0,43 | 2,99 → 1,80 |
 | Balayage | Assis, mains posées derrière, jambe droite au ras du sol | 0,78 → 0 | 2,49 → 1,10 |
@@ -1507,8 +1511,9 @@ pour un autre, intangibilité vue d'un autre client).
 
 - **Pose clé et tick affiché** : un coup de N ticks est affiché aux ticks 1 à N − 1, son dernier tick rend déjà la main. Une
   clé posée sur N sert d'arrivée, personne ne la voit.
-- **Tibia sous le sol** : dans un accroupi profond, le bas d'un tibia en bloc dépasse sous la semelle d'un cinquième de stud,
-  pied à plat. Lever le talon (`rp` négatif) le réduit ; le test accepte 0,25.
+- **Tibia sous le sol** : dans un accroupi profond, le bas d'un tibia en bloc penché passe sous la semelle d'un pied à plat
+  (jusqu'à 0,25 stud). Lever le talon (`rp` de −20 à −45 selon la profondeur) et ramener le pied sous le corps ; un test
+  refuse plus de 0,05 stud, charge comprise.
 
 ## Limites connues
 

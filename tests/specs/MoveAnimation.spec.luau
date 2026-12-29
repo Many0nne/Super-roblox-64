@@ -136,6 +136,8 @@ return function(T, Loader)
 	T.describe("Animations du kit", function()
 		-- Coups dont le membre met un tick à traverser une seconde zone au contact : la zone principale se juge ensuite
 		local PASSING = { TiltUp = 1, SmashUp = 1 }
+		-- Coup qui fait volte-face entre ses deux zones, devant puis derrière : son demi-tour en deux images est voulu
+		local ABOUT_TURN = { SmashDown = true }
 
 		for id, character in Characters do
 			for slot, move in character.moves do
@@ -173,12 +175,31 @@ return function(T, Loader)
 					end
 				end)
 
+				if not ABOUT_TURN[slot] then
+					T.it(
+						name .. " : le corps ne tourne jamais de plus de 90 degrés d'une image à la suivante",
+						function()
+							local previous
+							for tick = 1, duration - 1 do
+								local frames = Body.place(posed(move, tick), Body.ROOT)
+								local body = { bassin = frames[1], buste = frames[2] }
+								local turned = if previous then turn(previous, body) else 0
+								T.expect(turned <= 90, string.format("tick %d : %.0f degrés", tick, turned))
+								previous = body
+							end
+						end
+					)
+				end
+
 				if animation.legs == "ground" then
 					T.it(name .. " : ne traverse pas le sol", function()
 						for tick = 1, duration do
 							local lowest = Body.lowest(Body.place(posed(move, tick), Body.ROOT))
-							-- Marge : un tibia en bloc penché sur un pied à plat dépasse sous la semelle d'un cinquième de stud
-							T.expect(lowest >= -0.25, string.format("tick %d : %.2f stud", tick, lowest))
+							T.expect(lowest >= -0.05, string.format("tick %d : %.2f stud", tick, lowest))
+						end
+						for tick = 0, if animation.charge then FULL else -1 do
+							local lowest = Body.lowest(Body.place(posed(move, tick, tick, true), Body.ROOT))
+							T.expect(lowest >= -0.05, string.format("charge %d : %.2f stud", tick, lowest))
 						end
 					end)
 				end
