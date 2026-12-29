@@ -170,7 +170,12 @@ return function(T, Loader)
 			local state = run(standing(0, 0), RIGHT, 3)
 			state = Movement.step(state, NEUTRAL, STATS, STAGE)
 			T.expectEqual(state.dash, 0)
-			T.expectNear(state.vx, STATS.dashSpeed - STATS.groundDeceleration * DT, 1e-9, "freinage ordinaire")
+			T.expectNear(
+				state.vx,
+				STATS.dashSpeed - STATS.dashReleaseDeceleration * DT,
+				1e-9,
+				"freinage du départ relâché"
+			)
 			state = run(state, NEUTRAL, 60)
 			T.expectEqual(state.vx, 0)
 			T.expectNear(Movement.step(state, LEFT, STATS, STAGE).vx, -STATS.dashSpeed)

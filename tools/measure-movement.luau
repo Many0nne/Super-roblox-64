@@ -98,6 +98,31 @@ end
 
 print(string.format("Personnage %s, %d ticks/s", id, MovementConfig.TICK_RATE))
 
+-- Cette méthode permet de mesurer un appui bref sur une direction (`held` ticks) lorsqu'on compare des freinages :
+-- distance et durée depuis l'arrêt jusqu'à l'arrêt.
+local function measureTap(held: number): (number, number)
+	local state = standing(-35, 0)
+	local startX = state.x
+	state = run(state, RIGHT, held)
+	local stopped, ticks = runUntil(state, NEUTRAL, function(s)
+		return s.vx == 0
+	end)
+	return stopped.x - startX, (held + ticks) * DT
+end
+
+for _, held in { 3, 5, 7, 10, 13, 14, 30 } do
+	local distance, duration = measureTap(held)
+	print(
+		string.format(
+			"Appui %3d ms  : %5.2f studs (%.2f hauteur), arrêt après %.2f s",
+			held * 1000 // 60,
+			distance,
+			distance / STATS.bodyHeight,
+			duration
+		)
+	)
+end
+
 do
 	local state, ticks = runUntil(standing(-35, 0), WALK, function(s)
 		return s.vx >= STATS.walkSpeed

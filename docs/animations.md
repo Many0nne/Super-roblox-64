@@ -59,6 +59,13 @@ d'origine.
 | `Idle` | `Skid` | `SkidRecover` | 0,283 s | 0,03 s, 0,1 s | Tient la pose du freinage 11 images, tant que le personnage glisse, puis se relève en 6 au-delà de la garde |
 | `Idle` | `Land` | `LandRecover` | 0,15 s | 0,03 s, 0,1 s | Le corps dépasse la garde vers le haut, puis s'y pose |
 
+**Petit pas** (issue #80, 2026-12-29) : une piste d'entrée peut avoir une variante `brief`, jouée quand le déplacement qui
+s'achève a été lancé puis relâché tôt (`releaseBraking` de la simulation, lu au tick par `Client.AnimationController`).
+Pour `Idle` depuis `Skid`, c'est la fin de `SkidRecover` : à partir de la 11e image (`offset`), 6 images, sans la pose
+tenue. Sans elle, le personnage restait accroupi 0,12 s après son arrêt ; avec, il est debout au plus 0,1 s après
+(vérifié en simulation pour des appuis de 3, 5 et 7 ticks). L'arrêt depuis la course garde la piste entière. Un appui
+de 12 ou 13 ticks, qui glisse presque comme la course, se redresse aussi tout de suite : il peut finir sa glisse debout.
+
 Le freinage complet se lit en 27 images (23 dans la référence), la réception en 13 (8). Au demi-tour, l'état `Skid` ne
 dure que 3 ticks (il cesse sous la vitesse de marche) : c'est `TurnRun` qui montre la retenue. À son début, le personnage est
 déjà affiché presque tourné et glisse encore 4 ticks à reculons : la jambe plantée est donc derrière lui. La tête y est
