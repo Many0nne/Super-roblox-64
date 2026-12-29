@@ -27,6 +27,8 @@ def rot(axis, degrees):
 class Rig:
     """Mesures d'un personnage et résolution de ses poses (cinématique directe du corps, inverse des jambes)."""
 
+    sliding = SLIDING
+
     # Cette méthode permet de préparer les longueurs lorsque les pivots et la semelle du personnage sont connus.
     def __init__(self, joints, sole, root_z):
         self.joints, self.root_z = joints, root_z
@@ -134,10 +136,15 @@ class Rig:
             attach(side + "UpperLeg", limb(hip_at, knee))
             attach(side + "LowerLeg", limb(knee, ankle))
             attach(side + "Foot", rot("Z", foot_yaw) @ rot("X", pitch))
-        head = world["Head"].to_3x3()
+        self.accessories(world, attach, g)
+        return world
+
+    # Cette méthode permet de placer les accessoires (ici casquette et sac) lorsque le corps est posé ; un personnage qui
+    # en a d'autres la redéfinit. `attach(pièce, orientation, décalage)` et `g(canal)` viennent de `solve`.
+    def accessories(self, world, attach, g):
+        head, chest = world["Head"].to_3x3(), world["UpperTorso"].to_3x3()
         attach("Cap", head @ rot("X", g("cap_x")) @ rot("Y", g("cap_y")) @ rot("Z", g("cap_z")), Vector((0, 0, g("cap_up"))))
         attach("Bag", chest @ rot("X", g("bag_x")) @ rot("Y", g("bag_y")) @ rot("Z", g("bag_z")), Vector((0, 0, g("bag_up"))))
-        return world
 
     # Cette méthode permet de passer des matrices aux valeurs animées de chaque os (décalage, quaternion) lorsqu'une pose
     # part vers Blender, un export ou le jeu : rotation relative à la pièce parente.
@@ -187,7 +194,7 @@ class Rig:
             bone.location, bone.rotation_quaternion = offset, quaternion
             if frame is not None:
                 bone.keyframe_insert("rotation_quaternion", frame=frame)
-                if part in SLIDING:
+                if part in self.sliding:
                     bone.keyframe_insert("location", frame=frame)
 
 

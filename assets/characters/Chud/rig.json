@@ -1,0 +1,506 @@
+{
+	"comment": "Fabriqué par tools/blender/build_chud.py. Studs, repère du HumanoidRootPart de Roblox (x droite, y haut, -z avant), pose au repos, bras le long du corps. Pistes en interpolation constante.",
+	"head": "A",
+	"groundY": -3.0,
+	"thigh": 0.6,
+	"shin": 0.6,
+	"ankleToSole": 0.26,
+	"sole": [
+		{
+			"forward": -0.3,
+			"height": 0.05
+		},
+		{
+			"forward": -0.22,
+			"height": 0.0
+		},
+		{
+			"forward": 0.42,
+			"height": 0.0
+		},
+		{
+			"forward": 0.6,
+			"height": 0.05
+		},
+		{
+			"forward": 0.68,
+			"height": 0.13
+		}
+	],
+	"fistCenterFromWrist": [
+		0,
+		-0.17,
+		-0.02
+	],
+	"joints": {
+		"Root": {
+			"part": "LowerTorso",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				-1.54,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-1.54,
+				-0.0
+			],
+			"size": [
+				0.048,
+				1.022,
+				0.75
+			]
+		},
+		"Waist": {
+			"part": "UpperTorso",
+			"parent": "LowerTorso",
+			"pivot": [
+				0.0,
+				-1.2,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.34,
+				-0.0
+			],
+			"size": [
+				0.072,
+				1.458,
+				0.844
+			]
+		},
+		"Neck": {
+			"part": "Head",
+			"parent": "UpperTorso",
+			"pivot": [
+				0.0,
+				-0.46,
+				-0.02
+			],
+			"fromParentPivot": [
+				0.0,
+				0.74,
+				-0.02
+			],
+			"size": [
+				0.256,
+				3.189,
+				1.951
+			]
+		},
+		"RightShoulder": {
+			"part": "RightUpperArm",
+			"parent": "UpperTorso",
+			"pivot": [
+				0.215,
+				-0.65,
+				0.12
+			],
+			"fromParentPivot": [
+				0.215,
+				0.55,
+				0.12
+			],
+			"size": [
+				0.279,
+				0.99,
+				0.46
+			]
+		},
+		"RightElbow": {
+			"part": "RightLowerArm",
+			"parent": "RightUpperArm",
+			"pivot": [
+				0.215,
+				-1.28,
+				0.12
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.63,
+				-0.0
+			],
+			"size": [
+				0.04,
+				0.89,
+				0.31
+			]
+		},
+		"RightWrist": {
+			"part": "RightHand",
+			"parent": "RightLowerArm",
+			"pivot": [
+				0.215,
+				-1.88,
+				0.12
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.6,
+				-0.0
+			],
+			"size": [
+				0.096,
+				0.521,
+				0.434
+			]
+		},
+		"LeftShoulder": {
+			"part": "LeftUpperArm",
+			"parent": "UpperTorso",
+			"pivot": [
+				-0.215,
+				-0.65,
+				0.12
+			],
+			"fromParentPivot": [
+				-0.215,
+				0.55,
+				0.12
+			],
+			"size": [
+				0.279,
+				0.99,
+				0.46
+			]
+		},
+		"LeftElbow": {
+			"part": "LeftLowerArm",
+			"parent": "LeftUpperArm",
+			"pivot": [
+				-0.215,
+				-1.28,
+				0.12
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.63,
+				-0.0
+			],
+			"size": [
+				0.04,
+				0.89,
+				0.31
+			]
+		},
+		"LeftWrist": {
+			"part": "LeftHand",
+			"parent": "LeftLowerArm",
+			"pivot": [
+				-0.215,
+				-1.88,
+				0.12
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.6,
+				-0.0
+			],
+			"size": [
+				0.096,
+				0.521,
+				0.434
+			]
+		},
+		"RightHip": {
+			"part": "RightUpperLeg",
+			"parent": "LowerTorso",
+			"pivot": [
+				0.084,
+				-1.54,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.084,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.118,
+				1.09,
+				0.533
+			]
+		},
+		"RightKnee": {
+			"part": "RightLowerLeg",
+			"parent": "RightUpperLeg",
+			"pivot": [
+				0.084,
+				-2.14,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.6,
+				-0.0
+			],
+			"size": [
+				0.044,
+				1.045,
+				0.495
+			]
+		},
+		"RightAnkle": {
+			"part": "RightFoot",
+			"parent": "RightLowerLeg",
+			"pivot": [
+				0.084,
+				-2.74,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.6,
+				-0.0
+			],
+			"size": [
+				0.072,
+				0.455,
+				0.98
+			]
+		},
+		"LeftHip": {
+			"part": "LeftUpperLeg",
+			"parent": "LowerTorso",
+			"pivot": [
+				-0.084,
+				-1.54,
+				-0.0
+			],
+			"fromParentPivot": [
+				-0.084,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.118,
+				1.09,
+				0.533
+			]
+		},
+		"LeftKnee": {
+			"part": "LeftLowerLeg",
+			"parent": "LeftUpperLeg",
+			"pivot": [
+				-0.084,
+				-2.14,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.6,
+				-0.0
+			],
+			"size": [
+				0.044,
+				1.045,
+				0.495
+			]
+		},
+		"LeftAnkle": {
+			"part": "LeftFoot",
+			"parent": "LeftLowerLeg",
+			"pivot": [
+				-0.084,
+				-2.74,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				-0.6,
+				-0.0
+			],
+			"size": [
+				0.072,
+				0.455,
+				0.98
+			]
+		},
+		"ChipsAJoint": {
+			"part": "ChipsA",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.12,
+				0.869,
+				1.505
+			]
+		},
+		"ChipsBJoint": {
+			"part": "ChipsB",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.164,
+				1.078,
+				1.573
+			]
+		},
+		"ChipsCJoint": {
+			"part": "ChipsC",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.12,
+				2.305,
+				1.95
+			]
+		},
+		"ChipsDJoint": {
+			"part": "ChipsD",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.172,
+				2.278,
+				1.222
+			]
+		},
+		"ChipsBurstJoint": {
+			"part": "ChipsBurst",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.32,
+				2.134,
+				2.506
+			]
+		},
+		"ChipsFloorJoint": {
+			"part": "ChipsFloor",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.32,
+				0.996,
+				2.884
+			]
+		},
+		"TearJoint": {
+			"part": "Tear",
+			"parent": "Head",
+			"pivot": [
+				0.0,
+				-0.46,
+				-0.02
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.23,
+				0.594,
+				0.195
+			]
+		}
+	},
+	"props": {
+		"comment": "Pièces masquables, cachées par défaut. chargeLevels : étage visible dès que la charge atteint ce tick, gardé jusqu'à la fin de la frappe. visible : images de SmashForward où la pièce existe (un étage non chargé reste caché). La larme (Tear) ne se montre que dans l'effondrement du smash.",
+		"chargeLevels": [
+			{
+				"fromTick": 0,
+				"part": "ChipsA"
+			},
+			{
+				"fromTick": 15,
+				"part": "ChipsB"
+			},
+			{
+				"fromTick": 30,
+				"part": "ChipsC"
+			},
+			{
+				"fromTick": 45,
+				"part": "ChipsD"
+			}
+		],
+		"visible": {
+			"ChipsA": [
+				0,
+				32
+			],
+			"ChipsB": [
+				0,
+				47
+			],
+			"ChipsC": [
+				0,
+				32
+			],
+			"ChipsD": [
+				0,
+				47
+			],
+			"ChipsBurst": [
+				15,
+				32
+			],
+			"ChipsFloor": [
+				33,
+				47
+			],
+			"Tear": [
+				33,
+				47
+			]
+		}
+	}
+}

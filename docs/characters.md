@@ -1,7 +1,8 @@
 # Personnages en modèle 3D
 
 Modèles originaux des combattants, fabriqués par script Blender : style, contraintes, fabrication et pièges. Premier
-modèle : le **Livreur de pizza** (`PizzaCourier`, issue #59), à l'état de **prototype**. Rien n'est encore branché dans
+modèle : le **Livreur de pizza** (`PizzaCourier`, issue #59), à l'état de **prototype** ; second : le **Chud** (issue #62),
+plat et au trait, décrit dans sa propre section en fin de document. Rien n'est encore branché dans
 le jeu ; `Novice` reste le R15 en blocs (`docs/movement.md`, « Rig »).
 
 ## Style retenu
@@ -98,3 +99,193 @@ Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à 
 - **Sens du regard :** les poses ouvrent le buste vers la caméra quand le personnage regarde à droite. Tourné vers la
   gauche, il montrera son dos ; à juger à l'intégration.
 - **Dépassements :** l'interpolation ne dépasse jamais une clé. Un dépassement voulu est une clé de plus.
+
+## Chud (issue #62, prototype)
+
+Personnage du mème, dessiné au trait noir et blanc et **plat**, animé par poses tenues, dans l'esprit d'un personnage de
+console à cristaux liquides. Rien n'est branché dans le jeu.
+
+### Style
+
+- **Fidélité :** calotte noire pleine et irrégulière, lunettes rectangulaires, sourcils épais qui plongent vers le nez,
+  nez pointu, bouche tombante, menton fuyant, énorme tête sur un corps chétif et voûté. Redessiné à la main par points de
+  contrôle. **Aucun slogan, texte, drapeau ni symbole**, sur le modèle comme dans les effets.
+- **Deux têtes** (`--tete A` ou `B`) : A de trois quarts, la seule dont la silhouette donne le sens du regard ; B de face,
+  plus proche du visage le plus connu. **Décision de l'utilisateur (2026-12-29) : tête A partout en combat** ; B est gardée
+  pour le portrait et l'écran de défaite.
+- **Larme : masquée par défaut** (décision de l'utilisateur, 2026-12-29). Elle n'apparaît que dans l'effondrement du smash
+  avant.
+- **Tête A, ce qui la fait reconnaître :** front haut, visage penché vers l'avant, œil fermé réduit à un trait épais
+  (une pupille le rend fâché au lieu d'abattu), menton minuscule, mâchoire presque horizontale qui finit en crochet à
+  l'intérieur du visage, cou large qui tombe droit derrière, nuque qui ne se referme pas sous le crâne.
+- **Couleurs :** noir, blanc, t-shirt à la couleur du joueur (`PlayerColor`), larme bleue, rouge des jetons. Les masses
+  noires (cheveux, pantalon) sont cernées d'un filet blanc : elles se détachent d'un fond sombre et d'une jambe à l'autre.
+- **Trait :** 0,082 stud (corps), 0,074 (tête), soit environ 2 pixels pour un personnage de 120 pixels ; l'épaisseur
+  varie un peu, sauf aux articulations.
+
+### Rythme du Chud
+
+Des dessins tenus, sans rien entre deux. Le principe vient de Mr. Game & Watch (Smash Ultimate), corrigé par le retour de
+l'utilisateur (2026-12-29) : **peu de dessins et longues tenues pour les coups, assez de dessins pour se lire comme un
+mouvement dans les déplacements**.
+
+| Piste | Dessins | Tenues (images) |
+|---|---|---|
+| Coup | 3 ou 4 : une préparation, un impact, un ou deux retours | l'impact reste figé 10 à 15 images après la fenêtre active |
+| Charge d'un smash | 2 à 4 par palier, il porte puis il plie | 7,5, puis 7, 5 et 4 : **l'effort monte avec l'accessoire**, sans trembler (dosage choisi par l'utilisateur le 2026-12-29, contre un plus doux) |
+| Repos | 3 ou 4 : une respiration | boucle de 1,2 à 1,6 s |
+| Course, marche | 8 | 2 ou 3 |
+| Chute (boucle) | 4 | 4 ou 5 |
+| Salto (saut arrière, saut en l'air) | 7 ou 8 | 2 à 4 |
+| Transition (`RunStart`, `SkidRecover`, `LandRecover`) | 2 ou 3 | 4 ou 5 |
+| État court (saut, freinage, réception…) | 1 à 3, lisibles dès la première image | le dernier dessin est tenu tant que l'état dure |
+
+- Rien ne bouge pendant une tenue.
+- **Le corps est chétif, la tête pèse : c'est elle qui commande.** Elle tombe à chaque pas en marchant, continue sur sa
+  lancée au freinage, reste enfoncée dans les épaules au décollage et en chute rapide, l'emporte à la réception, se relève après le corps. Le
+  comique vient de là, jamais d'un geste ajouté.
+- **Aucun geste sans référence au mème ou sans fonction évidente.** On doit comprendre ce qu'il fait sans explication.
+- Chaque dessin se comprend seul, en noir : une ligne de force, des membres détachés du corps.
+- Pour un coup, la silhouette change d'au moins 25 % d'un dessin à l'autre (part des pixels qui diffèrent dans la réunion
+  des deux) ; 10 % pour les autres pistes.
+- **Cadence fixe en marche et en course :** la piste se lit à vitesse 1, quelle que soit la vitesse au sol. L'utilisateur a
+  validé la course à ce rythme, et le jeu est allé plus vite ensuite (`docs/movement.md`, « Réglage du 2026-12-29 »). Le
+  pied glisse ; des jambes emballées gêneraient plus (`docs/animations.md`, « Référence d'animation »). À l'intégration,
+  ne pas donner de `groundSpeed` à ces deux pistes.
+- `build_chud.py` contrôle tout cela : nombre de dessins (`DRAWINGS`), durée du repos, cadence et ampleur de la charge.
+
+Pistes rejetées par l'utilisateur (2026-12-29), à ne pas refaire :
+
+- course à 4 dessins : « alterne entre deux images, on dirait pas qu'il court, pas assez de frames » ;
+- charge qui bascule d'avant en arrière (trajet de la tête 0,19 / 1,14 / 1,99 / 2,5 studs par dessin, 7,5 / 5 / 3,8 / 3
+  images) : « le tremblement est un peu abusé ». L'effort se lit dans les genoux, le dos qui se tasse et la pile qui penche,
+  pas dans de grandes bascules du buste ;
+- charge sur un seul dessin : « il bouge littéralement pas, alors que le smash devient de plus en plus fort » ;
+- chute rapide en plongeon tête la première : il se retournait d'un coup pour atterrir sur ses pieds ;
+- repos avec bras au ciel et lunettes remontées : « je comprends pas ce qu'il est supposé faire, il n'y a pas de
+  référence ».
+
+### Sauts du Chud
+
+Quatre pistes, sur les principes de la référence d'animation (`docs/animations.md`), aucune pose recopiée.
+
+| Piste | Dessins | Rotation | Rayon balayé |
+|---|---|---|---|
+| `Jump`, vers l'avant ou sur place | étirement 4, genou levé tenu 19, dépliage 5, puis chute | aucune | sans objet |
+| `JumpBack` | la tête part la première, corps presque allongé : 6 × 3, puis chute | 1 tour arrière, 19° par image | 2,78 studs |
+| `AirJump`, vers l'avant | tête la première, à demi groupé : 6 × 4, dépliage 3, puis chute | 1 tour avant, 14° par image | 2,57 studs |
+| `AirJumpBack` | boule serrée : 11 × 2 (6 dessins différents), dépliage 3, puis chute | 2 tours arrière, 30° par image | 2,57 studs (1,96 pour la boule) |
+
+- **La montée fixe la durée**, mesurée avec `Shared.Movement` : `Jump` dure 34 images au plus et **16 au moins** (touche
+  relâchée vers la douzième), 23 en saut bref ; `AirJump` toujours 30. `rise_ticks` refait ce calcul avec les stats du jeu.
+- **Un salto n'est jamais coupé :** le dernier dessin tourné de `JumpBack` arrive à l'image 15. Un saut bref ou écourté
+  finit donc son tour ; il perd seulement la pose de chute tenue avant le sommet. Seule coupure possible : un saut en l'air
+  demandé pendant le salto.
+- **Chaque saut finit sur le premier dessin de `Fall`.**
+- **Tourner autour du centre de la silhouette** (`spun`, plus petit cercle qui la contient), pas du bassin : la même pose
+  tournée autour du bassin balaierait 3,9 studs.
+- **Régler les angles sur la tête**, qu'on suit des yeux : 60° au plus d'un dessin au suivant, toujours dans le même sens. Les
+  angles du corps seuls trompent, la tête n'ayant pas la même inclinaison d'une pose à l'autre.
+- **Noms provisoires :** `JumpBack` et `AirJumpBack` attendent le choix de piste dans le moteur (issue #67). Les vidéos
+  supposent un personnage qui garde son regard et recule ; aujourd'hui le moteur le tourne vers la direction tenue.
+
+### Fabriquer
+
+```bash
+"$B" -b --factory-startup -P tools/blender/build_chud.py                        # .blend, .fbx, texture, rig.json, mesures
+"$B" -b --factory-startup -P tools/blender/build_chud.py -- --mesures --tete B  # mesures seules, tête de face
+"$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud smash --brouillon  # planche rapide, sans vidéo
+"$B" -b --factory-startup -P tools/blender/sheet_chud.py -- references/chud     # tetes, modele, idle, run, smash, demitour
+"$B" -b --factory-startup -P tools/blender/reel_chud.py -- references/chud parcours sauts planches walk  # déplacements avec trajectoire
+```
+
+`lineart.py` : outils de dessin (courbes, traits, contours, feuilles) ; `chud_model.py` : pièces ; `chud_anims.py` :
+pistes ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si une limite est dépassée) ; `sheet_chud.py` : rendus.
+`reel_chud.py` : vidéos des déplacements. Il suit les étapes de `Shared.Movement` sur un sol plat, avec les valeurs lues dans
+`Characters/Novice`, et retrouve celles du jeu (départ 42,23 studs/s, saut haut 17,72 studs) ; chaque dessin est rendu une
+fois, gardé dans le dossier temporaire du système, puis posé image par image. Lancer les rendus un par un : la mémoire du
+poste limite.
+
+### Construction
+
+- **Empilement :** chaque pièce est une pile de feuilles fermées, centrée sur son plan. Le noir est mince, le clair plus
+  épais et plus petit : vu des deux côtés, le clair passe devant et le noir dépasse en contour. Les pièces d'un même
+  membre ont les mêmes épaisseurs et le même rayon à l'articulation (`ELBOW_R`…) : le trait s'y raccorde à tout angle.
+- **Ordre en profondeur :** bras (± 0,215), tête, jambes (± 0,084), buste (0), jetons entre buste et tête. Le dessin est
+  symétrique : tourné vers la gauche, le personnage est son propre miroir.
+- **Raccords cachés :** le disque d'épaule et celui de hanche ont leur noir au plan du buste, sous le t-shirt. Il ne
+  reparaît que là où le membre dépasse du buste.
+- **Cou de la tête A :** le contour de la tête est ouvert entre la nuque et la mâchoire. Il se prolonge par un cou dessiné
+  au plan du buste, qui tourne sur le même disque (`NECK_R`) que le cou du buste : pas de trou quand la tête s'incline.
+  `h_in` rentre la tête dans les épaules, le long du cou.
+- **Accessoires masquables :** `ChipsA` à `ChipsD` (les quatre étages de la pile), `ChipsBurst` (l'éclat de l'impact) et
+  `ChipsFloor` (les jetons tombés), attachés au `HumanoidRootPart`, et `Tear` (la larme), attachée à `Head`. Une piste Roblox ne sait pas cacher une pièce : `rig.json`
+  (`props`) donne les ticks de charge et les images où chacune se montre. Dans le `.fbx`, l'os est réduit à rien.
+- `sheet_chud.py … --larme` montre la larme partout, pour le portrait ou l'écran de défaite.
+
+### Mesures (2026-12-29, `build_chud.py`)
+
+| Mesure | Valeur | Limite |
+|---|---|---|
+| Hauteur / épaisseur totale | 5,36 / 0,53 stud | 5,0 à 5,5 / 0,55 |
+| Triangles du corps, tête A / tête B | 5 048 / 5 560 | 6 000 (plus que les 2 500 visés : chaque trait est un volume) |
+| Triangles des accessoires | 3 412 | aucune |
+| Endroits où un aplat clair touche le fond sans trait, toutes poses, des deux côtés | 0 | 0 |
+| `Idle` | 86 images, 4 dessins : garde 28, épaules qui tombent 8, tête basse 36, soupir 14 | 3 ou 4 dessins, 72 à 96 images |
+| `Run` | 18 images, 8 dessins, `groundSpeed` 24 | 8 dessins |
+| `Run`, écart du point d'appui d'un dessin au suivant / recul pendant une tenue, à 24 studs/s | 0,004 / 0,40 stud | 0,02 / 0,42 |
+| Glisse du pied posé à la vitesse du jeu, marche (18,77) / course (34,41 studs/s) | 8,8 / 10,5 studs/s, acceptée | aucune |
+| Pas par seconde, marche / course | 6,0 / 6,7 | aucune |
+| `Walk` | 20 images, 8 dessins, `groundSpeed` 10 ; écart du point d'appui 0,004 stud, recul pendant une tenue 0,33 | 8 dessins, 0,02 / 0,42 |
+| `Skid` | 2 dessins : tête lancée vers l'avant 3, puis rejetée en arrière, tenu (l'état dure environ 10 images) | 2 dessins |
+| `JumpSquat` / `Land` | 3 images, 1 dessin / 4 images, 2 dessins | durée de l'état |
+| `Jump` / `JumpBack` / `AirJump` / `AirJumpBack` | section « Sauts du Chud » | montée, 60° et 2,8 studs au plus |
+| `Fall` | boucle de 18 images, 4 dessins : bras aspirés vers le haut, jambes qui pédalent | 4 à 8 dessins |
+| `FastFall` | 2 dessins : il se resserre 2, puis tombe comme un clou, pieds en bas, bras plaqués, tête enfoncée, tenu | 3 dessins |
+| `RunStart` | 14 images, 3 dessins : le corps part et la tête reste derrière 5, elle le rattrape 5, puis 4 | `dashTicks` |
+| `SkidRecover` / `LandRecover` | 10 images, 2 dessins / 14 images, 3 dessins | 3 dessins |
+| Retour au repos après réception, part de silhouette changée à chaque dessin | 73, 67, 57, 17 % (88 % sans transition) | sous le passage direct |
+| Silhouettes en l'air, part qui diffère, dans le pire cas : chute / chute rapide, saut en l'air avant / arrière, saut arrière au sol / en l'air | 46 %, 46 %, 50 % ; toutes les autres paires 51 % ou plus | 40 % |
+| `SmashForwardCharge` | 60 images (la durée maximale dans le jeu), étages aux ticks 0, 15, 30, 45 | 60 images |
+| Charge, images par dessin / trajet de la tête, palier par palier | 7,5 · 7 · 5 · 4 / 0,20 · 0,45 · 0,76 · 1,08 stud | cadence et trajet croissants, 4 images au moins, 1,2 stud au plus |
+| Surface de la pile par palier | 1,1 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |
+| `SmashForward` | 3 dessins : préparation 15, impact 3 + 15, effondrement 15 | 3 ou 4 dessins, 15 / 3 / 30 imposé |
+| Avant de la silhouette à l'impact, pleine charge et sans charge | 5,52 studs, maximum de la piste | 4,7 au moins |
+| Zone avancée couverte à l'impact, pleine charge / sans charge | 70 % / 53 % | 64 % / 40 % |
+| Sans charge, impact | un seul volume tenant au corps, plus 2 jetons détachés | 3 détachés au plus |
+| Mouvement pendant une tenue | 0 | 0 |
+
+Part de silhouette qui change d'un dessin au suivant (le déplacement du corps compte) :
+
+| Passage | Changement |
+|---|---|
+| Repos, d'un dessin au suivant | 32 à 75 % |
+| Course, d'un dessin au suivant | 51 à 75 % |
+| Marche / chute, d'un dessin au suivant | 24 à 40 % / 35 % |
+| Charge → préparation | 86 % |
+| Préparation → impact | 98 % |
+| Impact → effondrement | 70 % |
+| Effondrement → garde | 95 % |
+
+### Pièges
+
+- **Interpolation constante :** les pistes ne valent que sans interpolation. L'export `.fbx` échantillonne à chaque image ;
+  à l'import, garder des clés `Constant`, sinon la saccade se brouille.
+- **Ombres :** les feuilles, à un centième de stud, s'ombrent entre elles. Les rendus coupent les ombres portées
+  (`visible_shadow`) ; prévoir `CastShadow = false` dans le jeu. **Non vérifié dans Studio.**
+- **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent. Les étages 1 et 3 partagent un
+  plan, les étages 2 et 4 un autre : dans une paire, ils ne se croisent jamais (`place`, contrôlé par `chipsCrossed`).
+- **Une masse, pas des jetons :** des jetons épars couvrent mieux la zone de frappe sur le papier (64 % au lieu de 48 %
+  sans charge), mais on ne voit plus rien pousser. Garder un bloc plein au contact des mains.
+- **Noir qui dépasse :** un trait sous une feuille plus petite que lui laisse un arc parasite (épaule, manche). Le
+  contrôle de contour ne le voit pas : regarder la planche `modele`, lignes « pli ».
+- **Larme :** gardée dans le verre, elle passe pour un iris bleu à la taille du jeu. Elle doit couler sous la monture.
+- **Appui en course :** pose tenue, le pied avance avec le corps. Tenir une pose d'appui 2 ticks au plus, et reculer le
+  pied d'exactement `ticks × 0,4` stud à la suivante.
+- **Bras devant le visage :** levés vers l'avant, les bras proches cachent la tête, plus large que les épaules. En l'air,
+  les envoyer derrière la tête.
+- **Transitions :** `LEADS` (`chud_anims.py`) dit quelle piste d'entrée jouer selon l'état d'origine, comme les `leads` d'un
+  jeu d'animations. Sans elles, le repos arrive d'un coup après `Land` (4 images) et `Skid`.
+- **Charge :** les mains portent la pile (`carried` la recalcule depuis les poignets). Déplacer la pile à la main la
+  détache dès que la pose change.
+- **Bras courts, grosse tête :** à l'impact, basculer la tête en arrière, sinon elle couvre les mains.
