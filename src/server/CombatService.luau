@@ -558,8 +558,9 @@ local function announceStrike(
 	end
 	local x, y = target.position()
 	local dx, dy = EffectEvents.contact(if effect then effect.shape else nil, x, y, target.character.hurtbox, side)
-	local strength = EffectEvents.strikeStrength(math.sqrt(vx * vx + vy * vy))
-	local angle = if blocked then (if side > 0 then 0 else math.pi) else math.atan2(vy, vx)
+	local stage = currentStage
+	local grounded = stage ~= nil and Ledge.isGrounded(stage, x, y, target.character.movement)
+	local angle, strength = EffectEvents.strikeAim(vx, vy, side, blocked, grounded)
 	EffectsService.strike(if effect then effect.predictedBy else nil, model, dx, dy, angle, strength, blocked)
 end
 

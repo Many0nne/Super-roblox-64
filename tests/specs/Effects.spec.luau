@@ -28,7 +28,7 @@ return function(T, Loader)
 				tick += 1
 				local previous = state
 				state = Fighter.step(state, step.input, NOVICE, STAGE)
-				for _, event in EffectEvents.motion(previous, state) do
+				for _, event in EffectEvents.motion(previous, state, NOVICE.movement) do
 					event.tick = tick
 					table.insert(events, event)
 				end
@@ -55,6 +55,25 @@ return function(T, Loader)
 	T.it("la marche ne fait pas de poussière", function()
 		T.expectEqual(summary(play({ { input = WALK, ticks = 40 }, { input = NEUTRAL, ticks = 30 } })), "")
 	end)
+
+	T.it("se recevoir en pleine course ne refait pas un départ", function()
+		local runJump = { moveX = 1, run = true, jump = true, down = false }
+		local events =
+			play({ { input = RIGHT, ticks = 20 }, { input = runJump, ticks = 5 }, { input = RIGHT, ticks = 80 } })
+		T.expectEqual(summary(events), "RunStart+ Land+")
+	end)
+
+	T.it(
+		"l'éclat suit l'éjection réelle : rebond au sol, petit coup et coup bloqué à l'opposé de l'attaquant",
+		function()
+			local aim = EffectEvents.strikeAim
+			T.expect((aim(5, -40, 1, false, true)) > 0)
+			T.expect((aim(5, -40, 1, false, false)) < 0)
+			T.expectNear((aim(0, 0, -1, false, true)), math.pi)
+			T.expectNear((aim(0, 0, 1, false, true)), 0)
+			T.expectNear((aim(30, 30, -1, true, true)), math.pi)
+		end
+	)
 
 	T.it("lâcher la course donne un seul freinage, vers l'avant", function()
 		T.expectEqual(

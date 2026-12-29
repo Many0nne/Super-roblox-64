@@ -4,6 +4,8 @@
 -- Voir docs/effects.md.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local EffectsConfig = require(ReplicatedStorage.Shared.EffectsConfig)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
@@ -54,7 +56,11 @@ end
 
 -- Cette méthode permet de déduire les effets de déplacement d'un tick lorsque l'état d'avant et d'après sont connus :
 -- départ de course, freinage, demi-tour, réception, saut en l'air. Rien pendant un arrêt sur image.
-function EffectEvents.motion(previous: Fighter.State, current: Fighter.State): { Motion }
+function EffectEvents.motion(
+	previous: Fighter.State,
+	current: Fighter.State,
+	stats: CharacterTypes.MovementStats
+): { Motion }
 	local events: { Motion } = {}
 	if current.hitlag > 0 then
 		return events
@@ -76,12 +82,13 @@ function EffectEvents.motion(previous: Fighter.State, current: Fighter.State): {
 		local strength = ratio(-before.vy, EffectsConfig.LAND_MIN_SPEED, EffectsConfig.LAND_MAX_SPEED)
 		add(Kinds.Land, after.vx, strength)
 	end
-	-- Départ de course : premier tick du départ instantané, ou entrée en course d'un personnage qui accélère
+	-- Départ de course : premier tick du départ instantané, ou entrée en course d'un personnage qui n'en a pas. Se
+	-- recevoir en pleine course n'est pas un départ
 	local dashes = after.dash == 1 and before.dash ~= 1
 	local accelerates = current.name == States.Run
 		and (previous.name == States.Idle or previous.name == States.Walk or previous.name == States.Land)
-		and after.dash == 0
-		and before.dash == 0
+		and stats.dashSpeed == 0
+		and math.abs(before.vx) <= stats.walkSpeed
 	if after.grounded and (dashes or accelerates) then
 		add(Kinds.RunStart, after.facing, 1)
 	end
@@ -101,6 +108,23 @@ function EffectEvents.strikeStrength(speed: number): number
 	return ratio(speed, EffectsConfig.STRIKE_MIN_SPEED, EffectsConfig.STRIKE_MAX_SPEED)
 end
 
+-- Cette méthode permet d'orienter l'éclat d'un coup (angle en radians, force) lorsque l'éjection est connue : dans
+-- son sens (rebond compris si la cible est au sol), ou à l'opposé de l'attaquant s'il est bloqué ou n'éjecte pas.
+function EffectEvents.strikeAim(
+	vx: number,
+	vy: number,
+	side: number,
+	blocked: boolean,
+	grounded: boolean
+): (number, number)
+	if grounded and vy < 0 and not blocked then
+		vy = -vy * CombatConfig.GROUND_REFLECT
+	end
+	local speed = math.sqrt(vx * vx + vy * vy)
+	local away = if side > 0 then 0 else math.pi
+	return if blocked or speed == 0 then away else math.atan2(vy, vx), EffectEvents.strikeStrength(speed)
+end
+
 -- Cette méthode permet de calculer la force d'une traînée (0 à 1) lorsqu'un combattant éjecté vole à `speed` ; nil
 -- s'il ne va pas assez vite pour en laisser une.
 function EffectEvents.trailStrength(speed: number): number?
@@ -110,9 +134,8 @@ function EffectEvents.trailStrength(speed: number): number?
 	return ratio(speed, EffectsConfig.TRAIL_MIN_SPEED, EffectsConfig.TRAIL_MAX_SPEED)
 end
 
--- Cette méthode permet de trouver où un coup touche une cible, par rapport à ses pieds, lorsqu'on place l'éclat : le
--- milieu du recouvrement entre la zone du coup et sa boîte. Sans zone connue (`shape` nil : projection, explosion),
--- le bord de la boîte tourné vers l'attaquant (`side` : côté de la cible par rapport à lui).
+-- Cette méthode permet de trouver où un coup touche, par rapport aux pieds de la cible, lorsqu'on place l'éclat : milieu
+-- du recouvrement zone et boîte, ou sans zone (`shape` nil) bord tourné vers l'attaquant (`side` : côté de la cible).
 function EffectEvents.contact(
 	shape: Hitboxes.Shape?,
 	x: number,
@@ -149,9 +172,8 @@ local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and math.abs(value) < math.huge
 end
 
--- Cette méthode permet de contrôler un effet de déplacement annoncé par un client lorsque le serveur va le relayer :
--- types, sorte connue, distance au combattant vu par le serveur (`fromX`, `fromY` : ses pieds). Retourne l'effet
--- remis en forme, ou nil.
+-- Cette méthode permet de contrôler un effet annoncé par un client lorsque le serveur va le relayer (types, sorte,
+-- distance aux pieds du combattant, `fromX` et `fromY`) ; retourne l'effet remis en forme, ou nil.
 function EffectEvents.checkMotion(
 	kind: unknown,
 	x: unknown,

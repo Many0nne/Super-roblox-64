@@ -19,6 +19,7 @@ local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local Hitboxes = require(Shared.Combat.Hitboxes)
 local Knockback = require(Shared.Combat.Knockback)
+local Ledge = require(Shared.Combat.Ledge)
 local MovementConfig = require(Shared.MovementConfig)
 local ShieldConfig = require(Shared.ShieldConfig)
 local StageTypes = require(Shared.Stages.Types)
@@ -195,18 +196,27 @@ local function percentOf(model: Model): number
 	return if typeof(percent) == "number" then percent else 0
 end
 
+-- Cette méthode permet de retrouver le personnage d'un modèle de combattant lorsqu'un effet dépend de ses stats.
+local function characterOf(model: Model): CharacterTypes.Character
+	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
+	return (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
+end
+
 -- Cette méthode permet d'afficher l'éclat d'un coup du joueur local au tick même où il touche, sans attendre le
--- serveur : l'arrêt sur image, lui aussi immédiat, est ainsi accompagné dès sa première image. La force est calculée
--- comme le fera le serveur, d'après ce que ce client sait de la cible (pourcentage, bouclier levé).
-local function predictStrike(state: Fighter.State, character: CharacterTypes.Character, strike: Fighter.Strike)
+-- serveur : force et sens sont calculés comme il le fera, d'après ce que ce client sait de la cible.
+local function predictStrike(
+	stage: StageTypes.Stage,
+	state: Fighter.State,
+	character: CharacterTypes.Character,
+	strike: Fighter.Strike
+)
 	local model = strike.id :: Model
 	local move = if state.moveId then character.moves[state.moveId] else nil
 	local x, y = feetOf(model)
 	if not move or not x or not y then
 		return
 	end
-	local id = model:GetAttribute(CombatConfig.CHARACTER_ATTRIBUTE)
-	local target = (if typeof(id) == "string" then Characters[id] else nil) or Characters[GameConfig.DEFAULT_CHARACTER]
+	local target = characterOf(model)
 	local body = state.body
 	local side = if x > body.x then 1 elseif x < body.x then -1 else body.facing
 	local shape = Hitboxes.place(move.hitboxes[strike.hitbox], body.x, body.y, body.facing)
@@ -214,10 +224,10 @@ local function predictStrike(state: Fighter.State, character: CharacterTypes.Cha
 	local percent = Knockback.percentAfter(percentOf(model), strike.hit)
 	local launch =
 		Knockback.launch(strike.hit, percent, target.movement.weight, body.facing, side, CombatTuning.current())
-	local speed = math.sqrt(launch.vx * launch.vx + launch.vy * launch.vy)
 	local blocked = ShieldDisplay.remoteStatus(model, os.clock()) == ShieldConfig.KIND_UP
-	local angle = if blocked then (if side > 0 then 0 else math.pi) else math.atan2(launch.vy, launch.vx)
-	playStrike(model, dx, dy, angle, EffectEvents.strikeStrength(speed), blocked)
+	local grounded = Ledge.isGrounded(stage, x, y, target.movement)
+	local angle, strength = EffectEvents.strikeAim(launch.vx, launch.vy, side, blocked, grounded)
+	playStrike(model, dx, dy, angle, strength, blocked)
 end
 
 -- Cette méthode permet de jouer la perte d'une vie lorsque le serveur l'annonce : le combattant est sorti hors champ,
@@ -317,12 +327,14 @@ function EffectsController.start(stage: StageTypes.Stage)
 		drawTrails(now, dt)
 		draw(now)
 	end)
-	CombatController.onStrike(predictStrike)
+	CombatController.onStrike(function(state, character, strike)
+		predictStrike(stage, state, character, strike)
+	end)
 
 	local remote = ReplicatedStorage:WaitForChild(EffectsConfig.REMOTE) :: RemoteEvent
 	local motionRemote = ReplicatedStorage:WaitForChild(EffectsConfig.MOTION_REMOTE) :: UnreliableRemoteEvent
-	MovementController.onFighterTick(function(previous: Fighter.State, current: Fighter.State)
-		for _, motion in EffectEvents.motion(previous, current) do
+	MovementController.onFighterTick(function(previous: Fighter.State, current: Fighter.State, model: Model)
+		for _, motion in EffectEvents.motion(previous, current, characterOf(model).movement) do
 			playMotion(motion)
 			motionRemote:FireServer(motion.kind, motion.x, motion.y, motion.direction, motion.strength)
 		end

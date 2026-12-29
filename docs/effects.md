@@ -85,4 +85,5 @@ est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie, 128 avec 8 
   survivants ; un effet fixe dans le décor sort de l'écran en 0,1 s. Les blocs suivent le cadre
   (`EffectMotion.reframe`) et passent **devant** la face avant du stage, qui cacherait une chute par le bas.
 - **Ordre des ticks :** `RunStart` se lit sur `body.dash == 1`, pas sur l'entrée dans `Run` : un départ pendant
-  l'atterrissage garde l'état `Land`, et un demi-tour repart sans repasser par `Idle`.
+  l'atterrissage garde l'état `Land`, et un demi-tour repart sans repasser par `Idle`. Se recevoir en
+  pleine course passe aussi de `Land` à `Run` sans être un départ (faux nuage corrigé à la revue).

@@ -425,7 +425,7 @@ function TestDummy.start(stage: Types.Stage)
 			end
 			announceShield()
 			-- Poussière de ses déplacements : la même règle que pour un joueur, annoncée à tous les clients
-			for _, motion in EffectEvents.motion(previous, state) do
+			for _, motion in EffectEvents.motion(previous, state, character.movement) do
 				EffectsService.motion(motion)
 			end
 			local outside = StageGeometry.isOutsideBlastZone(stage, state.body.x, state.body.y)
