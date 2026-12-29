@@ -19,6 +19,7 @@ local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
 local CombatService = require(script.Parent.CombatService)
+local EffectsService = require(script.Parent.EffectsService)
 local MatchService = require(script.Parent.MatchService)
 
 local FighterSpawner = {}
@@ -214,6 +215,10 @@ local function knockOut(player: Player, stage: Types.Stage)
 	local character = player.Character
 	if character then
 		CollectionService:RemoveTag(character, GameConfig.FIGHTER_TAG)
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			EffectsService.knockOut(root.Position.X, root.Position.Y, slotColor(slots[player] or 1))
+		end
 	end
 	local respawns = MatchService.knockOut(combatantId(player))
 	task.delay(GameConfig.RESPAWN_DELAY, function()
@@ -257,6 +262,7 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	dressRig(character, appearance, slotColor(slot))
 	prepareRig(character, humanoid, root)
 	placeOnSpawn(character, humanoid, root, stage.spawnPoints[slot])
+	character:SetAttribute(CombatConfig.COMBATANT_ATTRIBUTE, combatantId(player))
 	if shielded then
 		CombatService.shield(character)
 	end

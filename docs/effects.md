@@ -1,0 +1,88 @@
+# Effets visuels
+
+Poussière des déplacements (issue #58), éclats des coups, traînée des éjections et perte de vie (issue #68) : style,
+architecture, déclenchement, réseau, réglages, vérification et pièges. Effets fabriqués pour ce jeu : des pièces de
+Roblox, aucune texture, aucun effet repris d'ailleurs.
+
+## Style
+
+Tout est fait de **blocs**, comme les personnages : ils jaillissent, s'écartent et rétrécissent jusqu'à rien (jamais de
+fondu en transparence).
+
+| Effet | Quand | Ce qu'on voit | Durée |
+|---|---|---|---|
+| `RunStart` | Premier tick du départ de course | Paquet crème chassé derrière le pied, plus quelques miettes | 0,24 à 0,40 s |
+| `Brake` | Course relâchée | Poussière poussée devant le pied | 0,22 à 0,36 s |
+| `Turn` | Demi-tour en course | Comme le freinage, plus fourni ; le départ qui suit (~0,12 s après) ajoute son paquet au même endroit | 0,24 à 0,42 s |
+| `Land` | Réception, rebond d'une éjection | Une gerbe de chaque côté, selon la vitesse de chute | 0,20 à 0,34 s |
+| `AirJump` | Saut en l'air | Une dalle claire apparaît sous les pieds et casse en deux | 0,25 à 0,36 s |
+| `Strike` | Coup porté, projection, petit coup | Étoile de lames, losange blanc au point touché, débris dans le sens de l'éjection ; jaune puis orange et rouge, avec un cadre qui s'ouvre, à partir de la force 0,5 | 0,13 à 0,50 s |
+| `Block` | Coup bloqué | Cadre **carré bleu** qui s'ouvre, sans étoile, éclats renvoyés vers l'attaquant | 0,10 à 0,32 s |
+| `Trail` | Éjecté à plus de 42 studs/s | Une bouffée tous les 2 studs, avec des braises dès la force 0,5 | 0,16 à 0,54 s |
+| `KnockOut` | Sortie des limites | Le combattant éclate en blocs **à sa couleur**, du bord de l'écran vers l'intérieur | 0,26 à 1,15 s |
+
+Repères tirés des planches de référence (`references/mario-ref`, moment, durée et taille seulement) : le nuage est
+presque plein dès la première image, reste où il est né, dure 5 à 6 images à 30 images/s, monte à 35 à 50 % de la
+hauteur du personnage et s'étale sur près d'une hauteur.
+
+L'étoile est **derrière** les combattants (z = -1,8) : leurs silhouettes restent lisibles pendant l'arrêt sur image.
+Une explosion (fusée, bombe) a déjà son effet (`Client.SpecialDisplay`) : elle n'ajoute que `Block` si elle est bloquée.
+
+## Architecture
+
+| Module | Rôle |
+|---|---|
+| `Shared.EffectsConfig` | Tous les réglages : couches de chaque effet (`RECIPES`), seuils, réseau, plafond de blocs, styles |
+| `Shared.EffectEvents` | Pur : effets de déplacement déduits de deux états de la simulation, force et point d'un coup, contrôle et débit des annonces |
+| `Shared.EffectMotion` | Pur : tirage des blocs d'un effet, puis position, rotation et taille à un âge donné |
+| `Client.EffectsController` | Réserve de pièces, dessin à chaque image, traînées, branchement sur la simulation locale et sur le réseau |
+| `Server.EffectsService` | Annonce coups et pertes de vie, contrôle et relaie les effets de déplacement |
+
+La simulation ne sait rien des effets : `EffectEvents.motion(précédent, suivant)` compare deux états. Un effet se
+règle en données : une couche = un lot de blocs (nombre, taille, angle, vitesse, durée, couleurs), les champs `…Gain`
+s'ajoutant à force 1. Une force va de 0 à 1 : vitesse d'éjection de 15 à 105 studs/s pour un coup (Direct à 0 % :
+0 ; Frappe lourde à 100 % : 0,77), vitesse de chute de 20 à 55 studs/s pour une réception.
+
+**Nombre borné :** `MAX_PARTS` (240) pièces au plus, créées à la demande puis réutilisées ; au-delà, le plus ancien bloc
+est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie, 128 avec 8 réceptions superposées.
+
+## Qui voit quoi
+
+`MoveState` n'est pas répliqué (`docs/movement.md`) : les autres clients ne peuvent pas déduire la poussière d'un joueur.
+
+| Effet | Client concerné | Autres clients |
+|---|---|---|
+| Déplacement d'un joueur | Tout de suite, d'après sa simulation | Annoncé au serveur (`MotionEffects`, `UnreliableRemoteEvent`), qui contrôle et relaie |
+| Déplacement du mannequin | | Même fonction, appelée par le serveur qui le simule |
+| Coup d'un joueur | L'attaquant : au tick où il touche, sans attendre le serveur (force estimée avec le pourcentage publié, bouclier d'après son annonce) | Annoncé par le serveur (`Effects`, `RemoteEvent`) quand il valide le coup |
+| Coup du mannequin, projection, petit coup, perte de vie | | Annoncé par le serveur à tous |
+| Traînée | D'après sa simulation | Chaque client la déduit de `CombatStun` et du trajet affiché |
+
+- Le serveur refuse une annonce mal formée, à plus de 25 studs du combattant, ou au-delà de 12 par seconde (réserve
+  de 8). Un message perdu ne se rattrape pas : c'est voulu.
+- Limite : comme l'arrêt sur image, l'éclat de l'attaquant s'affiche même si le serveur refuse ensuite le coup.
+- `CombatantId` (attribut du modèle, écrit par le serveur) donne l'entrée du combattant dans `MatchState`.
+
+## Vérifier en jeu
+
+- Un effet dure moins d'une demi-seconde : une capture tombe à côté. Filmer (`video_capture`), puis en tirer une
+  planche avec `ffmpeg` (`fps=30,crop=…,tile=4x3`).
+- Pour régler une forme : cloner `EffectsConfig` et `EffectMotion` dans un dossier temporaire en mode Edit et poser les
+  blocs de `EffectMotion.build` / `sample` à quelques âges fixes, à côté d'une silhouette. Le clone évite le cache de
+  `require`. Tout supprimer ensuite.
+- À plusieurs joueurs : `StudioTestService:ExecuteMultiplayerTestAsync(2, …)` depuis `execute_luau` (Edit), avec un
+  Script et un LocalScript temporaires. Fait le 2026-12-29 : poussière, coup et coup bloqué de Player1 reçus par
+  Player2 et pas renvoyés à Player1 ; annonce à 60 studs refusée ; 50 annonces d'un coup ramenées à 8.
+- Styles de poussière à comparer (`EffectsConfig.STYLES`) : touche `N`, attribut `EffectsStyle` de `Workspace` côté
+  client. Une fois le choix fait, ne garder que lui.
+
+## Pièges
+
+- **Néon et halo :** la scène a un `Bloom`. Au-dessus de ~165 par canal, un bloc en néon rayonne et se lit comme une
+  étincelle ; en dessous, c'est un aplat qui ignore l'ombre. La poussière est donc en néon **assombri**. En
+  `SmoothPlastic`, elle prend le gris-bleu du sol et disparaît.
+- **Perte de vie accrochée à l'écran :** le combattant est hors champ, et la caméra se resserre aussitôt sur les
+  survivants ; un effet fixe dans le décor sort de l'écran en 0,1 s. Les blocs suivent le cadre
+  (`EffectMotion.reframe`) et passent **devant** la face avant du stage, qui cacherait une chute par le bas.
+- **Ordre des ticks :** `RunStart` se lit sur `body.dash == 1`, pas sur l'entrée dans `Run` : un départ pendant
+  l'atterrissage garde l'état `Land`, et un demi-tour repart sans repasser par `Idle`.

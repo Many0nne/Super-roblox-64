@@ -152,6 +152,8 @@ local CombatConfig = {
 	-- charge d'un smash, réécrit sans suffixe quand le coup part) et étourdissement en cours ("numéro:ticks"), pour
 	-- que chaque client joue les poses des autres combattants
 	CHARACTER_ATTRIBUTE = "CharacterId",
+	-- Écrit par le serveur aussi : identifiant du combattant, nom de son entrée dans l'état de la partie
+	COMBATANT_ATTRIBUTE = "CombatantId",
 	MOVE_ATTRIBUTE = "CombatMove",
 	MOVE_CHARGE_SUFFIX = "Charge",
 	STUN_ATTRIBUTE = "CombatStun",

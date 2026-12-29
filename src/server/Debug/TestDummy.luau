@@ -13,6 +13,7 @@ local Characters = require(ReplicatedStorage.Shared.Characters)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local CombatTuning = require(ReplicatedStorage.Shared.CombatTuning)
 local DebugConfig = require(ReplicatedStorage.Shared.DebugConfig)
+local EffectEvents = require(ReplicatedStorage.Shared.EffectEvents)
 local EjectionMeter = require(ReplicatedStorage.Shared.Combat.EjectionMeter)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
@@ -24,6 +25,7 @@ local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
 local CombatService = require(script.Parent.Parent.CombatService)
+local EffectsService = require(script.Parent.Parent.EffectsService)
 local MatchService = require(script.Parent.Parent.MatchService)
 
 local TestDummy = {}
@@ -129,6 +131,7 @@ function TestDummy.start(stage: Types.Stage)
 	model:SetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE, "")
 	model:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, ROOT_HEIGHT)
 	model:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, character.id)
+	model:SetAttribute(CombatConfig.COMBATANT_ATTRIBUTE, COMBATANT_ID)
 
 	-- Cette méthode permet de savoir si le mannequin est demandé en jeu par son attribut.
 	local function isEnabled(): boolean
@@ -182,6 +185,7 @@ function TestDummy.start(stage: Types.Stage)
 		end
 		down = true
 		refreshPresence()
+		EffectsService.knockOut(state.body.x, state.body.y + ROOT_HEIGHT, BODY_COLOR)
 		local respawns = MatchService.knockOut(COMBATANT_ID)
 		task.delay(GameConfig.RESPAWN_DELAY, function()
 			if respawns then
@@ -420,6 +424,10 @@ function TestDummy.start(stage: Types.Stage)
 				CombatService.ledge(combatant, kind, platform, side)
 			end
 			announceShield()
+			-- Poussière de ses déplacements : la même règle que pour un joueur, annoncée à tous les clients
+			for _, motion in EffectEvents.motion(previous, state) do
+				EffectsService.motion(motion)
+			end
 			local outside = StageGeometry.isOutsideBlastZone(stage, state.body.x, state.body.y)
 			local record = EjectionMeter.push(meter, state, outside)
 			if record then

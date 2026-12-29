@@ -20,6 +20,7 @@ local CombatTuning = require(ReplicatedStorage.Shared.CombatTuning)
 local DebugConfig = require(ReplicatedStorage.Shared.DebugConfig)
 local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local EffectEvents = require(ReplicatedStorage.Shared.EffectEvents)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
 local Explosion = require(ReplicatedStorage.Shared.Combat.Explosion)
@@ -37,6 +38,7 @@ local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
+local EffectsService = require(script.Parent.EffectsService)
 local MatchService = require(script.Parent.MatchService)
 
 local CombatService = {}
@@ -536,6 +538,31 @@ local function onCharge(player: Player, attacker: Combatant, announced: unknown)
 	announce(model, CombatConfig.MOVE_ATTRIBUTE, attack.moveId)
 end
 
+-- Éclat d'un coup : client qui l'a déjà affiché (l'attaquant), zone du coup placée dans le plan, et `quiet` pour un
+-- coup qui a son propre effet (explosion) : seul son blocage par un bouclier se montre alors
+type StrikeEffect = { predictedBy: Player?, shape: Hitboxes.Shape?, quiet: boolean? }
+
+-- Cette méthode permet d'annoncer l'éclat d'un coup aux clients lorsque le serveur vient de l'appliquer : au point
+-- touché, dans le sens de l'éjection (`vx`, `vy`), d'autant plus fort qu'elle est rapide.
+local function announceStrike(
+	target: Combatant,
+	model: Model,
+	side: number,
+	vx: number,
+	vy: number,
+	blocked: boolean,
+	effect: StrikeEffect?
+)
+	if effect and effect.quiet and not blocked then
+		return
+	end
+	local x, y = target.position()
+	local dx, dy = EffectEvents.contact(if effect then effect.shape else nil, x, y, target.character.hurtbox, side)
+	local strength = EffectEvents.strikeStrength(math.sqrt(vx * vx + vy * vy))
+	local angle = if blocked then (if side > 0 then 0 else math.pi) else math.atan2(vy, vx)
+	EffectsService.strike(if effect then effect.predictedBy else nil, model, dx, dy, angle, strength, blocked)
+end
+
 -- Résultat d'un coup appliqué par le serveur
 local Outcomes = table.freeze({
 	Hit = "hit",
@@ -545,14 +572,16 @@ local Outcomes = table.freeze({
 -- Cette méthode permet d'appliquer à une cible un coup déjà jugé plausible (coup d'un joueur, explosion, coup du
 -- mannequin) lorsque le serveur le résout : bouclier levé (coup bloqué), sinon dégâts et éjection. `facing` : regard
 -- de l'attaquant (ou du lanceur) ; `fromX` : position d'où part le coup (centre d'une explosion), qui décide du côté
--- de la cible ; `label` : ce qu'écrit la sonde. Retourne le résultat et l'arrêt sur image subi par l'attaquant.
+-- de la cible ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. Retourne le résultat et l'arrêt sur image subi
+-- par l'attaquant.
 local function applyStrike(
 	target: Combatant,
 	model: Model,
 	hit: Types.Hit,
 	facing: number,
 	fromX: number,
-	label: string
+	label: string,
+	effect: StrikeEffect?
 ): (string, number)
 	local tuning = CombatTuning.current()
 	local targetX = target.position()
@@ -590,6 +619,10 @@ local function applyStrike(
 				if block.broken then ", bouclier cassé" else string.format(", figé %d ticks", block.stun)
 			)
 		)
+		-- Force de l'éclat : l'éjection qu'aurait donnée le coup sans le bouclier
+		local percent = Knockback.percentAfter(MatchService.percent(target.id), hit)
+		local averted = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning)
+		announceStrike(target, model, side, averted.vx, averted.vy, true, effect)
 		target.block(block)
 		return Outcomes.Blocked, block.hitlag
 	end
@@ -622,6 +655,7 @@ local function applyStrike(
 	releaseLedge(target.id)
 	ledgeGrabs[target.id] = nil
 	pruneThrown(target.id, nowTicks(), true)
+	announceStrike(target, model, side, launch.vx, launch.vy, false, effect)
 	target.launch(launch, described)
 	return Outcomes.Hit, launch.hitlag
 end
@@ -699,7 +733,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	if attack.charge then
 		label ..= string.format(" (charge %d ticks, dégâts %.1f)", attack.charge, hit.damage)
 	end
-	local _, hitlag = applyStrike(target, model, hit, attack.facing, attackerX, label)
+	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
+	local effect = { predictedBy = player, shape = shape }
+	local _, hitlag = applyStrike(target, model, hit, attack.facing, attackerX, label, effect)
 	attack.hitlag += hitlag
 end
 
@@ -795,14 +831,14 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 		elseif not Explosion.touches(point.x, point.y, explosion.radius, rect, CombatConfig.RANGE_TOLERANCE) then
 			probe(string.format("%s sur %s refusée : %s", label, target.name, HitValidation.Reasons.OutOfRange))
 		else
-			applyStrike(target, model, explosion.hit, object.facing, point.x, label)
+			applyStrike(target, model, explosion.hit, object.facing, point.x, label, { quiet = true })
 		end
 	end
 	if explosion.hurtsOwner and attackerModel and not attackerModel:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
 		local x, y = attacker.position()
 		local rect = Hitboxes.hurtRect(x, y, attacker.character.hurtbox)
 		if not isIntangible(attacker, now) and Explosion.touches(point.x, point.y, explosion.radius, rect) then
-			applyStrike(attacker, attackerModel, explosion.hit, object.facing, point.x, label)
+			applyStrike(attacker, attackerModel, explosion.hit, object.facing, point.x, label, { quiet = true })
 		end
 	end
 end
@@ -980,6 +1016,10 @@ local function onPummel(attacker: Combatant)
 		local before = MatchService.percent(target.id)
 		local percent = math.min(before + pummel.damage, CombatConfig.MAX_PERCENT)
 		MatchService.setPercent(target.id, percent)
+		local model = target.model()
+		if model then
+			announceStrike(target, model, hold.facing, 0, 0, false, nil)
+		end
 		probe(
 			string.format("petit coup de %s sur %s : %.1f %% -> %.1f %%", attacker.name, target.name, before, percent)
 		)
@@ -1049,6 +1089,10 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
 	lastAirDodge[target.id] = nil
 	ledgeGrabs[target.id] = nil
+	local model = target.model()
+	if model then
+		announceStrike(target, model, side, launch.vx, launch.vy, false, nil)
+	end
 	target.launch(launch, label)
 end
 
