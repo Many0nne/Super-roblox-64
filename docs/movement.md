@@ -133,6 +133,9 @@ arrière était impossible, et le coup aérien arrière tenait à une fenêtre d
 - **Changent encore le regard, parce que ce sont des actions :** un spécial neutre ou haut lancé avec une direction de côté
   (au sol comme en l'air), un coup au sol vers la direction tenue, la fin d'une roulade, l'accroche au rebord (tourné vers le
   stage), être saisi (tourné vers son teneur).
+- **Mesuré en jeu** (clavier simulé, 2026-12-29) : arrière 20 ms avant ou après saut, saut arrière dans les deux cas, regard
+  constant jusqu'au sol, double saut arrière et Ruade compris ; course puis demi-tour et saut : saut avant. Manette : testée
+  dans la simulation seulement.
 - **Limite visible :** quand arrière est pressé avant saut, le demi-tour s'affiche pendant ces 1 à 4 images, puis s'annule.
   Le cacher demanderait de retarder tous les demi-tours.
 
