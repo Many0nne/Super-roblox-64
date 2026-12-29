@@ -22,6 +22,10 @@ class Canvas:
     def __init__(self, part, base, layers=LAYERS):
         self.part, self.base, self.layers = part, base, layers
 
+    # Cette méthode permet de continuer la même pièce sur d'autres feuilles (tête, mains par-dessus le corps).
+    def over(self, layers):
+        return Canvas(self.part, self.base, layers)
+
     # Cette méthode permet de placer des points du dessin dans le repère de la pièce.
     def at(self, points):
         return [(self.base[0] + u, self.base[1] + v) for u, v in points]
@@ -279,23 +283,35 @@ def speed(c):
 
 # --- Spéciaux ---------------------------------------------------------------------------------------------------------------
 
-# Cette méthode permet de dessiner le boîtier au gros bouton rouge (origine : le dessous, dans la paume). `high` : ce qui dépasse
-# du bouton, presque rien quand il est enfoncé.
-def button(c, high):
-    dome = [(0.52 * math.cos(math.pi * k / 10), 0.74 + high * math.sin(math.pi * k / 10)) for k in range(11)]
-    c.shape(dome, "red", line=0.10)
-    c.shape(rounded(0, 0.70, 1.30, 0.22, 0.08, 2), "paper", ink="mark", fill="core", line=0.09)
-    c.shape(rounded(0, 0.32, 1.56, 0.64, 0.10, 2))
-    for u in (-0.56, 0.56):
-        c.plate(disc((u, 0.32), 0.06, 8), "mark", "ink")
-    c.plate(rounded(0, 0.30, 0.62, 0.10, 0.04, 1), "mark", "ink")
+# Bout de la mèche de la bombe, dans son dessin
+FUSE = (-0.14, 1.00)
+
+
+# Cette méthode permet de dessiner la bombe, pointe vers l'avant : ogive, bande, ailettes, et sa mèche, allumée si `lit`.
+def bomb(c, lit=False):
+    c.stroke([(0.06, 0.30), (0.10, 0.60), (-0.12, 0.76), FUSE], 0.13, "ink")
+    c.shape([(-0.62, 0.20), (-1.04, 0.46), (-1.16, 0.46), (-1.00, 0.0), (-1.16, -0.46), (-1.04, -0.46), (-0.62, -0.20)], line=0.09)
+    c.mass(rounded(-1.08, 0, 0.16, 1.00, 0.05, 1), ink="mark")
+    c.shape(smooth([(-0.74, 0.16), (-0.40, 0.34), (0.10, 0.41), (0.56, 0.35), (0.90, 0.16), (1.00, 0.0), (0.90, -0.16), (0.56, -0.35), (0.10, -0.41), (-0.40, -0.34), (-0.74, -0.16)], closed=True, per=3), ink="core", fill="over", line=0.10)
+    c.plate(smooth([(0.60, 0.29), (0.84, 0.17), (0.94, 0.0), (0.84, -0.17), (0.60, -0.29), (0.66, 0.0)], closed=True, per=2), "top", "ink")
+    c.plate([(-0.24, 0.33), (-0.10, 0.35), (-0.10, -0.35), (-0.24, -0.33)], "top", "ink")
+    c.stroke([(0.06, 0.20), (0.36, 0.20)], 0.06, "top", per=1)
+    if lit:
+        spark(c, *FUSE)
+
+
+# Cette méthode permet de dessiner l'étincelle de la mèche, une étoile jaune et orange.
+def spark(c, u=0.0, v=0.0):
+    star = [(u + r * math.cos(math.pi * k / 7), v + r * math.sin(math.pi * k / 7)) for k in range(14) for r in (0.38 if k % 2 == 0 else 0.17,)]
+    c.shape(star, "orange", ink="mark", fill="core", line=0.08)
+    c.plate(disc((u, v), 0.13, 8), "over", "yellow")
 
 
 # Halo doré, un simple disque derrière la tête (origine : son centre).
 def halo(c):
-    c.shape(disc((0, 0), 1.72, 28), "gold", line=0.10)
-    c.plate(disc((0, 0), 1.44, 26), "mark", "ink")
-    c.plate(disc((0, 0), 1.38, 26), "core", "gold")
+    c.shape(disc((0, 0), 1.72, 44), "gold", line=0.10)
+    c.plate(disc((0, 0), 1.44, 44), "mark", "ink")
+    c.plate(disc((0, 0), 1.38, 44), "core", "gold")
 
 
 # Bras croisés, vus de profil : deux avant-bras l'un sur l'autre en travers de la poitrine, une main qui dépasse de chaque côté
@@ -383,8 +399,6 @@ DRAWN = {
     "Cake": cake,
     "Coal": coal,
     "Speed": speed,
-    "Button": lambda c: button(c, 0.46),
-    "ButtonDown": lambda c: button(c, 0.10),
     "Halo": halo,
     "Folded": folded,
     "FlickReady": lambda c: giant_hand(c, False),

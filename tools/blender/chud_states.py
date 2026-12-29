@@ -4,7 +4,8 @@
 import math
 
 from chud_attacks import MOVES, RIGHT, strike
-from chud_props import BENT_TIP, TAUT, TIP
+from chud_front import EMBER, LIPS
+from chud_props import BENT_TIP, FUSE, TAUT, TIP
 from chud_rig import FALLING, FEET, STANCE, but, fist, grip, hands, show, spun
 
 
@@ -22,27 +23,44 @@ def fishing(pose, rod, line, turn, swing=0, which=RIGHT):
 
 # --- Spéciaux ---------------------------------------------------------------------------------------------------------------
 
-# Truth Nuke : le boîtier sur la paume, le poing levé, puis le poing écrase le bouton ; il regarde partir la bombe
-NUKE_BODY = {**FEET, "pf": -0.10, "pz": 1.26, "plean": 4, "clean": 10, "hnod": 6, "rf_f": -0.50, "lf_f": 0.46}
-NUKE_WIND = grip(hands(but(NUKE_BODY, plean=-6, clean=-14, hnod=8), ra=(-1.12, 3.62), la=(1.10, 1.44), back=("ra",)), Button=(0, (0, 0.0), ("Left",)))
-NUKE_HIT = grip(hands(but(NUKE_BODY, pz=1.10, pf=-0.20, plean=14, clean=26, hnod=4), ra=(1.36, 1.98), la=(1.30, 0.94)), ButtonDown=(0, (0, 0.0), ("Left",)))
-NUKE_AWAY = grip(hands(but(NUKE_BODY, plean=0, clean=2, hnod=-14, ra_sw=-14, ra_el=20), la=(0.98, 1.30)), ButtonDown=(-12, (0, 0.0), ("Left",)))
-NUKE = strike("SpecialNeutral", NUKE_WIND, NUKE_HIT, 10, (10, NUKE_AWAY))
+# Cette méthode permet de poser un dessin de face : corps entier, tête (avance et hauteur du menton, bascule) et ce qui
+# l'accompagne. Le profil est entièrement remplacé ; sa pose ne sert plus qu'à tenir le squelette.
+def facing(body, face, chin, tilt=0, base=(0.0, 0.0, 0), **others):
+    return show(STANCE, **{body: base, face: (*chin, tilt)}, **others)
 
 
-# Chuddha : en tailleur, mains sur les genoux, halo derrière la tête. `rise` : hauteur, `nod` : tête, `spread` : mains.
-def lotus(rise, nod, spread=0.0, glow=True):
-    pose = {
-        **FEET, "pf": -0.18, "pz": 1.30 + rise, "plean": 0, "clean": 2, "hnod": nod,
-        "rf_y": 0.62, "rf_z": 1.24 + rise, "rf_p": 4, "lf_y": 0.30, "lf_z": 1.26 + rise, "lf_p": 4,
-    }
-    pose = hands(pose, ra=(0.74 + spread, 1.66 + rise + spread), la=(0.50 + spread, 1.70 + rise + spread))
-    return show(pose, Halo=(0.10, 4.36 + rise, 0)) if glow else pose
+# Cette méthode permet de placer un point du dessin d'une tête (braise, lèvres) quand le menton est en `chin`, basculée de `tilt`.
+def on_face(point, chin, tilt=0):
+    c, s = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+    return chin[0] + point[0] * c - point[1] * s, chin[1] + point[0] * s + point[1] * c
 
 
-# Il s'assoit dans le vide, la lumière s'allume d'un coup et l'emporte ; ensuite il plane
-ASCEND = strike("SpecialUp", lotus(-0.34, 22, glow=False), lotus(0.0, -10, 0.12), 8, (18, lotus(0.26, 6)))
-FLOAT = [(12, lotus(0.12, 2)), (12, lotus(0.34, 8, 0.06)), (12, lotus(0.14, 12)), (12, lotus(-0.10, 6, -0.05))]
+# Truth Nuke, d'après l'image choisie par l'utilisateur le 2026-12-29 : il se tourne face à la caméra, dents serrées sur le
+# cigare, allume la mèche à sa braise, balance la bombe, puis souffle sa fumée
+HOLD_CHIN, THROW_CHIN, PROUD_CHIN = (-0.10, 2.46), (-0.44, 2.44), (0.0, 2.48)
+FLAME_AT = on_face(EMBER, HOLD_CHIN, -3)
+# La bombe est tenue couchée, pointe vers l'avant : le bout de sa mèche touche la braise
+BOMB_AT = (FLAME_AT[0] - FUSE[0], FLAME_AT[1] - FUSE[1])
+NUKE = [
+    (7, facing("NukeHold", "FaceTeeth", HOLD_CHIN, 4, BombHeld=(BOMB_AT[0], BOMB_AT[1] - 0.22, -6), Smoke=(*on_face(EMBER, HOLD_CHIN, 4), 0))),
+    (7, facing("NukeHold", "FaceTeeth", HOLD_CHIN, -3, BombHeld=(*BOMB_AT, 0), Spark=(*FLAME_AT, 10))),
+    (2 + 10, facing("NukeThrow", "FaceTeeth", THROW_CHIN, 5, Smoke=(*on_face(EMBER, THROW_CHIN, 5), 0))),
+    (10, facing("NukeProud", "FacePuff", PROUD_CHIN, 3, Puff=(*on_face(LIPS, PROUD_CHIN, 3), 0))),
+]
+
+
+# Chuddha, face à la caméra (demande de l'utilisateur, 2026-12-29) : en tailleur, robe orange, yeux clos, halo derrière la tête.
+# `rise` : hauteur, `nod` : bascule de la tête (degrés), `sway` : bascule du corps.
+def lotus(rise, nod=0, sway=0, glow=True):
+    turn = math.radians(sway)
+    chin = (-2.02 * math.sin(turn), rise + 2.02 * math.cos(turn))
+    halo = {"Halo": (chin[0], chin[1] + 1.56, 0)} if glow else {}
+    return facing("Lotus", "FaceCalm", chin, nod, (0.0, rise, sway), **halo)
+
+
+# Il est déjà en tailleur et en robe au premier dessin ; la lumière s'allume et l'emporte ; ensuite il plane, très lentement
+ASCEND = strike("SpecialUp", lotus(0.0, glow=False), lotus(0.44), 8, (18, lotus(0.70, 2, 1)))
+FLOAT = [(16, lotus(0.70, 2, 1)), (14, lotus(0.92, 1, 0)), (16, lotus(1.06, -1, -1)), (14, lotus(0.92, -2, -1)), (16, lotus(0.70, -1, 0)), (14, lotus(0.52, 1, 1))]
 
 # « Nothing ever happens » : bras croisés, planté, menton haut. Durées provisoires, le moteur ne connaît pas encore ce contre
 FOLDED_BODY = {**FEET, "pf": -0.08, "pz": 1.26, "plean": -4, "clean": -6, "hnod": -10, "rf_f": -0.62, "lf_f": 0.48}

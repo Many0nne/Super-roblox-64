@@ -475,7 +475,7 @@ for name in free:
     for face in free[name].data.polygons:
         for edge in face.edge_keys:
             edges[edge] = edges.get(edge, 0) + 1
-    bodiless[name] = {"triangles": len(free[name].data.polygons), "holes": sum(open_outline(kind) for kind in kinds), "openEdges": sum(1 for n in edges.values() if n != 2), "filled": covered(kinds[0], (0, things.LIFT, things.BLAST_R))}
+    bodiless[name] = {"triangles": len(free[name].data.polygons), "holes": sum(open_outline(kind) for kind in kinds), "openEdges": sum(1 for n in edges.values() if n != 2), "filled": covered(kinds[0], (0, things.LIFT, things.BLAST_R)), "radius": round(max(math.hypot(v.co.y, v.co.z) for v in free[name].data.vertices), 2)}
 
 # Impacts deux à deux : la part de silhouette qui diffère dit si deux coups se confondent
 IMPACT_AT = {name: 1 for name in (*attacks.STRIKES, "SmashForward")}
@@ -496,6 +496,7 @@ CHECKS = {
     **{f"{name} : durée du moteur": tracks[name]["frames"] == anims.engine_setting(*setting) for name, setting in states.FROM_ENGINE.items()},
     "rotations : 60 degrés au plus, toujours dans le même sens": all(0 < step <= 60 for steps in whirls.values() for step in steps) or all(abs(step) <= 60 and step * steps[0] > 0 for steps in whirls.values() for step in steps),
     "bouclier, roulade et réceptions : 40 % de silhouette différente au moins": min(crouches.values()) >= 0.40,
+    "explosion : dessins dans le rayon du kit, à 0,15 stud près": all(bodiless[drawing]["radius"] <= things.BLAST_R + 0.15 for _, drawing in things.BLAST),
     "objets : contours et maillages fermés": not any(one["holes"] or one["openEdges"] for one in bodiless.values()),
     "bouclier : il tient dans la bulle pleine (3,3 studs)": bubble <= 3.3,
     "impacts : deux coups diffèrent d'au moins 40 % de silhouette": closest[0][1] >= 0.40,

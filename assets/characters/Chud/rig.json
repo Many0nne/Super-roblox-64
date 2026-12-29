@@ -945,44 +945,6 @@
 				2.026
 			]
 		},
-		"ButtonJoint": {
-			"part": "Button",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.132,
-				1.298,
-				1.655
-			]
-		},
-		"ButtonDownJoint": {
-			"part": "ButtonDown",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.132,
-				0.938,
-				1.655
-			]
-		},
 		"HaloJoint": {
 			"part": "Halo",
 			"parent": "HumanoidRootPart",
@@ -998,8 +960,8 @@
 			],
 			"size": [
 				0.132,
-				3.541,
-				3.541
+				3.54,
+				3.54
 			]
 		},
 		"FoldedJoint": {
@@ -1190,6 +1152,215 @@
 				0.09,
 				1.72,
 				0.649
+			]
+		},
+		"NukeHoldJoint": {
+			"part": "NukeHold",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.537,
+				3.225,
+				3.316
+			]
+		},
+		"NukeThrowJoint": {
+			"part": "NukeThrow",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.537,
+				3.225,
+				4.957
+			]
+		},
+		"NukeProudJoint": {
+			"part": "NukeProud",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.537,
+				3.225,
+				4.093
+			]
+		},
+		"LotusJoint": {
+			"part": "Lotus",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.537,
+				2.543,
+				3.878
+			]
+		},
+		"FaceTeethJoint": {
+			"part": "FaceTeeth",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.411,
+				3.058,
+				3.248
+			]
+		},
+		"FacePuffJoint": {
+			"part": "FacePuff",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.35,
+				3.058,
+				2.604
+			]
+		},
+		"FaceCalmJoint": {
+			"part": "FaceCalm",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.338,
+				3.058,
+				2.604
+			]
+		},
+		"BombHeldJoint": {
+			"part": "BombHeld",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.446,
+				1.592,
+				2.274
+			]
+		},
+		"SparkJoint": {
+			"part": "Spark",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.514,
+				0.897,
+				0.874
+			]
+		},
+		"SmokeJoint": {
+			"part": "Smoke",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.479,
+				1.177,
+				0.744
+			]
+		},
+		"PuffJoint": {
+			"part": "Puff",
+			"parent": "HumanoidRootPart",
+			"pivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"fromParentPivot": [
+				0.0,
+				0.0,
+				-0.0
+			],
+			"size": [
+				0.479,
+				1.21,
+				1.81
 			]
 		},
 		"TearJoint": {
@@ -1670,22 +1841,6 @@
 					]
 				]
 			},
-			"Button": {
-				"SpecialNeutral": [
-					[
-						0,
-						13
-					]
-				]
-			},
-			"ButtonDown": {
-				"SpecialNeutral": [
-					[
-						14,
-						35
-					]
-				]
-			},
 			"Halo": {
 				"SpecialUp": [
 					[
@@ -1696,7 +1851,7 @@
 				"Helpless": [
 					[
 						0,
-						47
+						89
 					]
 				]
 			},
@@ -1850,6 +2005,110 @@
 					]
 				]
 			},
+			"NukeHold": {
+				"SpecialNeutral": [
+					[
+						0,
+						13
+					]
+				]
+			},
+			"NukeThrow": {
+				"SpecialNeutral": [
+					[
+						14,
+						25
+					]
+				]
+			},
+			"NukeProud": {
+				"SpecialNeutral": [
+					[
+						26,
+						35
+					]
+				]
+			},
+			"Lotus": {
+				"SpecialUp": [
+					[
+						0,
+						33
+					]
+				],
+				"Helpless": [
+					[
+						0,
+						89
+					]
+				]
+			},
+			"FaceTeeth": {
+				"SpecialNeutral": [
+					[
+						0,
+						25
+					]
+				]
+			},
+			"FacePuff": {
+				"SpecialNeutral": [
+					[
+						26,
+						35
+					]
+				]
+			},
+			"FaceCalm": {
+				"SpecialUp": [
+					[
+						0,
+						33
+					]
+				],
+				"Helpless": [
+					[
+						0,
+						89
+					]
+				]
+			},
+			"BombHeld": {
+				"SpecialNeutral": [
+					[
+						0,
+						13
+					]
+				]
+			},
+			"Spark": {
+				"SpecialNeutral": [
+					[
+						7,
+						13
+					]
+				]
+			},
+			"Smoke": {
+				"SpecialNeutral": [
+					[
+						0,
+						6
+					],
+					[
+						14,
+						25
+					]
+				]
+			},
+			"Puff": {
+				"SpecialNeutral": [
+					[
+						26,
+						35
+					]
+				]
+			},
 			"Tear": {
 				"SmashForward": [
 					[
@@ -1917,7 +2176,7 @@
 		],
 		"title": {
 			"part": "NukeTitle",
-			"above": 4.75,
+			"above": 5.2,
 			"frames": [
 				7,
 				44
@@ -1954,6 +2213,74 @@
 			"RightHand",
 			"LeftLowerArm",
 			"LeftHand"
+		],
+		"NukeHold": [
+			"LowerTorso",
+			"UpperTorso",
+			"Head",
+			"RightUpperArm",
+			"RightLowerArm",
+			"RightHand",
+			"LeftUpperArm",
+			"LeftLowerArm",
+			"LeftHand",
+			"RightUpperLeg",
+			"RightLowerLeg",
+			"RightFoot",
+			"LeftUpperLeg",
+			"LeftLowerLeg",
+			"LeftFoot"
+		],
+		"NukeThrow": [
+			"LowerTorso",
+			"UpperTorso",
+			"Head",
+			"RightUpperArm",
+			"RightLowerArm",
+			"RightHand",
+			"LeftUpperArm",
+			"LeftLowerArm",
+			"LeftHand",
+			"RightUpperLeg",
+			"RightLowerLeg",
+			"RightFoot",
+			"LeftUpperLeg",
+			"LeftLowerLeg",
+			"LeftFoot"
+		],
+		"NukeProud": [
+			"LowerTorso",
+			"UpperTorso",
+			"Head",
+			"RightUpperArm",
+			"RightLowerArm",
+			"RightHand",
+			"LeftUpperArm",
+			"LeftLowerArm",
+			"LeftHand",
+			"RightUpperLeg",
+			"RightLowerLeg",
+			"RightFoot",
+			"LeftUpperLeg",
+			"LeftLowerLeg",
+			"LeftFoot"
+		],
+		"Lotus": [
+			"LowerTorso",
+			"UpperTorso",
+			"Head",
+			"RightUpperArm",
+			"RightLowerArm",
+			"RightHand",
+			"LeftUpperArm",
+			"LeftLowerArm",
+			"LeftHand",
+			"RightUpperLeg",
+			"RightLowerLeg",
+			"RightFoot",
+			"LeftUpperLeg",
+			"LeftLowerLeg",
+			"LeftFoot"
 		]
 	}
 }

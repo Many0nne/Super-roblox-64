@@ -40,21 +40,21 @@ def solo(name, poses, place=lambda i: (0.0, 0.0), facing=1, more=lambda i: {}):
 REST = 22
 
 
-# Bombe : lancée au tick du kit, elle file droit, touche le mannequin et explose ; le titre s'affiche au-dessus
-def truth_nuke():
-    x0, target = -9.0, 3.6
-    start, y, speed = 15, 3.4, 22
+# Bombe : lancée au tick du kit, elle file droit, touche le mannequin et explose ; le titre s'affiche au-dessus, toujours à
+# l'endroit. `side` : côté où il regarde et lance
+def truth_nuke(side):
+    start, y, speed, x0, target = 15, 3.4, 22, -9.0, 3.6
     first = x0 + 1.8
     hit = math.ceil((target - scene.DUMMY_HALF - 1.0 - first) / speed * 60)
-    blast_x = first + speed * hit / 60
+    blast_x = side * (first + speed * hit / 60)
     poses = clip("Idle", REST) + clip("SpecialNeutral") + clip("Idle", 74)
 
     # Cette méthode permet de placer la bombe, puis l'explosion et son titre, à l'image `i` du passage.
     def more(i):
         flight = i - REST - (start - 1)
-        found = {"dummies": [(target, 0, 0 <= flight - hit < 6)]}
+        found = {"dummies": [(side * target, 0, 0 <= flight - hit < 6)]}
         if 0 <= flight < hit:
-            found["objects"] = [("NukeBomb", round(first + speed * flight / 60, 3), y, 1)]
+            found["objects"] = [("NukeBomb", round(side * (first + speed * flight / 60), 3), y, side)]
         elif flight >= hit:
             at, elapsed = 0, flight - hit
             for ticks, drawing in things.BLAST:
@@ -65,7 +65,7 @@ def truth_nuke():
                 at += ticks
         return found
 
-    return solo("SpecialNeutral - Truth Nuke", poses, lambda i: (x0, 0.0), more=more)
+    return solo("SpecialNeutral - Truth Nuke", poses, lambda i: (side * x0, 0.0), facing=side, more=more)
 
 
 # Montée de Chuddha, puis redescente flottante : mêmes vitesses que le spécial haut du kit
@@ -249,7 +249,7 @@ def ledge(leave):
 
 
 SITUATIONS = {
-    "nuke": truth_nuke, "chuddha": chuddha, "counter": counter,
+    "nuke": lambda: truth_nuke(1) + truth_nuke(-1), "chuddha": chuddha, "counter": counter,
     "grabmiss": lambda: solo("Grab - dans le vide", clip("Idle", REST) + clip("Grab") + clip("Idle", REST)),
     "throwforward": lambda: hold("ThrowForward"), "throwback": lambda: hold("ThrowBack"), "grabrelease": lambda: hold("GrabRelease"),
     "shield": shield, "roll": roll, "airdodge": dodge, "hits": hits, "attackland": attack_land,

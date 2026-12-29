@@ -14,7 +14,7 @@ from chud_rig import RIG
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Fichiers dont dépend un dessin, en plus de sa pose
-SOURCES = ("chud_model.py", "chud_props.py", "chud_objects.py", "chud_rig.py", "lineart.py", "rigid_rig.py", "lowpoly.py", "stage.py")
+SOURCES = ("chud_model.py", "chud_props.py", "chud_front.py", "chud_objects.py", "chud_rig.py", "lineart.py", "rigid_rig.py", "lowpoly.py", "stage.py")
 
 
 # Cette méthode permet de rendre les aplats sans éclairage, comme la matière Neon du jeu, et bien plus vite : la couleur de chaque

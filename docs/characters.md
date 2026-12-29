@@ -238,8 +238,8 @@ contrôlées à la fabrication.
 
 | Piste | Ce qu'il fait | Images | Dessins |
 |---|---|---|---|
-| `SpecialNeutral` | **Truth Nuke** : boîtier sur la paume, il écrase le bouton rouge du poing et regarde partir la bombe | 14 · 12 · 10 | 3 |
-| `SpecialUp`, `Helpless` | **Chuddha** : en tailleur, halo doré, il s'élève d'un coup puis plane, imperturbable | 4 · 12 · 18, puis boucle de 48 | 3, puis 4 |
+| `SpecialNeutral` | **Truth Nuke**, face à la caméra : dents serrées sur le cigare, il allume la mèche à sa braise, balance la bombe, puis souffle sa fumée, satisfait | 7 · 7 · 12 · 10 | 4 |
+| `SpecialUp`, `Helpless` | **Chuddha**, face à la caméra : en tailleur, robe orange, yeux clos, halo ; il s'élève d'un coup puis plane, très lentement | 4 · 12 · 18, puis boucle de 90 | 3, puis 6 |
 | `CounterStance` | **« Nothing ever happens »** : bras croisés, planté | 5 · 24 · 14, provisoire | 3 |
 | `CounterHit` | il encaisse, puis une pichenette énorme | 4 · 14 · 8, provisoire | 3 |
 | `Grab` | la canne à pêche, l'hameçon part à courte portée | 6 · 14 · 16 | 3 |
@@ -269,10 +269,32 @@ contrôlées à la fabrication.
   2,82 studs, pour une bulle de 3,3 quand la réserve est pleine ; il en dépasse quand elle est presque vide.
 - **Larme :** effondrement du smash avant, `ShieldBreak`, `HitHeavy`, `Stunned`, nulle part ailleurs.
 
+#### De face : Truth Nuke et Chuddha
+
+Décisions de l'utilisateur, 2026-12-29, après son essai en jeu (« plutôt pas mal ») :
+
+- **Truth Nuke d'après son image** : visage de face qui remplit le dessin, dents serrées, cigare fumant, champignons orange et
+  jaunes, « TRUTH NUKE!! » en capitales rouges à la main. Remplace le boîtier à bouton rouge, le champignon blanc et le titre doré
+  sur bandeau noir. L'image reste hors du dépôt.
+- **Chuddha face à la caméra, en robe orange** « juste le temps de l'animation » : de profil, « visuellement ça fait bizarre ».
+  Serein, jamais moqueur, aucun symbole religieux.
+
+Comment c'est fait (`chud_front.py`) :
+
+- **Un corps de face est une seule pièce qui remplace les quinze du profil** (`WHOLE`, `REPLACED`). Le passage se fait en un dessin,
+  sans morceau qui dépasse. La pose du profil ne sert plus qu'à tenir le squelette.
+- **Trois têtes de face** (`FaceTeeth`, `FacePuff`, `FaceCalm`), mêmes traits, seules la bouche, les paupières et les sourcils
+  changent. La règle « tête A partout » garde donc deux exceptions, ces deux spéciaux.
+- **Le côté du lancer se lit en noir** : la bombe couchée, puis le bras tendu, le cigare et la fumée partent tous du côté où il
+  regardait.
+- **La mèche touche la braise** : `BOMB_AT` place la bombe depuis le bout du cigare (`EMBER`, `FUSE`).
+- **Couleur du joueur** : t-shirt pour la Truth Nuke, liseré de la robe pour Chuddha.
+
 **La bombe et son explosion** (`chud_objects.py`, `ChudNuke.fbx`) n'ont pas d'os : chaque dessin est une pièce centrée sur
-l'origine. Bombe de 2,2 × 1 studs ; explosion en 6 dessins (3 · 4 · 6 · 16 · 9 · 7 images) dans le rayon de 3,5 studs du kit.
-Seul le rendu dure, le coup touche au premier tick. Le titre « TRUTH NUKE » est peint face par face sur un bandeau noir, comme
-« 29 ». Ce sont les deux seuls textes permis.
+l'origine. Explosion en 6 dessins (3 · 4 · 6 · 16 · 9 · 7 images), dans le rayon de 3,5 studs du kit à 0,15 près. Seul le rendu
+dure, le coup touche au premier tick. **Le titre se pose face à la caméra et ne se retourne jamais avec le lanceur** : sans fond,
+il ne peut pas être peint face par face comme « 29 », les lettres de l'autre côté dépasseraient entre les siennes. « 29 » et
+« TRUTH NUKE!! » sont les deux seuls textes permis.
 
 ### Accessoires des coups
 
@@ -307,7 +329,7 @@ Seul le rendu dure, le coup touche au premier tick. Le titre « TRUTH NUKE » es
 `lineart.py` : outils de dessin (courbes, traits, contours, feuilles) ; `chud_model.py` : pièces du corps et jetons ;
 `chud_props.py` : accessoires des coups ; `chud_rig.py` : squelette plat, prise en main, poses communes ; `chud_anims.py` :
 déplacements et smash avant ; `chud_attacks.py` : les autres coups ; `chud_states.py` : spéciaux, prises, défense, coups reçus,
-rebord ; `chud_objects.py` : bombe et explosion ; `slim_fbx.py` : export allégé et son contrôle ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si
+rebord ; `chud_front.py` : corps et têtes de face ; `chud_objects.py` : bombe et explosion ; `slim_fbx.py` : export allégé et son contrôle ; `build_chud.py` : fichiers et contrôles (code de sortie 1 si
 une limite est dépassée) ; `sheet_chud.py` : rendus ; `chud_sprites.py` : dessins sur fond transparent, gardés un par un dans le
 dossier temporaire du système ; `reel_attacks.py` : planches, et vidéos des coups ; `reel_states.py` : vidéos des autres pistes en situation ; `chud_scene.py` : leur décor commun. Les dessins
 de `chud_sprites.py` sont rendus par Workbench en couleurs plates : dix fois plus vite qu'avec l'éclairage, et plus près du jeu.
@@ -340,7 +362,7 @@ poste limite.
 |---|---|---|
 | Hauteur / épaisseur totale | 5,36 / 0,53 stud | 5,0 à 5,5 / 0,55 |
 | Triangles du corps, tête A / tête B | 5 048 / 5 560 | 6 000 (plus que les 2 500 visés : chaque trait est un volume) |
-| Triangles des accessoires | 19 248, dont 3 412 pour les jetons et la larme ; peu se montrent à la fois | aucune |
+| Triangles des accessoires | 33 108, dont 3 412 pour les jetons et la larme ; peu se montrent à la fois | aucune |
 | Endroits où un aplat clair touche le fond sans trait, toutes poses, des deux côtés | 0 | 0 |
 | `Idle` | 86 images, 4 dessins : garde 28, épaules qui tombent 8, tête basse 36, soupir 14 | 3 ou 4 dessins, 72 à 96 images |
 | `Run` | 18 images, 8 dessins, `groundSpeed` 24 | 8 dessins |
@@ -382,7 +404,7 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 
 - **Poids du `.fbx` :** ce sont les pistes qui pèsent, pas les triangles. L'exporteur de Blender écrit chaque os à chaque image ;
   avec une cinquantaine d'accessoires presque tous cachés, 32 pistes faisaient 14,2 Mo dont 11,2 d'animation. `slim_fbx.py`
-  n'écrit que ce qui change ou diffère du repos : 31,6 Mo avec l'ancien export pour les 61 pistes, 11,5 avec celui-ci. Écart nul au réimport.
+  n'écrit que ce qui change ou diffère du repos : 31,6 Mo avec l'ancien export pour les 61 pistes, 11,5 avec celui-ci (14,0 depuis les dessins de face). Écart nul au réimport.
 - **Comparer des pistes dans Blender :** en changeant d'action, un canal absent garde la valeur de la piste d'avant. Remettre le
   squelette au repos entre deux pistes (`slim_fbx.rest`), sinon on croit à une erreur d'export.
 - **Code de sortie de Blender :** il vaut 0 même quand le script plante. Ajouter `--python-exit-code 1`.

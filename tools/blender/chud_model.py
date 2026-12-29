@@ -4,6 +4,7 @@ import math
 
 from mathutils import Vector
 
+import chud_front
 import chud_objects
 import chud_props
 from lineart import Sheet, disc, grow, limb, ribbon, shake, smooth
@@ -64,11 +65,13 @@ BODY = tuple(JOINTS)
 CHIPS = ("ChipsA", "ChipsB", "ChipsC", "ChipsD", "ChipsBurst", "ChipsFloor")
 # Accessoires des coups (chud_props.py), attachés eux aussi à la racine ; `HeadBig`, la tête grossie du coup de tête, remplace
 # la tête le temps d'un dessin et tourne sur la même articulation
-ROOTED = (*CHIPS, *chud_props.DRAWN)
+ROOTED = (*CHIPS, *chud_props.DRAWN, *chud_front.DRAWN)
 PROPS = (*ROOTED, "Tear", "HeadBig")
 HEAD_BIG = 1.36
 # Pièce redessinée -> pièces du corps qu'elle remplace
 REPLACED = {"HeadBig": ("Head",), "FlickReady": ("RightHand",), "Flick": ("RightHand",), "Folded": ("RightLowerArm", "RightHand", "LeftLowerArm", "LeftHand")}
+# Un corps de face remplace tout le profil
+REPLACED.update({name: BODY for name in chud_front.WHOLE})
 for prop in ROOTED:
     JOINTS[prop] = (prop + "Joint", "HumanoidRootPart", (0, 0, ROOT_Z))
 JOINTS["Tear"] = ("TearJoint", "Head", (0, *NECK))
@@ -90,6 +93,10 @@ COLORS = {
     "orange": (246, 140, 36),
     "screen": (62, 128, 226),
     "gold": (250, 194, 44),
+    "yellow": (252, 220, 48),
+    "brown": (104, 74, 44),
+    "smoke": (168, 168, 172),
+    "scarlet": (226, 26, 36),
 }
 
 
@@ -247,7 +254,11 @@ def head_big(atlas, version):
 # Cette méthode permet de dessiner un accessoire de coup, pièce à part pour pouvoir la masquer.
 def drawn(atlas, name):
     part = Sheet(atlas, name, JOINTS[name][2])
-    chud_props.draw(part, name, (0, ROOT_Z))
+    if name in chud_front.DRAWN:
+        drawing, layers, _ = chud_front.DRAWN[name]
+        drawing(chud_props.Canvas(part, (0, ROOT_Z), layers))
+    else:
+        chud_props.draw(part, name, (0, ROOT_Z))
     return part
 
 
@@ -458,7 +469,7 @@ def build(collection, texture_path, version="A"):
     for right in (upper_arm(atlas), lower_arm(atlas), hand(atlas), thigh, shin, foot(atlas)):
         parts += [right, right.twin(right.name.replace("Right", "Left"))]
     parts += [chips(atlas, name) for name in CHIPS]
-    parts += [drawn(atlas, name) for name in chud_props.DRAWN] + [head_big(atlas, version)]
+    parts += [drawn(atlas, name) for name in (*chud_props.DRAWN, *chud_front.DRAWN)] + [head_big(atlas, version)]
     objects = {part.name: part.build(materials, collection) for part in parts}
     for obj in objects.values():
         # Des feuilles à un dixième de stud l'une de l'autre se font de l'ombre : à couper aussi dans le jeu (CastShadow)
