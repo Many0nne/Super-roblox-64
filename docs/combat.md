@@ -42,6 +42,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Client.MovementController` | Fait tourner `Fighter.step` pour le joueur local et pose son personnage |
 | `Client.CombatController` | Annonce les coups, détecte ceux qui touchent, applique les éjections reçues |
 | `Client.PoseController` | Joue les animations de coups et les poses provisoires de tous les combattants |
+| `Client.RigJoints` | Articulations d'un personnage par nom, complétées à mesure qu'elles arrivent |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
 | `Client.EffectsController`, `Server.EffectsService` | Éclats des coups, traînée, perte de vie (`docs/effects.md`) |
@@ -976,7 +977,10 @@ penche le buste de 40° même si le bassin est incliné. Au sol, `rf`, `rh`, `rp
 derniers ticks. À chaque changement d'occupation (début, fin, atterrissage, coup reçu), le corps part de la dernière image
 affichée et rejoint la nouvelle en quelques ticks : ni la course, ni le saut en cours, ni une interruption ne font de saut.
 Près du sol, un coup aérien qui descend sous les pieds (Talon plongeant, 0,9 stud) pose son pied sur le bloc au lieu d'y
-entrer : le corps est relevé d'autant (`MoveAnimation.aboveGround`).
+entrer : le corps est relevé d'autant (`MoveAnimation.aboveGround`), d'après la hauteur de la **prochaine image dessinée**
+(`clearanceAhead`) : le moteur dessine les articulations écrites pendant `PreSimulation` avec la position posée au `RenderStep`
+d'après, plus bas dans la chute. Cette hauteur se lit au `RenderStep` : à cadence basse, plusieurs pas de simulation séparent deux
+images, et la physique y fait descendre la racine jusque sous le sol.
 
 **Le geste de chaque coup**, choisi parmi ceux de 12 personnages de référence (relevé et planches sur le poste,
 `references/novice/releve-attaques.md`), et ce que le corps couvre de la zone, au pire tick de la fenêtre active. « Centre » :
@@ -1003,6 +1007,11 @@ zone. En studs, avant → après (`lune run tools/preview-moves.luau`) :
 Le bout des grandes zones reste devant le membre : un bras fait 1,8 stud, une jambe 2. La référence comble cet écart en
 grossissant le membre qui frappe ; les articulations du rig ne changent pas d'échelle, c'est l'avance du bassin (jusqu'à
 1,2 stud) qui le réduit ici. Zones et valeurs de gameplay n'ont pas bougé.
+
+**Mesuré en jeu** (2026-12-29, Studio à deux joueurs, 97 s de scénario) : l'image affichée d'un coup du joueur local est celle
+des poses clés à 0,04° près, les 14 coups, des deux côtés, à trois charges ; pendant l'arrêt sur image elle ne bouge pas. Chez
+l'autre joueur, les ticks défilent dans l'ordre, avec 100 ms de latence aussi, et un coup interrompu ne reprend pas. Calcul d'une
+pose : 10 à 15 µs.
 
 **Voir sans Studio** : `tools/preview-moves.luau` exporte les coups avant et après (le kit d'avant se tire de `git show`) avec
 leurs zones, `tools/blender/preview_novice.py` rend les images (`NOVICE_PARTS=keys` pour les seules planches, `moves,duel` pour
@@ -1041,6 +1050,24 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 - Sonde : `[éjection] Coup d'élan de … sur Mannequin à 50 % : 50.8 studs/s à 38°, étourdi 29 ticks, éloignement max
   19.0 studs (dx 19.0, dy 5.2), repos à +19.0 studs en 0.95 s`. Le relevé va de l'impact au repos au sol, ou à la
   sortie des limites. Le client écrit le même relevé pour le joueur local.
+
+### Tester à deux joueurs, sans clic
+
+Le mannequin est fait de pièces soudées : il ne joue **aucune animation**. Pour voir un combattant distant, lancer un vrai test
+à deux clients par code, depuis `execute_luau` en mode Edit :
+`game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, arguments)`, dans un `task.spawn` (l'appel rend la main à
+la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
+
+- Deux scripts **temporaires, jamais commités**, dans `src/client` et `src/server` : Rojo les synchronise, les retirer ensuite.
+  Le serveur lit `GetTestArgs`, donne un rôle à chaque joueur, rassemble les relevés et finit par `EndTest(rapport)`.
+- Piloter un joueur tick par tick : remplacer `InputReader.read` (même instance de module que `MovementController` dans un
+  script client) par une fonction qui rend les entrées voulues d'après `MovementController.getState()`. Répéter d'abord le
+  scénario sous Lune avec `Fighter.step`.
+- Comparer l'affichage : lire `Transform` des `AnimationConstraint` pendant `PostSimulation`, après `PoseController`.
+- Les fenêtres des clients sont en arrière-plan : Studio n'y dessine qu'une image sur quatre environ (`RenderStep` à 15 Hz)
+  alors que `PreSimulation` et `PostSimulation` restent à 60 Hz. Compter en ticks. Pour
+  juger ce qui est dessiné (un pied dans le sol), lire au dernier `RenderStep` le `CFrame` des **pièces**, pas les `Transform` : à
+  ce moment-là l'`Animator` peut déjà les avoir réécrits.
 
 ### Comparer des réglages en jeu
 
@@ -1511,6 +1538,11 @@ pour un autre, intangibilité vue d'un autre client).
   la tenant 0,2 s de trop, non (relevé en jeu). Le clavier simulé du MCP varie de cet ordre : pour tester une
   accroche en jeu, enchaîner plutôt une remontée (direction du stage tenue), puis repartir du bord à pied.
 
+- **Annonces d'un combattant distant** : retenir chacune à son arrivée, avant de décider laquelle se voit. L'attaque de remontée
+  est annoncée pendant que la pose de remontée finit ; lue seulement ensuite, elle se jouait 3 à 4 ticks trop tard.
+- **Un corps arrive chez le client pièce par pièce** : relevé une seule fois trop tôt, il manque des articulations pour toute la
+  vie du personnage (vu en jeu : tête et hanche droite figées pendant les coups et derrière le bouclier). `Client.RigJoints` suit
+  leur arrivée ; ne pas relire `GetDescendants` une fois pour toutes.
 - **Pose clé et tick affiché** : un coup de N ticks est affiché aux ticks 1 à N − 1, son dernier tick rend déjà la main. Une
   clé posée sur N sert d'arrivée, personne ne la voit.
 - **Tibia sous le sol** : dans un accroupi profond, le bas d'un tibia en bloc penché passe sous la semelle d'un pied à plat

@@ -27,12 +27,17 @@ local StageTypes = require(Shared.Stages.Types)
 local Types = require(Shared.Combat.Types)
 
 local MovementController = require(script.Parent.MovementController)
+local RigJoints = require(script.Parent.RigJoints)
 local ShieldDisplay = require(script.Parent.ShieldDisplay)
 
 local PoseController = {}
 
 -- Durée (secondes) du fondu d'une pose : entrée, sortie, et lissage du poids pendant un coup
 local BLEND_TIME = 0.06
+-- Écart maximal (secondes) entre deux images dessinées dont on tient compte pour prévoir une chute
+local MAX_RENDER_STEP = 0.1
+
+local RENDER_STEP_NAME = "FighterGroundClearance"
 
 -- Pose en cours d'un modèle : ses articulations (par nom), la pose jouée et son poids (0 : animation seule, 1 :
 -- pose seule), et pour un combattant distant le coup et l'étourdissement annoncés par le serveur avec l'heure
@@ -49,6 +54,8 @@ type Rig = {
 	fade: MoveAnimation.Fade,
 	-- Vrai : la dernière animation jouée est celle d'un coup aérien, ses pieds ne doivent pas entrer dans le sol
 	aerial: boolean,
+	-- Hauteur prévue au-dessus du sol à la prochaine image dessinée
+	clearance: number,
 	moveStamp: unknown,
 	-- Annonce qui a commencé le coup : la charge d'un smash et le coup qui la suit sont le même geste
 	moveSource: unknown,
@@ -82,21 +89,15 @@ local function compile(pose: Types.Pose): { [string]: CFrame }
 	return result
 end
 
--- Cette méthode permet de retrouver les articulations d'un modèle lorsqu'il est posé pour la première fois : les
--- AnimationConstraint du rig R15 (ou des Motor6D sur un ancien rig), par nom.
+-- Cette méthode permet de retrouver ce qu'un modèle affiche lorsqu'on le pose : ses articulations, complétées à mesure
+-- qu'elles arrivent chez le client (aucune pour le mannequin), et ses poses en cours.
 local function rigOf(model: Model): Rig
 	local rig = rigs[model]
 	if rig then
 		return rig
 	end
-	local joints = {}
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("AnimationConstraint") or descendant:IsA("Motor6D") then
-			joints[descendant.Name] = descendant
-		end
-	end
 	local created: Rig = {
-		joints = joints,
+		joints = RigJoints.track(model),
 		pose = nil,
 		weight = 0,
 		move = nil,
@@ -104,6 +105,7 @@ local function rigOf(model: Model): Rig
 		charge = 0,
 		fade = MoveAnimation.newFade(),
 		aerial = false,
+		clearance = math.huge,
 		moveStamp = nil,
 		moveSource = nil,
 		moveStart = 0,
@@ -114,11 +116,7 @@ local function rigOf(model: Model): Rig
 		ledgeKind = nil,
 		ledgeStart = 0,
 	}
-	-- Un modèle sans articulation (mannequin, ou rig pas encore arrivé chez le client) n'est pas retenu : il sera
-	-- relu à l'image suivante
-	if next(joints) ~= nil then
-		rigs[model] = created
-	end
+	rigs[model] = created
 	return created
 end
 
@@ -244,39 +242,10 @@ local function ledgePose(model: Model, rig: Rig, character: CharacterTypes.Chara
 	return character.poses[state]
 end
 
--- Cette méthode permet de choisir la pose d'un combattant distant et son poids lorsqu'une image est rendue,
--- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon rebord
--- (accroché, ou la façon de le quitter), sinon coup en cours (petit coup du maintien et esquive aérienne compris),
--- sinon prise (il tient, il est tenu), sinon chute impuissante, minutés sur l'horloge locale.
-local function remotePose(
-	model: Model,
-	rig: Rig,
-	character: CharacterTypes.Character,
-	now: number
-): (Types.Pose?, number, Playing?)
+-- Cette méthode permet de retenir le coup annoncé par le serveur pour un combattant distant lorsqu'une image est rendue : son
+-- heure est celle de l'arrivée de l'annonce, même si autre chose (la fin d'une remontée) l'empêche encore de se voir.
+local function readMove(model: Model, rig: Rig, now: number)
 	local tickRate = MovementConfig.TICK_RATE
-	local stunStamp = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE)
-	if stunStamp ~= rig.stunStamp then
-		rig.stunStamp = stunStamp
-		rig.stunTicks = tonumber(parse(stunStamp)) or 0
-		rig.stunStart = now
-	end
-	if rig.stunTicks > 0 and (now - rig.stunStart) * tickRate < rig.stunTicks then
-		return character.poses[Fighter.States.Tumble], 1
-	end
-
-	local shield = ShieldDisplay.remoteStatus(model, now)
-	if shield == ShieldConfig.KIND_BREAK then
-		return character.poses[Fighter.States.ShieldBreak], 1
-	elseif shield == ShieldConfig.KIND_UP then
-		return character.poses[Fighter.States.Shield], 1
-	end
-
-	local onLedge = ledgePose(model, rig, character, now)
-	if onLedge then
-		return onLedge, 1
-	end
-
 	local moveStamp = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
 	if moveStamp ~= rig.moveStamp then
 		rig.moveStamp = moveStamp
@@ -294,6 +263,43 @@ local function remotePose(
 		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 		rig.moveStart = now
 	end
+end
+
+-- Cette méthode permet de choisir la pose d'un combattant distant et son poids lorsqu'une image est rendue,
+-- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon rebord
+-- (accroché, ou la façon de le quitter), sinon coup en cours (petit coup du maintien et esquive aérienne compris),
+-- sinon prise (il tient, il est tenu), sinon chute impuissante, minutés sur l'horloge locale.
+local function remotePose(
+	model: Model,
+	rig: Rig,
+	character: CharacterTypes.Character,
+	now: number
+): (Types.Pose?, number, Playing?)
+	local tickRate = MovementConfig.TICK_RATE
+	readMove(model, rig, now)
+	local stunStamp = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE)
+	if stunStamp ~= rig.stunStamp then
+		rig.stunStamp = stunStamp
+		rig.stunTicks = tonumber(parse(stunStamp)) or 0
+		rig.stunStart = now
+	end
+	if rig.stunTicks > 0 and (now - rig.stunStart) * tickRate < rig.stunTicks then
+		return character.poses[Fighter.States.Tumble], 1
+	end
+
+	local shield = ShieldDisplay.remoteStatus(model, now)
+	if shield == ShieldConfig.KIND_BREAK then
+		return character.poses[Fighter.States.ShieldBreak], 1
+	elseif shield == ShieldConfig.KIND_UP then
+		return character.poses[Fighter.States.Shield], 1
+	end
+
+	-- L'attaque de remontée est annoncée pendant que la remontée se termine : elle l'emporte
+	local onLedge = ledgePose(model, rig, character, now)
+	if onLedge and not (rig.move and rig.moveStart > rig.ledgeStart) then
+		return onLedge, 1
+	end
+
 	local move = announcedMove(character, rig.move)
 	-- Smash en charge : sa pose tient jusqu'à l'annonce du départ du coup (au plus la charge pleine, marge comprise)
 	local chargeLimit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
@@ -353,21 +359,22 @@ local function playingTarget(playing: Playing, shown: { [string]: CFrame }): { [
 	return target
 end
 
--- Cette méthode permet de donner la hauteur d'un combattant au-dessus du bloc sous lui, là où ce client le voit, lorsqu'un
--- coup aérien descend vers le sol ; infinie dans le vide.
-local function clearanceOf(model: Model, stage: StageTypes.Stage): number
+-- Cette méthode permet de donner la hauteur d'un combattant au-dessus du bloc sous lui, là où ce client le verra à la prochaine
+-- image dessinée (`step` : secondes entre deux images), lorsqu'un coup aérien descend vers le sol ; infinie dans le vide.
+local function clearanceOf(model: Model, stage: StageTypes.Stage, step: number): number
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 	if not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
 		return math.huge
 	end
 	local halfWidth = Characters[GameConfig.DEFAULT_CHARACTER].movement.bodyHalfWidth
-	return StageGeometry.heightAbove(stage, root.Position.X, root.Position.Y - rootHeight, halfWidth)
+	local height = StageGeometry.heightAbove(stage, root.Position.X, root.Position.Y - rootHeight, halfWidth)
+	return MoveAnimation.clearanceAhead(height, root.AssemblyLinearVelocity.Y, step)
 end
 
 -- Cette méthode permet de mener les fondus d'un modèle lorsqu'une image est rendue : une animation de coup remplace la pose
 -- provisoire et part de la dernière image affichée, ce qui la suit aussi. Sans animation ni fondu en cours, rien n'est lu.
-local function applyPlaying(model: Model, stage: StageTypes.Stage, rig: Rig, playing: Playing?, dt: number)
+local function applyPlaying(rig: Rig, playing: Playing?, dt: number)
 	local fade = rig.fade
 	if not playing and fade.source == nil and not fade.from then
 		return
@@ -391,7 +398,7 @@ local function applyPlaying(model: Model, stage: StageTypes.Stage, rig: Rig, pla
 	local source = if playing then playing.source else nil
 	local image = MoveAnimation.fade(fade, source, target, length, dt * MovementConfig.TICK_RATE)
 	if rig.aerial then
-		image = MoveAnimation.aboveGround(image, clearanceOf(model, stage))
+		image = MoveAnimation.aboveGround(image, rig.clearance)
 	end
 	for name, transform in image do
 		local joint = rig.joints[name] :: any
@@ -432,6 +439,13 @@ end
 -- l'Animator et avant la physique, pour tous les combattants en jeu qui ont un rig articulé. `stage` : le stage en cours.
 function PoseController.start(stage: StageTypes.Stage)
 	local player = Players.LocalPlayer
+	-- Lue quand l'image est dessinée, après MovementController : entre deux images, la physique fait encore descendre la
+	-- racine, parfois sous le sol quand plusieurs pas de simulation les séparent (appareil lent, fenêtre en arrière-plan)
+	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Character.Value, function(dt: number)
+		for model, rig in rigs do
+			rig.clearance = clearanceOf(model, stage, math.min(dt, MAX_RENDER_STEP))
+		end
+	end)
 	RunService.PreSimulation:Connect(function(dt: number)
 		local localState, localModel = MovementController.getState()
 		local now = os.clock()
@@ -445,11 +459,11 @@ function PoseController.start(stage: StageTypes.Stage)
 					local pose, weight, playing = localPose(localState, character)
 					-- Une animation part de la pose provisoire telle qu'affichée : sans temps écoulé, elle ne faiblit pas
 					apply(rig, pose, weight, if playing then 0 else dt)
-					applyPlaying(model, stage, rig, playing, dt)
+					applyPlaying(rig, playing, dt)
 				elseif model ~= player.Character then
 					local pose, weight, playing = remotePose(model, rig, character, now)
 					apply(rig, pose, weight, if playing then 0 else dt)
-					applyPlaying(model, stage, rig, playing, dt)
+					applyPlaying(rig, playing, dt)
 				end
 			end
 		end

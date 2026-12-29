@@ -1,0 +1,177 @@
+-- Vérifie ce qu'un client affiche d'un autre combattant (Client.PoseController), d'après les seules annonces du serveur :
+-- coup joué à l'heure de son annonce, charge puis coup d'un même geste, attaque de remontée, coup interrompu, corps
+-- incomplet. Le moteur est simulé : une horloge, un modèle articulé et ses attributs.
+return function(T, Loader)
+	local TICK = 1 / 60
+
+	-- Cette méthode permet de monter une scène avec un seul combattant distant lorsqu'un test veut voir ce qu'il affiche.
+	local function scene(missing: { [string]: boolean }?)
+		local clock = 100
+		local step
+		local signal = { Connect = function() end }
+		local loader
+		loader = Loader.new({
+			Players = { LocalPlayer = {} },
+			UserInputService = {},
+			Workspace = {},
+			RunService = {
+				PreSimulation = {
+					Connect = function(_, callback)
+						step = callback
+					end,
+				},
+				BindToRenderStep = function() end,
+				IsStudio = function()
+					return false
+				end,
+			},
+			CollectionService = {},
+		}, {
+			os = {
+				clock = function()
+					return clock
+				end,
+			},
+			script = {},
+		})
+		local client = loader.game:GetService("StarterPlayer").StarterPlayerScripts.Client
+		loader.globals.script.Parent = client
+		local BodyPose = loader:require("src/shared/Combat/BodyPose")
+		local CombatConfig = loader:require("src/shared/CombatConfig")
+		local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
+		local kit = loader:require("src/shared/Characters").Novice.moves
+
+		local attributes, joints, listeners = {}, {}, {}
+		local function joint(name: string)
+			local instance = { Name = name, Transform = CFrame.new() }
+			function instance.IsA(_, class: string)
+				return class == "AnimationConstraint"
+			end
+			joints[name] = instance
+			return instance
+		end
+		local present = {}
+		for _, name in CombatConfig.JOINTS do
+			if not (missing and missing[name]) then
+				table.insert(present, joint(name))
+			end
+		end
+		local model = {
+			GetAttribute = function(_, name: string)
+				return attributes[name]
+			end,
+			GetDescendants = function()
+				return present
+			end,
+			DescendantAdded = {
+				Connect = function(_, listener)
+					table.insert(listeners, listener)
+				end,
+			},
+			FindFirstChild = function() end,
+			AncestryChanged = signal,
+		}
+		loader.services.CollectionService.GetTagged = function()
+			return { model }
+		end
+		loader:require("src/client/PoseController").start(loader:require("src/shared/Stages").Test)
+
+		local self = { attributes = attributes, kit = kit }
+		-- Cette méthode permet de faire passer des images à 60 par seconde lorsqu'un test avance ; l'Animator remet chaque
+		-- articulation au repos avant chacune, comme en jeu.
+		function self.advance(ticks: number)
+			for _ = 1, ticks do
+				for _, each in joints do
+					each.Transform = CFrame.new()
+				end
+				step(TICK)
+				clock += TICK
+			end
+		end
+		function self.arrive(name: string)
+			local added = joint(name)
+			for _, listener in listeners do
+				listener(added)
+			end
+		end
+		-- Cette méthode permet de donner l'écart (degrés) entre l'image affichée et un tick d'un coup du kit.
+		function self.gap(slot: string, tick: number, charge: number?, charging: boolean?): number
+			local animation = kit[slot].animation
+			local worst = 0
+			for name, wanted in BodyPose.solve(MoveAnimation.sample(animation, tick, charge, charging), animation.legs) do
+				local shown = joints[name].Transform
+				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (shown:Inverse() * wanted):GetComponents()
+				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
+			end
+			return worst
+		end
+		function self.rest(): number
+			local worst = 0
+			for _, each in joints do
+				local _, _, _, xx, _, _, _, yy, _, _, _, zz = each.Transform:GetComponents()
+				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
+			end
+			return worst
+		end
+		return self
+	end
+
+	T.describe("PoseController : combattant distant", function()
+		T.it("joue un coup au tick de son annonce, puis rend le corps à l'animation de fond", function()
+			local s = scene()
+			s.advance(5)
+			s.attributes.CombatMove = "1:TiltForward"
+			s.advance(15)
+			T.expect(s.gap("TiltForward", 15) < 0.5, "frappe au 15e tick : " .. s.gap("TiltForward", 15))
+			s.advance(30)
+			T.expect(s.rest() < 0.5, "retour au repos : " .. s.rest())
+		end)
+
+		T.it("enchaîne la charge et le coup sans coupure", function()
+			local s = scene()
+			s.advance(5)
+			s.attributes.CombatMove = "1:SmashForward:Charge"
+			s.advance(31)
+			T.expect(s.gap("SmashForward", 30, 30, true) < 0.5, "charge : " .. s.gap("SmashForward", 30, 30, true))
+			s.attributes.CombatMove = "2:SmashForward"
+			s.advance(1)
+			T.expect(s.gap("SmashForward", 32, 31) < 0.5, "départ : " .. s.gap("SmashForward", 32, 31))
+			s.advance(15)
+			T.expect(s.gap("SmashForward", 47, 31) < 0.5, "frappe : " .. s.gap("SmashForward", 47, 31))
+		end)
+
+		T.it("joue l'attaque de remontée à l'heure, même annoncée avant la fin de la remontée", function()
+			local s = scene()
+			s.advance(5)
+			s.attributes.CombatLedge = nil
+			local ledge = Loader.new():require("src/shared/LedgeConfig")
+			s.attributes[ledge.ATTRIBUTE] = "1:" .. ledge.Kinds.Attack .. ":20:"
+			s.advance(17)
+			T.expect(s.rest() > 30, "pose de remontée affichée")
+			s.attributes.CombatMove = "1:LedgeAttack"
+			s.advance(5)
+			T.expect(s.gap("LedgeAttack", 5) < 0.5, "frappe au 5e tick : " .. s.gap("LedgeAttack", 5))
+		end)
+
+		T.it("ne reprend pas un coup interrompu par un coup reçu", function()
+			local s = scene()
+			s.advance(5)
+			s.attributes.CombatMove = "1:TiltForward"
+			s.advance(12)
+			s.attributes.CombatStun = "1:10"
+			s.attributes.CombatMove = ""
+			s.advance(30)
+			T.expect(s.rest() < 0.5, "après l'étourdissement, repos : " .. s.rest())
+		end)
+
+		T.it("anime une articulation arrivée après le premier affichage", function()
+			local s = scene({ RightHip = true, Neck = true })
+			s.advance(5)
+			s.arrive("RightHip")
+			s.arrive("Neck")
+			s.attributes.CombatMove = "1:TiltForward"
+			s.advance(15)
+			T.expect(s.gap("TiltForward", 15) < 0.5, "corps entier : " .. s.gap("TiltForward", 15))
+		end)
+	end)
+end
