@@ -421,6 +421,14 @@ function CombatService.announceMove(model: Model?, slot: string)
 	announce(model, CombatConfig.MOVE_ATTRIBUTE, slot)
 end
 
+-- Cette méthode permet d'annoncer que le coup d'un combattant simulé par le serveur (mannequin) est fini ou interrompu :
+-- les clients cessent d'en jouer l'animation, comme à l'annonce de fin d'un joueur.
+function CombatService.announceMoveEnd(model: Model?)
+	if model then
+		model:SetAttribute(CombatConfig.MOVE_ATTRIBUTE, "")
+	end
+end
+
 -- Cette méthode permet de traiter l'annonce d'un coup lorsqu'un client le lance : le coup doit exister dans son kit
 -- et pouvoir s'enchaîner sur le précédent ; il est alors retenu avec son heure de départ et annoncé aux autres
 -- clients (un smash, comme « en charge » jusqu'à l'annonce de sa charge). Un spécial retient en plus son objet ; il
