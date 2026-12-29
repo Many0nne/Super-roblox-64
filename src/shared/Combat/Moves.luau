@@ -2,7 +2,9 @@
 -- image, zones actives, contrôle de cohérence des données. Aucun accès à workspace. Voir docs/combat.md.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local MoveAnimation = require(ReplicatedStorage.Shared.Combat.MoveAnimation)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Move = Types.Move
@@ -417,6 +419,58 @@ local function validatePose(problems: { string }, name: string, pose: Types.Pose
 	end
 end
 
+-- Cette méthode permet de noter les incohérences d'une suite de poses clés lorsqu'un kit est contrôlé : ticks croissants et
+-- dans la durée prévue, clés et arrivées connues.
+local function validateKeys(problems: { string }, name: string, keys: { Types.PoseKey }, last: number)
+	local previous = -math.huge
+	for _, key in keys do
+		if key.at < 0 or key.at > last or key.at <= previous then
+			table.insert(
+				problems,
+				string.format("%s : pose clé au tick %g hors de l'ordre ou de la durée", name, key.at)
+			)
+		end
+		previous = key.at
+		if key.ease and not MoveAnimation.EASES[key.ease] then
+			table.insert(problems, name .. " : arrivée inconnue " .. key.ease)
+		end
+		for channel in key.pose do
+			if not BodyPose.CHANNELS[channel] then
+				table.insert(problems, name .. " : clé de pose inconnue " .. tostring(channel))
+			end
+		end
+	end
+	if #keys == 0 then
+		table.insert(problems, name .. " : aucune pose clé")
+	end
+end
+
+-- Cette méthode permet de noter les incohérences du rendu d'un coup lorsqu'un kit est contrôlé : une animation ou une pose
+-- provisoire, et de quoi montrer la charge d'un coup chargeable, et de lui seul.
+local function validateRender(problems: { string }, name: string, move: Move)
+	local animation = move.animation
+	local charge = if animation then animation.charge else move.chargePose
+	if (charge ~= nil) ~= (move.chargeable == true) then
+		table.insert(problems, name .. " : pose de charge attendue pour un coup chargeable, et pour lui seul")
+	end
+	if animation then
+		if animation.legs ~= BodyPose.Legs.Ground and animation.legs ~= BodyPose.Legs.Air then
+			table.insert(problems, name .. " : jambes inconnues " .. tostring(animation.legs))
+		end
+		validateKeys(problems, name .. " animation", animation.keys, Moves.duration(move))
+		if animation.charge then
+			validateKeys(problems, name .. " charge", animation.charge, CombatConfig.SMASH_CHARGE_MAX_TICKS)
+		end
+	elseif move.pose then
+		validatePose(problems, name, move.pose)
+		if move.chargePose then
+			validatePose(problems, name .. " charge", move.chargePose)
+		end
+	else
+		table.insert(problems, name .. " : ni animation ni pose")
+	end
+end
+
 -- Cette méthode permet de noter les incohérences des propriétés des spéciaux (déplacement imposé, redescente
 -- flottante, objet lancé et son explosion) lorsqu'un kit est contrôlé : segments dans la durée du coup, redescente
 -- qui flotte vraiment, objet qui part pendant le coup, explosion qui a une zone et de quoi infliger.
@@ -599,11 +653,6 @@ function Moves.validate(moves: Types.MoveSet): { string }
 		if (move.chargeable == true) ~= (Moves.CHARGEABLE[key] == true) then
 			table.insert(problems, name .. " : chargeable ne correspond pas à l'emplacement (les smashes, eux seuls)")
 		end
-		if (move.chargePose ~= nil) ~= (move.chargeable == true) then
-			table.insert(problems, name .. " : pose de charge attendue pour un coup chargeable, et pour lui seul")
-		elseif move.chargePose then
-			validatePose(problems, name .. " charge", move.chargePose)
-		end
 		if move.air and (move.landingLag or 0) < 0 then
 			table.insert(problems, name .. " : récupération d'atterrissage négative")
 		end
@@ -615,7 +664,7 @@ function Moves.validate(moves: Types.MoveSet): { string }
 		for index, hitbox in move.hitboxes do
 			validateHitbox(problems, string.format("%s zone %d", name, index), move, hitbox)
 		end
-		validatePose(problems, name, move.pose)
+		validateRender(problems, name, move)
 	end
 	table.sort(problems)
 	return problems

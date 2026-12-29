@@ -4,6 +4,18 @@ return function(T, Loader)
 	local StageGeometry = loader:require("src/shared/StageGeometry")
 	local Stages = loader:require("src/shared/Stages")
 
+	T.describe("StageGeometry.heightAbove", function()
+		T.it("donne la hauteur au-dessus du bloc le plus proche sous un point", function()
+			local stage = Stages.Test
+			T.expectEqual(StageGeometry.heightAbove(stage, 0, 3, 0), 3, "au-dessus du sol")
+			T.expectEqual(StageGeometry.heightAbove(stage, -20, 13, 0), 1, "au-dessus de la plateforme, pas du sol")
+			T.expectEqual(StageGeometry.heightAbove(stage, -20, 11, 0), 11, "sous la plateforme : le sol")
+			T.expectEqual(StageGeometry.heightAbove(stage, 0, -0.05, 0), 0, "posé, à l'arrondi du réseau près")
+			T.expectEqual(StageGeometry.heightAbove(stage, 40.3, 2, 0.5), 2, "le bord porte encore un demi-corps")
+			T.expectEqual(StageGeometry.heightAbove(stage, 60, 2, 0.5), math.huge, "dans le vide")
+		end)
+	end)
+
 	-- Cette méthode permet de fabriquer un stage minimal valide lorsqu'un test veut y introduire un défaut.
 	local function validStage()
 		return {

@@ -31,7 +31,7 @@ local stage = Stages[stageFolder:GetAttribute(GameConfig.STAGE_ID_ATTRIBUTE)]
 CameraController.start(stage)
 MovementController.start(stage)
 AnimationController.start()
-PoseController.start()
+PoseController.start(stage)
 ShieldDisplay.start()
 SpecialDisplay.start(stage)
 -- Ils attendent ce que le serveur publie (RemoteEvent du combat, état de la partie) : sans bloquer le reste

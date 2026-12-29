@@ -38,6 +38,20 @@ function StageGeometry.platformUnder(stage: Types.Stage, x: number, y: number): 
 	return nil
 end
 
+-- Cette méthode permet de donner la hauteur d'un point au-dessus du dessus de bloc le plus proche sous lui (0 : posé) lorsque
+-- l'on veut savoir ce qui reste de place sous des pieds ; `margin` élargit les blocs de chaque côté. Infinie dans le vide.
+function StageGeometry.heightAbove(stage: Types.Stage, x: number, y: number, margin: number): number
+	local height = math.huge
+	for _, platform in stage.platforms do
+		local rect = platform.rect
+		-- Petite tolérance : des pieds posés, vus à travers le réseau, passent un peu sous le dessus du bloc
+		if x >= rect.left - margin and x <= rect.right + margin and y >= rect.top - 0.1 then
+			height = math.min(height, math.max(y - rect.top, 0))
+		end
+	end
+	return height
+end
+
 -- Cette méthode permet de lister les incohérences d'un stage (liste vide = stage valide) lorsqu'un test ou
 -- le serveur le charge : rectangles inversés, zones mal emboîtées, points d'apparition dans le vide.
 function StageGeometry.validate(stage: Types.Stage): { string }

@@ -2,16 +2,25 @@
 # blender -b --factory-startup -P tools/blender/preview_novice.py -- <dossier des images> <export.json> [export2.json...]
 # Chaque pose donne une image nommée par son empreinte (`digest`) : une pose déjà rendue ne l'est pas deux fois, et
 # tools/preview-montage.py la retrouve pour monter vidéos et planches. `NOVICE_PARTS=clips,poses` limite le rendu.
+# Exports de tools/preview-moves.luau : `NOVICE_PARTS=keys` (images des planches), `moves` (coups entiers), `duel`
+# (enchaînement), avant et après, avec un cadre plus large, `NOVICE_VIEW=480,13,3.3` (pixels, studs couverts, hauteur du centre).
 import hashlib
 import json
 import math
 import os
+import struct
 import sys
+import time
+import zlib
 
 import bpy
+import numpy as np
 from mathutils import Matrix
 
-SIZE, SPAN, CENTER_Y = 440, 8.8, 2.8  # pixels, studs couverts, hauteur du centre de l'image
+# Pixels, studs couverts, hauteur du centre de l'image
+SIZE, SPAN, CENTER_Y = (float(v) for v in os.environ.get("NOVICE_VIEW", "440,8.8,2.8").split(","))
+SIZE = int(SIZE)
+GRID = int(os.environ.get("NOVICE_GRID", "5"))
 SKIN, SHIRT, LEGS, HAIR, DARK = (234, 184, 146), (74, 144, 226), (60, 62, 70), (112, 68, 42), (20, 20, 24)
 # Pièces dans l'ordre de JOINTS (tools/preview-animations.luau) : taille et couleur
 PARTS = [
@@ -77,6 +86,31 @@ def studio():
     return scene
 
 
+# Cette méthode permet de découper une grille de poses en images séparées lorsqu'elle vient d'être rendue ; les valeurs sont
+# recopiées telles quelles, sans conversion de couleur.
+def cut(sheet, paths):
+    image = bpy.data.images.load(sheet, check_existing=False)
+    image.colorspace_settings.name = "Non-Color"
+    pixels = np.empty(len(image.pixels), dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    bpy.data.images.remove(image)
+    pixels = np.rint(pixels.reshape(SIZE * GRID, SIZE * GRID, 4)[::-1] * 255).astype(np.uint8)
+    for index, path in enumerate(paths):
+        column, row = index % GRID, index // GRID
+        write_png(path, pixels[row * SIZE : (row + 1) * SIZE, column * SIZE : (column + 1) * SIZE])
+
+
+# Cette méthode permet d'écrire une image PNG (RVBA, 8 bits) lorsqu'on l'a en mémoire : plus rapide que Blender.
+def write_png(path, pixels):
+    height, width = pixels.shape[:2]
+    lines = np.zeros((height, 1 + width * 4), dtype=np.uint8)
+    lines[:, 1:] = pixels.reshape(height, -1)
+    chunk = lambda name, data: struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    with open(path, "wb") as file:
+        file.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(lines.tobytes(), 1)) + chunk(b"IEND", b""))
+
+
 if __name__ == "__main__":
     out, *exports = sys.argv[sys.argv.index("--") + 1 :]
     # Blender résout un chemin relatif depuis la racine du disque, pas depuis le dossier courant
@@ -87,24 +121,55 @@ if __name__ == "__main__":
     for path in exports:
         with open(path, encoding="utf8") as file:
             data = json.load(file)
+        both = lambda frames: [frame[side] for frame in frames for side in ("before", "after")]
         groups = {
-            "clips": [frame for clip in data["clips"].values() for frame in clip["frames"]],
-            "poses": [pose["parts"] for pose in data["poses"]],
-            "reel": [entry["parts"] for entry in data["reel"]],
+            "clips": lambda: [frame for clip in data["clips"].values() for frame in clip["frames"]],
+            "poses": lambda: [pose["parts"] for pose in data["poses"]],
+            "reel": lambda: [entry["parts"] for entry in data["reel"]],
+            "moves": lambda: [parts for move in data["moves"] for parts in both(move["frames"])],
+            "keys": lambda: [parts for move in data["moves"] for parts in both([f for f in move["frames"] if f["key"]])],
+            "duel": lambda: both(data["reel"]),
         }
         for group in wanted:
-            for parts in groups[group]:
+            for parts in groups[group]():
                 poses[digest(parts)] = parts
     missing = {key: parts for key, parts in poses.items() if not os.path.exists(os.path.join(out, key + ".png"))}
     scene = studio()
-    body = [box(size, (0, 0, 0), color) for size, color in PARTS]
-    head = [box(size, center, color, 0) for size, center, color in HEAD]
-    for key, parts in missing.items():
-        for index, obj in enumerate(body):
-            x, y, z, *r = parts[index * 12 : index * 12 + 12]
-            obj.matrix_world = TO_BLENDER @ Matrix(((*r[0:3], x), (*r[3:6], y), (*r[6:9], z), (0, 0, 0, 1)))
-        for obj in head:
-            obj.matrix_world = body[2].matrix_world
-        scene.render.filepath = os.path.join(out, key + ".png")
+    # Une grille de GRID x GRID poses par rendu, découpée ensuite : le coût d'un rendu est surtout fixe
+    count = min(GRID * GRID, max(len(missing), 1))
+    render = scene.render
+    render.resolution_x = render.resolution_y = SIZE * GRID
+    render.image_settings.file_format = "TARGA_RAW"
+    scene.camera.data.ortho_scale = SPAN * GRID
+    figures = []
+    for _ in range(count):
+        body = [box(size, (0, 0, 0), color) for size, color in PARTS]
+        figures.append((body, [box(size, center, color, 0) for size, center, color in HEAD]))
+    todo = list(missing.items())
+    sheet = os.path.join(out, "_grille.tga")
+    spent = [0.0, 0.0]
+    for start in range(0, len(todo), GRID * GRID):
+        batch = todo[start : start + GRID * GRID]
+        for index, (body, head) in enumerate(figures):
+            parts = batch[index][1] if index < len(batch) else None
+            column, row = index % GRID, index // GRID
+            shift = Matrix.Translation(((column - (GRID - 1) / 2) * SPAN, 0, ((GRID - 1) / 2 - row) * SPAN))
+            for obj in body + head:
+                obj.hide_render = parts is None
+            if parts is None:
+                continue
+            for number, obj in enumerate(body):
+                x, y, z, *r = parts[number * 12 : number * 12 + 12]
+                obj.matrix_world = shift @ TO_BLENDER @ Matrix(((*r[0:3], x), (*r[3:6], y), (*r[6:9], z), (0, 0, 0, 1)))
+            for obj in head:
+                obj.matrix_world = body[2].matrix_world
+        render.filepath = sheet
+        begin = time.time()
         bpy.ops.render.render(write_still=True)
-    print("RENDU", len(missing), "nouvelles images sur", len(poses))
+        middle = time.time()
+        cut(sheet, [os.path.join(out, key + ".png") for key, _ in batch])
+        spent[0] += middle - begin
+        spent[1] += time.time() - middle
+    if todo:
+        os.remove(sheet)
+    print("RENDU", len(missing), "nouvelles images sur", len(poses), "rendu %.1f s, découpe %.1f s" % tuple(spent))

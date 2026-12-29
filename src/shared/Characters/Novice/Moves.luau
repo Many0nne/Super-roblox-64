@@ -3,10 +3,12 @@
 -- et mesures dans docs/combat.md, `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
 -- Dégâts alignés sur les ordres de grandeur du genre (issue #36) ; base et croissance de l'éjection recalculées
 -- pour le terme en dégâts de la formule, de sorte qu'un coup non chargé sorte au même pourcentage qu'avant.
--- Zones : x vers l'avant et y vers le haut depuis les pieds. Poses : rotations en degrés (x positif lève un membre
--- vers l'avant, négatif vers l'arrière), provisoires en attendant les animations originales.
+-- Zones : x vers l'avant et y vers le haut depuis les pieds. Les attaques ont leur animation, calée sur leurs durées
+-- (MoveAnimations, même dossier) : changer une durée demande de recaler ses poses clés. Les autres coups ont une pose
+-- provisoire : rotations en degrés (x positif lève un membre vers l'avant, négatif vers l'arrière).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAnimations)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Moves: Types.MoveSet = {
@@ -22,11 +24,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "circle", x = 1.9, y = 3.6, radius = 1.2 },
 		},
-		pose = {
-			RightShoulder = { 95, 0, 0 },
-			LeftShoulder = { -30, 0, 0 },
-			Waist = { -5, -20, 0 },
-		},
+		animation = MoveAnimations.GroundNeutral,
 	},
 	-- Coup d'élan : lent et fort, grande portée devant. Le coup qui sort du stage à haut pourcentage.
 	TiltForward = {
@@ -41,14 +39,7 @@ local Moves: Types.MoveSet = {
 			{ shape = "circle", x = 2.9, y = 3.1, radius = 1.6 },
 			{ shape = "circle", x = 1.2, y = 3.1, radius = 1.2 },
 		},
-		pose = {
-			RightShoulder = { 100, 0, 0 },
-			LeftShoulder = { 100, 0, 0 },
-			Waist = { -22, 0, 0 },
-			LeftHip = { 35, 0, 0 },
-			LeftKnee = { -35, 0, 0 },
-			RightHip = { -30, 0, 0 },
-		},
+		animation = MoveAnimations.TiltForward,
 	},
 	-- Montant : anti-aérien, couvre le dessus de la tête, envoie à la verticale.
 	TiltUp = {
@@ -64,12 +55,7 @@ local Moves: Types.MoveSet = {
 			-- Le bras part de devant : il touche aussi un adversaire au contact pendant les deux premiers ticks
 			{ shape = "circle", x = 1.4, y = 4.4, radius = 1.1, from = 7, to = 8 },
 		},
-		pose = {
-			RightShoulder = { 175, 0, 0 },
-			LeftShoulder = { -25, 0, 0 },
-			Waist = { 10, 0, 0 },
-			Neck = { 18, 0, 0 },
-		},
+		animation = MoveAnimations.TiltUp,
 	},
 	-- Balayage : touche au ras du sol, loin devant, et soulève la cible juste au-dessus de soi pour la suite.
 	TiltDown = {
@@ -83,15 +69,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "box", x = 2.1, y = 0.8, halfWidth = 2.1, halfHeight = 0.8 },
 		},
-		pose = {
-			Root = { 0, 0, 0, 0, -1, 0 },
-			Waist = { -25, 0, 0 },
-			LeftHip = { 75, 0, 0 },
-			LeftKnee = { -110, 0, 0 },
-			RightHip = { 85, 0, 0 },
-			LeftShoulder = { -40, 0, 0 },
-			RightShoulder = { -40, 0, 0 },
-		},
+		animation = MoveAnimations.TiltDown,
 	},
 	-- Ruée : la dash attack, lancée en pleine course. Épaule en avant, le combattant glisse sur son élan pendant le
 	-- coup ; plus faible que le Coup d'élan, longue récupération si elle est esquivée.
@@ -116,14 +94,7 @@ local Moves: Types.MoveSet = {
 				hit = { damage = 9, angle = 60, baseKnockback = 20.7, knockbackGrowth = 26.1, hitlag = 4 },
 			},
 		},
-		pose = {
-			Waist = { -25, 0, 0 },
-			LeftShoulder = { 70, 0, 0 },
-			RightShoulder = { -40, 0, 0 },
-			LeftHip = { 45, 0, 0 },
-			LeftKnee = { -30, 0, 0 },
-			RightHip = { -35, 0, 0 },
-		},
+		animation = MoveAnimations.DashAttack,
 	},
 	-- Frappe lourde : le smash avant. Préparation lente, grande portée, le coup qui tue le plus tôt à l'horizontale.
 	SmashForward = {
@@ -139,22 +110,7 @@ local Moves: Types.MoveSet = {
 			{ shape = "circle", x = 3.2, y = 3.0, radius = 1.7 },
 			{ shape = "circle", x = 1.4, y = 3.0, radius = 1.3 },
 		},
-		pose = {
-			RightShoulder = { 100, 0, 0 },
-			LeftShoulder = { 100, 0, 0 },
-			Waist = { -28, 0, 0 },
-			LeftHip = { 45, 0, 0 },
-			LeftKnee = { -40, 0, 0 },
-			RightHip = { -35, 0, 0 },
-		},
-		-- Charge : bras armés en arrière, buste tourné, poids sur la jambe arrière
-		chargePose = {
-			RightShoulder = { -70, 0, 0 },
-			LeftShoulder = { -55, 0, 0 },
-			Waist = { 18, 30, 0 },
-			LeftHip = { 20, 0, 0 },
-			RightKnee = { -25, 0, 0 },
-		},
+		animation = MoveAnimations.SmashForward,
 	},
 	-- Coup de bélier : le smash haut. Les deux bras jaillissent au-dessus de la tête, envoie à la verticale.
 	SmashUp = {
@@ -171,22 +127,7 @@ local Moves: Types.MoveSet = {
 			-- Les bras partent de devant : ils prennent aussi un adversaire au contact au début de la fenêtre
 			{ shape = "circle", x = 1.5, y = 4.0, radius = 1.3, from = 11, to = 12 },
 		},
-		pose = {
-			RightShoulder = { 175, 0, 0 },
-			LeftShoulder = { 175, 0, 0 },
-			Neck = { 20, 0, 0 },
-			Waist = { 8, 0, 0 },
-		},
-		-- Charge : accroupi, bras serrés le long du corps
-		chargePose = {
-			Waist = { 20, 0, 0 },
-			LeftHip = { 45, 0, 0 },
-			RightHip = { 45, 0, 0 },
-			LeftKnee = { -60, 0, 0 },
-			RightKnee = { -60, 0, 0 },
-			LeftShoulder = { -20, 0, 0 },
-			RightShoulder = { -20, 0, 0 },
-		},
+		animation = MoveAnimations.SmashUp,
 	},
 	-- Grand balayage : le smash bas. Touche au ras du sol des deux côtés, devant puis derrière ; la cible part du
 	-- côté où elle se trouve, à l'horizontale basse.
@@ -203,24 +144,7 @@ local Moves: Types.MoveSet = {
 			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
 			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
 		},
-		pose = {
-			Root = { 0, 0, 0, 0, -1, 0 },
-			Waist = { -20, 0, 0 },
-			LeftHip = { 80, 0, 0 },
-			LeftKnee = { -110, 0, 0 },
-			RightHip = { 85, 0, 0 },
-			LeftShoulder = { -50, 0, 30 },
-			RightShoulder = { -50, 0, -30 },
-		},
-		-- Charge : accroupi, une jambe tendue de côté, prêt à pivoter
-		chargePose = {
-			Root = { 0, 0, 0, 0, -0.8, 0 },
-			LeftHip = { 70, 0, 0 },
-			LeftKnee = { -100, 0, 0 },
-			RightHip = { 20, 0, 40 },
-			LeftShoulder = { 30, 0, 0 },
-			RightShoulder = { 30, 0, 0 },
-		},
+		animation = MoveAnimations.SmashDown,
 	},
 	-- Toupie : touche tout autour du corps pendant longtemps, faible. Le coup aérien sûr, qui repousse du côté
 	-- où se trouve la cible.
@@ -238,12 +162,7 @@ local Moves: Types.MoveSet = {
 			-- (sommet à 5,5 studs), ils atteignent encore une cible debout au sol (5,2 studs)
 			{ shape = "circle", x = 0, y = 1.9, radius = 2.5 },
 		},
-		pose = {
-			RightShoulder = { 90, 0, 0 },
-			LeftShoulder = { -90, 0, 0 },
-			RightHip = { -50, 0, 0 },
-			LeftHip = { 50, 0, 0 },
-		},
+		animation = MoveAnimations.AirNeutral,
 	},
 	-- Fauchée : jambe tendue devant et vers le bas, bonne portée, éjection moyenne. Le coup aérien d'approche.
 	AirForward = {
@@ -258,14 +177,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
 		},
-		pose = {
-			RightHip = { 62, 0, 0 },
-			LeftHip = { -25, 0, 0 },
-			LeftKnee = { -45, 0, 0 },
-			Waist = { 15, 0, 0 },
-			RightShoulder = { -45, 0, 0 },
-			LeftShoulder = { -45, 0, 0 },
-		},
+		animation = MoveAnimations.AirForward,
 	},
 	-- Ruade : les deux jambes dans le dos, fenêtre courte, le coup aérien le plus fort à l'horizontale.
 	AirBack = {
@@ -280,15 +192,9 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
 		},
-		pose = {
-			RightHip = { -68, 0, 0 },
-			LeftHip = { -52, 0, 0 },
-			Waist = { -30, 0, 0 },
-			RightShoulder = { 60, 0, 0 },
-			LeftShoulder = { 60, 0, 0 },
-		},
+		animation = MoveAnimations.AirBack,
 	},
-	-- Percée : bras au-dessus de la tête, envoie à la verticale. Pour poursuivre une cible soulevée ou l'achever
+	-- Percée : le corps se renverse et le pied droit monte au-dessus, envoie à la verticale. Pour poursuivre une cible soulevée ou l'achever
 	-- près du plafond.
 	AirUp = {
 		id = "AirUp",
@@ -302,13 +208,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = 6.1, radius = 1.6 },
 		},
-		pose = {
-			RightShoulder = { 170, 0, 0 },
-			LeftShoulder = { 170, 0, 0 },
-			Neck = { 18, 0, 0 },
-			RightHip = { -15, 0, 0 },
-			LeftHip = { -15, 0, 0 },
-		},
+		animation = MoveAnimations.AirUp,
 	},
 	-- Talon plongeant : lent, touche sous les pieds et envoie vers le bas. Risqué ; fatal sur une cible hors du
 	-- stage, et fait rebondir une cible au sol.
@@ -324,15 +224,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = -0.4, radius = 1.5 },
 		},
-		pose = {
-			RightHip = { 20, 0, 0 },
-			LeftHip = { 20, 0, 0 },
-			RightKnee = { -10, 0, 0 },
-			LeftKnee = { -10, 0, 0 },
-			RightShoulder = { 150, 0, 0 },
-			LeftShoulder = { 150, 0, 0 },
-			Waist = { 8, 0, 0 },
-		},
+		animation = MoveAnimations.AirDown,
 	},
 
 	-- Spéciaux (issue #29), thème du Novice : l'équipement des parties classiques de combat à coups de briques
@@ -573,16 +465,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1 },
 		},
-		pose = {
-			Root = { 0, 0, 0, 0, -0.6, 0 },
-			Waist = { -20, 0, 0 },
-			RightHip = { 95, 0, 0 },
-			RightKnee = { -10, 0, 0 },
-			LeftHip = { -15, 0, 0 },
-			LeftKnee = { -60, 0, 0 },
-			LeftShoulder = { -40, 0, 0 },
-			RightShoulder = { -40, 0, 0 },
-		},
+		animation = MoveAnimations.LedgeAttack,
 	},
 }
 

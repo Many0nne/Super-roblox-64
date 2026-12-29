@@ -119,6 +119,8 @@ function TestDummy.start(stage: Types.Stage)
 	local accumulator = 0
 	-- Ticks simulés depuis le départ : cadence des actions de son comportement de debug
 	local simulated = 0
+	-- Vrai tant que les clients jouent le coup annoncé
+	local moveAnnounced = false
 	-- Dernier état du bouclier annoncé aux clients ("up", "break" ou nil)
 	local announcedShield: string? = nil
 	-- Objets qu'il a lancés, avec l'emplacement de leur coup ; couleur affichée
@@ -505,6 +507,11 @@ function TestDummy.start(stage: Types.Stage)
 			-- Coup lancé : annoncé aux clients (poses), puis ses coups portés
 			if state.moveId and state.moveSeq ~= previous.moveSeq then
 				CombatService.announceMove(model, state.moveId)
+				moveAnnounced = true
+			elseif moveAnnounced and not state.moveId then
+				-- Fini, ou interrompu par un coup reçu ou l'atterrissage : les clients cessent de le jouer
+				CombatService.announceMoveEnd(model)
+				moveAnnounced = false
 			end
 			strike(tuning)
 			fly(previous, tuning)

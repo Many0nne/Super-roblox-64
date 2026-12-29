@@ -2,8 +2,9 @@
 
 Animations des combattants : correspondance entre les états du mouvement et les pistes, vitesse de lecture, réplication,
 fabrication des pistes originales, mesures et pièges. Le premier personnage (`Novice`) joue ses **pistes originales**
-pour tous les états de déplacement (issue #12, lot 1) ; les coups, les spéciaux, la défense et l'éjection gardent leurs
-poses provisoires par-dessus. Le jeu provisoire `DefaultR15` (pistes R15 par défaut de Roblox) reste au registre.
+pour tous les états de déplacement (issue #12, lot 1). Ses 14 attaques (lot 2) sont des poses clés jouées par-dessus par
+`Client.PoseController` (`docs/combat.md`, « Animations des coups ») ; les spéciaux, la défense et l'éjection gardent leurs
+poses provisoires. Le jeu provisoire `DefaultR15` (pistes R15 par défaut de Roblox) reste au registre.
 
 ## Architecture
 
@@ -202,6 +203,20 @@ sur le poste dans `references/novice/releve-deplacements.md`.
 | Saut arrière au sol | rotation vers l'arrière chez 9 sur 12 | un tour |
 | Saut en l'air | rotation chez 9 sur 11 vers l'avant, 9 sur 12 vers l'arrière ; un seul tourne à l'envers | un tour, dans le sens du déplacement |
 | Chute | boucle de 8 images, buste 11°, tête 24° | 16 images, 9° et 24° |
+
+### Ce que les 12 ont en commun dans les coups
+
+Relevé image par image des 16 pistes d'attaque des 12 personnages (2026-12-29), médianes ; détail, planches et choix par coup
+sur le poste dans `references/novice/releve-attaques.md`.
+
+| Point | Médiane | Repris dans `Novice` |
+|---|---|---|
+| Premier jab : image de frappe, part du retour | 3,5 sur 20, 72 % | frappe au tick 4 sur 15, 60 % |
+| Tilts : frappe, tenue | image 8, 3 à 6 images | tenue de 6 à 8 ticks |
+| Smash avant : armé, frappe, retour | 10, 16, 57 % de la piste | armé tenu 5 ticks, frappe au tick 16, tenue 12 |
+| Smash haut | le corps quitte le sol chez 7 sur 11 (un modèle illisible) | décolle de 0,9 stud |
+| Passage de l'armé à la frappe | 1 ou 2 images, jamais interpolé mollement | 1 tick, 2 pour les smashes et le Coup d'élan |
+| Membre qui frappe | grossi pour au moins un coup chez 11 sur 12, jusqu'à ×6 | non repris : le rig ne change pas d'échelle |
 
 ### Les 12 personnages du jeu de référence
 
@@ -417,4 +432,4 @@ le serveur, pas sur l'écran d'un autre client).
 
 Réglées par le jeu `Novice` : pose d'atterrissage et de freinage, saut en l'air et chute rapide distincts, pied posé
 à vitesse constante, foulée de course plus longue (4,8 pas par seconde à 24 studs/s au lieu de 6,8). Reste pour les
-lots suivants de l'issue #12 : les coups, les spéciaux, la défense et l'éjection (poses provisoires).
+lot 3 de l'issue #12 : les spéciaux, la défense et l'éjection (poses provisoires).

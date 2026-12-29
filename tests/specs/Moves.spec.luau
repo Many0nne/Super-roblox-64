@@ -164,6 +164,7 @@ return function(T, Loader)
 			jab.startup = 0
 			jab.hitboxes =
 				{ { shape = "triangle", x = 0, y = 0 }, { shape = "circle", x = 0, y = 0, radius = 1, from = 99 } }
+			jab.animation = nil
 			jab.pose = { Tail = { 0, 0, 0 }, Neck = { 0, 0 } }
 			jab.hit = { damage = -1, angle = 400, baseKnockback = 1, knockbackGrowth = 1, hitlag = 1 }
 			broken.GroundNeutral = jab
