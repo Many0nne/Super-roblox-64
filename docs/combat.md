@@ -607,7 +607,9 @@ Refusé, le bouclier reste baissé pour lui : les coups touchent. Un coup annonc
 tenu sans fin par un client modifié s'use quand même côté serveur et casse au bout de la réserve. Sur un bouclier
 levé, le serveur calcule le coup bloqué (`Shield.block`) et l'envoie au client (`block`), qui l'applique
 (`Fighter.applyBlock`) avec la réserve du serveur. Pour les autres clients, il écrit `CombatShield` sur le modèle :
-`numéro:up:réserve` (levé, à l'annonce ; chaque client en déduit l'usure), `numéro:break:ticks`, vide sinon. Le
+`numéro:up:réserve` (levé, à l'annonce ; chaque client en déduit l'usure), `numéro:break:ticks`, vide sinon. Un bouclier
+usé jusqu'au bout en le tenant s'annonce aussi `break` : le serveur le comptait cassé sans le dire, et l'adversaire voyait
+le joueur sonné rester en garde (corrigé le 2026-12-29). Le
 mannequin, simulé par le serveur, donne directement son état (`Combatant.guard`).
 
 ## Prises
@@ -1023,7 +1025,7 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 `CombatantId` (son entrée dans `MatchState`),
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatFreeze` (`numéro:ticks`, issue #81 : arrêt sur image de celui qui porte
-ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés seulement), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
+ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés, et par le Novice quand il reçoit), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
 explose. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
@@ -1187,12 +1189,23 @@ sur image, puis part de là (`leave` du geste `victim`).
 
 **Ce que l'autre joueur voit**, sans annonce nouvelle :
 
-- Le sens d'un coup reçu vient du combattant le plus proche pendant l'arrêt sur image, puis du vol dès qu'il part.
+- Le sens d'un coup reçu vient du combattant le plus proche pendant l'arrêt sur image, puis du vol une fois le corps à 0,6 stud
+  de sa place ; envoyé presque droit vers le haut (moins de 0,2 stud de côté), il garde le côté de l'attaquant.
+- Le corps d'un autre joueur part une dizaine de ticks après l'annonce de son étourdissement : le geste reste sur l'impact
+  jusqu'à ce départ (`CombatFreeze` dit la durée de l'arrêt sur image), sinon la culbute se jouait surtout au sol.
 - Une nouvelle réserve annoncée bouclier levé est un coup bloqué.
 - Une saisie réussie n'annonce pas la fin de son coup : l'annonce la plus récente l'emporte, sinon la fin de la saisie cachait le
   maintien pendant 28 ticks.
 - Réceptions, bouclier baissé et prise lâchée se déduisent de la fin de ce qui précédait.
-- L'arrêt sur image de l'attaquant n'est toujours pas annoncé : son geste continue pendant la pause.
+- L'arrêt sur image de l'attaquant est annoncé (`CombatFreeze`) mais pas encore lu pour un Novice : son geste continue pendant la
+  pause (issue #78).
+
+**Mesuré en jeu** (2026-12-29, Studio à deux joueurs, 38 gestes, des deux côtés pour les coups, roulades et projections) : pour
+le joueur local, l'image affichée est celle des poses clés à 0,04° près. Chez l'autre joueur, sens et force justes pour les neuf
+coups reçus ; casse à 0,2° près ; mains à la cible tenue, 0,06 stud au plus dans les deux vues ; ressort du coil visible pendant
+toute la chute impuissante. Captures des deux fenêtres comparées aux planches : mêmes poses. Après un appui bref, Novice et Chud
+sont revenus à leur attente en 200 à 300 ms. Non vérifié : la fusée et son tube chez l'autre joueur à 60 images par seconde (une
+fenêtre en arrière-plan n'en dessine que 15), la manette, une vraie latence.
 
 **Voir sans Studio** : `tools/preview-states.luau` joue des scènes (`tools/preview-scenes.luau`) avec la vraie simulation et le
 vrai `PoseController`, vue du joueur ou de l'adversaire (`remote`) ; `STATES_CHARACTER=Chud` change de personnage. Images :
@@ -1271,6 +1284,9 @@ la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
   alors que `PreSimulation` et `PostSimulation` restent à 60 Hz. Compter en ticks. Pour
   juger ce qui est dessiné (un pied dans le sol), lire au dernier `RenderStep` le `CFrame` des **pièces**, pas les `Transform` : à
   ce moment-là l'`Animator` peut déjà les avoir réécrits.
+- Regarder le rendu, pas seulement les mesures : `PrintWindow` (option 2) photographie les fenêtres « Place1 » des deux clients même
+  en arrière-plan ; noter l'heure (`DateTime.now().UnixTimestampMillis`) au début de chaque geste pour retrouver ses images. Mettre
+  l'attribut `HitboxDisplay` de `Workspace` à faux pour cacher les boîtes.
 
 ### Comparer des réglages en jeu
 
@@ -1759,7 +1775,9 @@ pour un autre, intangibilité vue d'un autre client).
 ## Limites connues
 
 - **Arrêt sur image des autres combattants** : le coup d'un Novice est minuté sur l'horloge locale depuis l'annonce, il ne se fige
-  pas à l'impact comme celui du joueur local. Un personnage dessiné, lui, se fige (`CombatFreeze`, issue #81).
+  pas à l'impact comme celui du joueur local (issue #78) ; celui qui reçoit, si. Un personnage dessiné se fige dans les deux cas
+  (`CombatFreeze`, issue #81).
+- **Suspendu au rebord, on ne voit que la tête et les mains** : la face avant du stage cache le reste du corps (issue #90).
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
 - **Retour vers le stage** : un saut en l'air, 23,5 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le
