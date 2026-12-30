@@ -98,7 +98,27 @@ depuis le rebord, charge des smashes. **Pas encore faits** : saisir (le serveur 
 
 ## Mesures
 
-@@MESURES@@
+Studio, 2026-12-30, un client, combattants tous en mouvement :
+
+| | Mesure |
+|---|---|
+| Serveur, trois bots à l'entraînement | 0,2 à 0,3 ms par image (pire image 1,6 ms) |
+| Serveur, trois bots qui se battent (moyen) | 0,43 à 0,48 ms par image (pire image 2,5 ms), sur 16,7 ms |
+| Téléphone simulé (Galaxy A06), trois bots difficiles | 60,0 images/s, 95e centile 18,3 ms, pire image 22 ms |
+| Le même sans bot | 60,0 images/s, 95e centile 18,0 ms |
+
+C'est le poste de développement qui calcule : **non mesuré sur un vrai téléphone**. Contre un joueur presque immobile, trois bots moyens prennent
+les trois vies en 40 s ; un seul (facile puis difficile en route), en 50 s.
+
+Niveaux entre eux, sans Studio (`tools/measure-bots.luau`, 6 combats de 60 s, deux Novice), par minute de jeu :
+
+| Combat | Dégâts infligés | Sorties du stage |
+|---|---|---|
+| Facile contre moyen | 81 contre 222 | 1,5 contre 0 |
+| Moyen contre difficile | 98 contre 246 | 1,5 contre 0,3 |
+| Facile entre eux, moyen entre eux, difficile entre eux | 119, 160, 186 en moyenne | 0,4, 0,9, 1,1 |
+
+Aucun ne s'est jeté dans le vide.
 
 ## Régler, vérifier
 
@@ -116,4 +136,9 @@ depuis le rebord, charge des smashes. **Pas encore faits** : saisir (le serveur 
 - **L'annonce d'une attaque reste écrite après sa fin** (`CombatMove`) : seule son arrivée compte, et la première lue peut dater.
 - **Une réapparition prévue peut arriver après une autre** (partie relancée, bot retiré pendant la seconde d'attente) : `ServerFighter.life`
   et le numéro de partie de `MatchService` l'annulent.
+- **`PreferredInput` ne change pas au premier bouton de manette** après un appui au clavier : un panneau ouvert par `Select` se parcourt à la
+  manette quoi qu'il dise (`openedByPad`).
+- **Clics simulés du MCP** : l'émulateur de manette se clique à 0,8 fois les coordonnées de sa capture (écran à 125 %) ; au téléphone, la barre du
+  haut est à y négatif, viser ses boutons par `instance_path`.
+- **Tester l'arrivée d'un second joueur** : `StudioTestService:AddPlayers(1)` côté serveur, pendant un test à un client.
 - **Retirer trois bots un à un** désignait un vainqueur en route : `BotService` passe d'abord à l'entraînement.

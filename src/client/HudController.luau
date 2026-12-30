@@ -256,6 +256,12 @@ function HudController.start()
 		addEntry(entry)
 	end
 	folder.AttributeChanged:Connect(updateBanner)
+	-- Peut arriver après l'entrée du premier bot : les panneaux diraient encore « hors partie »
+	folder:GetAttributeChangedSignal(CombatConfig.TRAINING_ATTRIBUTE):Connect(function()
+		for entry, panel in panels do
+			updatePanel(panel, entry)
+		end
+	end)
 	updateBanner()
 
 	RunService.Heartbeat:Connect(function()

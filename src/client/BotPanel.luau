@@ -164,7 +164,11 @@ function BotPanel.start()
 	noticePadding.PaddingLeft, noticePadding.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
 	noticePadding.Parent = notice
 
-	local open = false
+	-- Panneau ouvert, et ouvert par le bouton Select : il se parcourt alors à la manette, même si Roblox croit encore le joueur au
+	-- clavier (PreferredInput ne change pas au premier bouton pressé)
+	local open, openedByPad = false, false
+	-- Il a eu droit aux bots : le message de leur départ le concerne, pas celui qui arrive
+	local hosted = false
 	local focus: BotMenu.Focus = { row = 1, item = 1 }
 	local rows: { BotMenu.Row } = {}
 	local padInput = Instance.new("InputContext")
@@ -253,12 +257,13 @@ function BotPanel.start()
 	local function draw()
 		local available = folder:GetAttribute(BotConfig.AVAILABLE_ATTRIBUTE) == true
 		bar.Enabled = available
+		hosted = hosted or available
 		local shown = open and available
 		panel.Visible = shown
 		toggle.BackgroundColor3 = if shown then InterfaceKit.HOVER_COLOR else InterfaceKit.PANEL_COLOR
 		toggle.BackgroundTransparency = if shown then 0 else InterfaceKit.PANEL_TRANSPARENCY
 		toggleStroke.Enabled = shown
-		local pad = shown and usesGamepad()
+		local pad = shown and (openedByPad or usesGamepad())
 		padInput.Enabled = pad
 		InputReader.setBlocked(pad)
 		for _, child in panel:GetChildren() do
@@ -313,10 +318,10 @@ function BotPanel.start()
 		)
 	end
 
-	-- Cette méthode permet d'ouvrir ou de fermer le panneau lorsqu'on le demande.
-	local function setOpen(value: boolean)
+	-- Cette méthode permet d'ouvrir ou de fermer le panneau lorsqu'on le demande ; `byPad` : par le bouton de la manette.
+	local function setOpen(value: boolean, byPad: boolean?)
 		if open ~= value then
-			open = value
+			open, openedByPad = value, value and byPad == true
 			focus = { row = 1, item = 1 }
 			draw()
 		end
@@ -334,7 +339,7 @@ function BotPanel.start()
 		setOpen(not open)
 	end)
 	SelectButton.onHold(function()
-		setOpen(not open)
+		setOpen(not open, true)
 	end)
 	local keyInput = Instance.new("InputContext")
 	keyInput.Name = "BotPanelKey"
@@ -374,7 +379,7 @@ function BotPanel.start()
 	folder.ChildRemoved:Connect(draw)
 	folder.AttributeChanged:Connect(function(attribute)
 		draw()
-		if attribute == BotConfig.EVICTED_ATTRIBUTE then
+		if attribute == BotConfig.EVICTED_ATTRIBUTE and hosted then
 			notice.Visible = true
 			task.delay(NOTICE_TIME, function()
 				notice.Visible = false

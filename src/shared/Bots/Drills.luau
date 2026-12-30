@@ -82,7 +82,12 @@ local function guards(memory: Memory, state: Fighter.State, target: Types.Sight?
 	elseif state.shield >= BotConfig.GUARD_HIGH then
 		memory.lowered = false
 	end
-	return not memory.lowered and target ~= nil and math.abs(target.x - state.body.x) <= BotConfig.GUARD_DISTANCE
+	if memory.lowered or not target then
+		return false
+	end
+	-- Quelqu'un sous sa plateforme ou au-dessus de sa tête ne le menace pas
+	local dx, dy = target.x - state.body.x, target.y - state.body.y
+	return math.abs(dx) <= BotConfig.GUARD_DISTANCE and math.abs(dy) <= BotConfig.GUARD_DISTANCE
 end
 
 -- Cette méthode permet de remplir les entrées d'un bot d'entraînement lorsqu'un tick va être simulé. Immobile, il ne touche à rien :
