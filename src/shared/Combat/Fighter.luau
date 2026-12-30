@@ -954,28 +954,26 @@ local function stepFree(s: State, input: Input, character: Character, stage: Sta
 	s.body = Movement.step(s.body, freeInput(input, s.downLock), controlStats(s, character), stage)
 end
 
+-- Cette méthode permet de savoir si une éjection déjà orientée soulève une cible au sol : toujours, sauf aux règles de la
+-- référence quand elle est trop faible (Ejection.aim).
+local function lifts(launch: Types.Launch): boolean
+	return launch.impulse == nil or launch.vy ~= 0 or Downed.knocksDown(launch)
+end
+
 -- Cette méthode permet de nommer l'état d'un combattant éjecté ou étourdi lorsqu'un tick se termine : en vol (ou
 -- figé par l'arrêt sur image du coup reçu), ou étourdi au sol.
 local function stunName(s: State): string
 	local pending = s.pending
-	local slides = false
-	if pending and pending.impulse and s.body.grounded then
-		local _, _, lifts = Ejection.aim(pending.impulse, true)
-		slides = not lifts
-	end
-	return if (pending and not slides) or not s.body.grounded then States.Tumble else States.Stunned
+	return if (pending and lifts(pending)) or not s.body.grounded then States.Tumble else States.Stunned
 end
 
 -- Cette méthode permet de faire partir une éjection lorsque l'arrêt sur image est fini : elle remplace la vitesse du corps, ou aux
 -- règles de la référence l'efface et le pousse à part.
 local function eject(s: State, launch: Types.Launch)
-	local impulse = launch.impulse
-	if impulse then
-		s.body = Movement.push(s.body, Ejection.aim(impulse, s.body.grounded))
-	else
-		s.body = Movement.launch(s.body, launch.vx, launch.vy)
-	end
-	s.pushed = impulse ~= nil
+	s.pushed = launch.impulse ~= nil
+	s.body = if s.pushed
+		then Movement.push(s.body, launch.vx, launch.vy, lifts(launch))
+		else Movement.launch(s.body, launch.vx, launch.vy)
 	s.hitstun = launch.hitstun
 	s.launched = not s.pushed
 	s.fallExcess = not s.pushed

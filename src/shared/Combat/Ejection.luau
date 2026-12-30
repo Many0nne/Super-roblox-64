@@ -48,20 +48,26 @@ function Ejection.angle(angle: number, force: number, grounded: boolean): number
 	return math.min((force - auto.threshold) / auto.ramp * auto.high + auto.low, auto.high)
 end
 
+-- Cette méthode permet de savoir si une éjection de la référence met à terre lorsqu'elle est appliquée.
+function Ejection.knocksDown(impulse: Types.Impulse): boolean
+	return impulse.force >= EjectionConfig.KNOCKDOWN_FORCE
+end
+
 -- Cette méthode permet de donner la vitesse de départ (studs/s) d'une éjection lorsque l'on sait si la cible est au sol : un coup
--- vers le bas qui la mettrait à terre la renvoie vers le haut. Retourne aussi vrai si elle quitte le sol.
-function Ejection.aim(impulse: Types.Impulse, grounded: boolean): (number, number, boolean)
+-- vers le bas qui la mettrait à terre la renvoie vers le haut. Au sol, trop faible pour la soulever, il la fait glisser : sa
+-- vitesse verticale est nulle.
+function Ejection.aim(impulse: Types.Impulse, grounded: boolean): (number, number)
 	local angle = math.rad(Ejection.angle(impulse.angle, impulse.force, grounded))
 	local speed = impulse.force * SPEED
 	local vx, vy = impulse.direction * math.cos(angle) * speed, math.sin(angle) * speed
 	if not grounded then
-		return vx, vy, true
-	end
-	local heavy = impulse.force >= EjectionConfig.KNOCKDOWN_FORCE
-	if heavy and vy < -math.sin(math.rad(EjectionConfig.REFLECT_BELOW)) * speed then
+		return vx, vy
+	elseif not Ejection.knocksDown(impulse) then
+		return vx, math.max(vy, 0)
+	elseif vy < -math.sin(math.rad(EjectionConfig.REFLECT_BELOW)) * speed then
 		vy = -vy * EjectionConfig.REFLECT
 	end
-	return vx, vy, vy > 0 or heavy
+	return vx, vy
 end
 
 -- Cette méthode permet de calculer l'éjection d'une cible lorsqu'un coup la touche, comme Knockback.launch. La direction donnée
@@ -84,11 +90,6 @@ function Ejection.launch(
 	}
 	local vx, vy = Ejection.aim(impulse, grounded)
 	return { vx = vx, vy = vy, hitstun = Ejection.hitstun(force), hitlag = hitlag, impulse = impulse }
-end
-
--- Cette méthode permet de savoir si une éjection de la référence met à terre lorsqu'elle est appliquée.
-function Ejection.knocksDown(impulse: Types.Impulse): boolean
-	return impulse.force >= EjectionConfig.KNOCKDOWN_FORCE
 end
 
 -- Cette méthode permet d'user la poussée d'un tick lorsqu'elle déplace un combattant : elle perd toujours autant le long de sa

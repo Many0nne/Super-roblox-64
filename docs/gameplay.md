@@ -129,6 +129,11 @@ Choix techniques qui en découlent :
     direction tenue. Un coup assez fort met à terre (issue #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis
     se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape. Détail
     dans `docs/combat.md`, « Mis à terre ».
+  - À l'essai (issue #112, 2026-12-30) : les règles d'éjection de Super Smash Bros. (Nintendo 64), touche `B` dans Studio. A, le
+    réglage actuel, reste celui du jeu. En B, la cible part vite et freine, reste étourdie plus longtemps, la direction tenue ne
+    dévie plus son vol, et un coup faible la fait glisser au sol. Elle sort bien plus tôt (Coup d'élan 76 % au lieu de 117,
+    Frappe lourde 38 % au lieu de 81). En attente du choix de l'utilisateur. Détail dans `docs/combat.md`, « Éjection de la
+    référence ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.

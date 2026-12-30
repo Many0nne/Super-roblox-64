@@ -211,6 +211,10 @@ studs).
 | Préparation du saut, atterrissage | 3 / 4 ticks |
 | Boîte du corps | 1 stud de large, 5,2 de haut (taille du rig mesurée en jeu) |
 
+**Poussée (issue #112) :** `pushX`, `pushY` de l'état s'ajoutent à la vitesse le temps du déplacement, avant les collisions, et s'usent à
+part. Nulles hors d'une éjection au réglage B de `docs/combat.md` (« Éjection de la référence ») ; vitesse réelle :
+`Movement.velocity`.
+
 ### Réglage du 2026-12-29 (proportions d'une référence, en vigueur)
 
 Demande de l'utilisateur : partir des réglages de Super Smash Bros. (Nintendo 64), jugés en jeu sur un modèle animé de
