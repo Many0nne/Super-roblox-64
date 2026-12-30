@@ -62,15 +62,22 @@ return function(T, Loader)
 	end
 
 	T.describe("Boîte touchée : règle", function()
-		T.it("a les dimensions de la référence, les mêmes pour tous les personnages", function()
+		T.it("donne à chaque personnage une boîte par posture", function()
 			for id, character in Characters do
-				local boxes = character.hurtboxes
+				for _, posture in Postures do
+					local box = character.hurtboxes[posture]
+					T.expect(box ~= nil, id .. " : boîte manquante, " .. posture)
+					T.expect(box.front > 0 and box.back > 0 and box.height > 0, id .. " : boîte vide, " .. posture)
+				end
+			end
+		end)
+
+		T.it("a les dimensions de la référence pour le Novice et le Chud", function()
+			for _, id in { "Novice", "Chud" } do
+				local boxes = Characters[id].hurtboxes
 				expectBox(Hitboxes.hurtbox(boxes, Postures.Standing, 1), Postures.Standing, 1, id)
 				expectBox(Hitboxes.hurtbox(boxes, Postures.Prone, 1), Postures.Prone, 1, id)
 				expectBox(Hitboxes.hurtbox(boxes, Postures.Supine, 1), Postures.Supine, 1, id)
-				for _, posture in Postures do
-					T.expect(boxes[posture] ~= nil, id .. " : boîte manquante, " .. posture)
-				end
 			end
 		end)
 
@@ -271,6 +278,33 @@ return function(T, Loader)
 				a.send("hit", b.model, 1)
 				T.expectEqual(b.launches - before, 1)
 			end
+		end)
+
+		T.it("envoie du côté des pieds de la cible, même touchée devant l'attaquant", function()
+			for _, x in { 0.6, -0.6 } do
+				local server, a, b = knocked(0)
+				server.wait(60)
+				b.send("down", Kinds.Crash, true)
+				-- Sur le ventre, tête vers +X : le corps passe devant l'attaquant même si ses pieds sont derrière
+				b.x = x
+				a.send("start", Slots.TiltForward, 1)
+				server.wait(NOVICE.moves.TiltForward.startup + 1)
+				a.send("hit", b.model, 1)
+				T.expectEqual(b.launch.impulse.direction, math.sign(x), "pieds à " .. x)
+			end
+		end)
+
+		T.it("pose l'éclat d'un coup du mannequin dans sa zone, jamais derrière lui", function()
+			local server, a, b = knocked(0)
+			b.send("down", Kinds.Crash, true)
+			a.x, b.x = 2, 3
+			local move = NOVICE.moves.TiltForward
+			local zone = Hitboxes.place(move.hitboxes[1], a.x, 0, 1)
+			local use = server.service.newUse("A", Slots.TiltForward)
+			server.service.serverHit(a.combatant, "B", move.hit, use, 1, "Coup d'élan", zone)
+			local at = b.x + server.strike.dx
+			T.expect(at > a.x and at >= zone.x - zone.radius, "éclat à " .. at)
+			T.expect(server.strike.dy < LYING_TOP)
 		end)
 
 		T.it("pose l'éclat sur le corps couché, pas là où l'éjection le relève", function()

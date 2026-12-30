@@ -124,7 +124,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `startup`, `active`, `recovery` | Préparation (rien ne touche), fenêtre active, récupération |
 | `chargeable`, `chargePose` | Smashes seulement : une phase de charge précède la préparation (section « Smashes et charge ») ; `chargePose` est sa pose quand le coup n'a pas d'`animation` |
 | `landingLag`, `landingWindow` | Coups aériens : ticks sans contrôle si l'atterrissage interrompt le coup, et ticks du coup (`from`, `to`) pendant lesquels ils sont dus (« Atterrir pendant une attaque aérienne ») |
-| `hit` | Ce que le coup inflige : `damage`, `push`, `away`. Absent pour la roulade et la saisie |
+| `hit` | Ce que le coup inflige : `damage`, `push`. Absent pour la roulade et la saisie |
 | `hitboxes` | Zones, dans l'ordre de priorité : `shape` (`circle` + `radius`, ou `box` + `halfWidth`, `halfHeight`), `x`, `y`. Saisie : la zone qui attrape ; vide pour la roulade et les projections |
 | `animation` | Poses clés calées sur les ticks du coup (section « Animations des coups ») |
 | `pose` | À défaut d'animation, une seule pose provisoire : rotation de chaque articulation en degrés |
@@ -140,11 +140,11 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 `travel` et ni `hit` ni zone, la saisie a sa zone, `holdDistance` et `pummel` mais pas de `hit`, une projection a
 `hit` et aucune zone. `Moves.strikes(move)` dit si un coup frappe avec ses zones (`detectHits`, outil de mesure).
 
-- `push` : éjection, dans les unités de la référence (« Dégâts et éjection »). `angle` : 0 droit devant l'attaquant, 90 vers le haut, négatif
+- `push` : éjection, dans les unités de la référence (« Dégâts et éjection »). `angle` : 0 à l'horizontale, 90 vers le haut, négatif
   vers le bas, 361 pour l'angle automatique ; `growth` : croissance, 100 pour entière ; `base` : part fixe ; `fixed` : force fixe, sans
-  pourcentage ni dégâts ; `back` : la cible part dans le dos de l'attaquant.
+  pourcentage ni dégâts ; `back` : projection arrière, qui part dans le dos du lanceur.
 - Aucun coup ne dit sa pause à l'impact : elle suit les dégâts infligés (« Pause à l'impact »).
-- `away` : la cible part du côté où elle se trouve, pas selon le regard de l'attaquant (coup qui frappe tout autour).
+- La cible part toujours du côté de ses pieds, pas selon le regard de l'attaquant (« Dégâts et éjection »).
 - Une zone peut porter `from` et `to` (ticks du coup pendant lesquels elle touche, par défaut toute la fenêtre active ;
   comptés sans la charge, qui les décale) et son propre `hit` (zone plus forte ou plus faible). La première zone de la
   liste qui recouvre la cible décide.
@@ -173,10 +173,10 @@ Les 13 coups :
 | Ruée | en pleine course | Épaule en avant, fonce pendant toute la frappe (6,1 studs, 7,8 avec l'arrêt) ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, sort à 92 %) | 6 / 6 / 22 | 12 | auto | 61 % | 9 (fin : 8) |
 | Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 17 | auto | 27 % (chargée : 8 %) | 10 (chargée : 12) |
 | Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 18 | 85° | 79 % (chargé : 46 %) | 11 (chargé : 13) |
-| Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | auto, du côté de la cible | 38 % (chargé : 17 %) | 10 (chargé : 12) |
-| Toupie | en l'air, sans direction | Touche tout autour, longtemps, faible : le coup aérien sûr | 3 / 12 / 12 | 9 | auto, du côté de la cible | 85 % | 8 |
+| Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | auto | 38 % (chargé : 17 %) | 10 (chargé : 12) |
+| Toupie | en l'air, sans direction | Touche tout autour, longtemps, faible : le coup aérien sûr | 3 / 12 / 12 | 9 | auto | 85 % | 8 |
 | Fauchée | en l'air + avant | Jambe devant, bonne portée : le coup aérien d'approche | 7 / 4 / 16 | 12 | auto | 67 % | 9 |
-| Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 14 | auto (derrière) | 55 % | 9 |
+| Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 14 | auto | 55 % | 9 |
 | Percée | en l'air + haut | Poursuit une cible soulevée, l'achève près du plafond | 5 / 5 / 14 | 11 | 80° | 163 % | 8 |
 | Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | −70° (vers le bas) | 104 % | 10 |
 | Attaque de remontée | depuis le rebord, attaque | Balayage rasant après la remontée : met toujours à terre, sans sortir | 4 / 4 / 22 | 9 | auto | jamais | 8 |
@@ -817,6 +817,7 @@ les vitesses en sortent, un test le vérifie.
 | Poussée au sol | Perd 1,5 unité par image (62,8 studs/s²) : adhérence 1,5 × frottement du sol 4 × 0,25. Plafonnée à 250 en touchant le sol |
 | Coup vers le bas, cible au sol | Mise à terre (F ≥ 60) : renvoyée vers le haut avec 80 % de la vitesse verticale. Sinon elle glisse au sol |
 | Sol touché étourdi, F < 60 | Pas de rebond : elle se pose et finit son étourdissement en glissant |
+| Côté | Celui des **pieds** de la cible par rapport à ceux de l'attaquant, pour tous les coups (`damage_lr`, `ftmain.c`) : ni le regard, ni l'endroit touché ne comptent. Une cible dépassée, ou couchée les pieds derrière lui et la tête devant, part donc derrière lui (issue #109 ; avant, seuls les coups qui frappent tout autour le faisaient). Une projection suit son lanceur |
 | Projections | Même formule, avec les dégâts pleins ; cible en l'air (`ftcommonthrown2.c`) |
 
 **Ce que devient la poussée** : un mur en annule la part horizontale, un plafond la part verticale (rebond : #106) ; une plateforme
@@ -1488,7 +1489,7 @@ limites** (`Projectile.explodes`) ; le coup qui le lance n'a ni `hit` ni zone (`
 **Explosion de zone** (`Shared.Combat.Explosion`, `Types.ExplosionDef`, sous `explosion` dans l'objet), commune à la
 fusée et à la bombe et réutilisable : un cercle de rayon `radius` centré sur l'objet touche chaque combattant dont la
 boîte le recoupe (`Explosion.touches` : point de la boîte le plus proche du centre) ; le lanceur seulement si
-`hurtsOwner` (`Explosion.targets`). L'éjection (`hit`, `away`) part **loin du centre** (`Explosion.side`) ; pile au
+`hurtsOwner` (`Explosion.targets`). L'éjection (`hit`) part **loin du centre** (`Explosion.side`) ; pile au
 centre, dans le sens de l'objet.
 
 | Explosion | Rayon | Touche son lanceur | Dégâts | Angle | Base + croissance |
@@ -2041,7 +2042,7 @@ Prises et esquives (issue #30) : deux groupes comparés en jeu, touches `V` (pri
 
 | Prises | A : équilibrée (retenue, sauf le maintien) | B : forte (maintien retenu) | C : faible |
 |---|---|---|---|
-| Portée de saisie (centre de la cible au plus loin) | × 1 (3,60 studs) | × 1,3 (4,41) | × 0,75 (2,92) |
+| Portée de saisie (centre de la cible au plus loin) | × 1 (3,81 studs) | × 1,3 (4,62) | × 0,75 (3,13) |
 | Maintien : base + par point de pourcentage, plafond | 60 + 1,2 / %, 300 | 90 + 1,8 / %, 420 | 40 + 0,8 / %, 200 |
 | Maintien à 0 % / 100 % | 1,00 s / 3,00 s | 1,50 s / 4,50 s | 0,67 s / 2,00 s |
 | Matraquage : ticks retirés par appui (au plus un tous les 4 ticks) | 6 | 4 | 8 |
@@ -2255,7 +2256,7 @@ En jeu (playtests Studio du 2026-12-07, clavier simulé par le MCP, sonde `Comba
 |---|---|
 | Saisie (`I`, avant le passage à `M`) du mannequin à 3 studs | acceptée ; maintien des préréglages A (comparaison) : 1,00 s à 0 %, 3,02 s à 100 % |
 | Maintien retenu (90 + 1,8 / %) | 1,50 s à 0 % (90 ticks), 4,50 s à 100 % (270 ticks) |
-| Portée | prise à 3,50 et 3,55 studs, ratée à 3,8 (calcul : 3,60) ; portée × 1,3 (préréglage B) : prise à 4 studs vers la gauche |
+| Portée | prise à 3,50 et 3,55 studs, ratée à 3,8 (calcul de l'ancienne boîte : 3,60 ; 3,81 depuis l'issue #109, non remesuré en jeu) ; portée × 1,3 (préréglage B) : prise à 4 studs vers la gauche |
 | Projection avant, 0 % / 100 % (ancienne formule) | 6,8 / 23,0 studs, comme la simulation |
 | Projection arrière, 0 % / 100 % (ancienne formule) | 6,8 / 28,6 studs vers l'arrière, partie 0,20 s (12 ticks) après l'appui |
 | Petits coups (`J` pendant le maintien) | 0 → 1,5 → 3 % |

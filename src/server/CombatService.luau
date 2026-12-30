@@ -1639,14 +1639,16 @@ end
 
 -- Cette méthode permet de frapper un combattant avec le coup d'un combattant simulé par le serveur (mannequin) lorsque
 -- sa simulation le voit toucher : la cible doit être en jeu, ni invulnérable ni intangible. `use` : son exécution (newUse),
--- pour l'usure. Retourne l'arrêt sur image à subir si le coup a été appliqué (bloqué compris), nil sinon.
+-- pour l'usure ; `shape` : la zone qui touche, où se pose l'éclat. Retourne l'arrêt sur image à subir si le coup a été appliqué
+-- (bloqué compris), nil sinon.
 function CombatService.serverHit(
 	attacker: Combatant,
 	targetId: string,
 	hit: Types.Hit,
 	use: Staleness.Use,
 	facing: number,
-	label: string
+	label: string,
+	shape: Hitboxes.Shape?
 ): number?
 	local target = combatants[targetId]
 	if not target or target == attacker or not modelInPlay(attacker) or not MatchService.isPlaying() then
@@ -1663,7 +1665,7 @@ function CombatService.serverHit(
 		return nil
 	end
 	local attackerX = attacker.position()
-	local _, hitlag = applyStrike(attacker, target, model, hit, use, facing, attackerX, label)
+	local _, hitlag = applyStrike(attacker, target, model, hit, use, facing, attackerX, label, { shape = shape })
 	announceFreeze(attacker.model(), hitlag)
 	return hitlag
 end
@@ -1931,7 +1933,7 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	local before = MatchService.percent(target.id)
 	local percent = Knockback.percentAfter(before, Staleness.hit(hit, factor))
 	local full = Knockback.percentAfter(before, hit)
-	local launch = Knockback.launch(hit, full, target.character.movement.weight, hold.facing, side, tuning)
+	local launch = Knockback.launch(hit, full, target.character.movement.weight, hold.facing, hold.facing, tuning)
 	-- Dans la référence, une projection part sans pause (issue #105)
 	launch.hitlag = 0
 	recordUse(use)

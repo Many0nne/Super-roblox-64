@@ -434,7 +434,6 @@ return function(T, Loader)
 			T.expectEqual(Explosion.side(0, 0, -1), -1, "pile au centre : sens de l'objet")
 			for _, def in { ROCKET, BOMB } do
 				local hit = def.explosion.hit
-				T.expect(hit.away == true, def.label .. " : éjection loin du centre")
 				local percent = Knockback.percentAfter(0, hit)
 				local left = Knockback.launch(hit, percent, STATS.weight, 1, Explosion.side(0, -3, 1), TUNING)
 				T.expect(left.vx < 0 and left.vy > 0, def.label .. " : à gauche du centre, part à gauche et en l'air")
