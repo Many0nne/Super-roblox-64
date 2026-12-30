@@ -145,8 +145,9 @@ function TestDummy.start(stage: Types.Stage)
 	-- Hors du jeu : en attente de réapparition, ou éliminé jusqu'à la partie suivante
 	local down = false
 	local eliminated = false
-	-- Dernier coup du joueur auquel il a répondu
+	-- Dernier coup du joueur auquel il a répondu, et ticks de préparation à sauter pour rattraper son retard sur lui
 	local answered = 0
+	local catchUp = 0
 	-- Combattant déclaré au combat (le rebord lui est annoncé comme pour un joueur)
 	local combatant: CombatService.Combatant? = nil
 
@@ -364,15 +365,19 @@ function TestDummy.start(stage: Types.Stage)
 			slot = Moves.Slots.TiltForward
 		end
 		local keys = ANSWERS[slot]
-		local tick = seen.tick - (seen.charge or 0)
+		local tick = seen.tick - (seen.charge or 0) + DebugConfig.DUMMY_ANSWER_LEAD_TICKS
 		local ground = Moves.CATEGORY_OF[seen.move.id] == Moves.Categories.Ground
 		if not keys or not ground or tick > seen.move.startup + seen.move.active then
 			answered = seen.key
 			return
-		elseif tick < seen.move.startup - character.moves[slot].startup then
+		end
+		local startup = character.moves[slot].startup
+		local late = tick - (seen.move.startup - startup)
+		if late < 0 then
 			return
 		end
 		answered = seen.key
+		catchUp = math.clamp(math.floor(late), 0, startup - 1)
 		local side = if seen.x >= state.body.x then 1 else -1
 		if state.body.grounded and not state.moveId then
 			state = table.clone(state)
@@ -593,6 +598,10 @@ function TestDummy.start(stage: Types.Stage)
 			input.blockedLedges = blocked
 			addBehavior(input, simulated)
 			state = Fighter.step(state, input, character, stage, tuning)
+			if catchUp > 0 and state.moveSeq ~= previous.moveSeq then
+				state.moveTick += catchUp
+			end
+			catchUp = 0
 			-- Coup lancé : annoncé aux clients (poses), puis ses coups portés
 			if state.moveId and state.moveSeq ~= previous.moveSeq then
 				CombatService.announceMove(model, state.moveId)
