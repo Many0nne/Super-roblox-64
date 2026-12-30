@@ -34,9 +34,9 @@ export type Zone = { shape: Hitboxes.Shape, damage: number }
 export type Meeting = { x: number, y: number, first: number, second: number }
 
 -- Cette méthode permet de savoir si une attaque peut en croiser une autre lorsque son auteur est au sol : un coup qui
--- frappe, ni aérien, ni un spécial qui décolle en frappant.
+-- frappe, ni aérien, ni une projection, ni un spécial qui décolle en frappant.
 function Clash.isGrounded(move: Types.Move): boolean
-	if move.air or not Moves.strikes(move) then
+	if move.air or Moves.THROWS[move.id] or not Moves.strikes(move) then
 		return false
 	end
 	for _, segment in move.motion or {} :: { Types.Motion } do

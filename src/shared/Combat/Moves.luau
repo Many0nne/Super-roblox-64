@@ -189,7 +189,8 @@ Moves.REQUIRED = table.freeze({
 })
 
 -- Cette méthode permet de savoir si un coup frappe avec ses zones lorsqu'on cherche des cibles ou qu'on le mesure :
--- il a de quoi infliger et au moins une zone (pas la roulade, la saisie, une projection ni un objet lancé).
+-- il a de quoi infliger et au moins une zone (pas la roulade, la saisie ni un objet lancé ; une projection dont la cible en
+-- frappe d'autres, si).
 function Moves.strikes(move: Move): boolean
 	return move.hit ~= nil and #move.hitboxes > 0
 end
@@ -435,7 +436,12 @@ local function validateHitbox(problems: { string }, name: string, move: Move, hi
 		table.insert(problems, name .. " : forme inconnue " .. tostring(hitbox.shape))
 	end
 	local from, to = Moves.window(move, hitbox)
-	if from > to or from <= move.startup or to > move.startup + move.active then
+	if Moves.THROWS[move.id] then
+		-- Le corps de la cible frappe avant qu'elle parte
+		if from > to or from < 1 or to > move.startup or not hitbox.hit then
+			table.insert(problems, name .. " : le corps lancé frappe avant son départ, avec son propre coup")
+		end
+	elseif from > to or from <= move.startup or to > move.startup + move.active then
 		table.insert(problems, name .. " : fenêtre hors de la fenêtre active du coup")
 	end
 	if hitbox.hit then
@@ -647,7 +653,7 @@ end
 
 -- Cette méthode permet de noter ce qui manque ou est de trop à un coup selon son emplacement lorsqu'un kit est
 -- contrôlé : un coup frappe (de quoi infliger, au moins une zone), la roulade se déplace sans frapper, la saisie
--- attrape avec sa zone et porte son petit coup, une projection inflige sans zone, un contre rend ce qu'il reçoit.
+-- attrape avec sa zone et porte son petit coup, une projection inflige à sa cible sans zone, un contre rend ce qu'il reçoit.
 local function validateShape(problems: { string }, name: string, slot: string, move: Move)
 	local zones = #move.hitboxes
 	if slot == Slots.DodgeRoll then
@@ -687,9 +693,6 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 		if not move.hit then
 			table.insert(problems, name .. " : la projection n'inflige rien")
 		end
-		if zones > 0 then
-			table.insert(problems, name .. " : une projection n'a pas de zone")
-		end
 	elseif move.counter then
 		validateCounter(problems, name, slot, move)
 	elseif move.projectile then
@@ -710,6 +713,12 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 	end
 	if slot ~= Slots.DodgeRoll and move.travel then
 		table.insert(problems, name .. " : distance réservée à la roulade")
+	end
+	local window = move.intangible
+	if window and not Moves.THROWS[slot] then
+		table.insert(problems, name .. " : intangibilité réservée aux projections")
+	elseif window and (window.from < 1 or window.to < window.from or window.to > Moves.duration(move)) then
+		table.insert(problems, name .. " : intangibilité hors du coup")
 	end
 	if move.steady and (move.air or not Moves.strikes(move)) then
 		table.insert(problems, name .. " : « sans recul » réservé à un coup au sol qui frappe")

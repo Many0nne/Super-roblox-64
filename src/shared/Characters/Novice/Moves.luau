@@ -1,8 +1,8 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
 -- spéciaux (issue #29), roulade, saisie et projections (issue #30), attaque de remontée (issue #22). Valeurs conçues pour ce jeu (corps de 5,2 studs) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-ejection.luau` recalcule les éjections.
--- Coups au sol, attaques en course, de remontée et de relevé : durées, dégâts, zones et avance du corps de la référence (issue #128), ne
--- pas les régler un à un ; zones et avance viennent de Characters.ReferenceMoves.
+-- Coups au sol, attaques en course, de remontée et de relevé, smashes, saisie et projections : durées, dégâts, zones et avance du corps de
+-- la référence (issue #128), ne pas les régler un à un ; zones et avance viennent de Characters.ReferenceMoves.
 -- Dégâts alignés sur les ordres de grandeur du genre (issue #36). Éjection (`push`) : celle du coup de même rôle du personnage
 -- moyen de la référence, dans ses unités (issue #112) ; coups sans équivalent : docs/combat.md, « Paramètres des coups ».
 -- Zones : x vers l'avant et y vers le haut depuis les pieds. Les attaques ont leur animation, calée sur leurs durées
@@ -17,6 +17,9 @@ local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAn
 local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.SpecialAnimations)
 local ReferenceMoves = require(ReplicatedStorage.Shared.Characters.ReferenceMoves)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
+
+-- Ce qu'inflige le corps d'une cible aux autres combattants pendant la projection arrière qui la fait tourner
+local SWUNG_BODY: Types.Hit = { damage = 10, push = { angle = 361, growth = 80, base = 30 }, shieldDamage = 1 }
 
 local Moves: Types.MoveSet = {
 	-- Direct : part à la 2e image, faible, fait à peine glisser. Sert à interrompre ; raté, il laisse 14 images.
@@ -86,54 +89,45 @@ local Moves: Types.MoveSet = {
 		}),
 		animation = MoveAnimations.DashAttack,
 	},
-	-- Frappe lourde : le smash avant. Préparation lente, grande portée, le coup qui tue le plus tôt à l'horizontale.
+	-- Frappe lourde : le smash avant. Préparation lente, il touche à 9,4 studs : le coup qui tue le plus tôt à l'horizontale.
 	SmashForward = {
 		id = "SmashForward",
 		label = "Frappe lourde",
 		air = false,
 		chargeable = true,
 		startup = 15,
-		active = 3,
-		recovery = 30,
+		active = 5,
+		recovery = 33,
 		hit = { damage = 17, push = { angle = 361, growth = 100, base = 30 } },
-		hitboxes = {
-			{ shape = "circle", x = 3.2, y = 3.0, radius = 1.7 },
-			{ shape = "circle", x = 1.4, y = 3.0, radius = 1.3 },
-		},
+		hitboxes = ReferenceMoves.hitboxes("SmashForward"),
 		animation = MoveAnimations.SmashForward,
 	},
-	-- Coup de bélier : le smash haut. Les deux bras jaillissent au-dessus de la tête, envoie à la verticale.
+	-- Coup de bélier : le smash haut. Les deux poings passent de derrière à devant par-dessus la tête, il envoie à la verticale. Part vite ;
+	-- raté, 44 images d'ouverture.
 	SmashUp = {
 		id = "SmashUp",
 		label = "Coup de bélier",
 		air = false,
 		chargeable = true,
-		startup = 10,
-		active = 5,
-		recovery = 28,
-		hit = { damage = 18, push = { angle = 85, growth = 120, base = 26 } },
-		hitboxes = {
-			{ shape = "circle", x = 0.3, y = 6.6, radius = 1.9 },
-			-- Les bras partent de devant : ils prennent aussi un adversaire au contact au début de la fenêtre
-			{ shape = "circle", x = 1.5, y = 4.0, radius = 1.3, from = 11, to = 12 },
-		},
+		startup = 6,
+		active = 9,
+		recovery = 44,
+		hit = { damage = 19, push = { angle = 85, growth = 120, base = 26 } },
+		hitboxes = ReferenceMoves.hitboxes("SmashUp"),
 		animation = MoveAnimations.SmashUp,
 	},
-	-- Grand balayage : le smash bas. Touche au ras du sol des deux côtés, devant puis derrière ; la cible part du
-	-- côté où elle se trouve, à l'horizontale basse.
+	-- Grand balayage : le smash bas. Un seul balayage de 22 images, devant puis derrière, une seule fois par cible ; elle part du côté où
+	-- elle se trouve.
 	SmashDown = {
 		id = "SmashDown",
 		label = "Grand balayage",
 		air = false,
 		chargeable = true,
-		startup = 8,
-		active = 8,
-		recovery = 28,
-		hit = { damage = 16, push = { angle = 361, growth = 100, base = 20 } },
-		hitboxes = {
-			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
-			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
-		},
+		startup = 7,
+		active = 22,
+		recovery = 15,
+		hit = { damage = 17, push = { angle = 361, growth = 100, base = 20 } },
+		hitboxes = ReferenceMoves.hitboxes("SmashDown"),
 		animation = MoveAnimations.SmashDown,
 	},
 	-- Toupie : touche tout autour du corps pendant longtemps, faible. Le coup aérien sûr, qui repousse du côté
@@ -346,19 +340,17 @@ local Moves: Types.MoveSet = {
 		hitboxes = {},
 		animation = DefenseAnimations.DodgeRoll,
 	},
-	-- Saisie : rapide, courte (moins loin que le Direct), longue récupération si elle ne prend rien. Attrape la
-	-- première cible que recouvre sa zone, la tient à 2 studs devant soi.
+	-- Saisie : une seule image pour attraper, à 5,4 studs, et presque rien à payer si elle ne prend personne. Tient la première cible que
+	-- recouvre sa zone à 2 studs devant soi.
 	Grab = {
 		id = "Grab",
 		label = "Saisie",
 		air = false,
-		startup = 6,
-		active = 2,
-		recovery = 28,
+		startup = 5,
+		active = 1,
+		recovery = 9,
 		holdDistance = 2,
-		hitboxes = {
-			{ shape = "box", x = 1.7, y = 2.8, halfWidth = 1, halfHeight = 1.8 },
-		},
+		hitboxes = ReferenceMoves.hitboxes("Grab"),
 		animation = GrabAnimations.Grab,
 		-- Petit coup du maintien : genou dans le ventre, 1,5 point, toutes les 15 ticks au plus
 		pummel = {
@@ -376,28 +368,31 @@ local Moves: Types.MoveSet = {
 			},
 		},
 	},
-	-- Projection avant : envoie loin devant, la cible part toujours en culbute, à 45°.
+	-- Projection avant : envoie loin devant, la cible part toujours en culbute, à 45°. Intangible de la 4e image au départ de la cible.
 	ThrowForward = {
 		id = "ThrowForward",
 		label = "Projection avant",
 		air = false,
-		startup = 10,
+		startup = 13,
 		active = 1,
-		recovery = 18,
-		hit = { damage = 9, push = { angle = 45, growth = 70, base = 80 } },
+		recovery = 13,
+		intangible = { from = 4, to = 13 },
+		hit = { damage = 12, push = { angle = 45, growth = 70, base = 80 } },
 		hitboxes = {},
 		animation = GrabAnimations.ThrowForward,
 	},
-	-- Projection arrière : le teneur pivote et lance la cible derrière lui, la projection qui sort du stage.
+	-- Projection arrière : il tourne sur lui-même avec la cible et la lance derrière lui, tourné vers elle. Longue ; pendant les tours, le
+	-- corps de la cible frappe les autres combattants. Intangible jusqu'à ce qu'il se mette à frapper.
 	ThrowBack = {
 		id = "ThrowBack",
 		label = "Projection arrière",
 		air = false,
-		startup = 12,
+		startup = 45,
 		active = 1,
 		recovery = 20,
-		hit = { damage = 11, push = { angle = 45, growth = 70, base = 70, back = true } },
-		hitboxes = {},
+		intangible = { from = 4, to = 17 },
+		hit = { damage = 16, push = { angle = 45, growth = 70, base = 70, back = true } },
+		hitboxes = ReferenceMoves.hitboxes("ThrowBack", nil, SWUNG_BODY),
 		animation = GrabAnimations.ThrowBack,
 	},
 	-- Attaque de remontée (issue #22) : donnée à la fin de la remontée lancée par attaque depuis le rebord. En appui sur les mains, les deux

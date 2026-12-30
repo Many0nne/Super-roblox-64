@@ -298,7 +298,8 @@ type Timed = {
 }
 
 -- Cette méthode permet de décrire l'animation à montrer lorsqu'un coup est en cours : ses circonstances (`flags`) choisissent
--- sa variante, et passer de l'une à l'autre est un fondu, comme d'un geste à un autre. `facing` : regard du combattant.
+-- sa variante, et passer de l'une à l'autre est un fondu, comme d'un geste à un autre. `facing` : regard du combattant avant qu'il
+-- ne se retourne pendant ce coup.
 local function play(
 	move: Types.Move,
 	animation: Types.MoveAnimation,
@@ -318,7 +319,7 @@ local function play(
 		duration = Moves.duration(move, charge),
 		source = if variant == animation then source else tostring(source) .. tostring(variant),
 		prop = move.prop,
-		facing = if variant.before then -facing else nil,
+		facing = if variant.before then facing else nil,
 	}
 end
 
@@ -398,7 +399,10 @@ local function localPose(
 				move,
 				move.animation,
 				moment.flags,
-				state.body.facing,
+				-- Une roulade se retourne au départ, une projection arrière quand elle lâche sa cible
+				if Moves.THROWS[move.id] and state.moveTick <= move.startup
+					then state.body.facing
+					else -state.body.facing,
 				state.moveTick,
 				state.charge,
 				state.charging,
@@ -903,13 +907,15 @@ local function remotePose(
 		if (rig.charging and elapsed < chargeLimit) or (not rig.charging and tick < duration) then
 			-- Roulade avant : son modèle fait volte-face au départ. L'élan ne le dit pas : il peut être celui d'avant
 			local turned = rig.lookAt > rig.moveStart - TURN_EARLY and rig.lookAt < rig.moveStart + TURN_LATE
+			-- Projection arrière : son modèle se retourne quand il lâche sa cible
+			local ahead = Moves.THROWS[kitMove.id] and rig.lookAt < rig.moveStart + TURN_LATE
 			return nil,
 				0,
 				play(
 					kitMove,
 					animation,
 					{ air = rig.clearance > AIRBORNE_HEIGHT, turned = turned, prone = rig.downProne },
-					rig.look,
+					if ahead then rig.look else -rig.look,
 					tick,
 					if rig.charging then tick else rig.charge,
 					rig.charging,

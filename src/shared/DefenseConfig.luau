@@ -46,6 +46,9 @@ local DefenseConfig = {
 		airLandingLag = 10,
 	},
 
+	-- Saisie : images que met le teneur à tirer sa cible à lui, celle où il l'attrape comprise ; il projette ou frappe ensuite (8e image de
+	-- la saisie, comme dans la référence)
+	PULL_TICKS = 2,
 	-- Le teneur attend la confirmation du serveur au plus ce nombre de ticks, puis lâche (saisie ratée)
 	HOLD_CONFIRM_TICKS = 30,
 	-- Au-delà de la durée de maintien donnée par le serveur, teneur et cible se libèrent d'eux-mêmes après ce nombre

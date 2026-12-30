@@ -87,6 +87,8 @@ return function(T, Loader)
 	-- déroule le maintien.
 	local function holding(limit: number?)
 		local state = Fighter.beginHold(grabbing(0), "cible")
+		-- Une image à tirer la cible, puis il est libre d'agir
+		state = run(state, NEUTRAL, DefenseConfig.PULL_TICKS - 1)
 		return Fighter.confirmHold(state, limit or 120)
 	end
 
@@ -132,8 +134,10 @@ return function(T, Loader)
 			T.expectEqual(Defense.grabHitbox(box, 1), box)
 			local scaled = Defense.grabHitbox(box, 1.5)
 			T.expectNear(scaled.x, box.x * 1.5)
-			T.expectNear(scaled.halfWidth, box.halfWidth * 1.5)
-			T.expectEqual(scaled.halfHeight, box.halfHeight)
+			T.expectNear(scaled.radius, box.radius * 1.5)
+			local wide = Defense.grabHitbox({ shape = "box", x = 1, y = 2, halfWidth = 1, halfHeight = 3 }, 1.5)
+			T.expectNear(wide.halfWidth, 1.5)
+			T.expectEqual(wide.halfHeight, 3)
 			local hit = MOVES.ThrowBack.hit
 			local stronger = Defense.throwHit(hit, { throwScale = 1.25 } :: any)
 			T.expectNear(stronger.push.base, hit.push.base * 1.25)
@@ -187,15 +191,15 @@ return function(T, Loader)
 		T.it("attrape la cible la plus proche à portée, pas au-delà, pas une cible déjà prise", function()
 			local state = grabbing(0)
 			T.expect(Fighter.isIntangible(state, NOVICE) == false)
-			local id = Fighter.detectGrab(state, NOVICE, { target(3.4) }, TUNING)
+			local id = Fighter.detectGrab(state, NOVICE, { target(5.3) }, TUNING)
 			T.expectEqual(id, "cible")
-			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(4) }, TUNING), nil, "hors de portée")
+			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(5.5) }, TUNING), nil, "hors de portée")
 			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(3, false) }, TUNING), nil, "déjà prise")
 			local near = { id = "proche", x = 1.5, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
 			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(3), near }, TUNING), "proche")
-			-- Portée × 1,3 : la cible à 4 studs est prise
+			-- Portée × 1,3 : la cible à 6 studs est prise
 			local strong = tuningWith("grab", { rangeScale = 1.3 })
-			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(4) }, strong), "cible")
+			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(6) }, strong), "cible")
 		end)
 
 		T.it("ne frappe pas : aucune cible touchée par la zone de saisie", function()
@@ -236,7 +240,7 @@ return function(T, Loader)
 			T.expectEqual(state.name, States.GrabRelease, "sans confirmation, il lâche")
 			-- Confirmé : il tient la durée du serveur plus la marge
 			state = holding(50)
-			state = run(state, NEUTRAL, 50 + DefenseConfig.HOLD_SAFETY_TICKS - 1)
+			state = run(state, NEUTRAL, 50 + DefenseConfig.HOLD_SAFETY_TICKS - DefenseConfig.PULL_TICKS)
 			T.expectEqual(state.name, States.Hold)
 		end)
 
@@ -260,6 +264,51 @@ return function(T, Loader)
 			T.expectEqual(state.name, States.Hold)
 		end)
 
+		T.it("n'agit qu'à la 8e image de la saisie, sans perdre l'attaque pressée avant", function()
+			local held = Fighter.confirmHold(Fighter.beginHold(grabbing(0), "cible"), 120)
+			-- Prise à la 6e image ; la 7e ne sert qu'à tirer
+			local state = run(held, input({ moveX = 1 }), 1)
+			T.expectEqual(state.name, States.Hold)
+			T.expectEqual(run(state, input({ moveX = 1 }), 1).moveId, Slots.ThrowForward)
+			state = run(held, input({ attack = true }), 1)
+			T.expectEqual(state.name, States.Hold)
+			state = run(state, NEUTRAL, 1)
+			T.expectEqual(state.name, States.Pummel, "appui gardé")
+			T.expectEqual(run(state, NEUTRAL, 20).name, States.Hold, "servi une fois")
+		end)
+
+		T.it("rend le lanceur intangible aux images de la référence", function()
+			for direction, window in { [1] = { 4, 13 }, [-1] = { 4, 17 } } do
+				local state = run(holding(), input({ moveX = direction }), 1)
+				for tick = 1, 30 do
+					local expected = state.moveId ~= nil and tick >= window[1] and tick <= window[2]
+					T.expectEqual(Fighter.isIntangible(state, NOVICE), expected, direction .. " tick " .. tick)
+					state = run(state, NEUTRAL, 1)
+				end
+			end
+		end)
+
+		T.it("frappe les autres avec le corps qu'il fait tourner, une fois chacun, jamais ce corps", function()
+			local state = run(holding(), input({ moveX = -1 }), 1)
+			local ticks = {}
+			local others = { target(2) }
+			for _, x in { -5, 5 } do
+				table.insert(others, { id = x, x = x, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) })
+			end
+			for _ = 2, Moves.duration(MOVES.ThrowBack) do
+				state = run(state, NEUTRAL, 1)
+				for _, strike in Fighter.detectHits(state, NOVICE, others) do
+					T.expectEqual(ticks[strike.id], nil, "déjà touché")
+					T.expectEqual(strike.hit.damage, 10)
+					ticks[strike.id] = state.moveTick
+					state = Fighter.registerHit(state, strike.id, 0, strike.group)
+				end
+			end
+			T.expectEqual(ticks.cible, nil)
+			T.expectEqual(ticks[-5], 18, "d'abord dans le dos")
+			T.expectEqual(ticks[5], 23, "puis devant")
+		end)
+
 		T.it("projette devant avec la direction du regard, derrière avec l'autre", function()
 			local forward = run(holding(), input({ moveX = 1 }), 1)
 			T.expectEqual(forward.name, States.Throw)
@@ -267,11 +316,15 @@ return function(T, Loader)
 			T.expect(forward.holding == nil)
 			local back = run(holding(), input({ moveX = -1 }), 1)
 			T.expectEqual(back.moveId, Slots.ThrowBack)
-			T.expectEqual(
-				back.body.facing,
-				1,
-				"projection arrière : le regard ne change pas, l'angle envoie derrière"
-			)
+			-- Projection arrière : il garde son regard pendant les tours, et fait face à sa cible dès qu'il la lâche
+			local turning = run(back, NEUTRAL, MOVES.ThrowBack.startup - 1)
+			T.expectEqual(turning.body.facing, 1)
+			turning = run(turning, NEUTRAL, 1)
+			T.expectEqual(turning.moveTick, MOVES.ThrowBack.startup + 1)
+			T.expectEqual(turning.body.facing, -1)
+			turning = run(turning, NEUTRAL, MOVES.ThrowBack.recovery + 1)
+			T.expectEqual(turning.moveId, nil)
+			T.expectEqual(turning.body.facing, -1, "une seule fois")
 			-- La projection part au premier tick actif, une fois
 			local previous, lands = forward, 0
 			local state = forward
@@ -580,7 +633,7 @@ return function(T, Loader)
 		T.it("accepte une saisie dans sa fenêtre et à portée, avec des marges plus serrées qu'un coup", function()
 			local window = grabMove.startup + 1
 			T.expect(HitValidation.checkGrab(grabMove, 1, window, 1, 0, 0, 3, 0, hurtbox, 1))
-			local ok, reason = HitValidation.checkGrab(grabMove, 1, window, 1, 0, 0, 7, 0, hurtbox, 1)
+			local ok, reason = HitValidation.checkGrab(grabMove, 1, window, 1, 0, 0, 8.6, 0, hurtbox, 1)
 			T.expect(not ok)
 			T.expectEqual(reason, Reasons.OutOfRange)
 			-- Un coup du même allongement serait accepté : sa marge de portée est plus large

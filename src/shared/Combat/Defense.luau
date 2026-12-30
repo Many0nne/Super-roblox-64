@@ -82,10 +82,12 @@ function Defense.rollPhases(move: Types.Move, stats: Types.DodgeStats): (number,
 end
 
 -- Cette méthode permet de donner la fenêtre intangible (premier et dernier tick, 1 = premier tick de l'esquive)
--- d'une roulade (`move` : la roulade du kit) ou d'une esquive aérienne (`move` nil) lorsqu'on la simule ou que le
--- serveur juge un coup reçu.
+-- d'une roulade (`move` : la roulade du kit), d'une projection qui en a une, ou d'une esquive aérienne (`move` nil) lorsqu'on la
+-- simule ou que le serveur juge un coup reçu.
 function Defense.intangibleWindow(move: Types.Move?, stats: Types.DodgeStats): (number, number)
-	if move then
+	if move and move.intangible then
+		return move.intangible.from, move.intangible.to
+	elseif move then
 		local startup, intangible = Defense.rollPhases(move, stats)
 		return startup + 1, startup + intangible
 	end

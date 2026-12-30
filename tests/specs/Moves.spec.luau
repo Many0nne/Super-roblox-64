@@ -86,7 +86,9 @@ return function(T, Loader)
 			for slot, move in Characters.Novice.moves do
 				for tick = 1, Moves.duration(move) do
 					local active = Moves.activeHitboxes(move, tick)
-					if Moves.phase(move, tick) ~= Phases.Active then
+					-- Projection arrière : le corps de la cible frappe avant qu'elle parte
+					local swung = Moves.THROWS[slot] and Moves.phase(move, tick) == Phases.Startup
+					if Moves.phase(move, tick) ~= Phases.Active and not swung then
 						T.expectEqual(#active, 0, string.format("%s tick %d : zone hors fenêtre active", slot, tick))
 					end
 					for _, index in active do
@@ -96,7 +98,7 @@ return function(T, Loader)
 				end
 				-- Au moins une zone touche à chaque tick de la fenêtre active (sauf roulade et projections, sans zone, et
 				-- l'attaque de relevé, qui frappe devant puis derrière)
-				local strikes = #move.hitboxes > 0 and slot ~= Slots.GetUpAttack
+				local strikes = #move.hitboxes > 0 and slot ~= Slots.GetUpAttack and not Moves.THROWS[slot]
 				for tick = move.startup + 1, if strikes then move.startup + move.active else 0 do
 					T.expect(
 						#Moves.activeHitboxes(move, tick) > 0,

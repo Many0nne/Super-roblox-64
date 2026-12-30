@@ -381,20 +381,19 @@ return function(T, Loader)
 			T.expect(a.cancelled ~= nil, "annulée en l'air")
 			T.expectEqual(b.rebound.ticks, 0)
 			T.expectEqual(b.rebound.hitlag, 8)
-			-- Coup de bélier : 18 points sans charge, 19,08 avec 9 ticks
-			for _, case in { { 8, 1 }, { 9, 0 } } do
+			-- Frappe lourde : 17 points sans charge, 18,93 avec 17 ticks, 19,04 avec 18
+			for _, case in { { 17, 1 }, { 18, 0 } } do
 				server, a, b = duel(9)
 				local character = table.clone(server.Characters.Novice)
 				character.moves = table.clone(character.moves)
-				character.moves.SmashUp = table.clone(character.moves.SmashUp)
-				character.moves.SmashUp.hitboxes = { { shape = "circle", x = 0, y = 3, radius = 2.5 } }
+				character.moves.SmashForward = table.clone(character.moves.SmashForward)
+				character.moves.SmashForward.hitboxes = { { shape = "circle", x = 0, y = 3, radius = 2.5 } }
 				b.combatant.character = character
 				a.send("start", "SpecialNeutral", 1)
-				server.run(12)
-				b.send("start", "SmashUp", -1)
+				b.send("start", "SmashForward", -1)
 				server.run(case[1])
 				b.send("charge", case[1])
-				server.run(22)
+				server.run(24)
 				T.expect(a.cancelled ~= nil, "annulée")
 				T.expectEqual(b.rebounds, case[2], "chargé " .. case[1] .. " ticks")
 			end

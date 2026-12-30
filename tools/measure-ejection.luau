@@ -54,8 +54,9 @@ local function hitsOf(): { { any } }
 			table.insert(hits, { move.label .. " (8 points)", move.counter.riposte.hit, slot })
 		end
 		for index, hitbox in move.hitboxes do
-			if hitbox.hit then
-				table.insert(hits, { string.format("%s, zone %d", move.label, index), hitbox.hit, slot })
+			-- Une ligne par force : les zones d'un corps lancé ont toutes la même
+			if hitbox.hit and not (index > 1 and move.hitboxes[index - 1].hit == hitbox.hit) then
+				table.insert(hits, { string.format("%s, zone %d", move.label, index), hitbox.hit, "" })
 			end
 		end
 	end

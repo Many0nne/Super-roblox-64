@@ -190,7 +190,8 @@ return function(T, Loader)
 				c.hold()
 				local most = 0
 				for tick = 1, 14 do
-					c.step(false, if tick == 1 then keys else nil)
+					-- La première image ne sert qu'à tirer la cible
+					c.step(false, if tick == 2 then keys else nil)
 					most = math.max(most, c.state.hitlag)
 				end
 				T.expectEqual(most, ticks)

@@ -28,20 +28,20 @@ local CLAWS: Pose = with(GUARD, {
 	rel = 74,
 })
 local LUNGE: Pose = {
-	px = 0.5,
-	py = -0.46,
-	hip = 14,
-	lean = 28,
-	look = 2,
-	la = 82,
+	px = 0.85,
+	py = -0.62,
+	hip = 18,
+	lean = 34,
+	look = 4,
+	la = 74,
 	lz = -6,
 	lel = 8,
-	ra = 82,
+	ra = 74,
 	rz = -6,
 	rel = 8,
-	lf = 1.15,
-	rf = -0.7,
-	rp = -38,
+	lf = 1.6,
+	rf = -0.5,
+	rp = -42,
 }
 -- Maintien : campé, les deux mains au col
 local HOLD: Pose = {
@@ -98,41 +98,119 @@ local KNEE: Pose = with(HOLD, {
 	rh = 1.5,
 	rp = -46,
 })
+-- Projection avant, l'armé : il la tire contre lui, buste tourné et renversé
+local HAUL: Pose = with(HOLD, {
+	px = -0.5,
+	py = -0.4,
+	hip = -8,
+	hipy = -14,
+	lean = -20,
+	twist = -12,
+	look = 6,
+	la = 92,
+	lel = 46,
+	ra = 88,
+	rel = 50,
+	lf = 0.62,
+	lh = 0.1,
+	lp = 14,
+	rf = -0.85,
+	rp = -24,
+})
+local HAULED: Pose = with(GRIPPED, {
+	px = 0.62,
+	py = 0.5,
+	lean = 6,
+	look = 10,
+	la = 60,
+	lel = 70,
+	ra = 60,
+	rel = 70,
+	lt = 34,
+	lk = 60,
+	rt = 20,
+	rk = 66,
+})
+-- Projection arrière : il passe sous elle, puis tourne, renversé en arrière pour tenir son poids à bout de bras
+local SCOOP: Pose = with(HOLD, {
+	px = 0.2,
+	py = -0.62,
+	hip = 6,
+	lean = 14,
+	look = 10,
+	la = 66,
+	lel = 26,
+	ra = 66,
+	rel = 26,
+	lf = 0.85,
+	rf = -0.7,
+	rp = -34,
+})
+local WHEEL: Pose = {
+	px = -0.2,
+	py = -0.42,
+	hip = -8,
+	lean = -16,
+	look = 8,
+	la = 86,
+	lz = -10,
+	ra = 86,
+	rz = -10,
+	lf = 0.42,
+	rf = -0.36,
+	rp = -24,
+}
+-- La cible au bout de ses bras : à l'horizontale, tête vers lui, jambes emportées
+local STREAMING: Pose = {
+	cf = 2,
+	px = -1.85,
+	py = 0.8,
+	hip = 82,
+	lean = 80,
+	look = 52,
+	la = 86,
+	lz = 8,
+	lel = 10,
+	ra = 86,
+	rz = 8,
+	rel = 10,
+	lt = -76,
+	lk = 14,
+	lp = -80,
+	rt = -90,
+	rk = 10,
+	rp = -90,
+}
 
 local GrabAnimations: { [string]: Types.MoveAnimation } = {
 	Grab = {
 		legs = "ground",
 		enter = 4,
 		keys = {
-			{ at = 5, pose = CLAWS },
-			{ at = 6, pose = with(CLAWS, { px = -0.24, la = -32, ra = -32 }) },
-			{ at = 7, pose = LUNGE },
-			{ at = 10, pose = with(LUNGE, { px = 0.58, lean = 31 }), ease = "out" },
-			-- Rien pris : les bras se referment sur le vide, le poids l'emporte devant
+			{ at = 4, pose = CLAWS },
+			{ at = 5, pose = with(CLAWS, { px = -0.24, la = -32, ra = -32 }) },
+			{ at = 6, pose = LUNGE },
+			-- Rien pris : les bras se referment sur le vide, puis il se redresse aussitôt
 			{
-				at = 16,
+				at = 8,
 				pose = with(LUNGE, {
-					px = 0.62,
-					py = -0.54,
-					lean = 40,
-					look = -20,
-					la = 70,
-					lz = -30,
-					lel = 40,
-					ra = 70,
-					rz = -30,
-					rel = 40,
+					px = 0.92,
+					lean = 39,
+					look = -14,
+					la = 66,
+					lz = -26,
+					lel = 30,
+					ra = 66,
+					rz = -26,
+					rel = 30,
 				}),
+				ease = "out",
 			},
 			{
-				at = 26,
-				pose = with(
-					GUARD,
-					{ px = 0.2, py = -0.25, lean = 20, twist = -6, la = 40, ra = 0, rel = 60, lf = 0.85 }
-				),
+				at = 12,
+				pose = with(GUARD, { px = 0.3, py = -0.3, lean = 18, twist = -8, la = 48, ra = -10, lf = 0.95 }),
 			},
-			{ at = 32, pose = REBOUND },
-			{ at = 36, pose = GUARD },
+			{ at = 15, pose = GUARD },
 		},
 	},
 	Hold = {
@@ -225,119 +303,85 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 		},
 	},
 	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
+	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
+	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
+	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
+	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
+	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
 	ThrowForward = {
 		legs = "ground",
 		enter = 3,
 		keys = {
+			{ at = 7, pose = HAUL },
 			{
-				at = 8,
-				pose = with(HOLD, {
-					px = -0.5,
-					py = -0.4,
-					hip = -8,
-					hipy = -14,
-					lean = -20,
-					twist = -12,
-					look = 6,
-					la = 92,
-					lel = 46,
-					ra = 88,
-					rel = 50,
-					lf = 0.62,
-					lh = 0.1,
-					lp = 14,
-					rf = -0.85,
-					rp = -24,
-				}),
+				at = 13,
+				pose = with(HAUL, { px = -0.62, py = -0.5, lean = -26, twist = -18, hipy = -20, rf = -0.92, rp = -28 }),
 			},
 			{
-				at = 10,
-				pose = with(HOLD, {
-					px = -0.56,
-					py = -0.44,
-					hip = -8,
-					hipy = -16,
-					lean = -22,
-					twist = -14,
-					look = 6,
-					la = 93,
-					lel = 48,
-					ra = 89,
-					rel = 52,
-					lf = 0.62,
-					lh = 0.12,
-					lp = 16,
-					rf = -0.88,
-					rp = -26,
-				}),
-			},
-			{
-				at = 11,
+				at = 14,
 				pose = with(
 					LUNGE,
-					{ px = 0.72, lean = 34, la = 94, ra = 94, lz = 4, rz = 4, lel = 0, rel = 0, lf = 1.3 }
+					{
+						px = 0.9,
+						py = -0.46,
+						hip = 14,
+						lean = 34,
+						la = 94,
+						ra = 94,
+						lz = 4,
+						rz = 4,
+						lel = 0,
+						rel = 0,
+						rp = -38,
+					}
 				),
 			},
 			{
-				at = 15,
+				at = 17,
 				pose = with(
 					LUNGE,
-					{ px = 0.82, lean = 40, la = 100, ra = 100, lz = 12, rz = 12, lel = 0, rel = 0, lf = 1.3 }
+					{
+						px = 1,
+						py = -0.48,
+						hip = 14,
+						lean = 41,
+						la = 102,
+						ra = 102,
+						lz = 12,
+						rz = 12,
+						lel = 0,
+						rel = 0,
+						rp = -40,
+					}
 				),
 				ease = "out",
 			},
 			{
-				at = 20,
+				at = 21,
 				pose = with(
 					GUARD,
 					{ px = 0.3, py = -0.3, lean = 24, twist = -4, la = 60, lel = 30, ra = 40, rel = 40, lf = 1 }
 				),
 			},
-			{ at = 25, pose = REBOUND },
-			{ at = 29, pose = GUARD },
+			{ at = 24, pose = REBOUND },
+			{ at = 27, pose = GUARD },
 		},
 		victim = {
 			legs = "air",
 			enter = 2,
 			keys = {
+				{ at = 7, pose = HAULED },
 				{
-					at = 8,
-					pose = with(GRIPPED, {
-						px = 0.62,
-						py = 0.5,
-						lean = 6,
-						look = 10,
-						la = 60,
-						lel = 70,
-						ra = 60,
-						rel = 70,
-						lt = 34,
-						lk = 60,
-						rt = 20,
-						rk = 66,
-					}),
+					at = 13,
+					pose = with(
+						HAULED,
+						{ px = 0.72, py = 0.56, lean = 10, look = 4, lt = 38, lk = 64, rt = 24, rk = 70 }
+					),
 				},
 				{
-					at = 10,
+					at = 14,
 					pose = with(GRIPPED, {
-						px = 0.68,
-						py = 0.54,
-						lean = 8,
-						look = 6,
-						la = 60,
-						lel = 70,
-						ra = 60,
-						rel = 70,
-						lt = 36,
-						lk = 62,
-						rt = 22,
-						rk = 68,
-					}),
-				},
-				{
-					at = 11,
-					pose = with(GRIPPED, {
-						px = -0.1,
+						px = -0.35,
 						py = 0.4,
 						hip = 10,
 						lean = 22,
@@ -357,159 +401,176 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 	},
 	-- Projection arrière : il passe dessous, la soulève à bout de bras et la fait basculer par-dessus lui. L'arrêt sur image la
 	-- fige au plus haut, encore dans ses mains
+	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
+	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
+	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
+	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
+	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
+	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
+	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
+	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
+	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
+	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
+	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
+	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
+	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
+	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
+	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
 	ThrowBack = {
 		legs = "ground",
 		enter = 3,
+		leave = 5,
+		before = true,
 		keys = {
-			{
-				at = 6,
-				pose = with(HOLD, {
-					px = 0.3,
-					py = -0.6,
-					hip = 6,
-					lean = 6,
-					look = 20,
-					la = 100,
-					lel = 26,
-					ra = 100,
-					rel = 26,
-					lf = 0.95,
-					rf = -1.3,
-					rp = -56,
-				}),
-			},
+			{ at = 5, pose = SCOOP },
 			{
 				at = 11,
-				pose = with(HOLD, {
-					px = 0.1,
-					py = -0.1,
-					hip = -12,
-					lean = -20,
-					look = 40,
-					la = 142,
-					lel = 10,
-					ra = 142,
-					rel = 10,
-					lf = 0.75,
-					rf = -0.7,
-					rp = -20,
-				}),
+				pose = with(SCOOP, { px = -0.1, py = -0.66, lean = 2, twist = 16, la = 70, ra = 70, spin = 8 }),
 			},
 			{
-				at = 12,
-				pose = with(HOLD, {
-					px = 0.02,
-					py = -0.04,
-					hip = -16,
-					lean = -26,
-					look = 46,
-					la = 148,
-					lel = 8,
-					ra = 148,
-					rel = 8,
-					lf = 0.72,
-					rf = -0.75,
-					rp = -18,
-				}),
+				at = 18,
+				pose = with(WHEEL, { py = -0.52, lean = -6, la = 68, ra = 68, lh = 0.3, lp = -30, spin = -180 }),
+			},
+			{ at = 21.5, pose = with(WHEEL, { lean = -13, la = 80, ra = 80, spin = -270 }), ease = "linear" },
+			{ at = 25, pose = with(WHEEL, { rh = 0.35, rp = -30, spin = -360 }), ease = "linear" },
+			{ at = 28.5, pose = with(WHEEL, { spin = -450 }), ease = "linear" },
+			{ at = 32, pose = with(WHEEL, { lh = 0.35, lp = -20, spin = -540 }), ease = "linear" },
+			{ at = 35.25, pose = with(WHEEL, { spin = -630 }), ease = "linear" },
+			{
+				at = 38.5,
+				pose = with(WHEEL, { rh = 0.35, rp = -30, lean = -18, la = 92, ra = 92, spin = -720 }),
+				ease = "linear",
 			},
 			{
-				at = 13,
-				pose = with(HOLD, {
-					px = -0.06,
-					py = -0.02,
-					hip = -18,
-					lean = -31,
-					look = 48,
-					la = 154,
-					lel = 6,
-					ra = 154,
-					rel = 6,
-					lf = 0.72,
-					lp = 6,
-					rf = -0.78,
-					rp = -18,
-				}),
+				at = 42,
+				pose = with(WHEEL, { py = -0.2, lean = -14, look = 20, la = 124, ra = 124, spin = -815 }),
+				ease = "linear",
 			},
 			{
-				at = 17,
-				pose = with(HOLD, {
-					px = -0.42,
-					py = -0.26,
-					hip = -28,
-					lean = -54,
-					look = 24,
-					la = 216,
-					lel = 4,
-					ra = 216,
-					rel = 4,
-					lz = 14,
-					rz = 14,
-					lf = 0.7,
-					lh = 0.3,
-					lp = 32,
-					rf = -1.05,
-					rp = -18,
+				at = 45,
+				pose = with(WHEEL, { py = -0.05, lean = -20, look = 34, la = 152, ra = 152, spin = -900 }),
+				ease = "linear",
+			},
+			-- Lâchée : les bras la suivent
+			{
+				at = 46,
+				pose = with(
+					WHEEL,
+					{
+						px = 0.3,
+						py = -0.2,
+						hip = 8,
+						lean = 8,
+						look = 26,
+						la = 140,
+						ra = 140,
+						lf = 0.95,
+						rf = -0.7,
+						rp = -24,
+						spin = -900,
+					}
+				),
+			},
+			{
+				at = 50,
+				pose = with(WHEEL, {
+					px = 0.55,
+					py = -0.42,
+					hip = 12,
+					lean = 26,
+					look = 12,
+					la = 112,
+					lz = 10,
+					ra = 112,
+					rz = 10,
+					lf = 1.2,
+					rf = -0.65,
+					rp = -34,
+					spin = -900,
 				}),
 				ease = "out",
 			},
 			{
-				at = 24,
+				at = 57,
 				pose = with(
 					GUARD,
-					{ px = -0.1, py = -0.36, lean = 20, twist = -10, la = 80, lel = 30, ra = 30, rel = 40 }
+					{
+						px = 0.2,
+						py = -0.34,
+						lean = 20,
+						twist = -8,
+						la = 66,
+						lel = 30,
+						ra = 20,
+						rel = 40,
+						lf = 0.85,
+						rp = -28,
+						spin = -900,
+					}
 				),
 			},
-			{ at = 29, pose = REBOUND },
-			{ at = 33, pose = GUARD },
+			{ at = 62, pose = with(REBOUND, { spin = -900 }) },
+			{ at = 66, pose = with(GUARD, { spin = -900 }) },
 		},
-		-- Elle part du plus haut de ses bras, sur le trajet de son éjection (vers le haut et vers lui)
+		-- Elle part du plus haut de ses bras, sur le trajet de son éjection
 		victim = {
 			legs = "air",
 			enter = 2,
 			leave = 8,
 			keys = {
 				{
-					at = 6,
+					at = 5,
 					pose = with(
 						GRIPPED,
-						{ px = 0.3, py = 0.3, lean = 4, look = 0, lt = 30, lk = 50, rt = 14, rk = 56 }
+						{ px = 0.2, py = 0.1, lean = 6, look = 0, lt = 20, lk = 46, rt = 4, rk = 50, cf = 2 }
 					),
 				},
 				{
 					at = 11,
-					pose = with(GRIPPED, {
-						px = 0.62,
-						py = 1.25,
-						hip = 26,
-						lean = 34,
-						look = -10,
-						la = 60,
-						lel = 40,
-						ra = 60,
-						rel = 40,
-						lt = -20,
-						lk = 30,
-						rt = -36,
-						rk = 34,
-					}),
+					pose = with(
+						STREAMING,
+						{
+							px = -0.7,
+							py = 0.1,
+							hip = 30,
+							lean = 36,
+							look = 24,
+							lt = -10,
+							lk = 30,
+							rt = -24,
+							rk = 40,
+							spin = 8,
+						}
+					),
 				},
 				{
-					at = 12,
-					pose = with(GRIPPED, {
-						px = 0.72,
-						py = 1.42,
-						hip = 34,
-						lean = 44,
-						look = -16,
-						la = 60,
-						lel = 36,
-						ra = 60,
-						rel = 36,
-						lt = -34,
-						lk = 24,
-						rt = -50,
-						rk = 30,
-					}),
+					at = 18,
+					pose = with(
+						STREAMING,
+						{ px = -1.5, py = -0.75, hip = 58, lean = 56, look = 40, lt = -56, rt = -66, spin = -180 }
+					),
+				},
+				{ at = 21.5, pose = with(STREAMING, { py = 0.1, spin = -270 }), ease = "linear" },
+				{ at = 25, pose = with(STREAMING, { py = 0.75, spin = -360 }), ease = "linear" },
+				{ at = 28.5, pose = with(STREAMING, { py = 0.85, lt = -92, rt = -74, spin = -450 }), ease = "linear" },
+				{ at = 32, pose = with(STREAMING, { py = 0.9, spin = -540 }), ease = "linear" },
+				{ at = 35.25, pose = with(STREAMING, { py = 0.95, lt = -92, rt = -74, spin = -630 }), ease = "linear" },
+				{ at = 38.5, pose = with(STREAMING, { py = 1.25, spin = -720 }), ease = "linear" },
+				{
+					at = 42,
+					pose = with(
+						STREAMING,
+						{ px = -0.9, py = 2.5, hip = 100, lean = 104, look = 10, lt = -110, rt = -96, spin = -815 }
+					),
+					ease = "linear",
+				},
+				{
+					at = 45,
+					pose = with(
+						STREAMING,
+						{ px = 0.7, py = 3.1, hip = 126, lean = 132, look = -10, lt = -140, rt = -120, spin = -900 }
+					),
+					ease = "linear",
 				},
 			},
 		},

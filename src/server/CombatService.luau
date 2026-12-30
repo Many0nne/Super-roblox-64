@@ -798,6 +798,9 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		hold.throwSlot = moveId :: string
 		hold.throwAt = nowTicks() + move.startup
 		hold.throwUse = use
+		if move.intangible then
+			dodges[attacker.id] = HitValidation.dodgeWindow(nowTicks(), move, tuning.dodge)
+		end
 	elseif moveId == Moves.Slots.DodgeRoll then
 		dodges[attacker.id] = HitValidation.dodgeWindow(nowTicks(), move, tuning.dodge)
 	end
@@ -1460,9 +1463,13 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 
 	local move = kitOf(attacker, attack)[attack.moveId]
-	if holds[attacker.id] or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
+	-- Le corps de la cible qu'il fait tourner frappe les autres, pas elle
+	local hold = holds[attacker.id]
+	local swinging = hold ~= nil and hold.throwSlot == attack.moveId and hold.targetId ~= target.id
+	local holding = hold ~= nil and not swinging
+	if holding or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
 		local Reasons = HitValidation.Reasons
-		local reason = if holds[attacker.id]
+		local reason = if holding
 			then Reasons.Holding
 			elseif heldBy[attacker.id] then Reasons.Held
 			else Reasons.Intangible
@@ -1509,7 +1516,12 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
 	local effect = { predictedBy = player, shape = shape }
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
+	local frozen = attack.hitlag
 	freezeAttack(attack, elapsed, hitlag)
+	if swinging and hold and hold.throwAt then
+		-- Figée comme son auteur, la projection part d'autant plus tard
+		hold.throwAt += attack.hitlag - frozen
+	end
 	announceFreeze(attackerModel, hitlag)
 	-- Son client s'est figé d'après ce qu'il croit infliger : il reçoit la vraie durée, le serveur n'a pas à deviner la sienne
 	if remote and typeof(number) == "number" then

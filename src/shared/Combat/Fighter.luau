@@ -726,6 +726,12 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 			return
 		end
 	end
+	if move.hit and move.hit.push.back and ownTick == move.startup + 1 then
+		-- Projection arrière : la cible lâchée, il lui fait face (règle de la référence)
+		local turned = table.clone(s.body)
+		turned.facing = -turned.facing
+		s.body = turned
+	end
 	local def = move.projectile
 	if def and def.single and not s.charging and ownTick == def.spawnTick then
 		s.objectTicks = table.clone(s.objectTicks)
@@ -1064,7 +1070,8 @@ end
 -- Cette méthode permet d'avancer d'un tick un combattant qui en tient un autre : immobile ; attaque pressée, il
 -- donne un petit coup (le suivant attend la fin du précédent) ; une direction, il projette la cible devant
 -- (direction de son regard) ou derrière lui. La direction déjà tenue au moment de la saisie ne compte qu'une fois
--- relâchée. Sans réponse du serveur, ou passé la durée qu'il a donnée, il lâche seul. Retourne le nom de l'état.
+-- relâchée. Rien ne part tant qu'il tire la cible à lui (PULL_TICKS). Sans réponse du serveur, ou passé la durée qu'il a donnée, il
+-- lâche seul. Retourne le nom de l'état.
 local function stepHold(
 	s: State,
 	input: Input,
@@ -1091,19 +1098,27 @@ local function stepHold(
 	elseif s.holdLock ~= 0 then
 		direction = 0
 	end
-	if s.pummelTick == 0 then
+	if s.holdTicks + 1 == DefenseConfig.PULL_TICKS then
+		-- Attaque pressée pendant qu'il tirait : servie maintenant
+		pressed = pressed or s.attackBuffer > 0
+	end
+	if s.pummelTick == 0 and s.holdTicks + 1 >= DefenseConfig.PULL_TICKS then
 		local facing = s.body.facing
 		local slot = if direction == facing
 			then Slots.ThrowForward
 			elseif direction == -facing then Slots.ThrowBack
 			else nil
 		if slot and character.moves[slot] then
+			local held = s.holding
 			s.holding = nil
 			s.holdTicks = 0
 			beginMove(s, input, character, slot, facing)
+			-- Celui qu'il fait tourner frappe les autres, pas lui-même
+			s.struck = { [held] = { [1] = true } }
 			stepMove(s, input, character, stage)
 			return States.Throw
 		elseif pressed and pummel then
+			s.attackBuffer = 0
 			s.pummelTick = 1
 		end
 	end
@@ -2178,7 +2193,8 @@ function Fighter.applyRelease(state: State, vx: number, lag: number): State
 end
 
 -- Cette méthode permet de savoir si un combattant est intangible lorsqu'un coup ou une saisie le vise : accroche au
--- rebord ou façon de le quitter, relevé ou rattrapage, fenêtre active de sa roulade, fenêtre intangible de son esquive aérienne, ou riposte
+-- rebord ou façon de le quitter, relevé ou rattrapage, fenêtre active de sa roulade, début d'une projection, fenêtre intangible de son
+-- esquive aérienne, ou riposte
 -- jusqu'à la fin de sa fenêtre active (`tuning` : réglages en vigueur).
 function Fighter.isIntangible(state: State, character: Character, tuning: Types.Tuning?): boolean
 	local stats = (tuning or CombatConfig.TUNING).dodge
@@ -2190,6 +2206,9 @@ function Fighter.isIntangible(state: State, character: Character, tuning: Types.
 	elseif state.moveId == Slots.DodgeRoll then
 		local from, to = Defense.intangibleWindow(character.moves[Slots.DodgeRoll], stats)
 		return state.moveTick >= from and state.moveTick <= to
+	elseif state.moveId and Moves.THROWS[state.moveId] then
+		local window = character.moves[state.moveId].intangible
+		return window ~= nil and state.moveTick >= window.from and state.moveTick <= window.to
 	elseif state.airDodgeTick > 0 then
 		local from, to = Defense.intangibleWindow(nil, stats)
 		return state.airDodgeTick >= from and state.airDodgeTick <= to

@@ -57,7 +57,7 @@ local STAGE = Stages.Main
 -- Coups qui frappent avec leurs zones (sans roulade, saisie ni projections, mesurées à part)
 local strikeSlots = {}
 for _, slot in Moves.filledSlots(character.moves) do
-	if Moves.strikes(character.moves[slot]) then
+	if Moves.strikes(character.moves[slot]) and not Moves.THROWS[slot] then
 		table.insert(strikeSlots, slot)
 	end
 end
