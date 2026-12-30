@@ -17,7 +17,8 @@ export type Piece = {
 	free: boolean?,
 }
 
--- Dessin : place de chaque pièce montrée (hauteur, recul, angle en radians autour de l'axe latéral) ; absente, elle est cachée
+-- Dessin : place de chaque pièce montrée (hauteur, recul, angle en radians autour de l'axe latéral, puis allongement vers l'avant s'il ne vaut
+-- pas 1) ; absente, elle est cachée
 export type Pose = { [string]: { number } }
 
 -- Piste : numéro du dessin de chaque image (60 par seconde) ; `mirrored` : images (de, à) montrées en miroir (coup qui frappe derrière

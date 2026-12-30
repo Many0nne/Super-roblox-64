@@ -18,7 +18,7 @@ return function(T, Loader)
 	local STRIKES = {
 		SmashForward = 17,
 		SmashUp = 19,
-		SmashDown = 17,
+		SmashDown = 16,
 		AirNeutral = 14,
 		AirForward = 16,
 		AirBack = 16,

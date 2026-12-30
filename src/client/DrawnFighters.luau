@@ -263,6 +263,11 @@ local function place(entry: Shown, bank: DrawnMeshes.Bank, hooked: boolean)
 		local at = Placement.piece(pose, piece)
 		if at and Choice.isVisible(entry.set, piece.owner, drawing, hooked) then
 			entry.placed[index] = at
+			local size = template.part.Size
+			local wanted = Vector3.new(size.X, size.Y, size.Z * Placement.stretch(pose, piece))
+			if entry.copy.parts[index].Size ~= wanted then
+				entry.copy.parts[index].Size = wanted
+			end
 		elseif entry.placed[index] then
 			entry.placed[index] = nil
 			entry.copy.parts[index].CFrame = PARKED

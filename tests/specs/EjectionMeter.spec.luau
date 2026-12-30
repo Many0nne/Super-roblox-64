@@ -13,9 +13,9 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 	local STAGE = Stages.Main
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
-	local HIT = NOVICE.moves.TiltForward.hit
+	local HIT = NOVICE.moves.DashAttack.hit
 
-	-- Cette méthode permet de rejouer le coup d'élan sur une cible au repos au centre du sol, à un pourcentage
+	-- Cette méthode permet de rejouer la Ruée sur une cible au repos au centre du sol, à un pourcentage
 	-- donné, et de rendre le relevé de la sonde avec l'éjection calculée.
 	local function measure(percent: number)
 		local state = Fighter.step(Fighter.newState(0, 0, -1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)

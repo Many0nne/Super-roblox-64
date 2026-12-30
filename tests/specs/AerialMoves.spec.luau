@@ -15,13 +15,14 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 
 	-- Préparation, fenêtre, fin ; dégâts forts, puis tick et dégâts de la partie faible ; angle, croissance, base (forte, puis faible) ;
-	-- portée debout au plus près et au plus loin, à la meilleure hauteur (studs)
+	-- portée debout au plus près et au plus loin, à la meilleure hauteur (studs). Percée et Talon plongeant portent moins loin devant que la
+	-- référence : le corps reste sur sa trajectoire (issue #144)
 	local EXPECTED = {
 		AirNeutral = { 2, 34, 13, 14, 11, 11, { 361, 100, 15 }, { 361, 100, 0 }, -3.3, 4.3 },
 		AirForward = { 10, 16, 13, 16, 15, 10, { 361, 100, 10 }, { 361, 100, 0 }, -1.6, 7.35 },
 		AirBack = { 9, 10, 20, 16, 14, 10, { 361, 100, 10 }, { 361, 100, 0 }, -6.7, 4.1 },
-		AirUp = { 1, 10, 28, 12, 5, 9, { 80, 120, 0 }, { 70, 120, 0 }, -3.8, 8.1 },
-		AirDown = { 9, 23, 6, 3, nil, nil, { -70, 100, 0 }, nil, -2.1, 8.1 },
+		AirUp = { 1, 10, 28, 12, 5, 9, { 80, 120, 0 }, { 70, 120, 0 }, -3.8, 6.0 },
+		AirDown = { 9, 23, 6, 3, nil, nil, { -70, 100, 0 }, nil, -3.7, 6.5 },
 	}
 
 	-- Cette méthode permet de donner les écarts extrêmes où un coup touche une cible debout, l'attaquant de 0 à 7 studs au-dessus d'elle.
@@ -52,7 +53,7 @@ return function(T, Loader)
 	local function stomp(character, options)
 		local attacker = Duel.aloft(character, STAGE, 0, 60)
 		attacker.moveId, attacker.moveSeq = "AirDown", 1
-		local target = Duel.aloft(NOVICE, STAGE, 3, 58)
+		local target = Duel.aloft(NOVICE, STAGE, 1.6, 58)
 		return Duel.run(STAGE, attacker, character, target, NOVICE, options.ticks or 100, options)
 	end
 
@@ -151,7 +152,7 @@ return function(T, Loader)
 			local attacker = Duel.aloft(NOVICE, STAGE, 0, 3.4, 0)
 			attacker.moveId, attacker.moveSeq, attacker.moveTick = "AirDown", 1, 9
 			local guard = { moveX = 0, run = false, jump = false, down = false, attack = false, shield = true }
-			local target = Fighter.step(Fighter.newState(3, 0, -1, NOVICE, STAGE), guard, NOVICE, STAGE)
+			local target = Fighter.step(Fighter.newState(1.6, 0, -1, NOVICE, STAGE), guard, NOVICE, STAGE)
 			local before = target.shield
 			local blows, _, blocked = Duel.run(STAGE, attacker, NOVICE, target, NOVICE, 24, {
 				guard = function()
@@ -195,8 +196,8 @@ return function(T, Loader)
 			local function kick(): number
 				local before = server.percents.B or 0
 				a.send("start", "TiltForward", 1)
-				server.run(7)
-				a.send("hit", b.model, 3)
+				server.run(8)
+				a.send("hit", b.model, 1)
 				local dealt = server.percents.B - before
 				server.run(60)
 				return dealt

@@ -1,6 +1,7 @@
 # Le socle des pistes du Chud : squelette plat, prise d'un accessoire en main, poses communes aux déplacements et aux coups.
 # Conventions des poses : en tête de rigid_rig.py. Le corps reste dans le plan de combat : ni lacet, ni bras écartés.
-# Accessoires : <pièce>_f, _h (avance et hauteur de son origine), _r (bascule en degrés, négative vers l'avant), _on (visible).
+# Accessoires : <pièce>_f, _h (avance et hauteur de son origine), _r (bascule en degrés, négative vers l'avant), _on (visible), _sc
+# (allongement dans sa longueur, depuis son origine : 1 par défaut).
 import math
 import os
 import re
@@ -55,7 +56,7 @@ class FlatRig(Rig):
         super().apply(rig, pose, frame)
         for prop in model.PROPS:
             bone = rig.pose.bones[prop]
-            bone.scale = (1, 1, 1) if pose.get(prop + "_on", prop == "Tear" and self.tear) else (0.0001,) * 3
+            bone.scale = (1, pose.get(prop + "_sc", 1), 1) if pose.get(prop + "_on", prop == "Tear" and self.tear) else (0.0001,) * 3
             if frame is not None:
                 bone.keyframe_insert("scale", frame=frame)
         # Une pièce redessinée (tête grossie, bras croisés) prend la place de celles du corps
@@ -145,6 +146,12 @@ def grip(pose, **props):
         c, s = math.cos(math.radians(r)), math.sin(math.radians(r))
         placed[prop] = (y - u * c + v * s, z - u * s - v * c, r)
     return show(pose, **placed)
+
+
+# Cette méthode permet d'allonger des accessoires tenus par leur origine lorsque le coup porte plus loin que lui : pièce -> facteur. Lui ne
+# bouge pas (issue #144).
+def longer(pose, **factors):
+    return {**pose, **{prop + "_sc": factor for prop, factor in factors.items()}}
 
 
 # Cette méthode permet de décrire une pose par ses différences avec une autre lorsqu'elles se ressemblent.

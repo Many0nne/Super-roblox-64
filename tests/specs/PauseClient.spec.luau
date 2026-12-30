@@ -199,11 +199,11 @@ return function(T, Loader)
 				{ "up", 2.5, "1:Tumble:1", 1, true },
 				{ "up", 2.5, "1:Crash:1", 1, false },
 				{ "up", 2.5, "1:Crash:0", -1, false },
-				{ "down", 12.5, nil, -1, false },
-				{ "down", 12.5, "1:Crash:1", -1, true },
-				{ "down", 12.5, "1:Crash:1", 1, false },
-				{ "down", 12.5, "1:Crash:0", 1, true },
-				{ "down", 12.5, "1:Crash:0", -1, false },
+				{ "down", 6.8, nil, -1, false },
+				{ "down", 6.8, "1:Crash:1", -1, true },
+				{ "down", 6.8, "1:Crash:1", 1, false },
+				{ "down", 6.8, "1:Crash:0", 1, true },
+				{ "down", 6.8, "1:Crash:0", -1, false },
 			}
 			for index, case in cases do
 				local c = client(0)

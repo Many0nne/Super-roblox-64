@@ -188,7 +188,8 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 		enter = 4,
 		keys = {
 			{ at = 4, pose = CLAWS },
-			{ at = 5, pose = with(CLAWS, { px = -0.24, la = -32, ra = -32 }) },
+			-- Le pied avant décolle une image avant le pas ; l'arrière ne bouge pas
+			{ at = 5, pose = with(CLAWS, { px = -0.24, la = -32, ra = -32, lf = 0.8, lh = 0.16 }) },
 			{ at = 6, pose = LUNGE },
 			-- Rien pris : les bras se referment sur le vide, puis il se redresse aussitôt
 			{
@@ -207,8 +208,18 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 				ease = "out",
 			},
 			{
+				at = 9,
+				pose = with(
+					LUNGE,
+					{ px = 0.85, lean = 34, look = -12, la = 62, lel = 40, ra = 50, rel = 40, lh = 0.14 }
+				),
+			},
+			{
 				at = 12,
-				pose = with(GUARD, { px = 0.3, py = -0.3, lean = 18, twist = -8, la = 48, ra = -10, lf = 0.95 }),
+				pose = with(
+					GUARD,
+					{ px = 0.3, py = -0.3, lean = 18, twist = -8, la = 48, ra = -10, lf = 0.95, lh = 0.16 }
+				),
 			},
 			{ at = 15, pose = GUARD },
 		},
@@ -310,12 +321,12 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 7, pose = HAUL },
 			{
 				at = 13,
-				pose = with(HAUL, { px = -0.62, py = -0.5, lean = -26, twist = -18, hipy = -20, rf = -0.92, rp = -28 }),
+				pose = with(HAUL, { px = -0.62, py = -0.5, lean = -26, twist = -18, hipy = -20, rf = -0.88, rp = -28 }),
 			},
 			{
 				at = 14,
 				pose = with(LUNGE, {
-					px = 0.9,
+					px = 0.72,
 					py = -0.46,
 					hip = 14,
 					lean = 34,
@@ -325,13 +336,14 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 					rz = 4,
 					lel = 0,
 					rel = 0,
-					rp = -38,
+					rf = -0.69,
+					rp = -44,
 				}),
 			},
 			{
 				at = 17,
 				pose = with(LUNGE, {
-					px = 1,
+					px = 0.8,
 					py = -0.48,
 					hip = 14,
 					lean = 41,
@@ -341,16 +353,25 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 					rz = 12,
 					lel = 0,
 					rel = 0,
-					rp = -40,
+					rf = -0.68,
+					rp = -46,
 				}),
 				ease = "out",
 			},
 			{
 				at = 21,
-				pose = with(
-					GUARD,
-					{ px = 0.3, py = -0.3, lean = 24, twist = -4, la = 60, lel = 30, ra = 40, rel = 40, lf = 1 }
-				),
+				pose = with(GUARD, {
+					px = 0.3,
+					py = -0.3,
+					lean = 24,
+					twist = -4,
+					la = 60,
+					lel = 30,
+					ra = 40,
+					rel = 40,
+					lf = 1,
+					lh = 0.34,
+				}),
 			},
 			{ at = 24, pose = REBOUND },
 			{ at = 27, pose = GUARD },

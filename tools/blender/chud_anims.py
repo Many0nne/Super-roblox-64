@@ -296,27 +296,27 @@ HOIST = {
     **FEET,
     "pf": -0.42, "pz": 1.12, "plean": -24, "clean": -36, "hnod": -26,
     "ra_sw": -142, "ra_el": 10, "ra_wr": 0, "la_sw": -132, "la_el": 10, "la_wr": 0,
-    "rf_f": -0.86, "rf_p": 0, "lf_y": 0.62, "lf_z": 0.86, "lf_p": 40,
+    "rf_f": -0.76, "rf_p": 0, "lf_f": 0.32, "lf_p": 18,
     **pile(-2.10, 2.98, 34, 0),
 }
 # Impact : la plus grande fente possible, bras tendus, toute la pile devant. Figé jusqu'à la fin de la tenue
 SHOVE = {
     **FEET,
-    "pf": 0.98, "pz": 0.86, "plean": 46, "clean": 64, "hnod": -20,
+    "pf": 0.60, "pz": 0.86, "plean": 46, "clean": 64, "hnod": -20,
     "ra_sw": 101, "ra_el": 0, "la_sw": 110, "la_el": 0, "ra_wr": 40, "la_wr": 40, "ra_st": 0.16, "la_st": 0.16,
-    "rf_f": -0.36, "rf_p": -38, "lf_f": 1.98, "lf_p": 0,
-    **pile(3.64, 1.72, -8), **place(ChipsBurst=(3.64, 1.72, -8)),
+    "rf_f": -0.76, "rf_p": -38, "lf_f": 1.56, "lf_p": 0,
+    **pile(3.28, 1.72, -8), **place(ChipsBurst=(3.28, 1.72, -8)),
 }
 # Effondrement : à genoux devant ses jetons, dos rond, tête pendante, mains au sol ; le seul dessin qui pleure
 BROKE = {
     **FEET,
     "pf": 0.62, "pz": 0.84, "plean": 30, "clean": 52, "hnod": 50, "Tear_on": 1,
     "ra_sw": 14, "ra_el": 0, "la_sw": 26, "la_el": 0, "ra_wr": 30, "la_wr": 30,
-    "rf_y": 0.03, "rf_z": 0.25, "rf_p": -172, "lf_y": 0.13, "lf_z": 0.25, "lf_p": -172,
-    **place(ChipsB=(1.20, 0.80, -90), ChipsD=(1.42, 1.25, -90), ChipsFloor=(3.80, 0.0, 0)),
+    "rf_y": 0.53, "rf_z": 0.25, "rf_p": -172, "lf_y": 0.63, "lf_z": 0.25, "lf_p": -172,
+    **place(ChipsB=(1.20, 0.80, -90), ChipsD=(1.24, 1.25, -90), ChipsFloor=(3.10, 0.0, 0)),
 }
-# La pile va aussi loin que les poings de la référence (issue #128) : tout le dessin plonge, puis recule d'un cran à la 4e image de frappe
-SMASH = [(STARTUP, HOIST), (3, attacks.moved(SHOVE, 2.9)), (ACTIVE - 3 + 13, attacks.moved(SHOVE, 1.4)), (RECOVERY - 13, attacks.moved(BROKE, 0.7))]
+# Pieds : le droit recule d'un pas à l'armé et ne bouge plus, la pile et le buste font la portée (issue #144) ; il finit à genoux, sur place
+SMASH = [(STARTUP, HOIST), (ACTIVE + 12, SHOVE), (RECOVERY - 12, BROKE)]
 
 TRACKS = {
     "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "JumpBack": JUMP_BACK, "AirJump": AIR_JUMP, "AirJumpBack": AIR_JUMP_BACK, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,

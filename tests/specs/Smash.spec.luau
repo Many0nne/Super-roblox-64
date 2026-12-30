@@ -142,8 +142,9 @@ return function(T, Loader)
 				end
 				return low
 			end
-			-- Seuils de la règle choisie par l'utilisateur le 2026-12-30 (issue #112), sans charge et à charge pleine
-			local REFERENCE = { SmashForward = { 27, 8 }, SmashUp = { 73, 41 }, SmashDown = { 34, 14 } }
+			-- Seuils de la règle choisie par l'utilisateur le 2026-12-30 (issue #112), sans charge et à charge pleine ; Grand balayage :
+			-- valeurs de l'issue #144
+			local REFERENCE = { SmashForward = { 27, 8 }, SmashUp = { 73, 41 }, SmashDown = { 52, 28 } }
 			for slot, expected in REFERENCE do
 				local hit = MOVES[slot].hit
 				T.expectEqual(threshold(hit), expected[1], slot .. " sans charge")

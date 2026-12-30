@@ -109,14 +109,16 @@ return function(T, Loader)
 			-- Mise à terre, sortie (301 : jamais) ; mesures de tools/measure-ejection.luau
 			local EXPECTED = {
 				GroundNeutral = { 301, 301 },
-				TiltForward = { 18, 61 },
+				TiltForward = { 22, 65 },
 				TiltUp = { 17, 135 },
-				TiltDown = { 31, 78 },
+				TiltDown = { 18, 69 },
 				DashAttack = { 15, 61 },
 				DashAttack2 = { 29, 82 },
 				SmashForward = { 0, 27 },
 				SmashUp = { 0, 73 },
-				SmashDown = { 0, 34 },
+				SmashDown = { 0, 52 },
+				-- Sa seconde frappe, derrière lui
+				SmashDown4 = { 2, 62 },
 				AirNeutral = { 11, 51 },
 				AirNeutral3 = { 36, 85 },
 				AirForward = { 10, 46 },
@@ -134,46 +136,71 @@ return function(T, Loader)
 				LedgeAttack = { 0, 301 },
 				GetUpAttack = { 0, 301 },
 			}
-			local hits = hitsOf(NOVICE)
-			for slot, expected in EXPECTED do
-				local hit = hits[slot]
-				local down = threshold(function(percent)
-					return Ejection.force(hit, Knockback.percentAfter(percent, hit), 100)
-						>= EjectionConfig.KNOCKDOWN_FORCE
-				end)
-				T.expectEqual(down, expected[1], slot .. " met à terre")
-				T.expectEqual(
-					threshold(function(percent)
-						return knockedOut(hit, percent)
-					end),
-					expected[2],
-					slot .. " sort"
-				)
+			-- Coups au sol et smashes du Chud, à lui (issue #144)
+			local CHUD = {
+				GroundNeutral = { 171, 301 },
+				TiltForward = { 12, 45 },
+				TiltUp = { 0, 301 },
+				TiltDown = { 6, 187 },
+				DashAttack = { 0, 65 },
+				SmashForward = { 2, 34 },
+				SmashUp = { 0, 73 },
+				SmashDown = { 0, 24 },
+			}
+			-- Cette méthode permet de comparer les seuils d'un kit à ceux attendus.
+			local function compare(character, thresholds)
+				local hits = hitsOf(character)
+				for slot, expected in thresholds do
+					local hit = hits[slot]
+					local down = threshold(function(percent)
+						return Ejection.force(hit, Knockback.percentAfter(percent, hit), 100)
+							>= EjectionConfig.KNOCKDOWN_FORCE
+					end)
+					T.expectEqual(down, expected[1], slot .. " met à terre")
+					T.expectEqual(
+						threshold(function(percent)
+							return knockedOut(hit, percent)
+						end),
+						expected[2],
+						slot .. " sort"
+					)
+				end
 			end
+			compare(NOVICE, EXPECTED)
+			compare(Characters.Chud, CHUD)
 		end)
 	end)
 
 	T.describe("Ejection : force, étourdissement, angle", function()
-		T.it("donne la même éjection aux coups de même emplacement des deux kits, sauf le contre", function()
-			local novice, chud = hitsOf(NOVICE), hitsOf(Characters.Chud)
-			local count = 0
-			for slot, hit in novice do
-				if slot ~= "SpecialDown" then
-					for key, value in hit.push do
-						T.expectEqual(chud[slot].push[key], value, slot .. "." .. key)
+		T.it(
+			"donne la même éjection aux coups que les deux kits partagent, pas à leurs coups au sol ni au contre",
+			function()
+				local novice, chud = hitsOf(NOVICE), hitsOf(Characters.Chud)
+				local count = 0
+				for slot, hit in novice do
+					local category = Moves.CATEGORY_OF[slot]
+					if
+						slot ~= "SpecialDown"
+						and chud[slot]
+						and category ~= Moves.Categories.Ground
+						and NOVICE.moves[slot]
+					then
+						for key, value in hit.push do
+							T.expectEqual(chud[slot].push[key], value, slot .. "." .. key)
+						end
+						count += 1
 					end
-					count += 1
 				end
+				T.expect(count >= 11, count .. " coups")
 			end
-			T.expect(count >= 20, count .. " coups")
-		end)
+		)
 
 		T.it("calcule la force d'après le pourcentage, les dégâts, la croissance et la base", function()
 			local moves = NOVICE.moves
 			-- Direct à 0 % : p = 2 ; ((0,2 + 0,2) × 1,4 + 18) × 0,5 + 8
 			T.expectNear(Ejection.force(moves.GroundNeutral.hit, 2, 100), 17.28)
-			-- Coup d'élan à 100 % : p = 113 ; (11,3 + 73,45) × 1,4 + 18 + 10
-			T.expectNear(Ejection.force(moves.TiltForward.hit, 113, 100), 146.65)
+			-- Coup d'élan à 100 % : p = 113 ; (11,3 + 73,45) × 1,4 + 18 + 6
+			T.expectNear(Ejection.force(moves.TiltForward.hit, 113, 100), 142.65)
 			-- Montant à 100 % : p = 110 ; ((11 + 55) × 1,4 + 18) × 1,5
 			T.expectNear(Ejection.force(moves.TiltUp.hit, 110, 100), 165.6)
 			-- Forces fixes : (1 + 0,5 w) × 1,4 + 18, quel que soit le pourcentage
@@ -195,8 +222,8 @@ return function(T, Loader)
 		T.it("part à cette force, convertie, et étourdit force / 1,875 ticks", function()
 			local hit = NOVICE.moves.TiltForward.hit
 			local launch = Knockback.launch(hit, 113, 100, 1, 1, TUNING, true)
-			T.expectNear(math.sqrt(launch.vx ^ 2 + launch.vy ^ 2), 146.65 * SPEED, 1e-9)
-			T.expectEqual(launch.hitstun, 78)
+			T.expectNear(math.sqrt(launch.vx ^ 2 + launch.vy ^ 2), 142.65 * SPEED, 1e-9)
+			T.expectEqual(launch.hitstun, 76)
 			T.expectEqual(launch.hitlag, Knockback.hitlag(hit.damage, TUNING))
 			T.expectEqual(Ejection.hitstun(0.5), 1)
 			T.expectEqual(Ejection.hitstun(60), 32)
@@ -751,8 +778,8 @@ return function(T, Loader)
 			server.run(15)
 			attacker.send("hit", target.model, 1)
 			local launch = target.launch
-			T.expectNear(launch.impulse.force, 146.65)
-			T.expectEqual(launch.hitstun, 78)
+			T.expectNear(launch.impulse.force, 142.65)
+			T.expectEqual(launch.hitstun, 76)
 			T.expectEqual(target.model.attributes[DownConfig.ATTRIBUTE] ~= nil, true, "mis à terre")
 			local stun = launch.hitlag + launch.hitstun
 			T.expectEqual(tonumber(string.match(target.model.attributes.CombatStun, "^%d+:(%d+):")), stun)

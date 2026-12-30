@@ -15,7 +15,17 @@ function Placement.piece(pose: Types.Pose, piece: Types.Piece): CFrame?
 		return nil
 	end
 	local center = piece.center
-	return CFrame.new(0, at[1], at[2]) * CFrame.Angles(at[3], 0, 0) * CFrame.new(center[1], center[2], center[3])
+	local stretch = Placement.stretch(pose, piece)
+	return CFrame.new(0, at[1], at[2])
+		* CFrame.Angles(at[3], 0, 0)
+		* CFrame.new(center[1], center[2], center[3] * stretch)
+end
+
+-- Cette méthode permet de donner l'allongement d'une pièce dans sa longueur (1 : sa taille publiée) lorsqu'un dessin la montre : le fil de
+-- la souris va jusqu'à sa cible sans que le personnage avance.
+function Placement.stretch(pose: Types.Pose, piece: Types.Piece): number
+	local at = pose[piece.owner]
+	return at and at[4] or 1
 end
 
 -- Cette méthode permet de donner la taille (part de la taille au sol) et la transparence de l'ombre lorsque le personnage est à

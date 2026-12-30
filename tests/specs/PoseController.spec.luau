@@ -293,14 +293,14 @@ return function(T, Loader)
 			local s = scene()
 			s.advance(5)
 			s.attributes.CombatMove = "1:TiltForward"
-			s.advance(9)
+			s.advance(11)
 			s.attributes.CombatFreeze = "2:9"
 			s.advance(4)
 			s.attributes.CombatFreeze = "3:2"
 			s.advance(5)
-			T.expect(s.gap("TiltForward", 9) < 4, "encore figé : " .. s.gap("TiltForward", 9))
+			T.expect(s.gap("TiltForward", 11) < 4, "encore figé : " .. s.gap("TiltForward", 11))
 			s.advance(6)
-			T.expect(s.gap("TiltForward", 15) < 6, "reparti : " .. s.gap("TiltForward", 15))
+			T.expect(s.gap("TiltForward", 17) < 6, "reparti : " .. s.gap("TiltForward", 17))
 		end)
 
 		T.it("enchaîne la charge et le coup sans coupure", function()

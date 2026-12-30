@@ -81,10 +81,12 @@ COUNTER_HIT = [
 # --- Canne à pêche ------------------------------------------------------------------------------------------------------------
 
 ANGLER = {**FEET, "pf": -0.16, "pz": 1.24, "plean": 0, "clean": 8, "hnod": 4, "rf_f": -0.62, "lf_f": 0.50}
-CAST_WIND = fishing(hands(but(ANGLER, plean=-10, clean=-14, hnod=2), ra=(-0.52, 3.00), la=(-0.36, 2.84)), "Rod", "LineHang", 142, 0)
-CAST_HIT = fishing(hands(but(ANGLER, pf=0.06, plean=14, clean=24, hnod=-6, rf_p=-20), ra=(0.90, 2.16), la=(0.74, 2.02)), "Rod", "LineCast", 60)
-CAST_MISS = fishing(hands(but(ANGLER, clean=26, hnod=26), ra=(0.92, 1.66), la=(0.78, 1.58)), "Rod", "LineHang", 16)
-CAST = strike("Grab", CAST_WIND, moved(CAST_HIT, 0.9), 3, (6, moved(CAST_MISS, 0.3)))
+# Pied avant à portée de la garde : seul le pied arrière fait un pas (issue #144)
+CASTER = but(ANGLER, lf_f=0.42)
+CAST_WIND = fishing(hands(but(CASTER, plean=-10, clean=-14, hnod=2), ra=(-0.52, 3.00), la=(-0.36, 2.84)), "Rod", "LineHang", 142, 0)
+CAST_HIT = fishing(hands(but(CASTER, pf=0.06, plean=14, clean=24, hnod=-6, rf_p=-20), ra=(0.90, 2.16), la=(0.74, 2.02)), "Rod", "LineCast", 60)
+CAST_MISS = fishing(hands(but(CASTER, clean=26, hnod=26), ra=(0.92, 1.66), la=(0.78, 1.58)), "Rod", "LineHang", 16)
+CAST = strike("Grab", CAST_WIND, CAST_HIT, 3, (6, CAST_MISS))
 
 
 # Où l'hameçon tient la proie, dans le repère du teneur : le moteur la place à 2 studs devant lui

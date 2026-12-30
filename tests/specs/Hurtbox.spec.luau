@@ -160,28 +160,28 @@ return function(T, Loader)
 		T.it("couché, laisse passer les coups hauts et prend les coups bas plus loin", function()
 			local standing = Hitboxes.hurtbox(NOVICE.hurtboxes)
 			T.expect(lands(Slots.TiltUp, 2, standing), "Montant, debout")
-			T.expect(lands(Slots.TiltDown, 8.5, standing), "Balayage, debout")
-			T.expect(not lands(Slots.TiltDown, 9.2, standing), "Balayage trop loin, debout")
+			T.expect(lands(Slots.TiltDown, 5.2, standing), "Balayage, debout")
+			T.expect(not lands(Slots.TiltDown, 5.6, standing), "Balayage trop loin, debout")
 			for _, posture in { Postures.Prone, Postures.Supine } do
 				for _, facing in { 1, -1 } do
 					local box = Hitboxes.hurtbox(NOVICE.hurtboxes, posture, facing)
 					for at = -4, 4, 0.5 do
 						T.expect(not lands(Slots.TiltUp, at, box), "Montant sur une cible couchée à " .. at)
 					end
-					T.expect(lands(Slots.TiltDown, 9.2, box), "Balayage sur une cible couchée")
+					T.expect(lands(Slots.TiltDown, 5.6, box), "Balayage sur une cible couchée")
 				end
 			end
 			-- Le corps s'étend devant la cible sur le ventre, derrière elle sur le dos
 			local toward = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, -1)
 			local away = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, 1)
 			T.expect(
-				lands(Slots.TiltDown, 10.2, toward) and not lands(Slots.TiltDown, 10.2, away),
+				lands(Slots.TiltDown, 6.8, toward) and not lands(Slots.TiltDown, 6.8, away),
 				"ventre, tête en avant"
 			)
 			toward = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Supine, -1)
 			away = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Supine, 1)
 			T.expect(
-				lands(Slots.TiltDown, 10.2, away) and not lands(Slots.TiltDown, 10.2, toward),
+				lands(Slots.TiltDown, 6.8, away) and not lands(Slots.TiltDown, 6.8, toward),
 				"dos, tête en arrière"
 			)
 		end)

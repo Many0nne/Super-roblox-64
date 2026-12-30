@@ -144,8 +144,9 @@ return function(T, Loader)
 		T.it("expose le membre qui frappe, des deux côtés, et rien de plus une fois le coup fini", function()
 			for _, id in { "Novice", "Chud" } do
 				local character = Characters[id]
-				local box = boxAt(character, Slots.GroundNeutral, 3)
-				local mirrored = boxAt(character, Slots.GroundNeutral, 3, -1)
+				local tick = Moves.strikesFrom(character.moves.GroundNeutral)
+				local box = boxAt(character, Slots.GroundNeutral, tick)
+				local mirrored = boxAt(character, Slots.GroundNeutral, tick, -1)
 				local far, back = -math.huge, math.huge
 				for index, limb in box.limbs do
 					far = math.max(far, limb.right)
@@ -154,15 +155,18 @@ return function(T, Loader)
 				for _, limb in mirrored.limbs do
 					back = math.min(back, limb.left)
 				end
-				T.expect(far > character.hurtboxes.Standing.front + 2, id .. " : poing exposé, " .. far)
+				-- Le Chud n'expose que sa main : la souris, elle, ne se touche pas
+				local least = if id == "Chud" then 1 else 2
+				T.expect(far > character.hurtboxes.Standing.front + least, id .. " : poing exposé, " .. far)
 				T.expectNear(back, -far, 1e-6)
 				local after = boxAt(character, Slots.GroundNeutral, Moves.duration(character.moves.GroundNeutral) + 1)
 				T.expectNear(after.right, character.hurtboxes.Standing.front)
 				T.expect(not after.limbs, id .. " : coup fini")
 			end
-			-- La référence : tronc et tête de 0,8 à 4,3 studs devant, poing à 5,1
+			-- La référence : tronc et tête de 0,8 à 4,3 studs devant, poing à 5,1. Le nôtre, pied arrière planté (issue #144), penche plus qu'il
+			-- n'avance
 			local box = boxAt(NOVICE, Slots.GroundNeutral, 3)
-			T.expect(box.left > 0.3 and box.right > 3 and box.right < 4.5, "le corps quitte ses pieds")
+			T.expect(box.left > 0 and box.right > 3 and box.right < 4.5, "le corps quitte ses pieds")
 		end)
 
 		T.it("trouve un membre à exposer pour chaque coup qui frappe d'un geste", function()
@@ -178,11 +182,11 @@ return function(T, Loader)
 		T.it("fait toucher un attaquant qui plonge là où il ne l'était pas debout", function()
 			local striker = Fighter.newState(0, 0, 1, NOVICE, STAGE)
 			striker.moveId, striker.moveTick = Slots.TiltForward, 10
-			local target = Fighter.newState(12, 0, -1, NOVICE, STAGE)
-			-- Cette méthode permet de savoir si le Coup d'élan touche cette cible à 12 studs.
+			local target = Fighter.newState(8, 0, -1, NOVICE, STAGE)
+			-- Cette méthode permet de savoir si le Coup d'élan touche cette cible à 8 studs.
 			local function lands(): boolean
 				local box = Fighter.hurtbox(target, NOVICE)
-				return #Fighter.detectHits(striker, NOVICE, { { id = "B", x = 12, y = 0, hurtbox = box } }) > 0
+				return #Fighter.detectHits(striker, NOVICE, { { id = "B", x = 8, y = 0, hurtbox = box } }) > 0
 			end
 			T.expect(not lands(), "au repos, hors de portée")
 			target.moveId, target.moveTick = Slots.GroundNeutral, 3
@@ -376,7 +380,7 @@ return function(T, Loader)
 		T.it("ne refuse pas un coup vu juste sur un corps qui plongeait et s'est redressé depuis", function()
 			local move, HIT = NOVICE.moves.GroundNeutral, 2
 			local standing = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1)
-			local diving = boxAt(NOVICE, Slots.TiltForward, 10, -1)
+			local diving = boxAt(NOVICE, Slots.SmashForward, 17, -1)
 			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + CombatConfig.RANGE_TOLERANCE + standing.right
 			-- Cette méthode permet de juger un Direct sur cette cible, `others` : ce que l'attaquant a pu voir d'elle.
 			local function judge(x: number, others)
