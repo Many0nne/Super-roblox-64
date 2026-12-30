@@ -25,7 +25,8 @@ type Glimpse = { [string]: Types.Sight }
 
 -- Ce qu'il retient. `past` : ce qu'il a vu, du plus ancien au plus récent ; `watched` : dernière attaque vue de chacun, et depuis
 -- quand ; `plan` : ce qu'il fait en attendant de frapper ; `ready` : tick où il peut attaquer de nouveau, après `rest` ticks ; `recent` : ses derniers
--- coups ; `aim` : son erreur de visée du moment ; `high` : saut haut en cours
+-- coups ; `aim` : son erreur de visée du moment ; `high` : saut haut en cours ; `stand` :
+-- ticks qu'il compte passer debout sur son socle
 export type Memory = {
 	dice: Dice.Dice,
 	footing: Footing.Memory,
@@ -44,6 +45,7 @@ export type Memory = {
 	guardFrom: number,
 	guardUntil: number,
 	counters: boolean,
+	stand: number?,
 }
 
 local Brain = {}
@@ -104,6 +106,7 @@ function Brain.newMemory(seed: number): Memory
 		guardFrom = 0,
 		guardUntil = -1,
 		counters = false,
+		stand = nil,
 	}
 end
 
@@ -504,6 +507,25 @@ local function guard(memory: Memory, state: Fighter.State, input: Types.Input): 
 	return true
 end
 
+-- Cette méthode permet de quitter le socle de réapparition lorsqu'un bot le juge bon : après un court moment, plus tard si quelqu'un le
+-- guette dessous ; il tombe alors du côté opposé, sinon vers sa cible.
+local function leaveRebirth(memory: Memory, state: Fighter.State, input: Types.Input, target: Seen?)
+	if state.name ~= States.RebirthWait then
+		return
+	end
+	memory.stand = memory.stand or Dice.between(memory.dice, FIGHT.rebirthTicks[1], FIGHT.rebirthTicks[2])
+	local dx = if target then target.x - state.body.x else math.huge
+	local watched = target ~= nil and math.abs(dx) < FIGHT.keepAway and not target.sight.invulnerable
+	if state.ticksInState < (if watched then FIGHT.rebirthMax else memory.stand) then
+		return
+	elseif not target then
+		Footing.stepOff(input)
+		return
+	end
+	local side = if dx >= 0 then 1 else -1
+	input.moveX = if watched then -side else side
+end
+
 -- Cette méthode permet de remplir les entrées d'un bot qui se bat lorsqu'un tick va être simulé.
 function Brain.think(
 	memory: Memory,
@@ -520,7 +542,10 @@ function Brain.think(
 	keepCount(memory, state, level)
 	watch(memory, seen, body, world, level)
 	local gap = if target then math.abs(target.x - body.x) else math.huge
-	if Footing.recover(memory.footing, memory.dice, state, input, world, level, gap < FIGHT.crowded) then
+	if state.rebirthTick then
+		leaveRebirth(memory, state, input, target)
+		return
+	elseif Footing.recover(memory.footing, memory.dice, state, input, world, level, gap < FIGHT.crowded) then
 		return
 	elseif not target or state.hitlag > 0 or state.hitstun > 0 then
 		return

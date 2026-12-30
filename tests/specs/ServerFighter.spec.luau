@@ -3,7 +3,8 @@
 return function(T, Loader)
 	-- Cette méthode permet de monter le module avec des services qui notent ce qu'on leur demande.
 	local function newWorld()
-		local world = { delays = {}, moves = {}, tags = {}, knockOuts = 0, held = {}, respawns = true, shields = 0 }
+		local world =
+			{ now = 100, delays = {}, moves = {}, tags = {}, knockOuts = 0, held = {}, respawns = true, shields = 0 }
 		local loader = Loader.new({
 			CollectionService = {
 				AddTag = function(_, model)
@@ -33,7 +34,10 @@ return function(T, Loader)
 						return {}
 					end
 					function model.FindFirstChild(_, name)
-						return if name == "HumanoidRootPart" then root else nil
+						return if name == "HumanoidRootPart"
+							then root
+							elseif name == "SpawnShield" then model.shield
+							else nil
 					end
 					function model.FindFirstChildOfClass()
 						return { HipHeight = 2 }
@@ -49,11 +53,20 @@ return function(T, Loader)
 					return false
 				end,
 			},
-			Workspace = {},
+			Workspace = {
+				GetServerTimeNow = function()
+					return world.now
+				end,
+			},
 		}, {
 			task = {
 				delay = function(_, callback)
 					table.insert(world.delays, callback)
+				end,
+			},
+			os = {
+				clock = function()
+					return world.now
 				end,
 			},
 			script = {
@@ -61,6 +74,7 @@ return function(T, Loader)
 					CombatService = "src/server/CombatService",
 					EffectsService = "src/server/EffectsService",
 					MatchService = "src/server/MatchService",
+					RebirthService = "src/server/RebirthService",
 					RigBuilder = "src/server/RigBuilder",
 				},
 			},
@@ -79,8 +93,14 @@ return function(T, Loader)
 			announceMove = function(model, slot)
 				table.insert(world.moves, { model = model, slot = slot })
 			end,
-			shield = function()
+			shield = function(model, duration)
 				world.shields += 1
+				model.shield = {
+					duration = duration,
+					Destroy = function()
+						model.shield = nil
+					end,
+				}
 			end,
 			reset = function(id)
 				world.held[id] = nil
@@ -108,8 +128,9 @@ return function(T, Loader)
 		local ServerFighter = loader:require("src/server/ServerFighter")
 		local stage = loader:require("src/shared/Stages").Main
 		world.ServerFighter, world.stage = ServerFighter, stage
-		-- Cette méthode permet de faire entrer un combattant qui joue les entrées données par `think`.
-		function world.add(slot: number, think)
+		-- Cette méthode permet de faire entrer un combattant qui joue les entrées données par `think` ; `bare` : sans protection une fois
+		-- parti de son socle.
+		function world.add(slot: number, think, bare: boolean?)
 			local fighter = ServerFighter.new({
 				id = "Bot" .. slot,
 				name = "Bot " .. slot,
@@ -120,6 +141,9 @@ return function(T, Loader)
 				spawn = stage.spawnPoints[slot],
 				character = loader:require("src/shared/Characters").Novice,
 				think = think or nothing,
+				leavesBare = function()
+					return bare == true
+				end,
 			})
 			ServerFighter.join(fighter, true)
 			return fighter
@@ -145,19 +169,58 @@ return function(T, Loader)
 			T.expect(world.tags[attacker.model] and world.tags[still.model])
 		end)
 
-		T.it("sort des limites une seule fois, puis réapparaît invulnérable à sa place", function()
-			local world = newWorld()
-			local fighter = world.add(2)
+		-- Cette méthode permet de faire perdre une vie à un combattant, puis de le faire revenir.
+		local function lose(world, fighter)
 			world.ServerFighter.place(fighter, 0, world.stage.blastZone.bottom - 1)
 			for _ = 1, 10 do
 				world.ServerFighter.update(fighter, 1 / 60)
 			end
+		end
+
+		T.it("sort des limites une seule fois, puis revient protégé sur un socle", function()
+			local world = newWorld()
+			local fighter = world.add(2)
+			lose(world, fighter)
 			T.expectEqual(world.knockOuts, 1)
 			T.expect(not world.tags[fighter.model], "hors de l'image")
 			world.delays[1]()
 			T.expect(world.tags[fighter.model])
+			T.expectEqual(fighter.state.rebirthTick, 0)
+			T.expect(fighter.model.shield, "protégé")
+			T.expect(fighter.model:GetAttribute("Rebirth"), "les clients montrent son socle")
+			world.ServerFighter.update(fighter, 1 / 60)
+			T.expectEqual(world.knockOuts, 1, "le socle part du bord des limites")
+		end)
+
+		T.it("parti de son socle : protégé 2 s en vraie partie, plus du tout à l'entraînement", function()
+			for _, bare in { false, true } do
+				local world = newWorld()
+				local fighter = world.add(2, function(_, input)
+					input.down = true
+				end, bare)
+				lose(world, fighter)
+				world.delays[1]()
+				for _ = 1, 110 do
+					world.ServerFighter.update(fighter, 1 / 60)
+				end
+				T.expectEqual(fighter.state.rebirthTick, nil)
+				T.expectEqual(fighter.model:GetAttribute("Rebirth"), nil)
+				T.expectEqual(fighter.model:GetAttribute("ExitPoint"), nil)
+				local shield = fighter.model.shield
+				T.expectEqual(shield and shield.duration, if bare then nil else 2)
+			end
+		end)
+
+		T.it("remis en jeu depuis le panneau pendant son retour : à sa place, sans protection", function()
+			local world = newWorld()
+			local fighter = world.add(2)
+			lose(world, fighter)
+			world.delays[1]()
+			world.ServerFighter.respawn(fighter, false)
+			T.expectEqual(fighter.model.shield, nil)
+			T.expectEqual(fighter.state.rebirthTick, nil)
 			T.expectEqual(fighter.state.body.x, world.stage.spawnPoints[2].x)
-			T.expectEqual(world.shields, 1)
+			T.expectEqual(fighter.model:GetAttribute("Rebirth"), nil)
 		end)
 
 		T.it("oublie une réapparition en retard : partie relancée ou combattant retiré", function()

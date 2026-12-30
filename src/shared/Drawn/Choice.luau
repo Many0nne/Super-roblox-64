@@ -9,6 +9,7 @@ local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
+local Rebirth = require(ReplicatedStorage.Shared.Combat.Rebirth)
 local MoveTrack = require(ReplicatedStorage.Shared.Drawn.MoveTrack)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Types = require(ReplicatedStorage.Shared.Drawings.Types)
@@ -117,9 +118,20 @@ function Choice.newMemory(): Memory
 	return { state = States.Idle, origin = nil, ticks = 0, backwards = false, hit = LIGHT, move = nil }
 end
 
+-- Cette méthode permet de montrer un combattant sur son socle de réapparition lorsqu'il y est depuis `tick` ticks : allongé, puis
+-- relevé, puis au repos, les pieds posés. `view` : ce qu'il montrerait sans cela.
+function Choice.onRebirth(view: View, tick: number): View
+	local name, at = Rebirth.shown(tick)
+	local shown = table.clone(view)
+	shown.name, shown.downTick = name or States.Idle, at
+	shown.prone, shown.grounded = true, true
+	shown.moveId, shown.restarted = nil, false
+	return shown
+end
+
 -- Cette méthode permet de tirer la vue du joueur local de sa simulation lorsqu'un tick vient d'être simulé.
 function Choice.viewOf(state: Fighter.State): View
-	return {
+	local view: View = {
 		name = state.name,
 		grounded = state.body.grounded,
 		moveId = state.moveId,
@@ -137,6 +149,7 @@ function Choice.viewOf(state: Fighter.State): View
 		downTick = state.downTick,
 		restarted = state.name == state.body.name and state.body.ticksInState == 0 and state.hitlag == 0,
 	}
+	return if state.rebirthTick then Choice.onRebirth(view, state.rebirthTick) else view
 end
 
 -- Cette méthode permet de donner les ticks passés dans un état au sol avant que son second dessin prenne la suite, d'après les stats

@@ -143,6 +143,10 @@ local BotConfig = {
 		plans = table.freeze({ approach = 4, leap = 1.2, closeLeap = 0.3, guard = 3, shoot = 1.2, wait = 6, back = 3 }),
 		planTicks = table.freeze({ 18, 45 }),
 		guardTicks = table.freeze({ 8, 26 }),
+		-- Socle de réapparition : attente (ticks) une fois debout, au hasard ; il attend encore si quelqu'un le guette dessous, au plus
+		-- jusqu'à `rebirthMax`
+		rebirthTicks = table.freeze({ 5, 45 }),
+		rebirthMax = 120,
 	}),
 
 	-- Rétablissement de tous les bots (Shared.Bots.Footing). Hauteur (studs) sous le bord à laquelle il prend son saut en l'air, puis

@@ -19,7 +19,8 @@ return function(loader)
 
 	-- Invulnérabilité et délai de réapparition, en ticks
 	local SHIELDED = CombatConfig.RESPAWN_INVULNERABILITY * 60
-	local ABSENT = 60
+	local ABSENT = loader:require("src/shared/GameConfig").RESPAWN_DELAY * 60
+	local Rebirth = loader:require("src/shared/Combat/Rebirth")
 
 	local Arena = { stage = stage, Fighter = Fighter }
 
@@ -57,7 +58,13 @@ return function(loader)
 	-- Cette méthode permet de poser un combattant à son départ, avec une mémoire neuve.
 	function Arena.place(arena, fighter)
 		fighter.lives += 1
-		fighter.state = Fighter.newState(fighter.x, fighter.y, fighter.facing, fighter.character, stage, TUNING)
+		if fighter.lives == 1 then
+			fighter.state = Fighter.newState(fighter.x, fighter.y, fighter.facing, fighter.character, stage, TUNING)
+		else
+			-- Après une vie perdue, il revient sur un socle
+			local x = Rebirth.column(stage, fighter.index)
+			fighter.state = Fighter.newRebirth(x, fighter.facing, fighter.character, stage, TUNING)
+		end
 		local seed = arena.seed * 7919 + fighter.index * 104729 + fighter.lives * 31
 		fighter.brain, fighter.drill = Brain.newMemory(seed), Drills.newMemory(seed)
 		fighter.percent, fighter.thrown = 0, false
@@ -202,7 +209,9 @@ return function(loader)
 	-- il s'est jeté seul.
 	local function settle(arena, fighter)
 		local body = fighter.state.body
-		if StageGeometry.isOutsideBlastZone(stage, body.x, body.y) then
+		if fighter.state.rebirthTick then
+			fighter.shielded = arena.tick + SHIELDED
+		elseif StageGeometry.isOutsideBlastZone(stage, body.x, body.y) then
 			fighter.stats.falls += 1
 			if not fighter.thrown then
 				fighter.stats.suicides += 1
@@ -220,9 +229,9 @@ return function(loader)
 		for _, fighter in arena.fighters do
 			if fighter.absent > 0 then
 				fighter.absent -= 1
-				if fighter.absent == 0 then
+				if fighter.absent <= 0 then
+					fighter.absent = 0
 					Arena.place(arena, fighter)
-					fighter.shielded = arena.tick + SHIELDED
 				end
 			end
 			if fighter.absent == 0 then

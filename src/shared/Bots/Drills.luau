@@ -90,8 +90,8 @@ local function guards(memory: Memory, state: Fighter.State, target: Types.Sight?
 	return math.abs(dx) <= BotConfig.GUARD_DISTANCE and math.abs(dy) <= BotConfig.GUARD_DISTANCE
 end
 
--- Cette méthode permet de remplir les entrées d'un bot d'entraînement lorsqu'un tick va être simulé. Immobile, il ne touche à rien :
--- éjecté, il tombe et réapparaît, comme le mannequin de Studio.
+-- Cette méthode permet de remplir les entrées d'un bot d'entraînement lorsqu'un tick va être simulé. Immobile, il ne touche à rien,
+-- sauf pour descendre de son socle : éjecté, il tombe et réapparaît, comme le mannequin de Studio.
 function Drills.think(
 	behavior: string,
 	memory: Memory,
@@ -100,7 +100,11 @@ function Drills.think(
 	sights: { Types.Sight },
 	world: Types.World
 )
-	if behavior == Behaviors.Idle then
+	if state.rebirthTick then
+		-- Revenu sur son socle, il en descend dès qu'il le peut : le joueur l'attend
+		Footing.stepOff(input)
+		return
+	elseif behavior == Behaviors.Idle then
 		return
 	elseif Footing.recover(memory.footing, memory.dice, state, input, world, SKILL, false) then
 		return

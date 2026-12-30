@@ -10,6 +10,7 @@ local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local Rebirth = require(ReplicatedStorage.Shared.Combat.Rebirth)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Gesture = {}
@@ -100,6 +101,13 @@ end
 -- Durée de chaque façon de quitter le rebord : celle de son état
 local LEDGE_ACTIONS = { [States.LedgeClimb] = true, [States.LedgeRoll] = true, [States.LedgeJump] = true }
 
+-- Cette méthode permet de donner le moment à montrer d'un combattant sur son socle de réapparition lorsqu'il y est depuis `tick`
+-- ticks : couché sur le ventre, puis il se relève. Nil une fois debout.
+function Gesture.ofRebirth(tick: number): Moment?
+	local key, at, duration = Rebirth.shown(tick)
+	return if key then { key = key, tick = at, duration = duration, flags = { prone = true }, seq = "socle" } else nil
+end
+
 -- Cette méthode permet de donner le moment à montrer d'un combattant simulé (le joueur local, un essai hors du jeu) lorsqu'une
 -- image est rendue. À appeler à chaque image, coup en cours compris : `memory` suit ce que l'état ne dit pas.
 function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tuning): Moment
@@ -122,6 +130,10 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 		memory.ledge = state.ledgeAction
 	end
 	local hurt = followHurt(state, memory)
+	local rebirth = if state.rebirthTick then Gesture.ofRebirth(state.rebirthTick) else nil
+	if rebirth then
+		return rebirth
+	end
 	if state.downKind == DownConfig.Kinds.Tumble then
 		-- La culbute continue jusqu'au sol, étourdissement fini compris
 		name = if body.grounded then States.Stunned else States.Tumble

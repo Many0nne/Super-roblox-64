@@ -31,6 +31,9 @@ Bouton **« Bots »** à gauche de la barre du haut ; il ouvre un panneau juste 
 - **Un seul comportement pour tous les bots** : sinon une partie serait à moitié comptée.
 - **Le pourcentage choisi est gardé** à l'entraînement : un bot éjecté réapparaît avec lui, pour essayer dix fois le même coup. En vraie partie, il
   ne se donne qu'une fois.
+- **Retour sur un socle** (`docs/stage-camera.md`, « Réapparition »), comme un joueur. À l'entraînement, un bot en descend dès qu'il est debout
+  (1,75 s), immobile compris, et sa protection finit là : on peut le frapper aussitôt. « Se bat » choisit son moment (5 à 45 ticks une
+  fois debout, 2 s si on le guette dessous) et garde les 2 s de protection de tout le monde. Remis en jeu par le panneau, il n'est pas protégé.
 - **Réservé à un joueur seul.** Dès qu'un autre arrive (`PlayerAdded`, avant même la fin de son chargement), les bots partent, un message le dit
   5 s, et le bouton disparaît jusqu'à ce que le joueur soit seul de nouveau.
 - **Bots l'un contre l'autre aussi** : à plusieurs, chacun vise le plus proche, comme dans une partie à quatre.
@@ -116,9 +119,9 @@ Niveaux entre eux, sans Studio (`tools/measure-bots.luau`, 6 combats de 60 s, de
 
 | Combat | Dégâts infligés | Sorties du stage |
 |---|---|---|
-| Facile contre moyen | 81 contre 222 | 1,5 contre 0 |
-| Moyen contre difficile | 98 contre 246 | 1,5 contre 0,3 |
-| Facile entre eux, moyen entre eux, difficile entre eux | 119, 160, 186 en moyenne | 0,4, 0,9, 1,1 |
+| Facile contre moyen | 69 contre 209 | 1 contre 0,3 |
+| Moyen contre difficile | 82 contre 235 | 1,5 contre 0,2 |
+| Facile entre eux, moyen entre eux, difficile entre eux | 120, 144, 168 en moyenne | 0,4, 0,8, 0,8 |
 
 Aucun ne s'est jeté dans le vide.
 
@@ -140,8 +143,8 @@ Aucun ne s'est jeté dans le vide.
   occupé et restait affiché pendu. `ServerFighter` le fait oublier d'abord (`CombatService.reset`).
 - **Un même appui arrive par deux chemins** (`InputAction` du panneau, `InputBegan` du combat), dans un ordre non garanti : B fermait le panneau
   et lançait le spécial. `InputReader` reste sourd jusqu'au relâchement.
-- **Une réapparition prévue peut arriver après une autre** (partie relancée, bot retiré pendant la seconde d'attente) : `ServerFighter.life`
-  et le numéro de partie de `MatchService` l'annulent.
+- **Une réapparition prévue peut arriver après une autre** (partie relancée, bot retiré pendant l'attente) : `RebirthService.forget` et le
+  numéro de partie de `MatchService` l'annulent.
 - **`PreferredInput` ne change pas au premier bouton de manette** après un appui au clavier : un panneau ouvert par `Select` se parcourt à la
   manette quoi qu'il dise (`openedByPad`).
 - **Clics simulés du MCP** : l'émulateur de manette se clique à 0,8 fois les coordonnées de sa capture (écran à 125 %) ; au téléphone, la barre du

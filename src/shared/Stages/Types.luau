@@ -40,6 +40,8 @@ export type Stage = {
 	-- La caméra suit un combattant jusqu'à ce rectangle ; elle montre un peu au-delà (ses marges)
 	cameraBounds: Rect,
 	spawnPoints: { SpawnPoint },
+	-- Point où s'arrête le socle d'un combattant qui revient après une vie perdue : ses pieds (Shared.RebirthConfig)
+	rebirthPoint: { x: number, y: number },
 	visual: Visual,
 }
 

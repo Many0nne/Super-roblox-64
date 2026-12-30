@@ -31,10 +31,12 @@ local Types = require(ReplicatedStorage.Shared.Stages.Types)
 local CombatService = require(script.Parent.CombatService)
 local EffectsService = require(script.Parent.EffectsService)
 local MatchService = require(script.Parent.MatchService)
+local RebirthService = require(script.Parent.RebirthService)
 local RigBuilder = require(script.Parent.RigBuilder)
 
 -- Ce qu'il faut pour créer un combattant. `order` : rang au HUD ; `think` : complète les entrées d'un tick (`tick` : ticks simulés depuis sa création). `onLaunch` : une éjection va être
 -- appliquée ; `onTick` : un tick vient d'être simulé, vrai s'il est sorti des limites ; `onPlaced` : il vient d'être posé ailleurs.
+-- `leavesBare` : vrai, sa protection finit avec son socle au lieu de durer encore 2 s.
 export type Options = {
 	id: string,
 	name: string,
@@ -48,10 +50,11 @@ export type Options = {
 	onLaunch: ((any, string) -> ())?,
 	onTick: ((boolean) -> ())?,
 	onPlaced: (() -> ())?,
+	leavesBare: (() -> boolean)?,
 }
 
 -- Combattant en cours. `state` : sa simulation ; `inGame` : demandé en jeu ; `down` : en attente de réapparition ; `eliminated` :
--- hors du jeu jusqu'à la partie suivante ; `life` : compte ses apparitions, pour qu'une réapparition en retard ne compte plus ;
+-- hors du jeu jusqu'à la partie suivante ;
 -- `skip` : ticks de préparation à sauter au prochain coup lancé ; `projectiles` : objets qu'il a lancés, avec leur coup.
 export type ServerFighter = {
 	options: Options,
@@ -64,7 +67,6 @@ export type ServerFighter = {
 	inGame: boolean,
 	down: boolean,
 	eliminated: boolean,
-	life: number,
 	skip: number,
 	accumulator: number,
 	ticks: number,
@@ -150,7 +152,6 @@ function ServerFighter.new(options: Options): ServerFighter?
 		inGame = false,
 		down = false,
 		eliminated = false,
-		life = 0,
 		skip = 0,
 		accumulator = 0,
 		ticks = 0,
@@ -207,40 +208,57 @@ local function render(self: ServerFighter)
 	end
 end
 
--- Cette méthode permet de recréer la simulation d'un combattant lorsqu'il est posé quelque part : au repos, ou en chute, sans rien
--- de ce qu'il faisait. Le combat l'oublie d'abord : rebord qu'il tenait, prise, mise à terre.
-local function restState(self: ServerFighter, x: number, y: number, facing: number)
+-- Cette méthode permet de remplacer la simulation d'un combattant lorsqu'il est posé quelque part (`state`), sans rien de ce qu'il
+-- faisait. Le combat l'oublie d'abord : rebord qu'il tenait, prise, mise à terre.
+local function restState(self: ServerFighter, state: Fighter.State)
 	if self.combatant then
 		CombatService.reset(self.id)
 		self.model:SetAttribute(LedgeConfig.ATTRIBUTE, "")
 	end
-	self.state = Fighter.newState(x, y, facing, self.character, self.options.stage, CombatTuning.current())
+	self.state = state
 	local placed = self.options.onPlaced
 	if placed then
 		placed()
 	end
 end
 
--- Cette méthode permet de remettre un combattant sur son point d'apparition lorsqu'il réapparaît ou qu'une partie commence ;
--- `shielded` : invulnérable un court instant.
-function ServerFighter.respawn(self: ServerFighter, shielded: boolean)
-	local spawn = self.options.spawn
-	self.life += 1
-	restState(self, spawn.x, spawn.y, spawn.facing)
+-- Cette méthode permet de remettre un combattant sur son point d'apparition lorsqu'une partie commence, sans protection, ou sur un
+-- socle lorsqu'il revient après une vie perdue (`reborn`).
+function ServerFighter.respawn(self: ServerFighter, reborn: boolean)
+	local spawn, stage, tuning = self.options.spawn, self.options.stage, CombatTuning.current()
+	-- Retour prévu, socle et protection en cours : tout est oublié
+	RebirthService.forget(self.id)
+	if reborn and self.inGame then
+		local x = RebirthService.begin(self.id, self.model, stage)
+		RebirthService.drive(self.id)
+		restState(self, Fighter.newRebirth(x, self.state.body.facing, self.character, stage, tuning))
+	else
+		restState(self, Fighter.newState(spawn.x, spawn.y, spawn.facing, self.character, stage, tuning))
+		self.model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, nil)
+	end
 	table.clear(self.projectiles)
 	self.down = false
 	self.eliminated = false
-	self.model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, nil)
 	refreshPresence(self)
 	render(self)
-	if shielded and self.inGame then
-		CombatService.shield(self.model)
+end
+
+-- Cette méthode permet de noter qu'un combattant n'est plus sur son socle lorsqu'une image serveur passe : sa protection s'écoule, ou
+-- finit là (`leavesBare`), et la caméra n'a plus à garder son point de sortie.
+local function leaveRebirth(self: ServerFighter)
+	local bare = self.options.leavesBare
+	if bare and bare() then
+		RebirthService.forget(self.id)
+	else
+		RebirthService.leave(self.id)
 	end
+	self.model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, nil)
 end
 
 -- Cette méthode permet de téléporter un combattant (pieds en `x`, `y`) lorsqu'un outil le demande : il repart au repos ou en chute.
 function ServerFighter.place(self: ServerFighter, x: number, y: number)
-	restState(self, x, y, self.state.body.facing)
+	local facing, stage = self.state.body.facing, self.options.stage
+	restState(self, Fighter.newState(x, y, facing, self.character, stage, CombatTuning.current()))
 end
 
 -- Cette méthode permet de traiter la sortie des limites d'un combattant : il perd une vie s'il compte dans la partie, puis réapparaît
@@ -255,12 +273,9 @@ local function knockOut(self: ServerFighter)
 	refreshPresence(self)
 	EffectsService.knockOut(body.x, body.y + self.rootHeight, self.options.color)
 	local respawns = MatchService.knockOut(self.id)
-	local life = self.life
-	task.delay(GameConfig.RESPAWN_DELAY, function()
-		-- Réapparu entre-temps (partie relancée) ou retiré : cette attente ne compte plus
-		if self.life ~= life or not self.inGame then
-			return
-		elseif respawns then
+	-- Oublié si une partie est relancée ou s'il quitte le jeu entre-temps
+	RebirthService.later(self.id, function()
+		if respawns then
 			ServerFighter.respawn(self, true)
 		else
 			self.eliminated = true
@@ -366,7 +381,7 @@ end
 -- Cette méthode permet de retirer un combattant de la partie et du combat lorsqu'il quitte le jeu ; son corps reste, caché.
 function ServerFighter.leave(self: ServerFighter)
 	self.inGame = false
-	self.life += 1
+	RebirthService.forget(self.id)
 	CombatService.unregister(self.id)
 	MatchService.leave(self.id)
 	self.combatant = nil
@@ -582,7 +597,9 @@ local function step(self: ServerFighter, blocked: { [string]: boolean }, tuning)
 	strike(self, tuning)
 	fly(self, previous, tuning)
 	announce(self, previous)
-	local outside = StageGeometry.isOutsideBlastZone(self.options.stage, self.state.body.x, self.state.body.y)
+	-- Son socle part du bord même des limites : il n'y est pas jugé
+	local body = self.state.body
+	local outside = not self.state.rebirthTick and StageGeometry.isOutsideBlastZone(self.options.stage, body.x, body.y)
 	local onTick = self.options.onTick
 	if onTick then
 		onTick(outside)
@@ -595,6 +612,9 @@ end
 function ServerFighter.update(self: ServerFighter, dt: number)
 	if not self.inGame or self.down or self.eliminated then
 		return
+	end
+	if not self.state.rebirthTick then
+		leaveRebirth(self)
 	end
 	local ticks
 	ticks, self.accumulator =

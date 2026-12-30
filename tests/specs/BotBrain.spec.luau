@@ -96,6 +96,49 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("Bots : retour sur un socle", function()
+		local RebirthConfig = loader:require("src/shared/RebirthConfig")
+
+		-- Cette méthode permet de faire perdre une vie à un bot, puis de compter les ticks qu'il passe sur son socle.
+		local function timeOnPedestal(seed: number, behavior: string, x: number): number
+			local arena = Arena.new(seed)
+			local bot = Arena.join(arena, "Novice", behavior, LEVELS.Medium, 0, 0)
+			Arena.join(arena, "Novice", nil, nil, x, 0)
+			bot.state.body.y = Arena.stage.blastZone.bottom - 1
+			bot.state.body.grounded = false
+			local ticks, seen = 0, false
+			run(arena, 60 + RebirthConfig.MAX_TICKS, function()
+				if bot.state.rebirthTick then
+					seen, ticks = true, ticks + 1
+				end
+			end)
+			T.expect(seen, "revenu sur un socle")
+			T.expectEqual(bot.stats.falls, 1, "jugé une seule fois")
+			return ticks
+		end
+
+		T.it("à l'entraînement, il en descend dès qu'il est debout, immobile compris", function()
+			for _, behavior in { "Idle", "Walk", "Jump", "Attack", "Shield" } do
+				local ticks = timeOnPedestal(1, behavior, 10)
+				T.expect(ticks <= RebirthConfig.READY_TICK + 2, behavior .. " : " .. ticks .. " ticks")
+			end
+		end)
+
+		T.it("« se bat » : il choisit son moment, attend si on le guette dessous, sans aller au bout", function()
+			local FIGHT = BotConfig.FIGHT
+			local times = {}
+			for seed = 1, 6 do
+				local free = timeOnPedestal(seed, "Fight", 20) - RebirthConfig.READY_TICK
+				T.expect(free >= 1 and free <= FIGHT.rebirthTicks[2] + 2, "libre : " .. free)
+				times[free] = true
+				local watched = timeOnPedestal(seed, "Fight", 3) - RebirthConfig.READY_TICK
+				T.expect(watched >= FIGHT.rebirthMax and watched <= FIGHT.rebirthMax + 2, "guetté : " .. watched)
+			end
+			local first = next(times)
+			T.expect(next(times, first) ~= nil, "pas toujours le même moment")
+		end)
+	end)
+
 	T.describe("Bot qui se bat", function()
 		T.it("revient de chaque côté, à toutes les hauteurs jouables, et sans esquive aérienne", function()
 			for _, id in { "Novice", "Chud" } do

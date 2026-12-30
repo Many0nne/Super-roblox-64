@@ -152,6 +152,10 @@ local function add(player: Player, character: CharacterTypes.Character)
 		think = function(_, input, tick)
 			think(bot, input, tick)
 		end,
+		-- À l'entraînement, le joueur peut le frapper dès qu'il quitte son socle
+		leavesBare = function()
+			return mode == Modes.Training
+		end,
 		onPlaced = function()
 			local seed = os.clock() * 1000 + slot
 			bot.drill, bot.brain = Drills.newMemory(seed), Brain.newMemory(seed)

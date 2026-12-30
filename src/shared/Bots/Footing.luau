@@ -62,6 +62,12 @@ function Footing.jump(input: Types.Input)
 	input.jumpPressed = true
 end
 
+-- Cette méthode permet de quitter son socle de réapparition lorsqu'un bot le décide : bas tenu compte dès qu'il est debout, et le laisse
+-- tomber tout droit.
+function Footing.stepOff(input: Types.Input)
+	input.down = true
+end
+
 -- Cette méthode permet de ramener un bot au-dessus du vide lorsqu'il est sorti du stage : direction tenue vers lui, saut en l'air
 -- une fois sous le bord, puis spécial haut.
 local function comeBack(memory: Memory, state: Fighter.State, input: Types.Input, world: Types.World)

@@ -31,6 +31,7 @@ return function(T, Loader)
 			blastZone = { left = -50, right = 50, bottom = -30, top = 40 },
 			cameraBounds = { left = -30, right = 30, bottom = -15, top = 25 },
 			spawnPoints = { { x = 0, y = 0, facing = 1 } },
+			rebirthPoint = { x = 0, y = 12 },
 			visual = { depth = 10, front = 2, solidColor = { 0, 0, 0 }, passThroughColor = { 255, 255, 255 } },
 		}
 	end
