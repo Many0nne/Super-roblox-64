@@ -302,12 +302,16 @@ return function(T, Loader)
 
 			state = run(standing(), input({ moveX = 1, run = true }), 30)
 			state = Fighter.step(state, input({ moveX = -1, run = true, attack = true }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.TiltForward, "demi-tour en courant : tilt vers la direction")
-			T.expectEqual(state.body.facing, -1)
+			T.expectEqual(state.moveId, Slots.DashAttack, "inversé au même tick : encore la course")
+			T.expectEqual(state.body.facing, 1)
 
 			state = run(standing(), input({ moveX = 1, run = true }), 30)
 			state = Fighter.step(state, input({ moveX = 1, run = true, tapUp = true, attack = true }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.SmashUp, "l'impulsion l'emporte sur la course")
+			T.expectEqual(
+				state.moveId,
+				Slots.DashAttack,
+				"aucun smash en pleine course, sauf par la préparation d'un saut"
+			)
 		end)
 
 		T.it("dirige un coup aérien par le stick d'attaque, sans retourner le combattant", function()
@@ -332,10 +336,10 @@ return function(T, Loader)
 		T.it("choisit les coups au sol (fonction pure)", function()
 			T.expectEqual(Moves.select(true, 1, false, false, 1, true), Slots.DashAttack)
 			T.expectEqual(Moves.select(true, 1, false, false, 1, false), Slots.TiltForward)
-			T.expectEqual(Moves.select(true, 0, false, false, 1, true), Slots.GroundNeutral)
-			T.expectEqual(Moves.select(true, 1, true, false, 1, true), Slots.TiltUp)
+			T.expectEqual(Moves.select(true, 0, false, false, 1, true), Slots.DashAttack, "direction lâchée")
+			T.expectEqual(Moves.select(true, 1, true, false, 1, true), Slots.DashAttack)
 			local tap = { kind = Moves.TapKinds.Side, sign = -1, aim = false }
-			local slot, facing = Moves.select(true, 1, false, false, 1, true, tap)
+			local slot, facing = Moves.select(true, 1, false, false, 1, false, tap)
 			T.expectEqual(slot, Slots.SmashForward)
 			T.expectEqual(facing, -1)
 			T.expectEqual(

@@ -10,24 +10,39 @@ export type MovementStats = {
 	-- Sol
 	walkSpeed: number,
 	runSpeed: number,
-	-- Accélération vers la vitesse visée, freinage sans direction, freinage en demi-tour (direction opposée)
-	groundAcceleration: number,
+	-- Marche : prise en un tick ; un élan plus fort y retombe à ce rythme
+	walkDeceleration: number,
+	-- Freinage au repos, pendant un demi-tour et un atterrissage
 	groundDeceleration: number,
-	turnDeceleration: number,
 	-- Freinage au sol pendant un coup, un bouclier ou une récupération lancés avec de l'élan
 	actionDeceleration: number,
-	-- Freinage sans direction pendant la préparation du saut : groundDeceleration freine comme en course, 0 garde
-	-- tout l'élan jusqu'au décollage
+	-- Freinage pendant la préparation du saut ; 0 garde tout l'élan jusqu'au décollage
 	jumpSquatDeceleration: number,
-	-- Départ de course : vitesse prise d'un coup depuis l'arrêt ou la marche (0 : pas de départ, la course accélère),
-	-- tenue dashHoldTicks ticks puis freinée de dashDeceleration ; au tick dashTicks, la course prend le relais
+	-- Les ticks ci-dessous se comptent dans l'état (1 : le premier). Voir docs/movement.md, « Déplacement au sol ».
+	-- Départ de course : vitesse prise d'un coup, tenue dashHoldTicks ticks puis freinée de dashDeceleration ; au tick dashTicks la
+	-- course prend le relais si la direction est tenue, sinon il va jusqu'à dashEndTick et garde la part dashCarry de sa vitesse
 	dashSpeed: number,
 	dashHoldTicks: number,
-	dashTicks: number,
 	dashDeceleration: number,
-	-- Freinage d'un départ de course relâché avant sa fin (appui bref), jusqu'à l'arrêt ou une nouvelle direction ;
-	-- 0 ou absent : le freinage de la course lâchée
-	dashReleaseDeceleration: number?,
+	dashTicks: number,
+	dashEndTick: number,
+	dashCarry: number,
+	-- Lancé de l'arrêt, il ne se retourne pas avant la fin de ces ticks ; passé dashActionTicks, il n'attaque plus
+	dashFirmTicks: number,
+	dashActionTicks: number,
+	-- Demi-tour : tick où le regard se retourne (un départ peut partir), tick où il est fini
+	turnFlipTick: number,
+	turnTicks: number,
+	-- Demi-tour de course : il glisse de turnRunDistance studs jusqu'à l'image turnRunPeak puis revient ; tick où le regard se
+	-- retourne, tick où la course reprend
+	turnRunDistance: number,
+	turnRunPeak: number,
+	turnRunFlipTick: number,
+	turnRunTicks: number,
+	-- Freinage de course : force, tick où il est fini, dernier tick où il peut devenir un demi-tour de course
+	brakeDeceleration: number,
+	brakeTicks: number,
+	brakeTurnTick: number,
 
 	-- Air : vitesse horizontale que le joueur peut atteindre en l'air, accélération pour y arriver, et freinage
 	-- appliqué sans direction ou quand on va plus vite que airMaxSpeed (élan d'un saut en course)
@@ -57,8 +72,9 @@ export type MovementStats = {
 	-- Nombre de sauts en l'air, rechargés à l'atterrissage
 	airJumps: number,
 
-	-- Durée de l'état « atterrissage » (sans blocage : il sert aux animations)
+	-- Durée de l'atterrissage, pendant lequel il ne fait rien : ordinaire, et après une chute rapide
 	landingTicks: number,
+	fastLandingTicks: number,
 
 	-- Boîte du corps pour les collisions avec le stage : demi-largeur de part et d'autre de x, hauteur depuis les pieds
 	bodyHalfWidth: number,

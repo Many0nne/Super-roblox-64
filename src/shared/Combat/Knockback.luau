@@ -94,6 +94,8 @@ function Knockback.tumbleStats(stats: Stats): Stats
 	-- Sans direction, ou direction tenue dans le sens de l'élan : le frottement seul. Direction tenue contre
 	-- l'élan : frottement plus influence. À l'arrêt, la direction donne au plus la vitesse de dérive.
 	tumble.airMaxSpeed = CombatConfig.TUMBLE_DRIFT_SPEED
+	-- Étourdi au sol, il glisse comme une course lâchée
+	tumble.groundDeceleration = stats.brakeDeceleration
 	tumble.airDeceleration = CombatConfig.TUMBLE_DRAG
 	tumble.airAcceleration = CombatConfig.TUMBLE_DRAG + CombatConfig.TUMBLE_CONTROL
 	tumbleCache[stats] = tumble

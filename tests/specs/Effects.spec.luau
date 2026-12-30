@@ -100,6 +100,13 @@ return function(T, Loader)
 		)
 	end)
 
+	T.it("un départ inversé ne lève de la poussière qu'à chaque départ", function()
+		T.expectEqual(
+			summary(play({ { input = RIGHT, ticks = 8 }, { input = LEFT, ticks = 8 }, { input = RIGHT, ticks = 8 } })),
+			"RunStart+ RunStart- RunStart+"
+		)
+	end)
+
 	T.it("un demi-tour pousse la poussière dans l'ancien sens, puis repart dans le nouveau", function()
 		T.expectEqual(
 			summary(play({ { input = RIGHT, ticks = 30 }, { input = LEFT, ticks = 30 } })),

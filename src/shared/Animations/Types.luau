@@ -35,9 +35,15 @@ export type Lead = {
 	release: number?,
 	-- Secondes de la piste sautées au départ : n'en jouer que la fin (le redressement, sans la pose tenue)
 	offset: number?,
-	-- Variante jouée à la place de cette entrée quand le déplacement qui s'achève a été lancé puis relâché tôt (un
-	-- petit pas, pas un arrêt en pleine course)
-	brief: Lead?,
+	-- Vrai : si elle joue déjà (suite de l'état d'avant), elle continue au lieu de repartir du début
+	continues: boolean?,
+}
+
+-- Suite d'un état qui dure : à partir de `at` secondes, `clip` remplace la piste de l'état.
+export type Late = {
+	clip: string,
+	at: number,
+	fade: number?,
 }
 
 -- Ce que joue un état du mouvement.
@@ -62,6 +68,8 @@ export type StateAnimation = {
 	waits: boolean?,
 	-- Pistes d'entrée, par état d'origine
 	leads: { [string]: Lead }?,
+	-- Suite de l'état passé un certain temps (demi-tour de course : il se retient, puis repart)
+	late: Late?,
 	-- Durée (secondes) du fondu vers la piste de l'état, par état d'origine ; remplace `fade` pour ces origines
 	fadeFrom: { [string]: number }?,
 	-- Vitesse de lecture minimale d'une piste calée sur la vitesse au sol ; par défaut `minRate` du jeu

@@ -34,12 +34,6 @@ local function ratio(value: number, low: number, high: number): number
 	return math.clamp((value - low) / (high - low), 0, 1)
 end
 
--- Cette méthode permet de savoir si un combattant freine à contresens de la direction tenue (demi-tour) lorsqu'un
--- tick est comparé au précédent.
-local function isTurning(state: Fighter.State): boolean
-	return state.name == States.Skid and state.direction ~= 0 and state.body.vx * state.direction < 0
-end
-
 -- Cette méthode permet de savoir si un combattant vient de toucher le sol pour de bon lorsqu'un tick se termine : pas
 -- quand une remontée du rebord ou une prise l'y pose. Un rebond d'éjection compte aussi (il repart vers le haut).
 local function hasLanded(previous: Fighter.State, current: Fighter.State): boolean
@@ -55,7 +49,7 @@ local function hasLanded(previous: Fighter.State, current: Fighter.State): boole
 end
 
 -- Cette méthode permet de déduire les effets de déplacement d'un tick lorsque l'état d'avant et d'après sont connus :
--- départ de course, freinage, demi-tour, réception, saut en l'air. Rien pendant un arrêt sur image.
+-- départ de course, freinage, demi-tour de course, réception, saut en l'air. Rien pendant un arrêt sur image.
 function EffectEvents.motion(
 	previous: Fighter.State,
 	current: Fighter.State,
@@ -82,20 +76,16 @@ function EffectEvents.motion(
 		local strength = ratio(-before.vy, EffectsConfig.LAND_MIN_SPEED, EffectsConfig.LAND_MAX_SPEED)
 		add(Kinds.Land, after.vx, strength)
 	end
-	-- Départ de course : premier tick du départ instantané, ou entrée en course d'un personnage qui n'en a pas. Se
-	-- recevoir en pleine course n'est pas un départ
-	local dashes = after.dash == 1 and before.dash ~= 1
-	local accelerates = current.name == States.Run
-		and (previous.name == States.Idle or previous.name == States.Walk or previous.name == States.Land)
-		and stats.dashSpeed == 0
-		and math.abs(before.vx) <= stats.walkSpeed
-	if after.grounded and (dashes or accelerates) then
+	-- Départ : à son premier tick, demi-tour compris. Demi-tour de course : à son début devant lui, puis au tick où il repousse
+	-- le sol dans l'autre sens. Un demi-tour simple ne lève rien, comme dans la référence
+	local dashes = current.name == States.Dash and after.ground == States.Dash and after.groundTick == 1
+	local pushes = current.name == States.TurnRun and after.groundTick == stats.turnRunFlipTick
+	if dashes or pushes then
 		add(Kinds.RunStart, after.facing, 1)
-	end
-	if isTurning(current) and not isTurning(previous) then
-		add(Kinds.Turn, after.vx, 1)
+	elseif current.name == States.TurnRun and previous.name ~= States.TurnRun then
+		add(Kinds.Turn, after.facing, 1)
 	elseif current.name == States.Skid and previous.name ~= States.Skid then
-		add(Kinds.Brake, after.vx, 1)
+		add(Kinds.Brake, after.facing, 1)
 	end
 	if not after.grounded and current.name == States.AirJump and after.airJumpsLeft < before.airJumpsLeft then
 		add(Kinds.AirJump, if after.vx ~= 0 then after.vx else after.facing, 1)

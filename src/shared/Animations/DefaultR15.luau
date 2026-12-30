@@ -28,6 +28,9 @@ local DefaultR15: Types.AnimationSet = {
 		Idle = { clip = "Idle", fade = 0.15 },
 		Walk = { clip = "Walk" },
 		Run = { clip = "Run" },
+		Dash = { clip = "Run" },
+		Turn = { clip = "Run", keepCycle = true },
+		TurnRun = { clip = "Run", keepCycle = true },
 		-- Freinage et demi-tour : la marche ou la course en cours continue, ralentie avec le personnage (la pose ne
 		-- saute pas) ; venu d'une autre piste (atterrissage avec de l'élan), le freinage prend la course ralentie
 		Skid = { clip = "Run", keepCycle = true },

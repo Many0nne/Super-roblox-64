@@ -88,6 +88,106 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("InputReader : direction (issue #117)", function()
+		T.it("suit la dernière touche pressée quand les deux sont tenues, et revient à l'autre", function()
+			local keys = keyboard()
+			keys.press(Enum.KeyCode.D)
+			T.expectEqual(keys.reader.read().moveX, 1)
+			keys.press(Enum.KeyCode.Q)
+			T.expectEqual(keys.reader.read().moveX, -1)
+			T.expectEqual(keys.reader.read().moveX, -1)
+			keys.release(Enum.KeyCode.Q)
+			local back = keys.reader.read()
+			T.expectEqual(back.moveX, 1)
+			T.expectEqual(back.tapX, 0, "pas une impulsion de smash")
+			keys.release(Enum.KeyCode.D)
+			local released = keys.reader.read()
+			T.expectEqual(released.moveX, 0)
+			T.expectEqual(released.heldX, 1, "encore tenue pour un demi-tour")
+		end)
+
+		T.it("marche toujours avec la touche de marche, sans jamais lancer de départ", function()
+			local keys = keyboard()
+			keys.press(Enum.KeyCode.LeftShift)
+			keys.press(Enum.KeyCode.Q)
+			keys.press(Enum.KeyCode.D)
+			local first = keys.reader.read()
+			T.expectEqual(first.moveX, 1)
+			T.expectEqual(first.run, false)
+			T.expectEqual(first.heldX, 0)
+		end)
+
+		T.it("lance un départ pour un appui plus court qu'un tick, et à chaque changement de touche", function()
+			local keys = keyboard()
+			local loader = keys.loader
+			local Fighter = loader:require("src/shared/Combat/Fighter")
+			local novice = loader:require("src/shared/Characters").Novice
+			local stage = loader:require("src/shared/Stages").Test
+			local state = Fighter.step(Fighter.newState(0, 0, 1, novice, stage), keys.reader.read(), novice, stage)
+			keys.press(Enum.KeyCode.D)
+			keys.release(Enum.KeyCode.D)
+			state = Fighter.step(state, keys.reader.read(), novice, stage)
+			T.expectEqual(state.name, "Dash")
+			-- Touches qui se chevauchent de 2 ticks, puis séparées d'un blanc de 2 ticks
+			for _, gap in { -2, 2 } do
+				for _ = 1, 60 do
+					state = Fighter.step(state, keys.reader.read(), novice, stage)
+				end
+				local starts = 0
+				for index = 0, 9 do
+					local now = if index % 2 == 0 then Enum.KeyCode.Q else Enum.KeyCode.D
+					local other = if index % 2 == 0 then Enum.KeyCode.D else Enum.KeyCode.Q
+					for tick = 0, 7 do
+						if tick == 0 then
+							keys.press(now)
+						elseif gap < 0 and tick == -gap then
+							keys.release(other)
+						elseif gap > 0 and tick == 8 - gap then
+							keys.release(now)
+						end
+						state = Fighter.step(state, keys.reader.read(), novice, stage)
+						if state.name == "Dash" and state.body.groundTick == 1 then
+							starts += 1
+						end
+					end
+				end
+				T.expectEqual(starts, 10, "blanc de " .. gap)
+				keys.release(Enum.KeyCode.Q)
+				keys.release(Enum.KeyCode.D)
+			end
+		end)
+
+		T.it("rend l'inclinaison du stick telle quelle, rien dans la zone morte", function()
+			local x = 0
+			local loader = Loader.new({
+				UserInputService = {
+					IsKeyDown = function()
+						return false
+					end,
+					IsGamepadButtonDown = function()
+						return false
+					end,
+					GetGamepadConnected = function()
+						return true
+					end,
+					GetGamepadState = function()
+						return { { KeyCode = Enum.KeyCode.Thumbstick1, Position = { X = x, Y = 0 } } }
+					end,
+					GetFocusedTextBox = function()
+						return nil
+					end,
+				},
+			})
+			local reader = loader:require("src/client/InputReader")
+			for tilt, expected in { [0.2] = 0, [0.5] = 0.5, [0.7] = 0.7, [1] = 1, [-0.6] = -0.6 } do
+				x = tilt
+				local read = reader.read()
+				T.expectEqual(read.moveX, expected)
+				T.expectEqual(read.run, true)
+			end
+		end)
+	end)
+
 	T.describe("InputReader : bouclier", function()
 		T.it("retient un appui plus court qu'un tick, une seule fois", function()
 			local keys = keyboard()

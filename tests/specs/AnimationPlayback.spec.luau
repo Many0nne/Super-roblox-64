@@ -278,7 +278,7 @@ return function(T, Loader)
 			T.expectEqual(playing, "Run")
 			local skidTicks, switches = 0, 0
 			state = play(state, playing, LEFT, 40, function(current, step)
-				if current.name == States.Skid then
+				if current.name == States.TurnRun then
 					skidTicks += 1
 				end
 				if step.switch then
@@ -286,65 +286,65 @@ return function(T, Loader)
 				end
 				T.expectEqual(step.clip, "Run")
 			end, DEFAULT)
-			T.expect(skidTicks > 0, "le demi-tour passe par l'état de freinage")
+			T.expect(skidTicks > 0, "le demi-tour de course a son état")
 			T.expectEqual(switches, 0)
 			T.expectEqual(state.name, States.Run)
 			T.expectNear(state.vx, -STATS.runSpeed)
 		end)
 
-		T.it(
-			"freine sur la course ralentie quand un personnage sans temps d'atterrissage se pose avec de l'élan (DefaultR15)",
-			function()
-				-- Sans état d'atterrissage entre la chute et le freinage, la piste de chute ne doit pas continuer au sol
-				local stats = table.clone(STATS)
-				stats.landingTicks = 0
-				-- Personnage dont le saut garde l'élan de la course
-				stats.dashSpeed, stats.jumpDriftSpeed, stats.jumpSquatDeceleration = 0, 0, 0
-				stats.runSpeed, stats.walkSpeed = 24, 10
-				stats.groundAcceleration, stats.groundDeceleration = 120, 120
-				local runJump = { moveX = 1, run = true, jump = true, down = false }
-				local state = Movement.step(Movement.newState(-5, 0, 1, stats, STAGE), NEUTRAL, stats, STAGE)
-				local playing: string? = nil
-				local skidClips = {}
-				for tick = 1, 150 do
-					local input = if tick <= 20 then RIGHT elseif tick <= 30 then runJump else NEUTRAL
-					local previousName = state.name
-					state = Movement.step(state, input, stats, STAGE)
-					local step =
-						AnimationPlayback.next(DEFAULT, playing, state.name, state.vx, state.name ~= previousName)
-					playing = step.clip
-					if state.name == States.Skid then
-						skidClips[step.clip] = true
+		-- Cette méthode permet de lister les pistes jouées pendant un scénario, sans répéter celle qui continue.
+		local function clipsOf(steps: { { any } }): string
+			local state, playing, clips = standing(-20), nil, {}
+			for _, step in steps do
+				state, playing = play(state, playing, step[1], step[2], function(current, shown)
+					local label = current.name .. ":" .. shown.clip
+					if clips[#clips] ~= label then
+						table.insert(clips, label)
 					end
-				end
-				T.expect(skidClips.Run, "le freinage après l'atterrissage joue la course ralentie")
-				T.expectEqual(skidClips.Fall, nil)
+				end)
+			end
+			return table.concat(clips, " ")
+		end
+
+		T.it(
+			"se retient pendant un demi-tour de course, bascule en se retournant, et ne relance pas cette piste",
+			function()
+				local restarts = 0
+				local state, playing = play(standing(-20), nil, RIGHT, 30)
+				play(state, playing, LEFT, 40, function(_, step)
+					if step.restart then
+						restarts += 1
+					end
+				end)
+				T.expectEqual(restarts, 0)
+				T.expectEqual(
+					clipsOf({ { RIGHT, 30 }, { LEFT, 40 } }),
+					"Dash:RunStart Run:Run TurnRun:Skid TurnRun:TurnRun Run:TurnRun Run:Run"
+				)
 			end
 		)
 
-		T.it(
-			"pose la piste de freinage pendant un demi-tour en course, puis finit sur sa propre piste d'entrée",
-			function()
-				local state, playing = play(standing(-20), nil, RIGHT, 40)
-				local skidClips = {}
-				local afterSkid = {}
-				state, playing = play(state, playing, LEFT, 40, function(current, step)
-					if current.name == States.Skid then
-						skidClips[step.clip] = true
-					elseif skidClips.Skid and current.name == States.Run then
-						table.insert(afterSkid, step.clip)
-					end
-				end)
-				T.expectEqual(afterSkid[1], "TurnRun")
-				T.expectEqual(table.find(afterSkid, "RunStart"), nil)
-				T.expectEqual(afterSkid[#afterSkid], "Run")
-				T.expect(skidClips.Skid, "le demi-tour joue la piste de freinage")
-				T.expectEqual(skidClips.Run, nil)
-				T.expectEqual(skidClips.RunStart, nil)
-				T.expectEqual(playing, "Run")
-				T.expectEqual(state.name, States.Run)
-			end
-		)
+		T.it("se retient puis se redresse quand un départ va à son terme, comme après un freinage", function()
+			T.expectEqual(
+				clipsOf({ { RIGHT, 4 }, { NEUTRAL, 40 } }),
+				"Dash:RunStart Dash:Skid Idle:SkidRecover Idle:Idle"
+			)
+			T.expectEqual(
+				clipsOf({ { RIGHT, 30 }, { NEUTRAL, 40 } }),
+				"Dash:RunStart Run:Run Skid:Skid Idle:SkidRecover Idle:Idle"
+			)
+		end)
+
+		T.it("se retient entre deux départs inversés, pivote debout depuis le repos", function()
+			T.expectEqual(
+				clipsOf({ { RIGHT, 8 }, { LEFT, 8 }, { RIGHT, 6 } }),
+				"Dash:RunStart Turn:Skid Dash:RunStart Turn:Skid Dash:RunStart"
+			)
+			T.expectEqual(
+				clipsOf({ { { moveX = -1, run = false, jump = false, down = false }, 13 } }),
+				"Turn:Idle Walk:Walk"
+			)
+		end)
 
 		T.it("cale la vitesse de lecture sur la vitesse réelle à chaque tick de marche et de course", function()
 			for clipName, input in { Walk = WALK, Run = RIGHT } do
@@ -570,18 +570,6 @@ return function(T, Loader)
 			)
 		end)
 
-		T.it("repart par un départ de course quand un freinage reprend dans le même sens, sans demi-tour", function()
-			local state, playing = play(standing(-20), nil, RIGHT, 40)
-			state, playing = play(state, playing, NEUTRAL, 4)
-			T.expectEqual(state.name, States.Skid)
-			local clips = {}
-			play(state, playing, RIGHT, 10, function(_, step)
-				clips[step.clip] = true
-			end)
-			T.expect(clips.RunStart, "départ de course")
-			T.expectEqual(clips.TurnRun, nil)
-		end)
-
 		T.it("ne change rien pour un jeu sans variante", function()
 			for stateName, entry in DEFAULT.states do
 				T.expectEqual(entry.backClip, nil)
@@ -716,69 +704,30 @@ return function(T, Loader)
 			T.expect(string.find(problems, "état Run : vitesse de lecture minimale invalide", 1, true), problems)
 		end)
 
-		T.it("pose le départ de course du premier personnage en entrant dans la course depuis le sol", function()
-			for _, from in { States.Idle, States.Walk, States.Land, States.Skid } do
-				local step = AnimationPlayback.next(SET, from, States.Run, 10, true, from, 0)
-				T.expectEqual(step.clip, "RunStart", from)
-				T.expect(step.fade <= 0.03, from .. " : départ posé presque sans fondu")
+		T.it(
+			"laisse continuer une piste d'entrée qui joue déjà quand elle est la suite de l'état d'avant",
+			function()
+				local set = table.clone(SYNTHETIC)
+				local lead = table.clone(LEAD)
+				lead.continues = true
+				set.states = { Run = { clip = "Run", leads = { Idle = lead } } }
+				T.expectEqual(AnimationPlayback.next(set, "Start", "Run", 0, true, "Idle", 0).restart, false)
+				T.expectEqual(AnimationPlayback.next(set, "Idle", "Run", 0, true, "Idle", 0).switch, true)
 			end
-			T.expectEqual(AnimationPlayback.next(SET, "Fall", States.Run, 10, true, States.Fall, 0).clip, "Run")
-		end)
+		)
 
-		T.it("se redresse sans tenir la pose basse après un petit pas, et la tient après la course", function()
-			local TICK = MovementConfig.TICK_DURATION
-			-- Cette méthode permet de suivre un appui de `held` ticks à direction tenue jusqu'au repos, comme
-			-- Client.AnimationController ; retourne le tick d'entrée au repos, le tick d'arrêt et la première piste.
-			local function release(held: number, input: any)
-				local state = standing(0)
-				local playing, from, since, brief = "Idle", nil, 0, false
-				local idleTick, stopTick, first
-				for tick = 1, 120 do
-					local previous = state
-					state = Movement.step(state, if tick <= held then input else NEUTRAL, STATS, STAGE)
-					local entered = state.name ~= previous.name
-					if entered then
-						from, since = previous.name, tick
-						brief = previous.releaseBraking > 0 or state.releaseBraking > 0
-					end
-					local elapsed = (tick - since) * TICK
-					local step = AnimationPlayback.next(
-						SET,
-						playing,
-						state.name,
-						math.abs(state.vx),
-						entered,
-						from,
-						elapsed,
-						false,
-						nil,
-						nil,
-						brief
-					)
-					playing = step.clip
-					if tick > held and state.name == States.Idle and not idleTick then
-						idleTick, first = tick, step
-					end
-					if tick > held and state.vx == 0 and not stopTick then
-						stopTick = tick
-					end
-				end
-				return idleTick, stopTick, first
-			end
-
-			local lead = SET.states.Idle.leads.Skid
-			for _, input in { RIGHT, LEFT } do
-				for _, held in { 3, 5, 7 } do
-					local idleTick, stopTick, first = release(held, input)
-					T.expectEqual(first.clip, lead.brief.clip)
-					T.expectNear(first.offset, lead.brief.offset, 1e-9)
-					local standingTick = idleTick + math.round(lead.brief.duration / TICK)
-					T.expect(standingTick - stopTick <= 6, held .. " ticks : debout " .. standingTick - stopTick)
-				end
-				local _, _, full = release(STATS.dashTicks + 10, input)
-				T.expectEqual(full.clip, "SkidRecover")
-				T.expectEqual(full.offset, 0)
-			end
+		T.it("passe à la suite d'un état qui dure, et signale une suite invalide", function()
+			local set = table.clone(SYNTHETIC)
+			set.states = { Run = { clip = "Run", late = { clip = "Start", at = 0.2, fade = 0.05 } } }
+			T.expectEqual(AnimationPlayback.next(set, "Run", "Run", 20, false, "Idle", 0.1).clip, "Run")
+			local step = AnimationPlayback.next(set, "Run", "Run", 20, false, "Idle", 0.2)
+			T.expectEqual(step.clip, "Start")
+			T.expectEqual(step.switch, true)
+			T.expectEqual(step.fade, 0.05)
+			T.expectEqual(AnimationPlayback.next(set, "Start", "Run", 20, false, "Idle", 0.3).switch, false)
+			set.states.Run.late.clip = "Absente"
+			local problems = table.concat(AnimationPlayback.validate(set, { Run = "Run" }), " ; ")
+			T.expect(string.find(problems, "état Run : suite invalide", 1, true), problems)
 		end)
 
 		T.it("pose une remontée avant la garde après un freinage ou une réception", function()

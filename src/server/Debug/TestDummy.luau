@@ -27,6 +27,7 @@ local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
+local Movement = require(ReplicatedStorage.Shared.Movement)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
@@ -111,7 +112,7 @@ function TestDummy.start(stage: Types.Stage)
 	local ROOT_HEIGHT = humanoid.HipHeight + root.Size.Y / 2
 	-- Pistes de déplacement, jouées par le serveur : les clients posent coups et gestes par-dessus, comme pour un joueur
 	local tracks: TrackPlayer.Session? = nil
-	local movement: TrackPlayer.Movement = { backward = false, brief = false, age = 0 }
+	local movement: TrackPlayer.Movement = { backward = false, age = 0 }
 	local state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
 	local accumulator = 0
 	-- Ticks simulés depuis le départ : cadence des actions de son comportement de debug
@@ -179,7 +180,8 @@ function TestDummy.start(stage: Types.Stage)
 	local function render()
 		local body = state.body
 		local position = Vector3.new(body.x, body.y + ROOT_HEIGHT, GameConfig.PLANE_Z)
-		root.CFrame = CFrame.lookAt(position, position + Vector3.new(body.facing, 0, 0))
+		root.CFrame =
+			CFrame.lookAt(position, position + Vector3.new(Movement.shownFacing(body, character.movement), 0, 0))
 		root.AssemblyLinearVelocity = if state.hitlag > 0 then Vector3.zero else Vector3.new(body.vx, body.vy, 0)
 		root.AssemblyAngularVelocity = Vector3.zero
 		if model:GetAttribute(MovementConfig.STATE_ATTRIBUTE) ~= state.name then
@@ -708,7 +710,6 @@ function TestDummy.start(stage: Types.Stage)
 			local body = state.body
 			if body.name ~= previous.body.name or body.ticksInState == 0 then
 				movement.backward = AnimationPlayback.isBackward(body.vx, body.facing)
-				movement.brief = previous.body.releaseBraking > 0 or body.releaseBraking > 0
 			end
 			movement.age = if body.name == state.name then body.ticksInState * MovementConfig.TICK_DURATION else 0
 			-- Mis à terre : annoncé au combat, comme le ferait un joueur

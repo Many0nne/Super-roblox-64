@@ -101,6 +101,8 @@ local Remote = {}
 local FREE = {
 	[States.Walk] = true,
 	[States.Run] = true,
+	[States.Dash] = true,
+	[States.TurnRun] = true,
 	[States.JumpSquat] = true,
 	[States.Jump] = true,
 	[States.AirJump] = true,
@@ -170,10 +172,19 @@ function Remote.movementTracks(set: AnimationTypes.AnimationSet): { [string]: Mo
 			result[clip.id].via = nil
 		end
 	end
+	-- Une piste qui sert à plusieurs états dit d'abord celui dont elle porte le nom (freinage, pris aussi par les demi-tours)
+	for _, own in { true, false } do
+		for _, name in Movement.States do
+			local entry = set.states[name]
+			if (entry.clip == name) == own then
+				add(entry.clip, name, false)
+				add(entry.backClip, name, true)
+			end
+		end
+	end
 	for _, name in Movement.States do
-		local entry = set.states[name]
-		add(entry.clip, name, false)
-		add(entry.backClip, name, true)
+		local late = set.states[name].late
+		add(if late then late.clip else nil, name, false)
 	end
 	for _, name in Movement.States do
 		for from, lead in (set.states[name].leads or {}) :: { [string]: AnimationTypes.Lead } do

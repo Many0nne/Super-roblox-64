@@ -84,10 +84,10 @@ def simulate(inputs, x=0.0, y=0.0):
                     elif dash > s["dashHoldTicks"]:
                         vx = approach(vx, 0, s["dashDeceleration"] / 60)
                 else:
-                    braking = s["jumpSquatDeceleration"] if squat else s["groundDeceleration"]
+                    braking = s["jumpSquatDeceleration"] if squat else s["brakeDeceleration"]
                     target = move * s["runSpeed" if run else "walkSpeed"]
-                    rate = braking if not move or abs(vx) > abs(target) else s["groundAcceleration"]
-                    vx = approach(vx, target, (s["turnDeceleration"] if vx * move < 0 else rate) / 60)
+                    rate = braking if not move or abs(vx) > abs(target) else s["walkSpeed"] * 60
+                    vx = approach(vx, target, (s["groundDeceleration"] if vx * move < 0 else rate) / 60)
             else:
                 target = move * s["airMaxSpeed"]
                 rate = s["airAcceleration"] if move and vx * move <= abs(target) else s["airDeceleration"]

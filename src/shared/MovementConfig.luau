@@ -10,13 +10,25 @@ local MovementConfig = {
 
 	-- Un appui sur saut reste valable ce nombre de ticks : appuyé juste avant d'atterrir, le saut part à l'atterrissage
 	JUMP_BUFFER_TICKS = 5,
-	-- Saut arrière : un combattant garde son regard en l'air et ne se retourne qu'au sol (décision du 2026-12-29). Un
-	-- demi-tour fait depuis au plus ce nombre de ticks est annulé quand un saut se prépare : arrière et saut pressés
-	-- presque ensemble donnent un saut arrière. À élargir s'il est raté, à resserrer s'il sort par accident
-	BACK_JUMP_TURN_TICKS = 4,
+	-- Seuils du stick au sol (0 à 1), ceux de la référence sur 80 : départ, course, demi-tour de course, demi-tour, marche, et
+	-- pousser assez fort vers le vide pour tomber du bord. Un coup sec atteint le seuil du départ moins de TAP_TICKS ticks après
+	-- avoir passé celui du demi-tour
+	STICK = table.freeze({
+		DASH = 56 / 80,
+		RUN = 50 / 80,
+		TURN_RUN = 30 / 80,
+		TURN = 20 / 80,
+		WALK = 8 / 80,
+		EDGE = 60 / 80,
+		TAP_TICKS = 3,
+	}),
+	-- Clavier : une direction relâchée depuis au plus ce nombre de ticks vaut encore pour le départ d'un demi-tour. Un stick
+	-- passe d'un bord à l'autre sans blanc, deux doigts en laissent un (Shared.KeyDirection)
+	KEY_LINGER_TICKS = 3,
 
-	-- Durée (secondes) du demi-tour affiché ; la simulation, elle, change de sens en un tick
+	-- Durée (secondes) du pivot affiché, et ticks d'avance qu'il prend sur le regard de la simulation, qui change en un tick
 	TURN_TIME = 0.08,
+	TURN_LEAD_TICKS = 2,
 
 	-- Attributs du modèle du personnage. Écrits par le client qui le simule (non répliqués) : état nommé et sens du
 	-- regard (1 vers +X, -1 vers -X), pour les animations

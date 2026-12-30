@@ -13,6 +13,10 @@ type Stage = StageTypes.Stage
 -- Entrées d'un tick. `moveX` : direction horizontale de -1 à 1 (son amplitude dose la marche et le contrôle aérien) ;
 -- `run` : course plutôt que marche ; `jump` et `down` : touches tenues. `jumpPressed` et `downPressed` signalent un
 -- nouvel appui depuis le tick précédent : sans eux, l'appui est déduit du passage de relâché à tenu.
+-- Au sol, `moveX` est le stick de la référence rapporté à 1 (80 unités) : ses seuils sont dans MovementConfig.STICK ; `run`
+-- faux (touche de marche) interdit départ et course. `heldX` : côté encore tenu pour tenu à fond alors que sa touche vient
+-- d'être relâchée (clavier, Shared.KeyDirection). `locked` : le combat l'occupe, il glisse sans rien commander.
+-- `prepared` : l'appelant a déjà lu le stick et fait avancer l'état au sol (Movement.readStick, Movement.advance).
 export type Input = {
 	moveX: number,
 	run: boolean,
@@ -20,6 +24,9 @@ export type Input = {
 	down: boolean,
 	jumpPressed: boolean?,
 	downPressed: boolean?,
+	heldX: number?,
+	locked: boolean?,
+	prepared: boolean?,
 }
 
 -- État d'un combattant. `x`, `y` : position des pieds dans le plan ; `facing` : 1 vers +X, -1 vers -X ;
@@ -39,12 +46,17 @@ export type State = {
 	jumpSquat: number,
 	-- Ticks pendant lesquels un appui sur saut reste à servir
 	jumpBuffer: number,
-	-- Ticks restants de l'état « atterrissage »
+	-- Ticks restants de l'état « atterrissage », qui bloque toute action
 	landing: number,
-	-- Ticks écoulés du départ de course en cours (0 : aucun)
-	dash: number,
-	-- Freinage retenu au relâchement d'un départ de course, jusqu'à l'arrêt ou une nouvelle direction (0 : aucun)
-	releaseBraking: number,
+	-- Ce qu'il fait au sol (Idle, Walk, Dash, Turn, Run, TurnRun ou Skid) et tick dans cet état (1 : le premier)
+	ground: string,
+	groundTick: number,
+	-- Départ : lancé de l'arrêt, pas par un demi-tour. Demi-tour : commandé d'un coup sec, un départ le suit. Freinage : né de
+	-- la course, il peut encore devenir un demi-tour
+	groundFlag: boolean,
+	-- Côté où penche le stick (0 : relâché) et ticks depuis qu'il y est : un départ demande un coup sec
+	stickSide: number,
+	stickTicks: number,
 	-- Montée d'un saut du sol que relâcher la touche peut encore écourter
 	jumpCut: boolean,
 	-- Hauteur des pieds au décollage du dernier saut du sol
@@ -56,9 +68,6 @@ export type State = {
 	fastFallArmed: boolean,
 	-- Plateforme traversable que l'on est en train de descendre : elle ne retient plus tant que les pieds sont dedans
 	dropPlatform: number?,
-	-- Ticks écoulés depuis un demi-tour au sol qu'un saut annulerait (plafonnés juste au-dessus de la fenêtre
-	-- BACK_JUMP_TURN_TICKS : rien à annuler)
-	turnTicks: number,
 	-- Touches tenues au tick précédent
 	jumpHeld: boolean,
 	downHeld: boolean,
@@ -66,12 +75,15 @@ export type State = {
 
 local Movement = {}
 
--- États nommés, exposés aux animations : repos, marche, course, freinage ou demi-tour, préparation du saut, montée
--- d'un saut du sol, montée d'un saut en l'air, chute, chute rapide, atterrissage.
+-- États nommés, exposés aux animations : repos, marche, départ de course, demi-tour, course, demi-tour de course, freinage
+-- de course, préparation du saut, montée d'un saut du sol, montée d'un saut en l'air, chute, chute rapide, atterrissage.
 Movement.States = table.freeze({
 	Idle = "Idle",
 	Walk = "Walk",
+	Dash = "Dash",
+	Turn = "Turn",
 	Run = "Run",
+	TurnRun = "TurnRun",
 	Skid = "Skid",
 	JumpSquat = "JumpSquat",
 	Jump = "Jump",
@@ -84,8 +96,9 @@ local States = Movement.States
 
 -- Tolérance (studs) des comparaisons de contact : un corps posé contre un bord y est à un arrondi près
 local EPSILON = 1e-6
--- Valeur de `turnTicks` quand aucun demi-tour n'est à annuler
-local NO_TURN = MovementConfig.BACK_JUMP_TURN_TICKS + 1
+local STICK = MovementConfig.STICK
+-- Valeur de `stickTicks` quand le stick n'a plus rien d'un coup sec
+local STICK_OLD = 254
 
 -- Cette méthode permet de rapprocher une valeur de sa cible d'au plus maxDelta, sans la dépasser, lorsqu'une
 -- vitesse accélère ou freine.
@@ -118,6 +131,13 @@ local function findSupport(stage: Stage, x: number, y: number, halfWidth: number
 	return nil
 end
 
+-- Cette méthode permet de changer ce qu'un combattant fait au sol lorsqu'une règle le décide ; ce tick en est le premier.
+local function setGround(s: State, name: string, flag: boolean?)
+	s.ground = name
+	s.groundTick = 1
+	s.groundFlag = flag == true
+end
+
 -- Cette méthode permet de faire quitter le sol à un combattant lorsqu'il saute, descend d'une plateforme ou
 -- marche dans le vide : ce qui était en cours au sol (préparation du saut, atterrissage) est abandonné.
 local function leaveGround(s: State)
@@ -125,8 +145,7 @@ local function leaveGround(s: State)
 	s.platform = nil
 	s.jumpSquat = 0
 	s.landing = 0
-	s.dash = 0
-	s.releaseBraking = 0
+	setGround(s, States.Idle)
 end
 
 -- Cette méthode permet de donner l'impulsion du saut lorsque sa préparation se termine : saut haut si la touche
@@ -144,26 +163,10 @@ local function launch(s: State, input: Input, stats: Stats)
 	leaveGround(s)
 end
 
--- Cette méthode permet de tourner un combattant au sol vers la direction tenue, et de retenir ce demi-tour lorsqu'un
--- saut pressé juste après doit l'annuler (saut arrière) : fait à l'arrêt, en marchant ou dans le sens de l'élan, pas
--- contre l'élan d'une course. Revenir sur un demi-tour tout juste fait ne laisse rien à annuler.
-local function turnOnGround(s: State, direction: number, stats: Stats)
-	if direction == 0 or direction == s.facing then
-		return
-	end
-	local undone = s.turnTicks < NO_TURN
-	local againstRun = s.vx * direction < 0 and math.abs(s.vx) > stats.walkSpeed
-	s.facing = direction
-	s.turnTicks = if undone or againstRun then NO_TURN else 0
-end
-
--- Cette méthode permet de lancer la préparation d'un saut lorsqu'un appui est servi au sol : un demi-tour fait juste
--- avant est annulé, le combattant saute alors en arrière.
+-- Cette méthode permet de lancer la préparation d'un saut lorsqu'un appui est servi au sol : ce qu'il faisait s'arrête et le
+-- regard ne change plus. Pendant un demi-tour qui ne l'a pas encore retourné, il saute donc en arrière.
 local function prepareJump(s: State, input: Input, stats: Stats)
-	if s.turnTicks < NO_TURN then
-		s.facing = -s.facing
-		s.turnTicks = NO_TURN
-	end
+	setGround(s, States.Idle)
 	if stats.jumpSquatTicks > 0 then
 		s.jumpSquat = stats.jumpSquatTicks
 	else
@@ -172,25 +175,96 @@ local function prepareJump(s: State, input: Input, stats: Stats)
 end
 
 -- Cette méthode permet de traiter les actions d'un combattant au sol lorsqu'un tick commence : descendre de la
--- plateforme traversable (bas), préparer un saut puis décoller, écouler l'atterrissage.
+-- plateforme traversable (bas), préparer un saut puis décoller. Rien tant que l'atterrissage le bloque.
 local function groundControls(s: State, input: Input, stats: Stats, stage: Stage, downPressed: boolean)
-	if s.landing > 0 then
-		s.landing -= 1
-	end
-	local platform = stage.platforms[s.platform :: number]
-	if downPressed and platform.passThrough and s.jumpSquat == 0 then
-		s.dropPlatform = s.platform
-		s.vy = 0
-		leaveGround(s)
-	elseif s.jumpSquat > 0 then
+	if s.jumpSquat > 0 then
 		s.jumpSquat -= 1
 		if s.jumpSquat == 0 then
 			launch(s, input, stats)
 		end
-	elseif s.jumpBuffer > 0 then
+		return
+	elseif s.landing > 0 then
+		return
+	end
+	if downPressed and stage.platforms[s.platform :: number].passThrough then
+		s.dropPlatform = s.platform
+		s.vy = 0
+		leaveGround(s)
+	elseif s.jumpBuffer > 0 and not input.locked then
 		s.jumpBuffer = 0
-		s.landing = 0
 		prepareJump(s, input, stats)
+	end
+end
+
+-- Cette méthode permet de lancer un départ de course vers un côté lorsqu'un coup sec le demande : pleine vitesse aussitôt, même
+-- si l'élan contraire n'est pas perdu. Le coup sec est consommé.
+local function beginDash(s: State, side: number, stats: Stats, fresh: boolean)
+	setGround(s, States.Dash, fresh)
+	s.facing = side
+	s.vx = side * stats.dashSpeed
+	s.stickTicks = STICK_OLD
+end
+
+-- Cette méthode permet de changer d'état au sol lorsque la direction tenue le demande : départ, demi-tour, course, demi-tour de
+-- course, freinage, marche. Chaque état n'a que ses propres sorties (docs/movement.md, « Déplacement au sol »).
+local function steer(s: State, input: Input, stats: Stats)
+	local side = directionOf(input.moveX)
+	local ahead = input.moveX * s.facing
+	local tapped = input.run and math.abs(input.moveX) >= STICK.DASH and s.stickTicks < STICK.TAP_TICKS
+	local running = input.run and math.abs(input.moveX) >= STICK.RUN
+	local ground, tick = s.ground, s.groundTick
+	if ground == States.Dash then
+		-- Lancé de l'arrêt, ses premiers ticks ne se retournent pas ; à la fin, il peut aussi repartir du même côté
+		local early = s.groundFlag and tick <= stats.dashFirmTicks
+		if tapped and ((ahead < 0 and not early) or tick > stats.dashActionTicks) then
+			if ahead < 0 then
+				setGround(s, States.Turn, true)
+			else
+				beginDash(s, side, stats, true)
+			end
+		elseif tick == stats.dashTicks and running and ahead > 0 then
+			setGround(s, States.Run)
+		end
+	elseif ground == States.Turn then
+		local turned = tick >= stats.turnFlipTick
+		local target = if turned then s.facing else -s.facing
+		if tapped and side == target then
+			s.groundFlag = true
+		end
+		local held = (input.run and input.moveX * target >= STICK.DASH) or input.heldX == target
+		if tick == stats.turnFlipTick and s.groundFlag and held then
+			beginDash(s, target, stats, false)
+		end
+	elseif ground == States.Run then
+		if ahead <= -STICK.TURN_RUN then
+			setGround(s, States.TurnRun)
+		elseif not running then
+			setGround(s, States.Skid, true)
+		end
+	elseif ground == States.TurnRun then
+		if tick >= stats.turnRunFlipTick and not running then
+			setGround(s, States.Skid)
+			s.vx = math.clamp(s.vx, -stats.runSpeed, stats.runSpeed)
+		end
+	elseif ground == States.Skid then
+		if s.groundFlag and tick <= stats.brakeTurnTick and ahead <= -STICK.TURN_RUN then
+			setGround(s, States.TurnRun)
+		end
+	elseif tapped then
+		if ahead < 0 then
+			setGround(s, States.Turn, true)
+		else
+			beginDash(s, side, stats, true)
+		end
+	elseif ground == States.Walk then
+		-- Le demi-tour attend le tick suivant, une fois au repos
+		if ahead < STICK.WALK then
+			setGround(s, States.Idle)
+		end
+	elseif ahead <= -STICK.TURN then
+		setGround(s, States.Turn)
+	elseif ahead >= STICK.WALK then
+		setGround(s, States.Walk)
 	end
 end
 
@@ -233,81 +307,39 @@ local function airControls(s: State, input: Input, stats: Stats, downPressed: bo
 	end
 end
 
--- Cette méthode permet de jouer le départ de course lorsque la course est demandée depuis l'arrêt ou la marche :
--- pleine vitesse au premier tick, tenue, freinée, puis vitesse de course. Retourne vrai s'il a fixé la vitesse du tick ;
--- relâcher la direction, l'inverser ou préparer un saut l'interrompt.
-local function dashVelocity(s: State, input: Input, stats: Stats, direction: number, dt: number): boolean
-	local wanted = stats.dashSpeed > 0 and input.run and direction ~= 0 and s.jumpSquat == 0
-	if not wanted or s.vx * direction < 0 then
-		s.dash = 0
-		return false
-	end
-	if s.dash == 0 then
-		if math.abs(s.vx) > stats.walkSpeed then
-			return false
-		end
-		s.dash = 1
-		s.vx = direction * stats.dashSpeed
-		return true
-	end
-	s.dash += 1
-	if s.dash >= stats.dashTicks then
-		s.dash = 0
-		s.vx = direction * stats.runSpeed
-	elseif s.dash > stats.dashHoldTicks then
-		s.vx = approach(s.vx, 0, stats.dashDeceleration * dt)
-	end
-	return true
+-- Cette méthode permet de donner l'avance (studs) d'un demi-tour de course à une image de son animation : il glisse jusqu'à
+-- turnRunPeak, puis revient d'où il est parti. C'est elle qui donne la vitesse, comme dans la référence.
+local function turnRunOffset(stats: Stats, frame: number): number
+	local peak, last = stats.turnRunPeak, stats.turnRunTicks - 1
+	local u = if frame <= peak then frame / peak else (last - frame) / (last - peak)
+	u = math.clamp(u, 0, 1)
+	return stats.turnRunDistance * u * u * (3 - 2 * u)
 end
 
--- Cette méthode permet de donner le freinage d'un départ de course relâché après `held` ticks : plein tant que sa
--- vitesse est tenue, puis de plus en plus proche de la course lâchée (sans marche à la fin du départ).
-local function dashReleaseBraking(stats: Stats, release: number, held: number): number
-	local run = stats.groundDeceleration
-	local progress = math.clamp((held - stats.dashHoldTicks) / (stats.dashTicks - stats.dashHoldTicks), 0, 1)
-	return release * run / ((1 - progress) * run + progress * release)
-end
-
--- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est au sol : départ de
--- course, accélération vers la marche ou la course, freinage sans direction, freinage propre au demi-tour.
+-- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est au sol : chaque état a la sienne
+-- (départ tenu puis freiné, course constante, demi-tour de course mené par l'animation), les autres freinent.
 local function groundVelocity(s: State, input: Input, stats: Stats, dt: number)
-	local direction = directionOf(input.moveX)
-	-- Lu avant dashVelocity, qui remet le compteur à zéro en interrompant le départ
-	local dashTick = s.dash
-	if dashVelocity(s, input, stats, direction, dt) then
-		s.releaseBraking = 0
-		return
-	end
-	local release = stats.dashReleaseDeceleration or 0
-	-- Marcher dans le sens d'un élan encore plus rapide que la marche n'est pas une nouvelle direction : un stick qui
-	-- revient au centre passe par là
-	local easing = direction ~= 0 and not input.run and s.vx * direction > 0 and math.abs(s.vx) > stats.walkSpeed
-	if (direction ~= 0 and not easing) or s.jumpSquat > 0 or release <= 0 then
-		s.releaseBraking = 0
-	elseif dashTick > 0 and release ~= stats.groundDeceleration then
-		s.releaseBraking = dashReleaseBraking(stats, release, dashTick)
-	end
-	-- Pendant la préparation du saut, le freinage est celui du décollage : il peut garder l'élan de la course, que
-	-- la direction soit relâchée ou ramenée à la marche
-	local braking = if s.jumpSquat > 0 then stats.jumpSquatDeceleration else stats.groundDeceleration
-	if direction == 0 then
-		s.vx = approach(s.vx, 0, (if s.releaseBraking > 0 then s.releaseBraking else braking) * dt)
-		if s.vx == 0 then
-			s.releaseBraking = 0
+	local ground, tick = s.ground, s.groundTick
+	if s.jumpSquat > 0 then
+		s.vx = approach(s.vx, 0, stats.jumpSquatDeceleration * dt)
+	elseif ground == States.Walk then
+		local speed = s.vx * s.facing
+		local target = stats.walkSpeed * math.min(1, math.abs(input.moveX))
+		s.vx = s.facing * (if speed < target then target else approach(speed, target, stats.walkDeceleration * dt))
+	elseif ground == States.Dash then
+		if tick > stats.dashHoldTicks then
+			s.vx = approach(s.vx, 0, stats.dashDeceleration * dt)
 		end
-		return
-	end
-	local speed = if input.run then stats.runSpeed else stats.walkSpeed * math.min(1, math.abs(input.moveX))
-	local target = direction * speed
-	local rate
-	if s.vx * direction < 0 then
-		rate = stats.turnDeceleration
-	elseif math.abs(s.vx) > speed then
-		rate = braking
+	elseif ground == States.Run then
+		s.vx = s.facing * stats.runSpeed
+	elseif ground == States.TurnRun then
+		local side = if tick >= stats.turnRunFlipTick then -s.facing else s.facing
+		s.vx = if tick < 2 then 0 else side * (turnRunOffset(stats, tick - 1) - turnRunOffset(stats, tick - 2)) / dt
+	elseif ground == States.Skid then
+		s.vx = approach(s.vx, 0, stats.brakeDeceleration * dt)
 	else
-		rate = stats.groundAcceleration
+		s.vx = approach(s.vx, 0, stats.groundDeceleration * dt)
 	end
-	s.vx = approach(s.vx, target, rate * dt)
 end
 
 -- Cette méthode permet de calculer la vitesse horizontale d'un tick lorsque le combattant est en l'air : contrôle
@@ -344,6 +376,29 @@ local function moveHorizontally(s: State, stats: Stats, stage: Stage, dt: number
 	s.x = newX
 end
 
+-- Cette méthode permet d'arrêter un combattant au bord de son bloc lorsque son état ne l'en fait pas tomber : repos, marche,
+-- freinage, atterrissage et fin d'un départ, tourné vers le vide sans y pousser à fond. Départ, demi-tours et course tombent.
+local function stopAtEdge(s: State, fromX: number, input: Input, stats: Stats, stage: Stage)
+	local ground = s.ground
+	local holds = ground == States.Idle
+		or ground == States.Walk
+		or ground == States.Skid
+		or (ground == States.Dash and s.groundTick >= stats.dashTicks)
+	if input.locked or s.jumpSquat > 0 or not holds or input.moveX * s.facing >= STICK.EDGE then
+		return
+	end
+	local rect = stage.platforms[s.platform :: number].rect
+	local edge = if s.facing > 0 then rect.right else rect.left
+	-- Déjà à cheval sur le bord (il s'y est posé) : il reste où il est
+	local limit = if (fromX - edge) * s.facing > 0 then fromX else edge
+	if (s.x - limit) * s.facing <= EPSILON or findSupport(stage, s.x, s.y, 0) then
+		return
+	end
+	s.x = limit
+	s.vx = 0
+	setGround(s, States.Idle)
+end
+
 -- Cette méthode permet de poser un combattant sur un bloc lorsque sa descente en croise le dessus : vitesse
 -- verticale annulée, sauts en l'air rechargés, état « atterrissage » lancé.
 local function land(s: State, stats: Stats, stage: Stage, index: number)
@@ -352,7 +407,8 @@ local function land(s: State, stats: Stats, stage: Stage, index: number)
 	s.grounded = true
 	s.platform = index
 	s.airJumpsLeft = stats.airJumps
-	s.landing = stats.landingTicks
+	-- Posé en chute rapide, il est bloqué plus longtemps
+	s.landing = if s.fastFalling then stats.fastLandingTicks else stats.landingTicks
 	s.jumpCut = false
 	s.airJumping = false
 	s.fastFalling = false
@@ -405,8 +461,8 @@ local function moveVertically(s: State, stats: Stats, stage: Stage, dt: number)
 end
 
 -- Cette méthode permet de nommer l'état d'un combattant lorsqu'un tick se termine, à partir de sa situation
--- (au sol ou en l'air, vitesses) et de la direction tenue.
-local function nameState(s: State, input: Input, stats: Stats): string
+-- (au sol ou en l'air, vitesse verticale) et de ce qu'il fait au sol.
+local function nameState(s: State): string
 	if not s.grounded then
 		if s.fastFalling then
 			return States.FastFall
@@ -414,20 +470,68 @@ local function nameState(s: State, input: Input, stats: Stats): string
 			return if s.airJumping then States.AirJump else States.Jump
 		end
 		return States.Fall
-	end
-	if s.jumpSquat > 0 then
+	elseif s.jumpSquat > 0 then
 		return States.JumpSquat
 	elseif s.landing > 0 then
 		return States.Land
 	end
-	local direction = directionOf(input.moveX)
-	-- Freinage : on glisse plus vite que la marche sans direction tenue, ou à contresens de la direction tenue
-	if math.abs(s.vx) > stats.walkSpeed and (direction == 0 or s.vx * direction < 0) then
-		return States.Skid
-	elseif direction == 0 then
-		return States.Idle
+	return s.ground
+end
+
+-- Cette méthode permet de suivre le stick lorsqu'un tick commence : côté où il penche et ticks depuis qu'il y est (coup sec). À
+-- appeler à chaque tick, même occupé ou figé : une direction déjà tenue ne redevient pas un coup sec. Retourne un nouvel état.
+function Movement.readStick(state: State, input: Input): State
+	local s = table.clone(state)
+	local side = if math.abs(input.moveX) >= STICK.TURN then directionOf(input.moveX) else 0
+	if side == 0 then
+		s.stickTicks = STICK_OLD
+	else
+		s.stickTicks = if side == state.stickSide then math.min(state.stickTicks + 1, STICK_OLD) else 1
 	end
-	return if input.run then States.Run else States.Walk
+	s.stickSide = side
+	return s
+end
+
+-- Cette méthode permet de faire avancer d'un tick ce qu'un combattant fait au sol, avant de lire ses commandes : fin d'un état,
+-- regard qui se retourne, atterrissage qui s'écoule. Retourne un nouvel état.
+function Movement.advance(state: State, stats: Stats): State
+	local s = table.clone(state)
+	s.landing = math.max(s.landing - 1, 0)
+	s.groundTick += 1
+	local ground, tick = s.ground, s.groundTick
+	if ground == States.Dash and tick >= stats.dashEndTick then
+		s.vx *= stats.dashCarry
+		setGround(s, States.Idle)
+	elseif ground == States.Turn then
+		if tick == stats.turnFlipTick then
+			s.facing = -s.facing
+		elseif tick >= stats.turnTicks then
+			setGround(s, States.Idle)
+		end
+	elseif ground == States.TurnRun then
+		if tick == stats.turnRunFlipTick then
+			s.facing = -s.facing
+		elseif tick >= stats.turnRunTicks then
+			setGround(s, States.Run)
+			s.vx = s.facing * stats.runSpeed
+		end
+	elseif ground == States.Skid and tick >= stats.brakeTicks then
+		setGround(s, States.Idle)
+	end
+	return s
+end
+
+-- Cette méthode permet de donner le regard à afficher lorsqu'un demi-tour est en cours : le pivot commence un peu avant que le
+-- regard ne se retourne, pour finir avec lui et ne pas montrer un corps qui repart à reculons.
+function Movement.shownFacing(state: State, stats: Stats): number
+	local flip = if state.ground == States.Turn
+		then stats.turnFlipTick
+		elseif state.ground == States.TurnRun then stats.turnRunFlipTick
+		else nil
+	if flip and state.groundTick < flip and state.groundTick >= flip - MovementConfig.TURN_LEAD_TICKS then
+		return -state.facing
+	end
+	return state.facing
 end
 
 -- Cette méthode permet de créer l'état d'un combattant immobile lorsqu'il apparaît : posé sur le bloc qui se
@@ -448,15 +552,17 @@ function Movement.newState(x: number, y: number, facing: number, stats: Stats, s
 		jumpSquat = 0,
 		jumpBuffer = 0,
 		landing = 0,
-		dash = 0,
-		releaseBraking = 0,
+		ground = States.Idle,
+		groundTick = 1,
+		groundFlag = false,
+		stickSide = 0,
+		stickTicks = STICK_OLD,
 		jumpCut = false,
 		jumpStartY = y,
 		airJumping = false,
 		fastFalling = false,
 		fastFallArmed = false,
 		dropPlatform = nil,
-		turnTicks = NO_TURN,
 		jumpHeld = true,
 		downHeld = true,
 	}
@@ -466,7 +572,16 @@ end
 -- connues ; elle retourne un nouvel état sans modifier celui qu'elle reçoit.
 function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): State
 	local dt = MovementConfig.TICK_DURATION
-	local s = table.clone(state)
+	local s = if input.prepared then table.clone(state) else Movement.readStick(state, input)
+	if s.grounded then
+		if input.locked then
+			-- Occupé par le combat : ce qu'il faisait au sol est fini
+			s.landing = math.max(s.landing - 1, 0)
+			setGround(s, States.Idle)
+		elseif not input.prepared then
+			s = Movement.advance(s, stats)
+		end
+	end
 
 	-- Appuis : ceux que signalent les entrées quand elles les donnent (un appui pris par l'interface n'en est pas
 	-- un, même si la touche est tenue), sinon le passage de relâché à tenu
@@ -480,7 +595,6 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 	end
 	s.jumpHeld = input.jump
 	s.downHeld = input.down
-	s.turnTicks = math.min(s.turnTicks + 1, NO_TURN)
 	if jumpPressed then
 		s.jumpBuffer = MovementConfig.JUMP_BUFFER_TICKS
 	end
@@ -493,8 +607,8 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 
 	if s.grounded then
 		-- Le regard ne change qu'au sol, et plus dès que le saut se prépare
-		if s.jumpSquat == 0 then
-			turnOnGround(s, directionOf(input.moveX), stats)
+		if s.jumpSquat == 0 and s.landing == 0 and not input.locked then
+			steer(s, input, stats)
 		end
 		groundVelocity(s, input, stats, dt)
 	else
@@ -515,6 +629,7 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 
 	moveHorizontally(s, stats, stage, dt)
 	if s.grounded then
+		stopAtEdge(s, state.x, input, stats, stage)
 		-- Le bloc ne porte plus le corps : on passe sur un bloc voisin de même hauteur, sinon on tombe (la chute
 		-- commence au tick suivant, à vitesse verticale nulle)
 		local rect = stage.platforms[s.platform :: number].rect
@@ -533,11 +648,13 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 		moveVertically(s, stats, stage, dt)
 	end
 
-	if s.jumpBuffer > 0 then
+	-- Un appui fait juste avant le sol attend la fin de l'atterrissage qui le bloque
+	if s.jumpBuffer > 0 and (s.landing == 0 or input.locked) then
 		s.jumpBuffer -= 1
 	end
-	local name = nameState(s, input, stats)
-	s.ticksInState = if name == state.name then state.ticksInState + 1 else 0
+	local name = nameState(s)
+	local restarted = name == States.Dash and s.groundTick == 1
+	s.ticksInState = if name == state.name and not restarted then state.ticksInState + 1 else 0
 	s.name = name
 	return s
 end

@@ -23,8 +23,6 @@ local RENDER_STEP_NAME = "FighterAnimation"
 -- Sens du déplacement en cours (Movement.State), lu à son premier tick simulé : vrai s'il a commencé dos au regard. Lu au
 -- tick et non à l'image, il ne dépend pas de la cadence d'affichage ; un coup qui recouvre le déplacement ne le change pas
 local movementBackward = false
--- Vrai si le déplacement en cours vient d'un départ relâché tôt (petit pas), lu au même tick
-local movementBrief = false
 
 -- Cette méthode permet de connaître l'âge (secondes) du déplacement affiché lorsqu'on entre dans un état : plus que zéro
 -- quand un coup l'a recouvert et qu'on y revient. Zéro si l'état affiché n'est pas celui du déplacement.
@@ -45,8 +43,6 @@ function AnimationController.start()
 	MovementController.onTick(function(previous, current)
 		if current.name ~= previous.name or current.ticksInState == 0 then
 			movementBackward = AnimationPlayback.isBackward(current.vx, current.facing)
-			-- Le tick d'arrêt efface le freinage retenu : celui d'avant le dit encore
-			movementBrief = previous.releaseBraking > 0 or current.releaseBraking > 0
 		end
 	end)
 
@@ -67,7 +63,7 @@ function AnimationController.start()
 		end
 		local stateName = model:GetAttribute(MovementConfig.STATE_ATTRIBUTE)
 		if typeof(stateName) == "string" then
-			local movement = { backward = movementBackward, brief = movementBrief, age = movementAge(stateName) }
+			local movement = { backward = movementBackward, age = movementAge(stateName) }
 			TrackPlayer.update(active, stateName, movement)
 		end
 	end)

@@ -139,13 +139,40 @@ return function(T, Loader)
 			T.expect(shown.frame >= #SET.tracks.LedgeClimb.frames - 1, "montée coupée à l'image " .. shown.frame)
 		end)
 
+		T.it("montre départ, demi-tours et freinage avec les dessins existants (issue #117)", function()
+			-- Cette méthode permet d'enchaîner des états (nom, ticks) et de relever la piste au dernier tick de chacun.
+			local function follow(steps: { { any } }): string
+				local memory, tracks = Choice.newMemory(), {}
+				for _, step in steps do
+					local shown = hold(memory, step[2], step[1], {})
+					table.insert(tracks, shown.track .. shown.frame)
+				end
+				return table.concat(tracks, " ")
+			end
+			T.expectEqual(follow({ { "Idle", 3 }, { "Dash", 13 }, { "Run", 1 } }), "Idle4 RunStart13 Run1")
+			-- Allé à son terme : il se retient, puis se redresse
+			T.expectEqual(follow({ { "Dash", 22 }, { "Idle", 2 } }), "Skid8 SkidRecover2")
+			T.expectEqual(follow({ { "Dash", 5 }, { "Turn", 5 }, { "Dash", 2 } }), "RunStart5 Skid5 RunStart2")
+			T.expectEqual(follow({ { "Idle", 5 }, { "Turn", 11 } }), "Idle6 Idle1")
+			T.expectEqual(follow({ { "Dash", 13 }, { "Run", 9 }, { "TurnRun", 16 } }), "RunStart13 Run9 Skid12")
+			T.expectEqual(
+				follow({ { "Dash", 13 }, { "Run", 9 }, { "TurnRun", 22 }, { "Run", 1 } }),
+				"RunStart13 Run9 RunStart6 Run1"
+			)
+			T.expectEqual(
+				follow({ { "Dash", 13 }, { "Run", 9 }, { "Skid", 23 }, { "Idle", 1 } }),
+				"RunStart13 Run9 Skid12 SkidRecover1"
+			)
+		end)
+
 		T.it("donne un dessin à chaque état et à chaque coup du kit", function()
 			for _, name in States do
 				local shown = hold(Choice.newMemory(), 3, name, { pummelTick = 3 })
 				T.expect(SET.poses[Choice.poseOf(SET, shown)] ~= nil, name)
 				local ownTrack = name ~= States.Attack and name ~= States.AirAttack and name ~= States.Throw
 				-- Mis à terre (issue #103) : dessins provisoires, empruntés
-				local borrowed = name == States.Grab or name == States.Rebound or Downed.States[name] ~= nil
+				local moving = name == States.Dash or name == States.Turn or name == States.TurnRun
+				local borrowed = name == States.Grab or name == States.Rebound or moving or Downed.States[name] ~= nil
 				if Downed.States[name] then
 					T.expect(shown.track ~= "Idle", name .. " : debout")
 				end

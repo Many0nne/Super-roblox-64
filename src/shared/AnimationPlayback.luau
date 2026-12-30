@@ -61,7 +61,6 @@ end
 -- `age` : secondes depuis que le déplacement en cours a commencé, plus grand que `elapsed` quand un coup l'a recouvert (un
 -- coup aérien fini pendant la montée d'un saut) ; la piste est reprise là où elle en serait, elle ne rejoue pas son début.
 -- `played` : position de lecture (secondes) de la piste en cours, pour laisser finir un mouvement qui ne se coupe pas.
--- `brief` : le déplacement a été lancé puis relâché tôt, la variante courte de la piste d'entrée remplace celle-ci.
 -- Retourne nil pour un état sans animation.
 function AnimationPlayback.next(
 	set: AnimationSet,
@@ -73,8 +72,7 @@ function AnimationPlayback.next(
 	elapsed: number?,
 	backward: boolean?,
 	age: number?,
-	played: number?,
-	brief: boolean?
+	played: number?
 ): Step?
 	local entry = set.states[stateName]
 	if not entry then
@@ -98,9 +96,6 @@ function AnimationPlayback.next(
 		return nil
 	end
 	local lead = if from and entry.leads then entry.leads[from] else nil
-	if brief and lead and lead.brief then
-		lead = lead.brief
-	end
 	local leadName = if lead then (if backward and lead.backClip then lead.backClip else lead.clip) else nil
 	if lead and leadName and set.clips[leadName] and (elapsed or 0) < lead.duration then
 		local switch = leadName ~= playing
@@ -110,8 +105,20 @@ function AnimationPlayback.next(
 			fade = lead.fade or fadeInto(set, entry, from),
 			switch = switch,
 			syncPhase = false,
-			restart = not switch and entered == true,
+			restart = not switch and entered == true and not lead.continues,
 			offset = lead.offset or 0,
+		}
+	end
+	local late = entry.late
+	if late and set.clips[late.clip] and (elapsed or 0) >= late.at then
+		return {
+			clip = late.clip,
+			rate = 1,
+			fade = late.fade or entry.fade or set.fade,
+			switch = late.clip ~= playing,
+			syncPhase = false,
+			restart = false,
+			offset = 0,
 		}
 	end
 	local name, clip = targetName, target
@@ -188,19 +195,13 @@ function AnimationPlayback.validate(set: AnimationSet, stateNames: { [string]: s
 			if lead.duration <= 0 or (lead.fade or 0) < 0 or (lead.release or 0) < 0 then
 				table.insert(problems, where .. " : durée ou fondu invalide")
 			end
-			local brief = lead.brief
-			if brief then
-				if not set.clips[brief.clip] then
-					table.insert(problems, where .. " : piste inconnue " .. tostring(brief.clip))
-				end
-				if brief.backClip and not set.clips[brief.backClip] then
-					table.insert(problems, where .. " : variante arrière inconnue " .. brief.backClip)
-				end
-				local negative = (brief.fade or 0) < 0 or (brief.release or 0) < 0 or (brief.offset or 0) < 0
-				if brief.duration <= 0 or negative then
-					table.insert(problems, where .. " : variante courte invalide")
-				end
+			if (lead.offset or 0) < 0 then
+				table.insert(problems, where .. " : début négatif")
 			end
+		end
+		local late = entry.late
+		if late and (not set.clips[late.clip] or late.at <= 0 or (late.fade or 0) < 0) then
+			table.insert(problems, "état " .. stateName .. " : suite invalide")
 		end
 		for from, fade in entry.fadeFrom or {} do
 			if not known[from] or fade < 0 then
