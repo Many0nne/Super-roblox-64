@@ -298,12 +298,13 @@ return function(T, Loader)
 			end
 			a.send("start", "TiltDown", 1)
 			server.wait(5)
-			T.expectEqual(server.service.serverHit(b.combatant, "A", move.hit, -1, "Coup d'élan"), false)
+			local use = server.service.newUse("B", "TiltForward")
+			T.expectEqual(server.service.serverHit(b.combatant, "A", move.hit, use, -1, "Coup d'élan"), false)
 			T.expectEqual(a.launches, 0)
 			T.expectEqual(a.rebounds, 1)
 			T.expectEqual(b.rebounds, 1)
 			-- Sans attaque en face, son coup porte
-			T.expectEqual(server.service.serverHit(b.combatant, "A", move.hit, -1, "Coup d'élan"), true)
+			T.expectEqual(server.service.serverHit(b.combatant, "A", move.hit, use, -1, "Coup d'élan"), true)
 			T.expectEqual(a.launches, 1)
 		end)
 
@@ -439,12 +440,13 @@ return function(T, Loader)
 			local server, a, b = duel(6)
 			local def = server.Characters.Novice.moves.SpecialNeutral.projectile
 			local object = server.Projectile.spawn(def, 6, 0, -1)
+			local use = server.service.newUse("B", "SpecialNeutral")
 			object.x = 3
 			b.combatant.swing = function()
 				return nil
 			end
 			b.combatant.flying = function()
-				return if b.cancelled then {} else { { p = object, slot = "SpecialNeutral" } }
+				return if b.cancelled then {} else { { p = object, slot = "SpecialNeutral", use = use } }
 			end
 			a.send("start", "GroundNeutral", 1)
 			server.run(5)

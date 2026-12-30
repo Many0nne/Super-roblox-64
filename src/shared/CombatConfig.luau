@@ -103,6 +103,14 @@ local CombatConfig = {
 		objectAgeAhead = 30,
 	},
 
+	-- Usure des coups (issue #104), valeurs de Super Smash Bros. (Nintendo 64) : facteur des dégâts selon le rang où l'on
+	-- retrouve le même coup parmi les derniers portés (le plus récent d'abord), et nombre de coups retenus. Un de plus que de
+	-- rangs : le coup en cours, déjà entré dans la file, n'en prend pas
+	STALING = {
+		factors = { 0.75, 0.82, 0.89, 0.96 },
+		length = 5,
+	},
+
 	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
 	GROUND_REFLECT = 0.7,
 

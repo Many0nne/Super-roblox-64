@@ -168,7 +168,7 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	-- Le serveur juge ses coups et sa boîte avec le personnage qui vient d'apparaître
 	local fighter = fighters[player]
 	if fighter then
-		fighter.character = played
+		CombatService.setCharacter(fighter, played)
 	end
 	character:SetAttribute(CombatConfig.COMBATANT_ATTRIBUTE, combatantId(player))
 	local now = os.clock()

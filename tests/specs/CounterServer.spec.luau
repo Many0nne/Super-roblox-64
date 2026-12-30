@@ -324,7 +324,8 @@ return function(T, Loader)
 			local def = second.Characters.Novice.moves.SpecialNeutral.projectile
 			local object = second.Projectile.spawn(def, c.x, c.y, 1)
 			object.x = 2
-			second.service.serverExplosion(c.combatant, "SpecialNeutral", object)
+			local use = second.service.newUse("A", "SpecialNeutral")
+			second.service.serverExplosion(c.combatant, "SpecialNeutral", object, use)
 			T.expectEqual(d.launches, 0)
 			T.expectNear(d.counter.damage, 11.7, 1e-9)
 		end)

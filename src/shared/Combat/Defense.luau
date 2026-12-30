@@ -6,11 +6,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 -- Maintien vu par le serveur. Heures en ticks (horloge du serveur × TICK_RATE) : `startedAt` début, `limit` durée
 -- maximale (ticks), `mashes` appuis de matraquage comptés, `mashed` ticks qu'ils ont retirés, `lastPummel`
--- heure du dernier petit coup, `throwSlot` et `throwAt` projection annoncée et heure où elle part. `facing` :
+-- heure du dernier petit coup, `throwSlot` et `throwAt` projection annoncée et heure où elle part, `throwUse`
+-- son exécution (usure). `facing` :
 -- regard du teneur ; la cible est devant lui.
 export type Hold = {
 	holderId: string,
@@ -23,6 +25,7 @@ export type Hold = {
 	lastPummel: number,
 	throwSlot: string?,
 	throwAt: number?,
+	throwUse: Staleness.Use?,
 }
 
 local Defense = {}

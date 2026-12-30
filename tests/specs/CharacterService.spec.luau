@@ -278,6 +278,7 @@ return function(T, Loader)
 			setPercent = function(id, percent)
 				world.percents[id] = percent
 			end,
+			onRestart = function() end,
 		}
 		local Characters = loader:require("src/shared/Characters")
 		world.service = loader:require("src/server/CombatService")

@@ -31,6 +31,7 @@ local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
+local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local TrackPlayer = require(ReplicatedStorage.Shared.TrackPlayer)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
@@ -119,8 +120,10 @@ function TestDummy.start(stage: Types.Stage)
 	local moveAnnounced = false
 	-- Dernier état du bouclier annoncé aux clients ("up", "break" ou nil)
 	local announcedShield: string? = nil
-	-- Objets qu'il a lancés, avec l'emplacement de leur coup ; couleur affichée
-	local projectiles: { { p: Projectile.State, slot: string } } = {}
+	-- Exécution de son coup en cours, pour l'usure (issue #104)
+	local use: Staleness.Use? = nil
+	-- Objets qu'il a lancés, avec leur coup ; couleur affichée
+	local projectiles: { CombatService.Flying } = {}
 	local shownColor = BODY_COLOR
 	local meter = EjectionMeter.new()
 	-- Hors du jeu : en attente de réapparition, ou éliminé jusqu'à la partie suivante
@@ -268,6 +271,7 @@ function TestDummy.start(stage: Types.Stage)
 			end,
 			countered = function(slot, facing, damage, hitlag)
 				state = Fighter.applyCounter(state, character, slot, facing, damage, hitlag)
+				use = CombatService.newUse(COMBATANT_ID, Staleness.riposteSlot(slot))
 			end,
 			swing = function()
 				local move = Fighter.currentMove(state, character)
@@ -282,6 +286,7 @@ function TestDummy.start(stage: Types.Stage)
 					x = state.body.x,
 					y = state.body.y,
 					struck = state.struck,
+					factor = if use then CombatService.factorOf(use) else nil,
 				}
 			end,
 			rebound = function(opponent, rebound)
@@ -291,7 +296,7 @@ function TestDummy.start(stage: Types.Stage)
 				return projectiles
 			end,
 			objectCancelled = function(slot, age)
-				local index = Projectile.nearestAge(projectiles, slot, age)
+				local index = Projectile.nearestAge(projectiles :: { any }, slot, age)
 				if index then
 					table.remove(projectiles, index)
 					state = Fighter.objectGone(state, slot)
@@ -453,12 +458,15 @@ function TestDummy.start(stage: Types.Stage)
 	-- serveur les applique, il se fige. Annulée par l'attaque de la cible, jugée avant, la sienne s'arrête là.
 	local function strike(tuning)
 		local move = Fighter.currentMove(state, character)
-		if not move or not combatant then
+		if not move or not combatant or not use then
 			return
+		end
+		if #Fighter.activeShapes(state, character) > 0 then
+			CombatService.freezeUse(use)
 		end
 		local label = string.format("%s de %s", move.label, DISPLAY_NAME)
 		for _, hit in Fighter.detectHits(state, character, CombatService.targetsFor(COMBATANT_ID)) do
-			CombatService.serverHit(combatant, hit.id, hit.hit, state.body.facing, label)
+			CombatService.serverHit(combatant, hit.id, hit.hit, use, state.body.facing, label)
 			local struck = state.struck[hit.id]
 			if not state.moveId then
 				break
@@ -472,9 +480,13 @@ function TestDummy.start(stage: Types.Stage)
 	-- objet de contact finit sur le premier combattant touché, et à sa fin le serveur applique son explosion.
 	local function fly(previous: Fighter.State, tuning)
 		local slot, def = Fighter.projectileLaunch(previous, state, character, tuning)
-		if slot and def then
+		if slot and def and use then
 			local body = state.body
-			table.insert(projectiles, { p = Projectile.spawn(def, body.x, body.y, body.facing), slot = slot })
+			CombatService.freezeUse(use)
+			table.insert(
+				projectiles,
+				{ p = Projectile.spawn(def, body.x, body.y, body.facing), slot = slot, use = use }
+			)
 		end
 		if combatant and #projectiles > 0 then
 			CombatService.judgeObjects(combatant)
@@ -497,7 +509,7 @@ function TestDummy.start(stage: Types.Stage)
 				table.remove(projectiles, index)
 				state = Fighter.objectGone(state, entry.slot)
 				if combatant and Projectile.explodes(p) then
-					CombatService.serverExplosion(combatant, entry.slot, p)
+					CombatService.serverExplosion(combatant, entry.slot, p, entry.use)
 				end
 			end
 		end
@@ -566,7 +578,7 @@ function TestDummy.start(stage: Types.Stage)
 			-- Il repart de zéro là où il est : prise, coup et objets de l'ancien personnage sont oubliés
 			CombatService.reset(COMBATANT_ID)
 			if combatant then
-				combatant.character = character
+				CombatService.setCharacter(combatant, character)
 			end
 			local body = state.body
 			state = Fighter.newState(body.x, body.y, body.facing, character, stage, CombatTuning.current())
@@ -641,6 +653,7 @@ function TestDummy.start(stage: Types.Stage)
 			catchUp = 0
 			-- Coup lancé : annoncé aux clients (poses), puis ses coups portés
 			if state.moveId and state.moveSeq ~= previous.moveSeq then
+				use = CombatService.newUse(COMBATANT_ID, state.moveId)
 				CombatService.announceMove(model, state.moveId)
 				moveAnnounced = true
 			elseif moveAnnounced and not state.moveId then
