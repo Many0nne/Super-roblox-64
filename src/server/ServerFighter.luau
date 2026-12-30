@@ -17,6 +17,7 @@ local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
+local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
@@ -207,8 +208,12 @@ local function render(self: ServerFighter)
 end
 
 -- Cette méthode permet de recréer la simulation d'un combattant lorsqu'il est posé quelque part : au repos, ou en chute, sans rien
--- de ce qu'il faisait.
+-- de ce qu'il faisait. Le combat l'oublie d'abord : rebord qu'il tenait, prise, mise à terre.
 local function restState(self: ServerFighter, x: number, y: number, facing: number)
+	if self.combatant then
+		CombatService.reset(self.id)
+		self.model:SetAttribute(LedgeConfig.ATTRIBUTE, "")
+	end
 	self.state = Fighter.newState(x, y, facing, self.character, self.options.stage, CombatTuning.current())
 	local placed = self.options.onPlaced
 	if placed then
@@ -223,9 +228,6 @@ function ServerFighter.respawn(self: ServerFighter, shielded: boolean)
 	self.life += 1
 	restState(self, spawn.x, spawn.y, spawn.facing)
 	table.clear(self.projectiles)
-	if self.combatant then
-		CombatService.standUp(self.combatant)
-	end
 	self.down = false
 	self.eliminated = false
 	self.model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, nil)
@@ -239,9 +241,6 @@ end
 -- Cette méthode permet de téléporter un combattant (pieds en `x`, `y`) lorsqu'un outil le demande : il repart au repos ou en chute.
 function ServerFighter.place(self: ServerFighter, x: number, y: number)
 	restState(self, x, y, self.state.body.facing)
-	if self.combatant then
-		CombatService.standUp(self.combatant)
-	end
 end
 
 -- Cette méthode permet de traiter la sortie des limites d'un combattant : il perd une vie s'il compte dans la partie, puis réapparaît

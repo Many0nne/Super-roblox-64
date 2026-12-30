@@ -294,6 +294,27 @@ return function(T, Loader)
 			end
 		)
 
+		T.it("partie relancée juste après une vie perdue : un seul chargement, et le client prend la main", function()
+			local world = newWorld("Connected")
+			world.announce(world.player.Character)
+			world.receive(OUT_X, 0)
+			world.wait(0.3)
+			T.expectEqual(world.losses, 1)
+			world.restart()
+			local character = world.player.Character
+			world.announce(character)
+			local root = character.children.HumanoidRootPart
+			T.expectEqual(root.Anchored, false, "libéré dès l'annonce")
+			world.wait(3)
+			T.expectEqual(world.player.Character, character, "pas rechargé")
+			T.expectEqual(root.Anchored, false)
+			-- Et la vie suivante se perd comme les autres
+			world.receive(OUT_X, 0)
+			world.wait(1.5)
+			T.expectEqual(world.losses, 2)
+			T.expect(world.player.Character ~= character, "réapparu")
+		end)
+
 		T.it(
 			"retire une vie à un client muet, qui ne peut pas repousser la limite en changeant de personnage",
 			function()

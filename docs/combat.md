@@ -2718,13 +2718,9 @@ pour un autre, intangibilité vue d'un autre client).
   l'état concerné (`ftcommonstatus.h`, « Proc Map ») avant d'en tirer une règle : #105 et #118 avaient généralisé celle des coups faibles.
 - **`MoveState` d'un autre joueur ne se lit pas** : son client l'écrit, un attribut ne remonte pas au serveur.
 - **Studio réduit ne dessine pas la 3D** : captures et vidéos sortent blanches, interface seule. Restaurer la fenêtre d'abord.
-- **Mannequin téléporté alors qu'il pend au rebord** : il y reste accroché pour le serveur, donc insaisissable. Le frapper une fois
-  avant d'essayer une saisie.
 - **Une saisie réussie s'arrête avant sa durée** : le serveur, qui attend la fin possible du coup précédent avant
   d'accepter le suivant, refusait la projection (« coup précédent pas terminé ») tant que les 36 ticks de la saisie
   n'étaient pas écoulés. Pendant une prise, c'est la prise qui autorise la projection (trouvé en jeu, issue #30).
-- **Téléporter le mannequin pendant qu'il est tenu** (attribut `PlanePosition`) le recrée libre alors que le serveur
-  le tient encore : la prise finit à son heure, sans effet. Ne pas le déplacer pendant une prise.
 - **Touches de l'outil de préréglages : `O` et `I` n'ont pas répondu chez l'utilisateur**, qui n'a donc pas pu
   comparer les variantes. Cause **non établie** : au clavier simulé du MCP, `O` et `I` changent bien le préréglage
   (appui reçu avec `gameProcessed` faux, aucune action liée à ces touches, pas de `PlayerModule` chargé). Deux

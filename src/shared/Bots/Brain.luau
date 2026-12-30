@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
+local BotConfig = require(ReplicatedStorage.Shared.Bots.BotConfig)
 local Dice = require(ReplicatedStorage.Shared.Bots.Dice)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Footing = require(ReplicatedStorage.Shared.Bots.Footing)
@@ -49,6 +50,7 @@ local Brain = {}
 
 local Slots, States, Ground = Moves.Slots, Fighter.States, Movement.States
 local RATE = MovementConfig.TICK_RATE
+local FIGHT = BotConfig.FIGHT
 
 -- Plans : avancer, sauter sur lui, tirer, se protéger d'avance, attendre, reculer
 local Plans = table.freeze({
@@ -61,42 +63,13 @@ local Plans = table.freeze({
 })
 Brain.Plans = Plans
 
--- Ticks sur lesquels il mesure la vitesse des autres, et vitesse au-delà de laquelle c'est une téléportation (réapparition)
-local SPEED_TICKS = 4
-local SPEED_MAX = 150
--- Il garde sa cible tant qu'une autre n'est pas plus proche de cette distance (studs)
-local LOYALTY = 6
--- Distances (studs) : au contact, où il n'avance plus ; à partir de laquelle il court ; d'où il saute sur sa cible
-local CONTACT = 1.6
-local RUN_FROM = 16
-local LEAP = { 5, 15 }
-local SHOT = { 11, 32 }
-local GUARD_FROM = 9
--- Écart de hauteur (studs) à partir duquel sa cible est au-dessus ou en dessous
-local LEVEL_GAP = 4
--- Vitesse verticale (studs/s) sous laquelle il le croit posé
-local STEADY_SPEED = 6
--- Marches de sûreté avant le vide (studs) : en marchant, en courant, avant de sauter
-local WALK_MARGIN = 2.5
-local RUN_MARGIN = 9
-local LEAP_MARGIN = 10
--- Un coup déjà porté parmi les derniers perd cette part de ses chances, à chaque fois ; coups retenus
-local REPEAT = 0.35
-local MEMORY_LENGTH = 4
--- Pourcentage à partir duquel il cherche à éjecter : ses smashes comptent plus, moins avant
-local FINISH_PERCENT = 70
-local FINISH_WEIGHT = 2.2
-local EARLY_WEIGHT = 0.45
--- Réserve du bouclier sous laquelle il ne bloque plus
-local SHIELD_MIN = 12
-
 -- Entrées de chaque coup au sol à l'arrêt : `side`, inclinaison vers la cible ; `tapSide`, impulsion vers elle ; `turns` : il se
 -- retourne en le lançant
 local STANDING: { [string]: { [string]: any } } = {
 	[Slots.GroundNeutral] = {},
-	[Slots.TiltForward] = { side = 0.5, turns = true },
-	[Slots.TiltUp] = { side = 0.5, up = true, turns = true },
-	[Slots.TiltDown] = { side = 0.5, down = true, turns = true },
+	[Slots.TiltForward] = { side = FIGHT.attackTilt, turns = true },
+	[Slots.TiltUp] = { side = FIGHT.attackTilt, up = true, turns = true },
+	[Slots.TiltDown] = { side = FIGHT.attackTilt, down = true, turns = true },
 	[Slots.SmashForward] = { tapSide = true, turns = true },
 	[Slots.SmashUp] = { tapUp = true },
 	[Slots.SmashDown] = { tapDown = true },
@@ -143,7 +116,7 @@ local function perceive(memory: Memory, sights: { Types.Sight }, reaction: numbe
 	end
 	local past = memory.past
 	table.insert(past, glimpse)
-	if #past > reaction + 1 + SPEED_TICKS then
+	if #past > reaction + 1 + FIGHT.speedTicks then
 		table.remove(past, 1)
 	end
 	local index = #past - reaction
@@ -151,15 +124,15 @@ local function perceive(memory: Memory, sights: { Types.Sight }, reaction: numbe
 	if not scene then
 		return {}
 	end
-	local before = past[index - SPEED_TICKS] or {}
+	local before = past[index - FIGHT.speedTicks] or {}
 	local seen = {}
 	for _, sight in sights do
 		local old = scene[sight.id]
 		if old then
 			local previous = before[sight.id] or old
-			local vx = (old.x - previous.x) * RATE / SPEED_TICKS
-			local vy = (old.y - previous.y) * RATE / SPEED_TICKS
-			if math.abs(vx) > SPEED_MAX or math.abs(vy) > SPEED_MAX then
+			local vx = (old.x - previous.x) * RATE / FIGHT.speedTicks
+			local vy = (old.y - previous.y) * RATE / FIGHT.speedTicks
+			if math.abs(vx) > FIGHT.speedMax or math.abs(vy) > FIGHT.speedMax then
 				vx, vy = 0, 0
 			end
 			local x = old.x + vx * reaction / RATE
@@ -183,12 +156,12 @@ end
 local function chooseTarget(memory: Memory, seen: { Seen }, x: number, y: number): Seen?
 	local best: Seen?, cost = nil, math.huge
 	for _, other in seen do
-		local distance = math.abs(other.x - x) + 1.5 * math.abs(other.y - y)
+		local distance = math.abs(other.x - x) + FIGHT.heightWeight * math.abs(other.y - y)
 		if other.sight.id == memory.target then
-			distance -= LOYALTY
+			distance -= FIGHT.loyalty
 		end
 		if other.sight.invulnerable or other.void or other.sight.hanging then
-			distance += 60
+			distance += FIGHT.unreachable
 		end
 		if distance < cost then
 			best, cost = other, distance
@@ -203,7 +176,7 @@ end
 local function judgeAttack(memory: Memory, other: Seen, body, world: Types.World, level: Types.Level, age: number)
 	local move = other.sight.character.moves[other.sight.move :: string]
 	local dx = body.x - other.x
-	if not move or dx * other.sight.facing < -1 or math.abs(other.y - body.y) > 6 then
+	if not move or dx * other.sight.facing < -FIGHT.threatBehind or math.abs(other.y - body.y) > FIGHT.threatHeight then
 		return
 	end
 	local from, till
@@ -213,13 +186,13 @@ local function judgeAttack(memory: Memory, other: Seen, body, world: Types.World
 		if arrival > shot.lifetime then
 			return
 		end
-		from, till = arrival - 10, arrival + 8
+		from, till = arrival - FIGHT.shotGuard[1], arrival + FIGHT.shotGuard[2]
 	elseif Moves.strikes(move) then
 		local strike = Reach.of(move)
-		if math.abs(dx) > strike.front + 2.5 then
+		if math.abs(dx) > strike.front + FIGHT.threatReach then
 			return
 		end
-		from, till = 0, strike.last - age + 2
+		from, till = 0, strike.last - age + FIGHT.guardExtra
 	else
 		return
 	end
@@ -233,7 +206,7 @@ local function judgeAttack(memory: Memory, other: Seen, body, world: Types.World
 		and special.counter ~= nil
 		and not shot
 		and till > special.startup
-		and Dice.roll(memory.dice) < 0.35
+		and Dice.roll(memory.dice) < FIGHT.counterChance
 end
 
 -- Cette méthode permet de suivre les attaques des autres lorsqu'un tick passe : chacune n'est jugée qu'une fois, quand il la voit.
@@ -267,14 +240,14 @@ end
 -- Cette méthode permet de donner le poids d'un coup lorsqu'un bot choisit parmi ceux qui toucheraient : il préfère ce qui fait mal,
 -- évite ce qu'il vient de faire, et garde ses smashes pour éjecter.
 local function weightOf(memory: Memory, slot: string, move: CombatTypes.Move, percent: number): number
-	local weight = 1 + (if move.hit then move.hit.damage else 0) / 12
+	local weight = 1 + (if move.hit then move.hit.damage else 0) / FIGHT.damageUnit
 	for _, used in memory.recent do
 		if used == slot then
-			weight *= REPEAT
+			weight *= FIGHT.repeated
 		end
 	end
 	if Moves.CHARGEABLE[slot] then
-		weight *= if percent >= FINISH_PERCENT then FINISH_WEIGHT else EARLY_WEIGHT
+		weight *= if percent >= FIGHT.finishPercent then FIGHT.finishWeight else FIGHT.earlyWeight
 	end
 	return weight
 end
@@ -345,7 +318,7 @@ local function tryAttack(
 			-- Un coup qui avance ne doit pas l'emmener dans le vide
 			local safe = not body.grounded
 				or strike.advance <= 1
-				or Footing.room(world.stage, body.x, facing) > strike.advance + WALK_MARGIN
+				or Footing.room(world.stage, body.x, facing) > strike.advance + FIGHT.walkMargin
 			if safe and Reach.hits(strike, facing, mine, box) then
 				weights[slot] = weightOf(memory, slot, move, target.sight.percent)
 			end
@@ -371,47 +344,48 @@ local function tryShoot(state: Fighter.State, input: Types.Input, target: Seen, 
 		not shot
 		or not body.grounded
 		or body.landing > 0
-		or gap < SHOT[1]
-		or gap > SHOT[2]
-		or math.abs(target.y - body.y) > 2
+		or gap < FIGHT.shot[1]
+		or gap > FIGHT.shot[2]
+		or math.abs(target.y - body.y) > FIGHT.shotHeight
 		or not Fighter.canSpecial(state, world.character, Slots.SpecialNeutral)
 	then
 		return false
 	end
 	input.special = true
 	input.specialPressed = true
-	input.moveX = if target.x >= body.x then 0.5 else -0.5
+	input.moveX = if target.x >= body.x then FIGHT.attackTilt else -FIGHT.attackTilt
 	return true
 end
 
 -- Cette méthode permet de choisir ce que fait un bot en attendant de frapper lorsque son plan est fini.
 local function choosePlan(memory: Memory, gap: number, level: Types.Level)
-	local dice = memory.dice
+	local dice, plans = memory.dice, FIGHT.plans
 	memory.plan = Dice.pick(dice, {
-		[Plans.Approach] = 4,
-		[Plans.Leap] = if gap >= LEAP[1] then 1.2 else 0.3,
-		[Plans.Guard] = if gap <= GUARD_FROM then 3 * level.guard else 0,
-		[Plans.Shoot] = if gap >= SHOT[1] then 1.2 else 0,
-		[Plans.Wait] = 6 * level.wander,
-		[Plans.Back] = 3 * level.wander,
+		[Plans.Approach] = plans.approach,
+		[Plans.Leap] = if gap >= FIGHT.leap[1] then plans.leap else plans.closeLeap,
+		[Plans.Guard] = if gap <= FIGHT.guardFrom then plans.guard * level.guard else 0,
+		[Plans.Shoot] = if gap >= FIGHT.shot[1] then plans.shoot else 0,
+		[Plans.Wait] = plans.wait * level.wander,
+		[Plans.Back] = plans.back * level.wander,
 	}) :: string
-	memory.planUntil = memory.tick + math.floor(Dice.between(dice, 18, 45))
+	memory.planUntil = memory.tick + math.floor(Dice.between(dice, FIGHT.planTicks[1], FIGHT.planTicks[2]))
 	memory.aim = Dice.between(dice, -level.aim, level.aim)
 end
 
 -- Cette méthode permet de faire avancer un bot vers un côté lorsqu'il est au sol, sans jamais marcher dans le vide.
 local function advance(body, input: Types.Input, side: number, fast: boolean, stage: StageTypes.Stage)
+	-- Cette méthode permet de savoir s'il y a encore un sol devant lui, à cette distance, lorsqu'il choisit son allure.
 	local function isOpen(distance: number): boolean
 		return not Footing.isVoid(stage, body.x + side * distance, body.y)
 	end
-	if not isOpen(WALK_MARGIN) then
+	if not isOpen(FIGHT.walkMargin) then
 		return
 	end
 	input.moveX = side
-	input.run = fast and isOpen(RUN_MARGIN)
+	input.run = fast and isOpen(FIGHT.runMargin)
 	if not input.run then
 		-- Sous le seuil qui pousse hors du bord (MovementConfig.STICK.EDGE)
-		input.moveX = 0.7 * side
+		input.moveX = FIGHT.walkTilt * side
 	end
 end
 
@@ -426,15 +400,18 @@ local function steerInAir(
 )
 	local body = state.body
 	local dx = target.x - body.x
-	local landing = body.x + body.vx * 0.5
-	if Footing.isVoid(stage, landing, body.y) or Footing.room(stage, body.x, -Footing.inward(stage, body.x)) < 3 then
+	local landing = body.x + body.vx * FIGHT.airLead
+	if
+		Footing.isVoid(stage, landing, body.y)
+		or Footing.room(stage, body.x, -Footing.inward(stage, body.x)) < FIGHT.airMargin
+	then
 		input.moveX = Footing.inward(stage, body.x)
-	elseif math.abs(dx) > CONTACT then
+	elseif math.abs(dx) > FIGHT.contact then
 		input.moveX = math.sign(dx)
 	end
 	input.jump = memory.high and body.vy > 0
-	local above = target.y - body.y > LEVEL_GAP and math.abs(target.vy) < STEADY_SPEED
-	if above and body.vy <= 3 and body.airJumpsLeft > 0 and not target.void then
+	local above = target.y - body.y > FIGHT.levelGap and math.abs(target.vy) < FIGHT.steadySpeed
+	if above and body.vy <= FIGHT.secondJumpSpeed and body.airJumpsLeft > 0 and not target.void then
 		Footing.jump(input)
 	end
 end
@@ -454,39 +431,39 @@ local function move(memory: Memory, state: Fighter.State, input: Types.Input, ta
 	local away = target.void or target.sight.hanging or target.sight.invulnerable
 	if away then
 		-- Il ne le suit pas dans le vide, et garde ses distances d'un intouchable
-		if gap < 9 then
+		if gap < FIGHT.keepAway then
 			advance(body, input, -side, false, stage)
 		end
 		return
 	end
 	local platform = if body.platform then stage.platforms[body.platform] else nil
-	if dy < -LEVEL_GAP and platform and platform.passThrough and gap < 12 then
+	if dy < -FIGHT.levelGap and platform and platform.passThrough and gap < FIGHT.follow then
 		input.down = true
 		input.downPressed = not body.downHeld
 		return
 	end
 	local plan = memory.plan
 	-- Il monte rejoindre quelqu'un qui se tient plus haut, pas quelqu'un qui ne fait que sauter
-	local climbs = dy > LEVEL_GAP and gap < 12 and math.abs(target.vy) < STEADY_SPEED
-	local leaps = plan == Plans.Leap and gap >= LEAP[1] and gap <= LEAP[2]
-	if (climbs or leaps) and not Footing.isVoid(stage, body.x + side * math.min(gap, LEAP_MARGIN), body.y) then
-		memory.high = climbs or Dice.roll(memory.dice) < 0.3
+	local climbs = dy > FIGHT.levelGap and gap < FIGHT.follow and math.abs(target.vy) < FIGHT.steadySpeed
+	local leaps = plan == Plans.Leap and gap >= FIGHT.leap[1] and gap <= FIGHT.leap[2]
+	if (climbs or leaps) and not Footing.isVoid(stage, body.x + side * math.min(gap, FIGHT.leapMargin), body.y) then
+		memory.high = climbs or Dice.roll(memory.dice) < FIGHT.highLeap
 		input.moveX = side
 		Footing.jump(input)
 		memory.plan = Plans.Approach
 		return
 	end
-	if plan == Plans.Back and gap < 14 then
+	if plan == Plans.Back and gap < FIGHT.backTo then
 		advance(body, input, -side, false, stage)
 	elseif plan == Plans.Wait or plan == Plans.Back then
 		-- Il attend, tourné vers sa cible
 		if body.facing ~= side and body.ground == Ground.Idle then
-			input.moveX = 0.3 * side
+			input.moveX = FIGHT.turnTilt * side
 		end
-	elseif gap > CONTACT then
-		advance(body, input, side, gap > RUN_FROM, stage)
+	elseif gap > FIGHT.contact then
+		advance(body, input, side, gap > FIGHT.runFrom, stage)
 	elseif body.facing ~= side then
-		input.moveX = 0.3 * side
+		input.moveX = FIGHT.turnTilt * side
 	end
 end
 
@@ -498,7 +475,7 @@ local function keepCount(memory: Memory, state: Fighter.State, level: Types.Leve
 		memory.rest = math.floor(Dice.between(memory.dice, level.pause[1], level.pause[2]))
 		if state.moveId then
 			table.insert(memory.recent, 1, state.moveId)
-			memory.recent[MEMORY_LENGTH + 1] = nil
+			memory.recent[FIGHT.remembered + 1] = nil
 		end
 	end
 	if state.moveId or state.hitstun > 0 or state.pending then
@@ -510,7 +487,7 @@ end
 local function guard(memory: Memory, state: Fighter.State, input: Types.Input): boolean
 	if memory.tick < memory.guardFrom or memory.tick > memory.guardUntil then
 		return false
-	elseif not state.body.grounded or state.shield < SHIELD_MIN or state.attackBuffer > 0 then
+	elseif not state.body.grounded or state.shield < FIGHT.shieldMin or state.attackBuffer > 0 then
 		return false
 	end
 	if memory.counters then
@@ -543,12 +520,12 @@ function Brain.think(
 	keepCount(memory, state, level)
 	watch(memory, seen, body, world, level)
 	local gap = if target then math.abs(target.x - body.x) else math.huge
-	if Footing.recover(memory.footing, memory.dice, state, input, world, level, gap < 5) then
+	if Footing.recover(memory.footing, memory.dice, state, input, world, level, gap < FIGHT.crowded) then
 		return
 	elseif not target or state.hitlag > 0 or state.hitstun > 0 then
 		return
 	elseif state.moveId then
-		if not body.grounded and gap > CONTACT then
+		if not body.grounded and gap > FIGHT.contact then
 			steerInAir(memory, state, input, target, stage)
 			input.jump, input.jumpPressed = false, false
 		end
@@ -557,7 +534,8 @@ function Brain.think(
 	if memory.tick >= memory.planUntil then
 		choosePlan(memory, gap, level)
 		if memory.plan == Plans.Guard then
-			memory.guardFrom, memory.guardUntil = memory.tick, memory.tick + Dice.between(memory.dice, 8, 26)
+			memory.guardFrom, memory.guardUntil =
+				memory.tick, memory.tick + Dice.between(memory.dice, FIGHT.guardTicks[1], FIGHT.guardTicks[2])
 			memory.counters, memory.plan = false, Plans.Approach
 		end
 	end

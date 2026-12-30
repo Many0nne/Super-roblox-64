@@ -82,6 +82,82 @@ local BotConfig = {
 	GUARD_LOW = 12,
 	GUARD_HIGH = 30,
 
+	-- Le bot qui se bat, tous niveaux (Shared.Bots.Brain)
+	FIGHT = table.freeze({
+		-- Ticks sur lesquels il mesure la vitesse des autres, et vitesse (studs/s) au-delà de laquelle c'est une téléportation
+		speedTicks = 4,
+		speedMax = 150,
+		-- Choix de sa cible (studs) : un écart de hauteur compte plus qu'un écart de côté ; il garde la sienne tant qu'une autre n'est pas
+		-- plus proche de `loyalty` ; un intouchable, ou quelqu'un hors du stage, passe après les autres
+		heightWeight = 1.5,
+		loyalty = 6,
+		unreachable = 60,
+		-- Distances : au contact, où il n'avance plus ; à partir de laquelle il court ; d'où il saute sur sa cible ; d'où il tire ; sous
+		-- laquelle il se protège d'avance, recule encore, garde ses distances d'un intouchable, monte ou descend vers elle, se sent serré
+		contact = 1.6,
+		runFrom = 16,
+		leap = table.freeze({ 5, 15 }),
+		shot = table.freeze({ 11, 32 }),
+		guardFrom = 9,
+		backTo = 14,
+		keepAway = 9,
+		follow = 12,
+		crowded = 5,
+		-- Écart de hauteur à partir duquel elle est au-dessus ou en dessous, écart permis pour tirer, et vitesse verticale (studs/s) sous
+		-- laquelle il la croit posée
+		levelGap = 4,
+		shotHeight = 2,
+		steadySpeed = 6,
+		-- Marges avant le vide : en marchant, en courant, avant de sauter, en l'air ; secondes d'avance sur sa place en l'air
+		walkMargin = 2.5,
+		runMargin = 9,
+		leapMargin = 10,
+		airMargin = 3,
+		airLead = 0.5,
+		-- Inclinaisons : marche (sous le seuil qui pousse hors du bord, MovementConfig.STICK.EDGE), coup de côté, demi-tour sur place
+		walkTilt = 0.7,
+		attackTilt = 0.5,
+		turnTilt = 0.3,
+		-- Vitesse verticale (studs/s) sous laquelle il prend son second saut, et chances qu'un saut d'approche soit haut
+		secondJumpSpeed = 3,
+		highLeap = 0.3,
+		-- Poids d'un coup : dégâts qui le doublent ; part de ses chances gardée à chaque fois qu'il est parmi les derniers portés, et coups
+		-- retenus ; pourcentage à partir duquel il cherche à éjecter, poids des smashes après et avant
+		damageUnit = 12,
+		repeated = 0.35,
+		remembered = 4,
+		finishPercent = 70,
+		finishWeight = 2.2,
+		earlyWeight = 0.45,
+		-- Attaque vue venir : hauteur et marges (studs) où elle le vise, dos toléré ; ticks de bouclier en plus ; avant et après l'arrivée d'un
+		-- objet ; chances de contrer plutôt que bloquer ; réserve sous laquelle il ne bloque plus
+		threatHeight = 6,
+		threatReach = 2.5,
+		threatBehind = 1,
+		guardExtra = 2,
+		shotGuard = table.freeze({ 10, 8 }),
+		counterChance = 0.35,
+		shieldMin = 12,
+		-- Plans : poids de chacun (attendre et reculer × `wander`, se protéger × `guard` du niveau ; sauter de trop près, rarement), durée
+		-- (ticks), et durée d'un bouclier levé d'avance
+		plans = table.freeze({ approach = 4, leap = 1.2, closeLeap = 0.3, guard = 3, shoot = 1.2, wait = 6, back = 3 }),
+		planTicks = table.freeze({ 18, 45 }),
+		guardTicks = table.freeze({ 8, 26 }),
+	}),
+
+	-- Rétablissement de tous les bots (Shared.Bots.Footing). Hauteur (studs) sous le bord à laquelle il prend son saut en l'air, puis
+	-- son spécial haut : assez tard pour en profiter, assez tôt pour atteindre le rebord. Maladroit, il gaspille le premier et attend
+	-- trop pour le second. `techLead` : ticks avant le sol où il presse le bouclier, au plus. Poids de chaque façon de quitter le
+	-- rebord et le sol (attaquer, seulement si quelqu'un est tout près)
+	FOOTING = table.freeze({
+		jumpBelow = 2,
+		specialBelow = 5,
+		clumsySpecialBelow = 24,
+		techLead = 10,
+		ledgeExits = table.freeze({ climb = 3, roll = 2, attack = 2 }),
+		downExits = table.freeze({ stand = 2, roll = 2, attack = 3 }),
+	}),
+
 	-- Niveaux de « se bat ». `reaction` : retard avec lequel il voit les autres ; `pause` : attente entre deux attaques (au moins, au
 	-- plus) ; `aim` : erreur sur la place de sa cible (studs) ; `guard` : part des attaques vues qu'il bloque ; `comeback` : part des
 	-- sorties du stage où il revient sans se tromper ; `tech` : part des chutes où il se rattrape ; `down` : attente avant de se

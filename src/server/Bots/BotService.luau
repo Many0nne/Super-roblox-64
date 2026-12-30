@@ -84,6 +84,11 @@ local function applyMode()
 	if mode == Modes.Match then
 		chosenPercent = 0
 		MatchService.startOver()
+	elseif mode == Modes.Training then
+		-- De retour d'une vraie partie, leurs dégâts ne sont pas ceux que montre le panneau
+		for id in bots do
+			MatchService.setPercent(id, chosenPercent)
+		end
 	end
 end
 
@@ -255,8 +260,11 @@ local function onRequest(player: Player, action: unknown, value: unknown)
 		return
 	elseif action == Actions.Remove then
 		drop(value :: string)
-		if countOf(bots) == 0 then
+		-- Un autre se charge encore : il entrera, seule la partie change en attendant
+		if countOf(bots) == 0 and countOf(reserved) == 0 then
 			clear()
+		else
+			applyMode()
 		end
 	elseif action == Actions.Clear then
 		clear()

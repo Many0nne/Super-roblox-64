@@ -258,7 +258,9 @@ function BotPanel.start()
 		local available = folder:GetAttribute(BotConfig.AVAILABLE_ATTRIBUTE) == true
 		bar.Enabled = available
 		hosted = hosted or available
-		local shown = open and available
+		-- Plus seul : fermé pour de bon, il ne se rouvre pas de lui-même en plein combat
+		open, openedByPad = open and available, openedByPad and available
+		local shown = open
 		panel.Visible = shown
 		toggle.BackgroundColor3 = if shown then InterfaceKit.HOVER_COLOR else InterfaceKit.PANEL_COLOR
 		toggle.BackgroundTransparency = if shown then 0 else InterfaceKit.PANEL_TRANSPARENCY
@@ -320,7 +322,7 @@ function BotPanel.start()
 
 	-- Cette méthode permet d'ouvrir ou de fermer le panneau lorsqu'on le demande ; `byPad` : par le bouton de la manette.
 	local function setOpen(value: boolean, byPad: boolean?)
-		if open ~= value then
+		if open ~= value and folder:GetAttribute(BotConfig.AVAILABLE_ATTRIBUTE) == true then
 			open, openedByPad = value, value and byPad == true
 			focus = { row = 1, item = 1 }
 			draw()

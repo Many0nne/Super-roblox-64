@@ -87,6 +87,8 @@ Portées, durées et avances viennent du kit (`Reach.of`) : un coup modifié ou 
 **Volontairement absents**, des règles qui vont disparaître (2026-12-30) : esquive aérienne, petit coup et matraquage pendant une prise, saut
 depuis le rebord, charge des smashes. **Pas encore faits** : saisir (le serveur ne sait saisir que pour un joueur) et poser la bombe du Novice.
 
+Tous ces réglages, niveaux compris, sont dans `BotConfig` (`LEVELS`, `FIGHT`, `FOOTING`).
+
 | | Facile | Moyen | Difficile |
 |---|---|---|---|
 | Temps de réaction | 28 ticks (0,47 s) | 18 (0,30 s) | 12 (0,20 s) |
@@ -134,6 +136,10 @@ Aucun ne s'est jeté dans le vide.
 - **On ne bloque pas un Direct par réflexe** : il frappe avant n'importe quel temps de réaction. Un bot qui n'aurait que ses réflexes ne se
   protégeait jamais (0 blocage par minute) ; il lève donc aussi son bouclier d'avance quand on est tout près.
 - **L'annonce d'une attaque reste écrite après sa fin** (`CombatMove`) : seule son arrivée compte, et la première lue peut dater.
+- **Recréer l'état d'un combattant ne dit rien au combat** : posé ailleurs pendant qu'il pend au rebord ou qu'on le tient, il gardait le rebord
+  occupé et restait affiché pendu. `ServerFighter` le fait oublier d'abord (`CombatService.reset`).
+- **Un même appui arrive par deux chemins** (`InputAction` du panneau, `InputBegan` du combat), dans un ordre non garanti : B fermait le panneau
+  et lançait le spécial. `InputReader` reste sourd jusqu'au relâchement.
 - **Une réapparition prévue peut arriver après une autre** (partie relancée, bot retiré pendant la seconde d'attente) : `ServerFighter.life`
   et le numéro de partie de `MatchService` l'annulent.
 - **`PreferredInput` ne change pas au premier bouton de manette** après un appui au clavier : un panneau ouvert par `Select` se parcourt à la

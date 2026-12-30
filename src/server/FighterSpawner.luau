@@ -32,6 +32,8 @@ local FighterSpawner = {}
 local slots: { [Player]: number } = {}
 -- Joueurs en attente de réapparition : ils ne sont plus cadrés ni contrôlés pour les limites
 local respawning: { [Player]: boolean } = {}
+-- Vie perdue dont le retour est attendu, propre à chacune : oubliée par une partie relancée, le retour prévu n'a plus lieu
+local returning: { [Player]: {} } = {}
 -- Joueurs dont le personnage est en cours de chargement : un second appel pendant ce temps est ignoré
 local loading: { [Player]: boolean } = {}
 -- Heure (os.clock) de la dernière apparition de chaque joueur, et personnage que son client a annoncé piloter : d'ici là le
@@ -128,7 +130,13 @@ local function knockOut(player: Player, stage: Types.Stage)
 	groundedSince[player] = nil
 	local respawns = MatchService.knockOut(combatantId(player))
 	CombatService.startLife(combatantId(player))
+	local life = {}
+	returning[player] = life
 	task.delay(GameConfig.RESPAWN_DELAY, function()
+		if returning[player] ~= life then
+			return
+		end
+		returning[player] = nil
 		if player.Parent then
 			if respawns then
 				FighterSpawner.spawn(player, stage, true)
@@ -407,6 +415,7 @@ function FighterSpawner.start(stage: Types.Stage)
 		local id = combatantId(player)
 		slots[player] = nil
 		respawning[player] = nil
+		returning[player] = nil
 		loading[player] = nil
 		spawnedAt[player] = nil
 		driven[player] = nil
@@ -427,6 +436,9 @@ function FighterSpawner.start(stage: Types.Stage)
 		for player in fighters do
 			CombatService.startLife(combatantId(player))
 			shieldedUntil[player] = nil
+			-- Son retour prévu est oublié avec lui : il ne le recharge pas une seconde fois
+			returning[player] = nil
+			respawning[player] = nil
 			task.spawn(FighterSpawner.spawn, player, stage)
 		end
 	end)

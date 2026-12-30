@@ -3,7 +3,7 @@
 return function(T, Loader)
 	-- Cette méthode permet de monter un lecteur d'entrées avec un clavier simulé lorsqu'un test commence.
 	local function keyboard()
-		local held, began = {}, nil
+		local held, buttons, began = {}, {}, nil
 		local loader
 		loader = Loader.new({
 			UserInputService = {
@@ -15,8 +15,8 @@ return function(T, Loader)
 				IsKeyDown = function(_, key)
 					return held[key.Name] == true
 				end,
-				IsGamepadButtonDown = function()
-					return false
+				IsGamepadButtonDown = function(_, _, button)
+					return buttons[button.Name] == true
 				end,
 				GetGamepadConnected = function()
 					return false
@@ -38,8 +38,55 @@ return function(T, Loader)
 		function self.release(key)
 			held[key.Name] = nil
 		end
+		-- Cette méthode permet d'enfoncer un bouton de la manette, puis de le relâcher.
+		function self.pressButton(button)
+			buttons[button.Name] = true
+			began({ UserInputType = Enum.UserInputType.Gamepad1, KeyCode = button }, false)
+		end
+		function self.releaseButton(button)
+			buttons[button.Name] = nil
+		end
 		return self
 	end
+
+	T.describe("InputReader : panneau parcouru à la manette (issue #145)", function()
+		T.it("le bouton qui ferme le panneau ne lance rien, le suivant si", function()
+			-- L'ordre des deux événements n'est pas garanti : le panneau se ferme avant ou après la lecture de l'appui
+			for _, closesFirst in { true, false } do
+				local keys = keyboard()
+				local B = Enum.KeyCode.ButtonB
+				keys.reader.setBlocked(true)
+				keys.reader.read()
+				if closesFirst then
+					keys.reader.setBlocked(false)
+					keys.pressButton(B)
+				else
+					keys.pressButton(B)
+					keys.reader.setBlocked(false)
+				end
+				for _ = 1, 5 do
+					local input = keys.reader.read()
+					T.expect(not input.specialPressed and not input.special, "encore tenu")
+				end
+				-- Le panneau se redessine : cela ne rend pas la main plus tôt
+				keys.reader.setBlocked(false)
+				T.expect(not keys.reader.read().special, "redessiné")
+				keys.releaseButton(B)
+				T.expect(not keys.reader.read().specialPressed, "relâché")
+				keys.pressButton(B)
+				T.expectEqual(keys.reader.read().specialPressed, true, "nouvel appui")
+			end
+		end)
+
+		T.it("un appui fait pendant que le panneau est ouvert n'est pas gardé pour après", function()
+			local keys = keyboard()
+			keys.reader.setBlocked(true)
+			keys.pressButton(Enum.KeyCode.ButtonA)
+			keys.releaseButton(Enum.KeyCode.ButtonA)
+			keys.reader.setBlocked(false)
+			T.expect(not keys.reader.read().jumpPressed)
+		end)
+	end)
 
 	T.describe("InputReader : coup sec (issue #105)", function()
 		T.it("donne un décalage par appui frais, avec l'autre direction tenue, jamais pour Espace", function()

@@ -176,6 +176,7 @@ return function(T, Loader)
 				end
 			end
 		end
+		-- Cette méthode permet de compter les bots en vie lorsqu'un test vérifie un ajout ou un retrait.
 		function world.count(): number
 			local count = 0
 			for _ in world.fighters do
@@ -216,6 +217,21 @@ return function(T, Loader)
 				coroutine.resume(thread)
 			end
 			T.expectEqual(world.count(), 3)
+		end)
+
+		T.it("retirer le seul bot en jeu n'annule pas celui qui se charge encore", function()
+			local world = newWorld()
+			local player = world.join("Seul")
+			world.ask(player, "add", "Novice")
+			world.slow = true
+			world.ask(player, "add", "Chud")
+			world.ask(player, "remove", "Bot2")
+			T.expectEqual(world.count(), 0)
+			coroutine.resume(world.loading[1])
+			T.expectEqual(world.count(), 1)
+			T.expect(world.fighters.Bot3, "le Chud est entré")
+			T.expectEqual(world.match.knockOut("Seul"), true)
+			T.expect(world.match.isPlaying(), "à l'entraînement")
 		end)
 
 		T.it("ignore une rafale de demandes", function()
@@ -323,6 +339,18 @@ return function(T, Loader)
 				world.wait(10)
 				T.expectEqual(restarts, 1, "la relance prévue ne compte plus")
 			end
+		end)
+
+		T.it("revenir à l'entraînement donne aux bots le pourcentage affiché", function()
+			local world = newWorld()
+			local player = world.join("Seul")
+			world.ask(player, "behavior", "Fight")
+			world.ask(player, "add", "Novice")
+			world.match.setPercent("Bot2", 87)
+			world.match.setPercent("Seul", 40)
+			world.ask(player, "behavior", "Idle")
+			T.expectEqual(world.match.percent("Bot2"), 0)
+			T.expectEqual(world.match.percent("Seul"), 40, "celui du joueur reste")
 		end)
 
 		T.it("retirer trois bots qui se battent ne désigne pas de vainqueur", function()

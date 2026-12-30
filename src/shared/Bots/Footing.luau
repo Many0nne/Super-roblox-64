@@ -2,8 +2,10 @@
 -- (saut en l'air, puis spécial haut, puis rebord), rebord et relevé. Il ne donne que des entrées. Voir docs/bots.md.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BotConfig = require(ReplicatedStorage.Shared.Bots.BotConfig)
 local Dice = require(ReplicatedStorage.Shared.Bots.Dice)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
@@ -17,13 +19,7 @@ local Footing = {}
 
 local States, Slots = Fighter.States, Moves.Slots
 
--- Hauteur (studs) sous le bord à laquelle un bot prend son saut en l'air, puis son spécial haut : assez tard pour en profiter,
--- assez tôt pour atteindre le rebord. Maladroit, il gaspille le premier et attend trop pour le second
-local JUMP_BELOW = 2
-local SPECIAL_BELOW = 5
-local CLUMSY_SPECIAL_BELOW = 24
--- Ticks avant le sol où il presse le bouclier pour se rattraper, au plus
-local TECH_LEAD = 10
+local FOOTING = BotConfig.FOOTING
 
 -- Cette méthode permet de créer la mémoire du rétablissement lorsqu'un bot apparaît.
 function Footing.newMemory(): Memory
@@ -78,10 +74,12 @@ local function comeBack(memory: Memory, state: Fighter.State, input: Types.Input
 	if not falling or state.moveId then
 		return
 	elseif body.airJumpsLeft > 0 then
-		if memory.clumsy or below > JUMP_BELOW then
+		if memory.clumsy or below > FOOTING.jumpBelow then
 			Footing.jump(input)
 		end
-	elseif not state.helpless and below > (if memory.clumsy then CLUMSY_SPECIAL_BELOW else SPECIAL_BELOW) then
+	elseif
+		not state.helpless and below > (if memory.clumsy then FOOTING.clumsySpecialBelow else FOOTING.specialBelow)
+	then
 		if Fighter.canSpecial(state, world.character, Slots.SpecialUp) then
 			input.up = true
 			input.special = true
@@ -95,7 +93,7 @@ local function leaveLedge(memory: Memory, dice: Dice.Dice, state: Fighter.State,
 	if state.ledgeAction or state.ledgeHang < delay then
 		return
 	end
-	memory.exit = memory.exit or Dice.pick(dice, { climb = 3, roll = 2, attack = 2 })
+	memory.exit = memory.exit or Dice.pick(dice, FOOTING.ledgeExits)
 	if memory.exit == "roll" then
 		input.shield = true
 	elseif memory.exit == "attack" then
@@ -119,7 +117,9 @@ local function getUp(
 	if state.ticksInState < delay then
 		return
 	end
-	memory.exit = memory.exit or Dice.pick(dice, { stand = 2, roll = 2, attack = if crowded then 3 else 0 })
+	local exits = FOOTING.downExits
+	memory.exit = memory.exit
+		or Dice.pick(dice, { stand = exits.stand, roll = exits.roll, attack = if crowded then exits.attack else 0 })
 	if memory.exit == "roll" then
 		input.moveX = Footing.inward(world.stage, state.body.x)
 	elseif memory.exit == "attack" then
@@ -170,7 +170,7 @@ function Footing.recover(
 		end
 		local _, vy = body.vx, body.vy + body.pushY
 		local height = StageGeometry.heightAbove(world.stage, body.x, body.y, 0)
-		if memory.techs and vy < 0 and height <= -vy * TECH_LEAD / 60 then
+		if memory.techs and vy < 0 and height <= -vy * FOOTING.techLead * MovementConfig.TICK_DURATION then
 			input.shieldTapped = true
 		end
 		return true

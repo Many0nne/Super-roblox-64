@@ -3,7 +3,7 @@
 return function(T, Loader)
 	-- Cette méthode permet de monter le module avec des services qui notent ce qu'on leur demande.
 	local function newWorld()
-		local world = { delays = {}, moves = {}, tags = {}, knockOuts = 0, respawns = true, shields = 0 }
+		local world = { delays = {}, moves = {}, tags = {}, knockOuts = 0, held = {}, respawns = true, shields = 0 }
 		local loader = Loader.new({
 			CollectionService = {
 				AddTag = function(_, model)
@@ -81,6 +81,13 @@ return function(T, Loader)
 			end,
 			shield = function()
 				world.shields += 1
+			end,
+			reset = function(id)
+				world.held[id] = nil
+			end,
+			ledge = function(combatant, kind)
+				world.held[combatant.id] = kind == "Hang" or nil
+				combatant.model():SetAttribute("CombatLedge", "1:" .. kind)
 			end,
 		}, {
 			__index = function()
@@ -168,6 +175,26 @@ return function(T, Loader)
 			world.ServerFighter.destroy(fighter)
 			world.delays[2]()
 			T.expect(fighter.model.destroyed and not world.tags[fighter.model])
+		end)
+
+		T.it("remis en jeu pendant qu'il pend au rebord, il le rend et n'y paraît plus", function()
+			for _, again in { "respawn", "place" } do
+				local world = newWorld()
+				local fighter = world.add(2)
+				local edge = world.stage.platforms[1].rect.right
+				world.ServerFighter.place(fighter, edge + 1, -3)
+				for _ = 1, 10 do
+					world.ServerFighter.update(fighter, 1 / 60)
+				end
+				T.expectEqual(world.held.Bot2, true, "il pend")
+				if again == "respawn" then
+					world.ServerFighter.respawn(fighter, false)
+				else
+					world.ServerFighter.place(fighter, 0, 0)
+				end
+				T.expectEqual(world.held.Bot2, nil, again .. " : rebord rendu")
+				T.expectEqual(fighter.model:GetAttribute("CombatLedge"), "", again)
+			end
 		end)
 
 		T.it("éliminé, attend la partie suivante hors de l'image", function()
