@@ -17,6 +17,7 @@ local Counter = require(Shared.Combat.Counter)
 local DefenseConfig = require(Shared.DefenseConfig)
 local DownConfig = require(Shared.DownConfig)
 local Downed = require(Shared.Combat.Downed)
+local DrawnConfig = require(Shared.DrawnConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local Gesture = require(Shared.Combat.Gesture)
@@ -85,6 +86,8 @@ type Playing = {
 	facing: number?,
 	-- Vrai : geste d'une cible tenue, mené par son teneur
 	held: boolean?,
+	-- Vrai : projection en cours
+	throwing: boolean?,
 	-- Vrai : réaction à un coup reçu
 	hurt: boolean?,
 	-- Corps qui culbute jusqu'au sol : sens de sa rotation, et ses gestes d'écrasement, dont il prend la pose en arrivant
@@ -320,6 +323,7 @@ local function play(
 		source = if variant == animation then source else tostring(source) .. tostring(variant),
 		prop = move.prop,
 		facing = if variant.before then facing else nil,
+		throwing = Moves.THROWS[move.id],
 	}
 end
 
@@ -1200,11 +1204,32 @@ local function heldGesture(model: Model): Playing?
 					prop = nil,
 					facing = nil,
 					held = true,
+					throwing = playing.throwing,
 				}
 			end
 		end
 	end
 	return found
+end
+
+-- Cette méthode permet de donner la place d'une cible pendant qu'un corps articulé la projette lorsqu'elle est dessinée : avance et hauteur de
+-- ses hanches dans son repère, puis direction de son buste (avance, hauteur). Nil sinon.
+function PoseController.thrownBody(model: Model): (number?, number, number, number)
+	if parse(model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)) ~= DefenseConfig.KIND_HELD then
+		return nil, 0, 0, 1
+	end
+	local playing = heldGesture(model)
+	if not playing or not playing.throwing then
+		return nil, 0, 0, 1
+	end
+	local animation = playing.animation
+	local joints = BodyPose.solve(MoveAnimation.sample(animation, playing.tick), animation.legs)
+	local chest = joints.Root * joints.Waist
+	-- Le rig regarde vers -Z ; ses hanches sont à HOOK_HIP_HEIGHT studs du sol
+	return -joints.Root.Position.Z,
+		joints.Root.Position.Y + DrawnConfig.HOOK_HIP_HEIGHT,
+		-chest.UpVector.Z,
+		chest.UpVector.Y
 end
 
 -- Cette méthode permet de savoir si un combattant est tenu lorsqu'une image est rendue : son geste se lit après celui des

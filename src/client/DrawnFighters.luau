@@ -24,6 +24,7 @@ local FixedTimestep = require(Shared.FixedTimestep)
 local GameConfig = require(Shared.GameConfig)
 local LedgeConfig = require(Shared.LedgeConfig)
 local MovementConfig = require(Shared.MovementConfig)
+local Moves = require(Shared.Combat.Moves)
 local NeonColor = require(Shared.Drawn.NeonColor)
 local Placement = require(Shared.Drawn.Placement)
 local Remote = require(Shared.Drawn.Remote)
@@ -33,6 +34,7 @@ local StageTypes = require(Shared.Stages.Types)
 
 local DrawnMeshes = require(script.Parent.DrawnMeshes)
 local HookedPrey = require(script.Parent.HookedPrey)
+local PoseController = require(script.Parent.PoseController)
 local MovementController = require(script.Parent.MovementController)
 
 local DrawnFighters = {}
@@ -57,6 +59,8 @@ type Shown = {
 	memory: Choice.Memory,
 	remote: Remote.State,
 	drawing: Choice.Shown,
+	-- Regard d'un autre joueur au début de sa projection arrière : son modèle se retourne un peu avant ou après son dessin
+	thrown: number?,
 	-- Pièces montrées en ce moment (rang -> place dans le repère du personnage)
 	placed: { [number]: CFrame },
 	key: string,
@@ -266,6 +270,33 @@ local function place(entry: Shown, bank: DrawnMeshes.Bank, hooked: boolean)
 	end
 end
 
+-- Cette méthode permet de donner le regard d'un autre joueur pendant sa projection arrière lorsqu'on place son dessin : il se retourne avec
+-- lui, pas avec son modèle, dont la rotation arrive un peu avant ou après.
+local function throwFacing(entry: Shown, facing: number): number
+	local slot = Moves.Slots.ThrowBack
+	if entry.drawing.track ~= slot then
+		entry.thrown = nil
+		return facing
+	end
+	local before = entry.thrown or facing
+	entry.thrown = before
+	return if entry.drawing.frame > entry.character.moves[slot].startup then -before else before
+end
+
+-- Cette méthode permet de placer un combattant dessiné qu'un corps articulé projette lorsqu'une image est rendue : son dessin suit la place et
+-- l'inclinaison que le geste de son teneur donne à sa cible (Client.PoseController), à plat dans le plan. Nil hors d'une projection.
+local function carriedFeet(model: Model, x: number, y: number, z: number, facing: number): CFrame?
+	local forward, height, axisForward, axisUp = PoseController.thrownBody(model)
+	if not forward then
+		return nil
+	end
+	-- Tourné vers son teneur, qui est à la distance du maintien devant lui
+	local side = if forward > DrawnConfig.HOOK_BEYOND then -facing else facing
+	local turn = math.atan2(-axisForward * facing, axisUp)
+	local hips = CFrame.new(x + facing * forward, y + height, z) * CFrame.Angles(0, 0, turn)
+	return hips * CFrame.new(0, -DrawnConfig.HOOK_HIP_HEIGHT, 0) * CFrame.lookAt(Vector3.zero, Vector3.new(side, 0, 0))
+end
+
 -- Cette méthode permet de poser l'ombre d'un personnage lorsqu'une image est rendue : sur le bloc sous lui, `height` studs plus
 -- bas que ses pieds.
 local function placeShadow(shadow: Part, x: number, y: number, z: number, height: number)
@@ -366,12 +397,26 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 					instance.LocalTransparencyModifier = 1
 				end
 			end
+			if not isLocal then
+				facing = throwFacing(entry, facing)
+			end
+			HookedPrey.setHook(model, Choice.hookOf(entry.set, entry.drawing))
 			paint(entry, bank)
-			place(entry, bank, HookedPrey.hookOf(model) ~= nil)
+			-- Dessin d'une proie : il pend au point habituel ; emmenée ailleurs, elle le suit
+			local hookForward, hookHeight = HookedPrey.hookOf(model)
+			place(entry, bank, hookForward ~= nil)
+			if hookForward then
+				local beyond = HookedPrey.isBeyond(hookForward)
+				local usual = DrawnConfig.HOOK_USUAL
+				x += facing * (hookForward + (if beyond then usual[1] else -usual[1]))
+				y += hookHeight - usual[2]
+				facing = if beyond then -facing else facing
+			end
 			local z = GameConfig.PLANE_Z - entry.plane * DrawnConfig.DEPTH_STEP
 			local position = Vector3.new(x, y - (entry.drawing.drop or 0), z)
 			local side = if entry.drawing.mirrored then -facing else facing
-			local feet = CFrame.lookAt(position, position + Vector3.new(side, 0, 0))
+			local feet = carriedFeet(model, x, y, z, facing)
+				or CFrame.lookAt(position, position + Vector3.new(side, 0, 0))
 			for index, at in entry.placed do
 				table.insert(parts, entry.copy.parts[index])
 				table.insert(cframes, feet * at)

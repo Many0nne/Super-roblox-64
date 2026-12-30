@@ -15,9 +15,9 @@ export type Piece = {
 -- Dessin : place de chaque pièce montrée (hauteur, recul, angle en radians autour de l'axe latéral) ; absente, elle est cachée
 export type Pose = { [string]: { number } }
 
--- Piste : numéro du dessin de chaque image (60 par seconde) ; `mirrored` : images du début montrées en miroir (coup qui frappe d'abord
--- derrière lui)
-export type Track = { loop: boolean, frames: { number }, mirrored: number? }
+-- Piste : numéro du dessin de chaque image (60 par seconde) ; `mirrored` : images (de, à) montrées en miroir (coup qui frappe derrière
+-- lui) ; `hooks` : images (de, à) où sa proie pend ailleurs qu'à `hook`, et où (avance, hauteur, avant miroir)
+export type Track = { loop: boolean, frames: { number }, mirrored: { { number } }?, hooks: { { number } }? }
 
 -- Pièce qui ne se montre qu'entre deux charges d'un smash (ticks, fin exclue ; sans fin : jusqu'au bout)
 export type ChargeLevel = { part: string, fromTick: number, untilTick: number? }

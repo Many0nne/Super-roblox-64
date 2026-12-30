@@ -347,6 +347,37 @@ return function(T, Loader)
 			T.expect(s.gap("DodgeRoll", 12) > 20, "avant : ce n'est pas la roulade arrière")
 		end)
 
+		T.it(
+			"ne retourne pas une projection arrière quand le modèle fait demi-tour, un peu avant ou après elle",
+			function()
+				-- Cette méthode permet de jouer la projection d'un autre joueur dont le modèle se retourne au tick donné : où regarde le bassin.
+				local function looks(turnAt: number?): { number }
+					local s = scene()
+					s.place(0)
+					s.advance(30)
+					s.attributes.CombatMove = "1:ThrowBack"
+					local seen = {}
+					for tick = 1, 60 do
+						if tick == turnAt then
+							s.face(-1)
+						end
+						s.advance(1)
+						local root =
+							CFrame.Angles(0, if turnAt and tick >= turnAt then math.pi / 2 else -math.pi / 2, 0)
+						table.insert(seen, (root * s.pelvis()).LookVector.X)
+					end
+					return seen
+				end
+				local still = looks(nil)
+				T.expect(still[60] < -0.7, "il finit tourné vers sa cible")
+				for _, turnAt in { 43, 46, 51 } do
+					for tick, look in looks(turnAt) do
+						T.expectNear(look, still[tick], 0.02, "demi-tour au tick " .. turnAt .. ", image " .. tick)
+					end
+				end
+			end
+		)
+
 		T.it("fond deux petits coups enchaînés l'un dans l'autre", function()
 			local s = scene()
 			s.place(0)

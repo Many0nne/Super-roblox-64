@@ -10,7 +10,7 @@ import chud_states as states
 from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, RIG, SPIN_AT, STANCE, but, engine_setting, game_stats, spun, swapped
 
 
-STARTUP, ACTIVE, RECOVERY = 15, 3, 30
+STARTUP, ACTIVE, RECOVERY = (attacks.MOVES["SmashForward"][key] for key in ("startup", "active", "recovery"))
 SMASH_FRAMES = STARTUP + ACTIVE + RECOVERY
 RUN_SPEED = 24
 # Charge : tick où chaque étage de la pile apparaît
@@ -315,7 +315,8 @@ BROKE = {
     "rf_y": 0.03, "rf_z": 0.25, "rf_p": -172, "lf_y": 0.13, "lf_z": 0.25, "lf_p": -172,
     **place(ChipsB=(1.20, 0.80, -90), ChipsD=(1.42, 1.25, -90), ChipsFloor=(3.80, 0.0, 0)),
 }
-SMASH = [(STARTUP, HOIST), (ACTIVE + 15, SHOVE), (RECOVERY - 15, BROKE)]
+# La pile va aussi loin que les poings de la référence (issue #128) : tout le dessin plonge, puis recule d'un cran à la 4e image de frappe
+SMASH = [(STARTUP, HOIST), (3, attacks.moved(SHOVE, 2.9)), (ACTIVE - 3 + 13, attacks.moved(SHOVE, 1.4)), (RECOVERY - 13, attacks.moved(BROKE, 0.7))]
 
 TRACKS = {
     "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "JumpBack": JUMP_BACK, "AirJump": AIR_JUMP, "AirJumpBack": AIR_JUMP_BACK, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,

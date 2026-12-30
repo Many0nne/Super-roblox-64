@@ -179,7 +179,7 @@ for name in WANTED:
         for ticks in passes:
             poses = [attacks.at_charge(pose, ticks) if move else pose for _, pose in starts]
             for (start, _), end, sprite in zip(starts, [at for at, _ in starts[1:]] + [length], FRAME.sprites(poses)):
-                if start < attacks.MIRRORED.get(name, 0):
+                if states.is_mirrored(name, start):
                     # En miroir autour de ses pieds
                     shift = round((FRAME.width - 2 * FRAME.root_x) * SCALE)
                     sprite = np.roll(sprite[:, ::-1], -shift, axis=1)

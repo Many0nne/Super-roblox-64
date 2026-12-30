@@ -40,8 +40,17 @@ local function feetOf(model: Model): (number?, number, number)
 	return root.Position.X, root.Position.Y - rootHeight, if root.CFrame.LookVector.X < 0 then -1 else 1
 end
 
+-- Où chaque personnage dessiné tient son hameçon en ce moment, dans son repère (avance, hauteur)
+local hooks: { [Model]: { number } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de dire où un personnage dessiné tient son hameçon lorsque son dessin change.
+function HookedPrey.setHook(model: Model, forward: number, height: number)
+	hooks[model] = { forward, height }
+end
+
 -- Cette méthode permet de trouver l'hameçon qui tient un combattant lorsqu'il est saisi : sa place devant les pieds de la proie
 -- (avance, hauteur). Nil s'il n'est pas tenu, ou par quelqu'un sans hameçon (ou pas encore dessiné).
+-- Au-delà de son teneur, il l'a fait passer de l'autre côté (`isBeyond`).
 function HookedPrey.hookOf(model: Model): (number?, number)
 	if grabKind(model) ~= DefenseConfig.KIND_HELD then
 		return nil, 0
@@ -56,7 +65,7 @@ function HookedPrey.hookOf(model: Model): (number?, number)
 			local holderX, holderY, holderFacing = feetOf(holder)
 			local gap = if holderX then (x - holderX) * holderFacing else math.huge
 			if gap > 0 and gap < DrawnConfig.HOOK_REACH then
-				local hook = Drawings[id].hook
+				local hook = hooks[holder] or Drawings[id].hook
 				local hookX = (holderX :: number) + hook[1] * holderFacing
 				return (hookX - x) * facing, holderY + hook[2] - y
 			end
@@ -65,10 +74,24 @@ function HookedPrey.hookOf(model: Model): (number?, number)
 	return nil, 0
 end
 
+-- Cette méthode permet de savoir si une proie est passée de l'autre côté de son teneur lorsqu'il la fait tourner : elle lui fait encore face.
+-- `forward` : avance de l'hameçon devant elle ; son teneur est à la distance du maintien.
+function HookedPrey.isBeyond(forward: number): boolean
+	return forward > DrawnConfig.HOOK_BEYOND
+end
+
+-- Cette méthode permet de pendre un corps à l'hameçon lorsqu'on le pose, retourné s'il est passé derrière son teneur.
+function HookedPrey.hang(forward: number, height: number, lean: number): CFrame
+	if HookedPrey.isBeyond(forward) then
+		return CFrame.new(0, 0, -forward) * CFrame.Angles(0, math.pi, 0) * Placement.hang(0, height, lean)
+	end
+	return Placement.hang(forward, height, lean)
+end
+
 -- Cette méthode permet de donner le mouvement du bassin d'un corps articulé lorsqu'il pend à un hameçon ; nil sinon.
 function HookedPrey.rootOf(model: Model): CFrame?
 	local forward, height = HookedPrey.hookOf(model)
-	return if forward then Placement.hang(forward, height, DrawnConfig.HOOK_LEAN) else nil
+	return if forward then HookedPrey.hang(forward, height, DrawnConfig.HOOK_LEAN) else nil
 end
 
 -- Cette méthode permet de relever les soudures d'un corps d'une pièce lorsqu'on le voit pour la première fois ; aucune pour un
@@ -102,7 +125,7 @@ function HookedPrey.start()
 			if forward then
 				-- Le mouvement se donne autour des hanches, les soudures partent du centre du corps
 				local pivot = CFrame.new(0, -rootHeight, 0) * hips
-				local hang = Placement.hang(forward, height, DrawnConfig.HOOK_LEAN_RIGID)
+				local hang = HookedPrey.hang(forward, height, DrawnConfig.HOOK_LEAN_RIGID)
 				for _, entry in body.welds do
 					entry.weld.C0 = pivot * hang * pivot:Inverse() * entry.rest
 				end

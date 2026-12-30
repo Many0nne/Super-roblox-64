@@ -6,6 +6,7 @@ return function(T, Loader)
 	local Choice = loader:require("src/shared/Drawn/Choice")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Downed = loader:require("src/shared/Combat/Downed")
+	local Moves = loader:require("src/shared/Combat/Moves")
 	local Drawings = loader:require("src/shared/Drawings")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local LedgeConfig = loader:require("src/shared/LedgeConfig")
@@ -65,6 +66,29 @@ return function(T, Loader)
 			local other = view(States.Attack, { moveId = "LedgeAttack", moveTick = 5 })
 			T.expectEqual(Choice.next(memory, other, SET, CHUD.movement).mirrored, false, "les autres coups, jamais")
 		end)
+
+		T.it(
+			"fait tourner sa proie là où elle frappe : en miroir derrière lui, l'hameçon dans la zone (#128)",
+			function()
+				local move = CHUD.moves.ThrowBack
+				local memory = Choice.newMemory()
+				for tick = 1, Moves.duration(move) - 1 do
+					local seen = view(States.Throw, { moveId = move.id, moveTick = tick })
+					local shown = Choice.next(memory, seen, SET, CHUD.movement)
+					expectShown(shown, "ThrowBack", tick)
+					local index = Moves.activeHitboxes(move, tick)[1]
+					local forward, height = Choice.hookOf(SET, shown)
+					if index then
+						local zone = move.hitboxes[index]
+						T.expectEqual(shown.mirrored, zone.x < 0, "côté au tick " .. tick)
+						local gap = math.sqrt((forward - zone.x) ^ 2 + (height - zone.y) ^ 2)
+						T.expect(gap < zone.radius + 0.6, string.format("tick %d : à %.1f stud", tick, gap))
+					elseif tick < 18 or tick > move.startup then
+						T.expectEqual(forward, SET.hook[1], "au point habituel")
+					end
+				end
+			end
+		)
 
 		T.it("avance d'une image par tick, boucle, et tient la dernière image d'une piste finie", function()
 			local memory = Choice.newMemory()

@@ -151,9 +151,12 @@ for name in anims.TRACKS:
             poses.append(pose)
         frames.append(poses.index(pose) + 1)
     tracks[name] = {"loop": anims.LOOPS[name], "frames": frames}
-    if name in attacks.MIRRORED:
-        # Dernier tick où le jeu montre la piste en miroir : le coup frappe d'abord derrière lui
-        tracks[name]["mirrored"] = attacks.MIRRORED[name]
+    if name in states.MIRRORED:
+        # Images (de, à) que le jeu montre en miroir : le coup frappe derrière lui
+        tracks[name]["mirrored"] = [list(span) for span in states.MIRRORED[name]]
+    if name in states.HOOKS:
+        # Images (de, à) où sa prise pend ailleurs qu'au point habituel, et où
+        tracks[name]["hooks"] = [[first, last, round(y, 3), round(z, 3)] for first, last, y, z in states.HOOKS[name]]
 assert worst < 1e-4, worst
 
 with open(os.path.join(ASSETS, "rig.json"), encoding="utf-8") as file:

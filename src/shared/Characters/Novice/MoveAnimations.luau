@@ -1174,22 +1174,19 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			},
 			{
 				at = 19,
-				pose = with(
-					RAM,
-					{
-						px = 0.9,
-						py = 0.2,
-						hip = 16,
-						lean = 38,
-						look = 0,
-						la = -242,
-						ra = -244,
-						lh = 0.05,
-						rh = 0.12,
-						lf = 0.7,
-						rf = 0.1,
-					}
-				),
+				pose = with(RAM, {
+					px = 0.9,
+					py = 0.2,
+					hip = 16,
+					lean = 38,
+					look = 0,
+					la = -242,
+					ra = -244,
+					lh = 0.05,
+					rh = 0.12,
+					lf = 0.7,
+					rf = 0.1,
+				}),
 				ease = "in",
 			},
 			-- Il retombe tassé sur ses jambes et y reste, plié en deux : l'ouverture se voit

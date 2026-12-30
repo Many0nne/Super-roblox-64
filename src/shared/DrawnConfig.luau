@@ -39,4 +39,8 @@ return {
 	HOOK_LEAN_RIGID = 50,
 	-- Écart au plus entre un combattant tenu et celui qui le tient
 	HOOK_REACH = 5,
+	-- Avance de l'hameçon devant sa proie (studs) à partir de laquelle il l'a fait passer derrière lui : elle est à 2 studs de son teneur
+	HOOK_BEYOND = 2,
+	-- Où un personnage dessiné pend à l'hameçon quand il est pris, dans son repère (tools/blender/chud_states.py, HOOKED_AT et le bout de fil)
+	HOOK_USUAL = { 0.26, 2.92 },
 }

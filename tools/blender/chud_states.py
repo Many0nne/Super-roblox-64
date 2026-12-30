@@ -3,7 +3,8 @@
 # l'état du moteur (`Fighter.States`) ou de l'emplacement du kit ; `LEADS` donne celles qui se jouent à l'entrée d'un état.
 import math
 
-from chud_attacks import MOVES, RIGHT, strike
+import chud_attacks as attacks
+from chud_attacks import MOVES, RIGHT, moved, strike
 from chud_front import EMBER, LIPS
 from chud_props import BENT_TIP, FUSE, TAUT, TIP
 from chud_rig import FALLING, FEET, STANCE, but, fist, grip, hands, show, spun
@@ -83,7 +84,7 @@ ANGLER = {**FEET, "pf": -0.16, "pz": 1.24, "plean": 0, "clean": 8, "hnod": 4, "r
 CAST_WIND = fishing(hands(but(ANGLER, plean=-10, clean=-14, hnod=2), ra=(-0.52, 3.00), la=(-0.36, 2.84)), "Rod", "LineHang", 142, 0)
 CAST_HIT = fishing(hands(but(ANGLER, pf=0.06, plean=14, clean=24, hnod=-6, rf_p=-20), ra=(0.90, 2.16), la=(0.74, 2.02)), "Rod", "LineCast", 60)
 CAST_MISS = fishing(hands(but(ANGLER, clean=26, hnod=26), ra=(0.92, 1.66), la=(0.78, 1.58)), "Rod", "LineHang", 16)
-CAST = strike("Grab", CAST_WIND, CAST_HIT, 12, (16, CAST_MISS))
+CAST = strike("Grab", CAST_WIND, moved(CAST_HIT, 0.9), 3, (6, moved(CAST_MISS, 0.3)))
 
 
 # Où l'hameçon tient la proie, dans le repère du teneur : le moteur la place à 2 studs devant lui
@@ -115,10 +116,37 @@ HOLD = [(12, reeling(4)), (10, reeling(18, 0.10, 0.12)), (12, reeling(32, 0.24, 
 # Coup sec de moulinet : il donne du mou, puis tire d'un coup
 PUMMEL = [(4, reeling(-8)), (5, reeling(38, 0.26, 0.38)), (6, reeling(14, 0.04, 0.06))]
 THROW_WIND = taut(hands(but(ANGLER, pf=-0.44, pz=0.94, plean=-22, clean=-34, hnod=-16, rf_f=-0.80, lf_f=0.36, lf_p=18), ra=(0.30, 2.40), la=(0.16, 2.26)))
-THROW_FORWARD = strike("ThrowForward", THROW_WIND, fishing(hands(but(ANGLER, pf=0.34, pz=1.02, plean=28, clean=42, hnod=0, rf_f=-0.76, rf_p=-36, lf_f=1.02), ra=(1.62, 2.12), la=(1.46, 2.02)), "Rod", "LineFly", 14), 8, (10, CAST_MISS))
+THROW_FORWARD = strike("ThrowForward", THROW_WIND, fishing(hands(but(ANGLER, pf=0.34, pz=1.02, plean=28, clean=42, hnod=0, rf_f=-0.76, rf_p=-36, lf_f=1.02), ra=(1.62, 2.12), la=(1.46, 2.02)), "Rod", "LineFly", 14), 6, (7, CAST_MISS))
 BACK_WIND = taut(hands(but(ANGLER, pf=-0.52, pz=0.72, plean=-10, clean=-14, hnod=2, h_in=0.10, rf_f=-0.74, lf_f=0.26, lf_p=8), ra=(0.58, 1.82), la=(0.44, 1.70)))
-BACK_HIT = fishing(hands(but(ANGLER, pf=-0.10, pz=1.24, plean=-18, clean=-28, hnod=-20, rf_f=-0.54, lf_y=0.62, lf_z=0.70, lf_p=28), ra=(-1.40, 2.86), la=(-1.28, 2.98), back=("ra", "la")), "Rod", "LineFly", 152, 150)
-THROW_BACK = strike("ThrowBack", BACK_WIND, BACK_HIT, 10, (10, but(STANCE, pz=1.22, pf=-0.18, plean=4, clean=14, hnod=10, ra_sw=-20, ra_el=30, la_sw=30, la_el=30, rf_f=-0.52, lf_f=0.40)))
+# Il fait tournoyer sa prise au bout du fil, devant puis dans son dos (images de MIRRORED, lues en miroir), renversé pour tenir son poids,
+# et la lance derrière lui. Corps, canne et fil existants : le tour se lit d'un côté à l'autre, comme sur un vieil écran
+FLY_END = (1.60, 0.70)
+REINED = hands(but(ANGLER, pf=-0.44, pz=0.94, plean=-22, clean=-34, hnod=-16, rf_f=-0.80, lf_f=0.36, lf_p=18), ra=(0.30, 2.40), la=(0.16, 2.26))
+
+
+# Cette méthode permet de tenir la prise au bout du fil, canne basculée de `turn` degrés : le dessin, et où l'hameçon la tient.
+def swung(turn):
+    y, z = fist(REINED, RIGHT)
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    end = (y + TIP[0] * c - TIP[1] * s + FLY_END[0], z + TIP[0] * s + TIP[1] * c + FLY_END[1])
+    return fishing(REINED, "Rod", "LineFly", turn), end
+
+
+LOW_SWING, WIDE_SWING, HIGH_SWING = swung(-14), swung(6), swung(58)
+RELEASED = THROW_FORWARD[1][1]
+THROW_BACK = [
+    (10, BACK_WIND), (7, reeling(20, 0.02, 0.12)), (4, LOW_SWING[0]), (7, WIDE_SWING[0]), (7, WIDE_SWING[0]), (6, WIDE_SWING[0]), (4, HIGH_SWING[0]),
+    # Lâchée, il lui fait face : le même lancer que devant
+    (1 + 9, RELEASED), (11, but(STANCE, pz=1.22, pf=-0.18, plean=4, clean=14, hnod=10, ra_sw=-20, ra_el=30, la_sw=30, la_el=30, rf_f=-0.52, lf_f=0.40)),
+]
+# Images (de, à, à partir de 1) lues en miroir, et place de l'hameçon quand il ne tient pas sa proie à l'endroit habituel
+MIRRORED = attacks.MIRRORED | {"ThrowBack": ((18, 21), (29, 35), (42, 45))}
+HOOKS = {"ThrowBack": ((18, 21, *LOW_SWING[1]), (22, 41, *WIDE_SWING[1]), (42, 45, *HIGH_SWING[1]))}
+
+
+# Cette méthode permet de savoir si le jeu montre une piste en miroir à l'image `frame` (à partir de 0).
+def is_mirrored(name, frame):
+    return any(first <= frame + 1 <= last for first, last in MIRRORED.get(name, ()))
 
 # Pris à l'hameçon : pendu par le devant du t-shirt, la tête trop lourde part en arrière, loin du teneur ; membres morts. Il se
 # balance autour de l'hameçon, qui ne bouge pas
@@ -272,7 +300,7 @@ OFF_GROUND = ("SpecialUp", "Helpless", "Held", "AirDodge", "Tumble", "LedgeCatch
 LEADS = {"LedgeHang": {"*": "LedgeCatch"}}
 DRAWINGS = {
     "SpecialNeutral": (3, 4), "SpecialUp": (3, 4), "Helpless": (4, 8), "CounterStance": (3, 4), "CounterHit": (3, 4),
-    "Grab": (3, 4), "Hold": (4, 8), "Pummel": (3, 4), "ThrowForward": (3, 4), "ThrowBack": (3, 4), "Held": (4, 8), "GrabRelease": (2, 3),
+    "Grab": (3, 4), "Hold": (4, 8), "Pummel": (3, 4), "ThrowForward": (3, 4), "ThrowBack": (6, 9), "Held": (4, 8), "GrabRelease": (2, 3),
     "Shield": (1, 3), "ShieldStun": (1, 3), "ShieldDrop": (1, 3), "ShieldBreak": (4, 8), "Roll": (8, 10), "AirDodge": (3, 4), "DodgeLand": (1, 3),
     "HitLight": (3, 4), "HitHeavy": (3, 4), "Tumble": (4, 8), "Stunned": (4, 8), "AttackLand": (2, 3),
     "LedgeCatch": (1, 1), "LedgeHang": (4, 8), "LedgeClimb": (3, 5), "LedgeRoll": (8, 12), "LedgeJump": (1, 3),
