@@ -19,6 +19,106 @@ return function(T, Loader)
 		attacker.send("hit", target.model, 1)
 	end
 
+	T.describe("Atterrissage d'une attaque aérienne : serveur", function()
+		T.it("annonce la récupération due et refuse ce qui la suit trop tôt", function()
+			local server, a = duel()
+			a.send("start", "AirDown", 1)
+			server.wait(14)
+			a.send("end", 14)
+			T.expect(string.find(a.model.attributes.CombatLanding, "^%d+:14$") ~= nil, "annoncée")
+			T.expectEqual(a.model.attributes.CombatMove, "")
+			server.wait(5)
+			a.send("start", "GroundNeutral", 1)
+			T.expectEqual(a.model.attributes.CombatMove, "", "refusé pendant la récupération")
+			server.wait(9)
+			a.send("start", "GroundNeutral", 1)
+			T.expect(string.find(a.model.attributes.CombatMove, ":GroundNeutral$") ~= nil, "accepté ensuite")
+		end)
+
+		T.it("laisse agir aussitôt après un atterrissage ordinaire, bouclier compris", function()
+			local server, a = duel()
+			a.send("start", "AirDown", 1)
+			server.wait(3)
+			a.send("end", 0)
+			T.expectEqual(a.model.attributes.CombatLanding, nil, "rien à montrer")
+			server.wait(1)
+			a.send("shield", "up")
+			T.expect(string.find(a.model.attributes.CombatShield or "", "up") ~= nil, "bouclier levé")
+			a.send("start", "GroundNeutral", 1)
+			T.expect(string.find(a.model.attributes.CombatMove, ":GroundNeutral$") ~= nil, "coup accepté")
+		end)
+
+		T.it("tient pour occupé jusqu'à la fin de la récupération, ni plus ni moins", function()
+			local server, a = duel()
+			-- Cette méthode permet de demander ce qui occupe ce joueur.
+			local function occupation()
+				return server.service.occupation("A", a)
+			end
+			a.send("start", "AirUp", 1)
+			server.wait(6)
+			a.send("end", 40, 6)
+			server.wait(30)
+			T.expectEqual(occupation(), "coup en cours", "plus longue que le coup")
+			server.wait(11)
+			T.expectEqual(occupation(), nil)
+			a.send("start", "AirUp", 1)
+			server.wait(2)
+			a.send("end", 0, 2)
+			server.wait(1)
+			T.expectEqual(occupation(), nil, "atterrissage ordinaire : libre aussitôt")
+		end)
+
+		T.it("ne refuse pas la suite parce que l'annonce de l'atterrissage a pris du retard", function()
+			local server, a = duel()
+			a.send("start", "AirDown", 1)
+			server.wait(24)
+			a.send("end", 14, 14)
+			server.wait(5)
+			a.send("shield", "up")
+			T.expect(string.find(a.model.attributes.CombatShield or "", "up") ~= nil, "levé au tick 29")
+		end)
+
+		T.it("accepte la suite dès que le bord a écourté la récupération", function()
+			local server, a = duel()
+			a.send("start", "AirDown", 1)
+			server.wait(14)
+			a.send("end", 14)
+			server.wait(2)
+			a.send("recovered")
+			T.expect(string.find(a.model.attributes.CombatLanding, "^%d+:0$") ~= nil, "les autres la voient finir")
+			server.wait(1)
+			a.send("start", "GroundNeutral", 1)
+			T.expect(string.find(a.model.attributes.CombatMove, ":GroundNeutral$") ~= nil, "coup accepté")
+			-- Sans coup aérien posé, l'annonce ne fait rien
+			local before = a.model.attributes.CombatLanding
+			a.send("recovered")
+			T.expectEqual(a.model.attributes.CombatLanding, before)
+		end)
+
+		T.it("n'accorde rien à un client qui annonce des atterrissages impossibles", function()
+			local server, a, b = duel()
+			-- Fini puis porté : un coup posé ne touche plus
+			a.send("start", "AirForward", 1)
+			server.wait(8)
+			a.send("end", 0)
+			a.send("hit", b.model, 1)
+			T.expectEqual(b.launches, 0)
+			-- Coup aérien répété à chaque tick, annoncé fini aussitôt : pas plus de coups que la durée réelle n'en permet
+			server.wait(60)
+			local ticks = 120
+			for _ = 1, ticks do
+				a.send("start", "AirForward", 1)
+				a.send("hit", b.model, 1)
+				a.send("end", 0, 1)
+				a.send("recovered")
+				server.wait(1)
+			end
+			-- 9 ticks : l'écart minimal accordé après une Fauchée avant l'issue #96
+			local interval = 9 - server.CombatConfig.START_TOLERANCE_TICKS
+			T.expect(b.launches <= ticks / interval, b.launches .. " coups en " .. ticks .. " ticks")
+		end)
+	end)
+
 	T.describe("Contre : serveur", function()
 		T.it(
 			"encaisse un coup dans la fenêtre : ni dégâts, ni éjection, ni bouclier, et arme la riposte",

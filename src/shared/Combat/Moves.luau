@@ -265,14 +265,22 @@ function Moves.canUpgrade(fromSlot: string, toSlot: string): boolean
 	return fromSlot == Slots.GroundNeutral and Moves.CHARGEABLE[toSlot] == true
 end
 
+-- Cette méthode permet de donner la récupération (ticks) que coûte un atterrissage au tick `tick` d'un coup
+-- lorsqu'il l'interrompt : celle du coup pendant sa fenêtre (toujours, s'il n'en a pas), rien en dehors.
+function Moves.landingLagAt(move: Move, tick: number): number
+	local window = move.landingWindow
+	if window and (tick < window.from or tick > window.to) then
+		return 0
+	end
+	return move.landingLag or 0
+end
+
 -- Cette méthode permet de donner le temps minimal (ticks) avant le coup suivant lorsque le serveur valide un
--- enchaînement : la durée du coup au sol (charge comprise, `charge` ticks) ; en l'air, l'atterrissage peut
--- l'écourter jusqu'à sa récupération au sol.
+-- enchaînement : la durée du coup (charge comprise, `charge` ticks). Un coup aérien que l'atterrissage écourte est
+-- jugé sur sa fin annoncée (HitValidation.landingEnd).
 function Moves.minimumInterval(move: Move, charge: number?): number
 	local duration = Moves.duration(move, charge)
-	if move.air then
-		return math.min(duration, move.landingLag or 0)
-	elseif move.anywhere and move.landingLag then
+	if move.anywhere and move.landingLag then
 		-- Spécial arrêté par l'atterrissage (spécial haut sur une plateforme) : sa récupération au sol
 		return math.min(duration, move.landingLag)
 	end
@@ -718,6 +726,15 @@ function Moves.validate(moves: Types.MoveSet): { string }
 		end
 		if move.air and (move.landingLag or 0) < 0 then
 			table.insert(problems, name .. " : récupération d'atterrissage négative")
+		end
+		local window = move.landingWindow
+		if (move.air and (move.landingLag or 0) > 0) ~= (window ~= nil) then
+			table.insert(
+				problems,
+				name .. " : fenêtre d'atterrissage absente ou inutile (coups aériens qui récupèrent)"
+			)
+		elseif window and (window.from < 1 or window.to < window.from or window.to > Moves.duration(move)) then
+			table.insert(problems, name .. " : fenêtre d'atterrissage hors du coup")
 		end
 		validateShape(problems, name, key, move)
 		validateSpecial(problems, name, move)

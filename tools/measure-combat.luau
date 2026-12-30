@@ -110,7 +110,9 @@ for _, slot in strikeSlots do
 			move.recovery,
 			Moves.duration(move),
 			Moves.duration(move) * DT,
-			if move.air then tostring(move.landingLag or 0) else "sans objet",
+			if move.air
+				then string.format("%d (%d à %d)", move.landingLag, move.landingWindow.from, move.landingWindow.to)
+				else "sans objet",
 			(move.hit :: any).damage,
 			(move.hit :: any).angle
 		)

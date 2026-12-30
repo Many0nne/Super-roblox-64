@@ -419,6 +419,35 @@ return function(T, Loader)
 			T.expect(s.gap("AirForward", 8) < 0.5, "coup aérien : " .. s.gap("AirForward", 8))
 		end)
 
+		T.it("montre la récupération annoncée d'un coup aérien, une fois posé, et rien sans annonce", function()
+			local s = scene()
+			s.place(4)
+			s.advance(5)
+			s.attributes.CombatMove = "1:AirForward"
+			s.advance(6)
+			s.place(0)
+			s.attributes.CombatMove = ""
+			s.advance(6)
+			T.expect(s.rest() < 0.5, "atterrissage ordinaire : " .. s.rest())
+			s.place(4)
+			s.attributes.CombatMove = "2:AirForward"
+			s.advance(8)
+			s.attributes.CombatLanding = "3:20"
+			s.attributes.CombatMove = ""
+			s.advance(4)
+			s.place(0)
+			s.advance(4)
+			T.expect(s.rest() > 5, "récupération montrée : " .. s.rest())
+			s.advance(24)
+			T.expect(s.rest() < 0.5, "finie : " .. s.rest())
+			s.attributes.CombatLanding = "4:20"
+			s.advance(4)
+			T.expect(s.rest() > 5, "récupération montrée : " .. s.rest())
+			s.attributes.CombatLanding = "5:0"
+			s.advance(6)
+			T.expect(s.rest() < 0.5, "écourtée au bord : " .. s.rest())
+		end)
+
 		T.it(
 			"montre une esquive lancée au ras du sol, sa réception, et rien après une esquive finie en l'air",
 			function()

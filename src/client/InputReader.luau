@@ -27,6 +27,7 @@ local pressed = {
 	attack = false,
 	grab = false,
 	special = false,
+	shield = false,
 	tapX = 0,
 	tapUp = false,
 	tapDown = false,
@@ -111,7 +112,7 @@ end
 -- la réapparition ne doit pas faire sauter le personnage dès qu'il apparaît.
 function InputReader.clear()
 	pressed.jump, pressed.down, pressed.attack, pressed.grab = false, false, false, false
-	pressed.special = false
+	pressed.special, pressed.shield = false, false
 	pressed.tapX, pressed.tapUp, pressed.tapDown = 0, false, false
 end
 
@@ -133,7 +134,7 @@ local function noteTap(keyCode: Enum.KeyCode, keyboard: boolean)
 	end
 end
 
--- Cette méthode permet de retenir les appuis sur saut, bas, attaque, saisie et les impulsions de direction lorsque
+-- Cette méthode permet de retenir les appuis sur saut, bas, attaque, saisie, bouclier et les impulsions de direction lorsque
 -- le client démarre, pour les servir au prochain tick de simulation même s'ils sont très courts ; les appuis pris
 -- par l'interface (chat) sont ignorés.
 function InputReader.start()
@@ -155,6 +156,8 @@ function InputReader.start()
 			pressed.grab = true
 		elseif contains(KEYBOARD_KEYS.special, keyCode) or contains(GAMEPAD_BUTTONS.special, keyCode) then
 			pressed.special = true
+		elseif contains(KEYBOARD_KEYS.shield, keyCode) or contains(GAMEPAD_BUTTONS.shield, keyCode) then
+			pressed.shield = true
 		end
 	end)
 end
@@ -164,7 +167,7 @@ end
 function InputReader.read(): Input
 	local jumpPressed, downPressed, attackPressed, grabPressed =
 		pressed.jump, pressed.down, pressed.attack, pressed.grab
-	local specialPressed = pressed.special
+	local specialPressed, shieldTapped = pressed.special, pressed.shield
 	local tapX, tapUp, tapDown = pressed.tapX, pressed.tapUp, pressed.tapDown
 	InputReader.clear()
 	readCount += 1
@@ -243,6 +246,7 @@ function InputReader.read(): Input
 		special = anyKeyDown(KEYBOARD_KEYS.special) or anyButtonDown(GAMEPAD_BUTTONS.special),
 		specialPressed = specialPressed,
 		shield = anyKeyDown(KEYBOARD_KEYS.shield) or anyButtonDown(GAMEPAD_BUTTONS.shield),
+		shieldTapped = shieldTapped,
 		grab = anyKeyDown(KEYBOARD_KEYS.grab) or anyButtonDown(GAMEPAD_BUTTONS.grab),
 		grabPressed = grabPressed,
 		tapX = tapX,

@@ -216,6 +216,7 @@ local function signalsOf(entry: Shown, height: number, rise: number): Remote.Sig
 		helpless = model:GetAttribute(CombatConfig.HELPLESS_ATTRIBUTE),
 		freeze = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
 		rebound = model:GetAttribute(CombatConfig.REBOUND_ATTRIBUTE),
+		landing = model:GetAttribute(CombatConfig.LANDING_ATTRIBUTE),
 		base = if movement then movement.state else nil,
 		via = if movement then movement.via else nil,
 		backwards = movement ~= nil and movement.backwards,

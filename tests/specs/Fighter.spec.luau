@@ -371,9 +371,12 @@ return function(T, Loader)
 			end)
 			state = Fighter.step(state, input({ attack = true, down = true }), NOVICE, STAGE)
 			T.expectEqual(state.moveId, Slots.AirDown)
+			-- Déjà à la frappe quand il touche le sol (les autres moments : AerialLanding.spec)
+			state.moveTick = move.startup
+			state.body.y = 0.1
 			state = runUntil(state, NEUTRAL, function(s)
 				return s.body.grounded
-			end, Moves.duration(move) - 1)
+			end, move.active)
 			T.expectEqual(state.moveId, nil, "coup interrompu")
 			T.expectEqual(state.landingLag, move.landingLag)
 			local lagTicks = 0

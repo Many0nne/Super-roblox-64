@@ -135,8 +135,9 @@ se retouche sans rien republier.
   l'`Animator` réplique : la piste dit l'état de déplacement (`Remote.movementTracks`), donc **le jeu d'animations du
   personnage doit donner un asset distinct à chaque état**. Le reste vient des attributs du serveur (`docs/combat.md`, « Réseau »).
   **Mannequin :** sans `Animator`, repos, chute et réception se lisent à ses pieds.
-- **Déduit, pas annoncé :** figement d'un coup bloqué (d'après la réserve perdue), récupération d'un coup aérien ou d'une esquive
-  qui touche le sol, baisse du bouclier, libération d'une prise. Un déplacement libre y met fin.
+- **Déduit, pas annoncé :** figement d'un coup bloqué (d'après la réserve perdue), récupération d'une esquive qui touche le sol,
+  baisse du bouclier, libération d'une prise. Un déplacement libre y met fin. La récupération d'un coup aérien, elle, est
+  annoncée (`CombatLanding`) : elle dépend du tick exact et de l'appui sur le bouclier.
 - **Plans :** deux Chud au même endroit mêleraient leurs couches. Le joueur local est devant, les autres 0,6 stud plus loin chacun.
 - **Ombre :** un disque sur le bloc sous lui, plus petit et plus pâle avec la hauteur, absent au-delà de 20 studs et dans le vide.
 
