@@ -70,10 +70,24 @@ function Projectile.rect(p: State, margin: number?): Rect
 	}
 end
 
--- Cette méthode permet de savoir si deux rectangles du plan se recouvrent lorsqu'un objet rencontre un bloc ou un
--- combattant.
-local function overlaps(a: Rect, b: Rect): boolean
+-- Cette méthode permet de savoir si deux rectangles du plan se recouvrent lorsqu'un objet rencontre un bloc, un
+-- combattant ou un autre objet.
+function Projectile.overlaps(a: Rect, b: Rect): boolean
 	return a.left < b.right and a.right > b.left and a.bottom < b.top and a.top > b.bottom
+end
+local overlaps = Projectile.overlaps
+
+-- Cette méthode permet de retrouver un objet annulé par le serveur lorsqu'un client le retire : parmi ceux de ce coup, celui
+-- dont l'âge est le plus proche (plusieurs fusées peuvent voler). Retourne son rang, ou nil.
+function Projectile.nearestAge(objects: { { p: State, slot: string } }, slot: string, age: number): number?
+	local best, gap = nil, math.huge
+	for index, entry in objects do
+		local distance = math.abs(entry.p.age - age)
+		if entry.slot == slot and distance < gap then
+			best, gap = index, distance
+		end
+	end
+	return best
 end
 
 -- Cette méthode permet de savoir si un objet finit au contact d'un combattant (boîte `rect`) lorsqu'il est en jeu :

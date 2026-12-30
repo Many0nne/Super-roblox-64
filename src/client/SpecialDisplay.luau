@@ -40,7 +40,7 @@ local COIL_NAME = "GravityCoil"
 
 -- Ce qu'un autre combattant fait, d'après les dernières annonces lues : valeur brute du coup en cours, emplacement
 -- annoncé, heure locale de réception ; objets en attente de départ (heure locale, emplacement) et en jeu (avec leur
--- emplacement), dernière explosion lue.
+-- emplacement), dernière explosion et dernière annulation lues.
 type Remote = {
 	stamp: unknown,
 	slot: string?,
@@ -48,6 +48,7 @@ type Remote = {
 	pending: { { at: number, slot: string } },
 	flying: { { p: Projectile.State, slot: string } },
 	blastStamp: unknown,
+	cancelStamp: unknown,
 }
 
 -- Taille et couleur d'un objet lancé, données par le kit
@@ -391,7 +392,7 @@ end
 local function readRemote(model: Model, character: CharacterTypes.Character, folder: Folder, now: number): Remote
 	local remote = remotes[model]
 	if not remote then
-		remote = { stamp = nil, slot = nil, at = now, pending = {}, flying = {}, blastStamp = nil }
+		remote = { stamp = nil, slot = nil, at = now, pending = {}, flying = {}, blastStamp = nil, cancelStamp = nil }
 		remotes[model] = remote
 	end
 	local value = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
@@ -421,6 +422,18 @@ local function readRemote(model: Model, character: CharacterTypes.Character, fol
 				removeOldest(remote.pending, slot)
 			end
 			startBurst(folder, x, y, move.projectile.explosion, now)
+		end
+	end
+	local cancel = model:GetAttribute(SpecialConfig.CANCEL_ATTRIBUTE)
+	if cancel ~= remote.cancelStamp then
+		remote.cancelStamp = cancel
+		-- Annulé par une attaque (issue #97) : il disparaît sans explosion, l'éclat vient de Client.EffectsController
+		local slot, age = string.match(tostring(cancel), "^%d+:([^:]+):(%d+)$")
+		local index = if slot then Projectile.nearestAge(remote.flying, slot, tonumber(age) :: number) else nil
+		if index then
+			table.remove(remote.flying, index)
+		elseif slot then
+			removeOldest(remote.pending, slot)
 		end
 	end
 	return remote

@@ -143,6 +143,11 @@ type Rig = {
 	-- Vrai à l'image où la prise annoncée prend fin (autrement que par une projection de son auteur)
 	grabEnded: boolean,
 	helplessStart: number?,
+	-- Recul annoncé (issue #97) : heure de réception, pause et durée (ticks)
+	reboundStamp: unknown,
+	reboundStart: number,
+	reboundLag: number,
+	reboundTicks: number,
 	-- Récupération déduite de la fin d'une annonce (réception, bouclier baissé, prise lâchée) : état, début, durée (ticks)
 	after: { key: string, at: number, duration: number }?,
 	-- Geste montré à cette image : la cible tenue y lit le sien
@@ -222,6 +227,11 @@ local function rigOf(model: Model): Rig
 		grabStart = 0,
 		grabEnded = false,
 		helplessStart = nil,
+		-- Un recul annoncé avant que ce client voie le modèle ne se rejoue pas
+		reboundStamp = model:GetAttribute(CombatConfig.REBOUND_ATTRIBUTE),
+		reboundStart = 0,
+		reboundLag = 0,
+		reboundTicks = 0,
 		after = nil,
 		playing = nil,
 		victim = nil,
@@ -594,6 +604,29 @@ local function readMove(model: Model, rig: Rig, character: CharacterTypes.Charac
 	end
 end
 
+-- Cette méthode permet de donner le moment du recul d'un combattant distant dont l'attaque vient d'être annulée lorsqu'une image
+-- est rendue : la pause, puis la glisse. Nil une fois fini, tombé du bord, ou reparti sur un autre coup.
+local function reboundMoment(model: Model, rig: Rig, now: number): Gesture.Moment?
+	local stamp = model:GetAttribute(CombatConfig.REBOUND_ATTRIBUTE)
+	if stamp ~= rig.reboundStamp then
+		local lag, ticks = string.match(parse(stamp) or "", "^(%d+):(%d+)$")
+		rig.reboundStamp, rig.reboundStart = stamp, now
+		rig.reboundLag, rig.reboundTicks = tonumber(lag) or 0, tonumber(ticks) or 0
+	end
+	local tick = (now - rig.reboundStart) * MovementConfig.TICK_RATE + 1 - rig.reboundLag
+	local resumed = rig.move ~= nil and rig.moveStart > rig.reboundStart
+	if tick > rig.reboundTicks or resumed or rig.clearance > AIRBORNE_HEIGHT then
+		return nil
+	end
+	return {
+		key = Fighter.States.Rebound,
+		tick = math.max(tick, 1),
+		duration = rig.reboundTicks,
+		flags = {},
+		seq = rig.reboundStart,
+	}
+end
+
 -- Cette méthode permet de retenir la prise annoncée d'un combattant distant lorsqu'une image est rendue : ce qu'il était avant, et
 -- depuis quand.
 local function readGrab(model: Model, rig: Rig, now: number)
@@ -652,7 +685,7 @@ local function readEnds(model: Model, rig: Rig, hurt: boolean, now: number)
 end
 
 -- Cette méthode permet de choisir la pose d'un combattant distant et son poids lorsqu'une image est rendue,
--- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon rebord
+-- d'après les annonces du serveur : étourdissement en cours, sinon bouclier (cassé ou levé), sinon recul, sinon rebord
 -- (accroché, ou la façon de le quitter), sinon coup en cours (petit coup du maintien et esquive aérienne compris),
 -- sinon prise (il tient, il est tenu), sinon chute impuissante, minutés sur l'horloge locale.
 local function remotePose(
@@ -669,6 +702,7 @@ local function remotePose(
 	readGrab(model, rig, now)
 	local hurt = hurtMoment(model, rig, character, root, now)
 	local shield = shieldMoment(model, rig, character, now)
+	local rebound = reboundMoment(model, rig, now)
 	if character.animations then
 		readEnds(model, rig, hurt ~= nil, now)
 	end
@@ -685,6 +719,8 @@ local function remotePose(
 		return show(character, hurt)
 	elseif shield then
 		return show(character, shield)
+	elseif rebound then
+		return show(character, rebound)
 	end
 
 	-- L'attaque de remontée est annoncée pendant que la remontée se termine : elle l'emporte

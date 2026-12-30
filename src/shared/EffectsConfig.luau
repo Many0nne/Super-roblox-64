@@ -85,6 +85,7 @@ local EffectsConfig = {
 	MOTION_REMOTE = "MotionEffects",
 	ACTION_STRIKE = "strike",
 	ACTION_KNOCK_OUT = "knockOut",
+	ACTION_CLASH = "clash",
 	-- Effets de déplacement acceptés par joueur : débit moyen (par seconde), réserve, et écart toléré (studs) entre le
 	-- point annoncé et le combattant vu par le serveur
 	MOTION_RATE = 12,
@@ -98,6 +99,12 @@ local EffectsConfig = {
 	STRONG_STRENGTH = 0.5,
 	-- Hauteur de l'éclat d'un coup sans zone connue (projection, explosion), en part de la boîte touchée
 	STRIKE_DEFAULT_HEIGHT = 0.55,
+
+	-- Attaques qui se croisent (issue #97) : dégâts annulés pour lesquels l'éclat a la taille de sa recette, et ce que chaque
+	-- point lui retire en dessous ou lui ajoute au-dessus (valeurs de la référence)
+	CLASH_DAMAGE = 10,
+	CLASH_SCALE_BELOW = 0.05,
+	CLASH_SCALE_ABOVE = 0.15,
 
 	-- Réception : vitesses de chute (studs/s) qui donnent la force 0 et la force 1 (chute rapide)
 	LAND_MIN_SPEED = 20,
@@ -374,6 +381,54 @@ local EffectsConfig = {
 				spin = 500,
 				colors = GUARD,
 				neon = true,
+			},
+		},
+		-- Attaques qui se croisent : un éclat blanc sans direction, devant les combattants. Ni étoile colorée (coup porté) ni
+		-- cadre (coup bloqué)
+		Clash = {
+			{
+				count = 1,
+				size = { 1.1, 1.1 },
+				z = { 2.4, 2.4 },
+				angle = { 0, 0 },
+				speed = { 0, 0 },
+				duration = { 0.16, 0.16 },
+				colors = CORE,
+				neon = true,
+				facing = "diamond",
+				birth = 1,
+				hold = 0.35,
+			},
+			{
+				count = 8,
+				size = { 0.24, 0.24 },
+				stretch = { 2.6, 4.2 },
+				x = { 0.8, 0.8 },
+				z = { 2.2, 2.2 },
+				angle = { 0, 360 },
+				speed = { 14, 14 },
+				drag = 0.08,
+				duration = { 0.2, 0.26 },
+				colors = CORE,
+				neon = true,
+				even = true,
+				facing = "along",
+				thin = true,
+				birth = 1,
+				hold = 0.3,
+			},
+			{
+				count = 6,
+				size = { 0.16, 0.32 },
+				z = { 1, 2.4 },
+				angle = { 0, 360 },
+				speed = { 10, 20 },
+				gravity = 40,
+				duration = { 0.2, 0.34 },
+				spin = 500,
+				colors = CORE,
+				neon = true,
+				even = true,
 			},
 		},
 		-- Traînée : une bouffée tous les TRAIL_SPACING studs, laissée sur place

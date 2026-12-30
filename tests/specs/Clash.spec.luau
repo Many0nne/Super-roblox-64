@@ -1,0 +1,291 @@
+-- Vérifie les règles des attaques qui se croisent (issue #97, Shared.Combat.Clash) avec les vrais kits, et le recul de leur
+-- auteur dans la simulation (Shared.Combat.Fighter) : durée, vitesse et distance de chaque coup, bord, coup reçu, coup sans
+-- recul, en l'air. Le jugement par le serveur est dans ClashServer.spec.
+return function(T, Loader)
+	local loader = Loader.new()
+	local Characters = loader:require("src/shared/Characters")
+	local Clash = loader:require("src/shared/Combat/Clash")
+	local Fighter = loader:require("src/shared/Combat/Fighter")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
+	local Moves = loader:require("src/shared/Combat/Moves")
+	local Stages = loader:require("src/shared/Stages")
+
+	local NOVICE = Characters.Novice
+	local KIT = NOVICE.moves
+	local STAGE = Stages.Test
+	local States = Fighter.States
+	local GROUND = STAGE.platforms[1].rect
+	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
+	local MASHING = { moveX = 1, run = true, jump = true, down = false, up = false, attack = true, shield = true }
+
+	-- Cette méthode permet de décrire une attaque en cours lorsqu'un test ne précise que son coup, son tick et sa place.
+	local function swing(slot: string, tick: number, x: number, facing: number, changes: { [string]: any }?)
+		local result =
+			{ move = KIT[slot], tick = tick, tolerance = 0, charge = 0, facing = facing, x = x, y = 0, struck = {} }
+		for key, value in changes or {} do
+			result[key] = value
+		end
+		return result
+	end
+
+	-- Cette méthode permet de dire comment finit la rencontre de deux coups face à face à la même hauteur, à toute distance et
+	-- à tout moment : « = », « > », « < », ou « · » si leurs zones ne peuvent pas se toucher.
+	local function outcome(first: string, second: string): string
+		local seen = {}
+		for step = 0, 120 do
+			for _, a in KIT[first].hitboxes do
+				for _, b in KIT[second].hitboxes do
+					if Hitboxes.crosses(Hitboxes.place(a, 0, 0, 1), Hitboxes.place(b, step / 10, 0, -1)) then
+						local one = Moves.hitOf(KIT[first], a).damage
+						local two = Moves.hitOf(KIT[second], b).damage
+						local lost, won = Clash.isCancelled(one, two), Clash.isCancelled(two, one)
+						seen[if lost and won then "=" elseif won then ">" else "<"] = true
+					end
+				end
+			end
+		end
+		local result = next(seen)
+		T.expect(result == nil or next(seen, result) == nil, first .. " et " .. second .. " : un seul résultat")
+		return result or "·"
+	end
+
+	T.describe("Attaques qui se croisent : règle", function()
+		T.it("n'épargne une attaque qu'à partir de 10 dégâts d'écart, chacune jugée séparément", function()
+			for _, case in { { 10, 10 }, { 19, 10 }, { 10, 19 } } do
+				T.expect(Clash.isCancelled(case[1], case[2]) and Clash.isCancelled(case[2], case[1]), "les deux")
+			end
+			T.expect(not Clash.isCancelled(20, 10) and Clash.isCancelled(10, 20), "écart de 10")
+		end)
+
+		T.it("donne le résultat attendu pour chaque paire de coups au sol", function()
+			local order = {
+				"GroundNeutral",
+				"TiltForward",
+				"TiltUp",
+				"TiltDown",
+				"DashAttack",
+				"SmashForward",
+				"SmashUp",
+				"SmashDown",
+				"LedgeAttack",
+			}
+			local expected = {
+				"= < = · = < < · ·",
+				"> = = = = = = = =",
+				"= = = · = = = · ·",
+				"· = · = = = · = =",
+				"= = = = = = = = =",
+				"> = = = = = = = =",
+				"> = = · = = = · ·",
+				"· = · = = = · = =",
+				"· = · = = = · = =",
+			}
+			for row, first in order do
+				local line = {}
+				for _, second in order do
+					table.insert(line, outcome(first, second))
+				end
+				T.expectEqual(table.concat(line, " "), expected[row], first)
+			end
+		end)
+
+		T.it("croise les zones hors de portée des corps, pendant leurs fenêtres seulement", function()
+			local a = Clash.zones(swing("TiltForward", 15, 0, 1), "B")
+			local b = Clash.zones(swing("TiltForward", 15, 8.9, -1), "A")
+			local meeting = Clash.meet(a, b)
+			T.expect(meeting ~= nil, "zones qui se touchent")
+			T.expectNear(meeting.x, 4.45, 1e-6, "entre les deux")
+			T.expectEqual(meeting.first, 13)
+			local body = Hitboxes.hurtRect(8.9, 0, NOVICE.hurtbox)
+			T.expect(not Hitboxes.overlaps(a[1].shape, body), "le corps, lui, est hors de portée")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 14, 0, 1), "B"), 0, "avant la fenêtre")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 19, 0, 1), "B"), 0, "après")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 12, 0, 1, { tolerance = 2 }), "B"), 0)
+			T.expectEqual(#Clash.zones(swing("TiltForward", 13, 0, 1, { tolerance = 2 }), "B"), 2, "tolérance")
+			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 15, 9.2, -1), "A")), nil, "trop loin")
+		end)
+
+		T.it("ignore un adversaire déjà touché ou déjà croisé", function()
+			local struck = Clash.mark({}, KIT.TiltForward, "B")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 15, 0, 1, { struck = struck }), "B"), 0)
+			T.expectEqual(#Clash.zones(swing("TiltForward", 15, 0, 1, { struck = struck }), "C"), 2)
+		end)
+
+		T.it("compte les dégâts chargés sans les arrondir, juste sous et juste au seuil", function()
+			-- Charge minimale pour passer un coup de `damage` points
+			for _, case in
+				{
+					{ "SmashForward", 9, 18 },
+					{ "SmashForward", 10, 27 },
+					{ "SmashForward", 12, 45 },
+					{ "SmashForward", 13, 53 },
+					{ "SmashUp", 9, 9 },
+					{ "SmashUp", 10, 17 },
+					{ "SmashUp", 12, 34 },
+					{ "SmashUp", 13, 42 },
+					{ "SmashDown", 9, 29 },
+					{ "SmashDown", 10, 38 },
+					{ "SmashDown", 12, 57 },
+				}
+			do
+				local slot, damage, ticks = case[1], case[2], case[3]
+				local tick = KIT[slot].startup + 1
+				for _, charge in { ticks - 1, ticks } do
+					local own = Clash.zones(swing(slot, tick, 0, 1, { charge = charge }), "B")[1].damage
+					T.expectEqual(
+						Clash.isCancelled(own, damage),
+						charge < ticks,
+						string.format("%s chargé %d contre %d", slot, charge, damage)
+					)
+				end
+			end
+		end)
+
+		T.it(
+			"laisse les coups aériens, le gravity coil, la saisie, les projections et les objets hors de la règle",
+			function()
+				for _, slot in Moves.filledSlots(KIT) do
+					local ground = Moves.CATEGORY_OF[slot] == Moves.Categories.Ground or slot == "LedgeAttack"
+					T.expectEqual(Clash.isGrounded(KIT[slot]), ground, slot)
+				end
+				for id, character in Characters do
+					T.expectEqual(character.moves.LedgeAttack.steady, true, id .. " : attaque de remontée sans recul")
+				end
+				T.expectEqual(KIT.SpecialDown.projectile.ignoresClash, true, "bombe")
+				T.expect(not KIT.SpecialNeutral.projectile.ignoresClash, "fusée")
+			end
+		)
+
+		T.it("croise un cercle et une boîte", function()
+			local circle = Hitboxes.place({ shape = "circle", x = 0, y = 0, radius = 1 }, 0, 0, 1)
+			local box = { shape = "box", x = 0, y = 0, halfWidth = 1, halfHeight = 1 }
+			T.expect(Hitboxes.crosses(circle, Hitboxes.place(box, 1.7, 1.7, 1)), "coin atteint")
+			T.expect(not Hitboxes.crosses(circle, Hitboxes.place(box, 1.8, 1.8, 1)), "coin manqué")
+			T.expect(Hitboxes.crosses(Hitboxes.place(box, 1.9, 0, 1), circle), "dans les deux sens")
+			T.expect(Hitboxes.crosses(Hitboxes.place(box, 0, 0, 1), Hitboxes.place(box, 1.9, 1.9, 1)))
+		end)
+
+		T.it("refuse un kit incohérent", function()
+			local kit = table.clone(KIT)
+			kit.AirNeutral = table.clone(KIT.AirNeutral)
+			kit.AirNeutral.steady = true
+			kit.SpecialNeutral = table.clone(KIT.SpecialNeutral)
+			kit.SpecialNeutral.projectile = table.clone(KIT.SpecialNeutral.projectile)
+			kit.SpecialNeutral.projectile.ignoresClash = true
+			T.expectEqual(#Moves.validate(kit), 2)
+		end)
+	end)
+
+	-- Cette méthode permet de faire frapper un combattant au sol, puis d'annuler son coup, lorsqu'un test suit son recul.
+	local function cancelled(slot: string, damage: number, x: number?, direction: number?)
+		local state = Fighter.step(Fighter.newState(x or 0, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
+		state.moveId = slot
+		state.moveTick = KIT[slot].startup + 1
+		return Fighter.applyRebound(state, NOVICE, "B", Clash.rebound(damage, direction or -1)), state
+	end
+
+	T.describe("Attaques qui se croisent : recul", function()
+		T.it("fige, puis repousse chaque coup le temps et la distance prévus, sans contrôle", function()
+			-- Coup, dégâts, pause, recul (ticks), vitesse de départ (studs/s), distance (studs)
+			for _, case in
+				{
+					{ "GroundNeutral", 3, 6, 9, 13.9, 0.2 },
+					{ "DashAttack", 9, 8, 19, 29.1, 1.3 },
+					{ "TiltUp", 10, 8, 21, 31.6, 1.5 },
+					{ "TiltDown", 10, 8, 21, 31.6, 1.5 },
+					{ "DashAttack", 12, 9, 24, 36.7, 2.1 },
+					{ "TiltForward", 13, 9, 26, 39.2, 2.4 },
+					{ "SmashDown", 16, 10, 30, 46.8, 3.5 },
+					{ "SmashForward", 17, 10, 32, 49.3, 3.9 },
+					{ "SmashUp", 18, 11, 34, 51.9, 4.4 },
+					{ "SmashUp", 25.2, 13, 45, 70.1, 8.1 },
+				}
+			do
+				local slot, damage, pause, ticks, speed, distance = table.unpack(case)
+				local name = slot .. " " .. damage
+				local state = cancelled(slot, damage)
+				T.expectEqual(state.moveId, nil, name .. " : coup abandonné")
+				for _ = 1, pause do
+					T.expectEqual(state.name, States.Rebound, name)
+					T.expectEqual(state.body.x, 0, name .. " : figé")
+					state = Fighter.step(state, MASHING, NOVICE, STAGE)
+				end
+				T.expectNear(state.body.vx, -speed, 0.06, name .. " : vitesse")
+				for tick = 1, ticks do
+					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+					T.expectEqual(state.name, States.Rebound, name .. " : tick " .. tick)
+				end
+				T.expectNear(-state.body.x, distance, 0.08, name .. " : distance")
+				T.expectEqual(Fighter.step(state, NEUTRAL, NOVICE, STAGE).name, States.Idle, name .. " : fini")
+			end
+		end)
+
+		T.it("n'obéit à rien jusqu'à la fin", function()
+			local state = cancelled("SmashForward", 17)
+			for _ = 1, 10 + 32 - 7 do
+				state = Fighter.step(state, MASHING, NOVICE, STAGE)
+				T.expectEqual(state.name, States.Rebound)
+			end
+			T.expectEqual(state.moveId, nil)
+			T.expectEqual(state.body.facing, 1, "le regard ne change pas")
+		end)
+
+		T.it("tombe du bord, et y reprend la main", function()
+			local state = cancelled("SmashUp", 25.2, GROUND.left + 1)
+			local fell = 0
+			while state.name == States.Rebound do
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				fell += 1
+			end
+			T.expectEqual(state.name, States.Fall)
+			T.expect(fell < 13 + 45 and state.rebound == 0, "avant la fin du recul")
+			T.expect(state.body.vx < 0, "il garde son élan")
+		end)
+
+		T.it("est interrompu par un coup reçu et par une saisie", function()
+			for _, ticks in { 3, 20 } do
+				local state = cancelled("SmashForward", 17)
+				for _ = 1, ticks do
+					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				end
+				local hit = Fighter.applyHit(state, { vx = 20, vy = 30, hitstun = 20, hitlag = 4 })
+				for _ = 1, 4 do
+					hit = Fighter.step(hit, NEUTRAL, NOVICE, STAGE)
+				end
+				T.expectEqual(hit.body.vx, 20, "l'éjection, pas le recul")
+				T.expectEqual(hit.rebound, 0)
+				local held = Fighter.applyHeld(state, 2, 0, -1, 90)
+				held = Fighter.step(held, NEUTRAL, NOVICE, STAGE)
+				T.expectEqual(held.name, States.Held)
+				T.expectEqual(held.body.x, 2)
+				-- Déjà éjecté ou tenu, il ne recule pas
+				T.expectEqual(Fighter.applyRebound(hit, NOVICE, "B", Clash.rebound(17, 1)), hit)
+				T.expectEqual(Fighter.applyRebound(held, NOVICE, "B", Clash.rebound(17, 1)), held)
+			end
+		end)
+
+		T.it(
+			"se fige seulement en l'air ou sans recul demandé : le coup va à son terme, sans toucher l'adversaire",
+			function()
+				local state = Fighter.step(Fighter.newState(0, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
+				state.moveId, state.moveTick = "LedgeAttack", 5
+				local after = Fighter.applyRebound(state, NOVICE, "B", { hitlag = 8, ticks = 0, vx = 0 })
+				T.expectEqual(after.moveId, "LedgeAttack")
+				T.expectEqual(after.hitlag, 8)
+				local targets = {
+					{ id = "B", x = 2, y = 0, hurtbox = NOVICE.hurtbox },
+					{ id = "C", x = 2, y = 0, hurtbox = NOVICE.hurtbox },
+				}
+				local strikes = Fighter.detectHits(after, NOVICE, targets)
+				T.expectEqual(#strikes, 1)
+				T.expectEqual(strikes[1].id, "C")
+				local flying = Fighter.newState(0, 20, 1, NOVICE, STAGE)
+				flying.moveId, flying.moveTick = "AirForward", 8
+				after = Fighter.applyRebound(flying, NOVICE, nil, Clash.rebound(12, -1))
+				T.expectEqual(after.moveId, "AirForward")
+				T.expectEqual(after.hitlag, 9)
+				T.expectEqual(after.rebound, 0)
+			end
+		)
+	end)
+end

@@ -48,6 +48,28 @@ local BRACED: Pose = with(SHIELD, {
 	rp = -36,
 })
 
+-- Attaque annulée : buste rejeté, bras projetés vers l'arrière, talon avant qui racle
+local JOLTED: Pose = with(GUARD, {
+	px = -0.36,
+	py = -0.4,
+	hip = -8,
+	lean = -24,
+	twist = -8,
+	look = 18,
+	looky = 0,
+	la = 122,
+	lz = 38,
+	lel = 26,
+	ra = 96,
+	rz = 44,
+	rel = 24,
+	lf = 0.66,
+	lh = 0.1,
+	lp = 20,
+	rf = -0.9,
+	rp = -26,
+})
+
 -- Casse : soulevé bras en croix, retombé, puis sonné debout, la tête qui tourne
 local SHATTERED: Pose = {
 	py = 1.15,
@@ -145,6 +167,23 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 1, pose = BRACED },
 			{ at = 6, pose = with(BRACED, { px = -0.5 }), ease = "out" },
 			{ at = 14, pose = SHIELD },
+		},
+	},
+	-- Attaque annulée par une autre (issue #97) : le choc le rejette en arrière, bras ouverts, il glisse sur les talons, puis se
+	-- ramasse. Étiré sur la durée du recul
+	Rebound = {
+		legs = "ground",
+		enter = 1,
+		stretch = true,
+		keys = {
+			{ at = 1, pose = with(JOLTED, { px = -0.12, lean = -8, lf = 0.62, lh = 0, lp = 6, rf = -0.7 }) },
+			{ at = 4, pose = JOLTED, ease = "out" },
+			{
+				at = 9,
+				pose = with(JOLTED, { px = -0.24, py = -0.44, lean = -6, look = 8, la = 84, ra = 58, lh = 0, lp = 8 }),
+			},
+			{ at = 13, pose = with(GUARD, { py = -0.42, lean = 20, look = -12, rp = -26 }) },
+			{ at = 16, pose = GUARD },
 		},
 	},
 	-- Les bras s'ouvrent, il se redresse au-delà de la garde puis s'y pose

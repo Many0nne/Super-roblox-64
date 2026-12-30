@@ -120,6 +120,18 @@ return function(T, Loader)
 			expectShown(hold(memory, 17, States.Tumble, { hitstun = 40, grounded = false }), "Tumble", 1)
 		end)
 
+		T.it("étire le dessin d'une prise lâchée sur la durée du recul, sans bouger pendant la pause", function()
+			local length = #SET.tracks.GrabRelease.frames
+			for _, ticks in { 9, 34, 45 } do
+				local memory = Choice.newMemory()
+				expectShown(hold(memory, 8, States.Rebound, { frozen = true, rebound = ticks }), "GrabRelease", 1)
+				local shown = hold(memory, ticks - 1, States.Rebound, { rebound = ticks })
+				T.expectEqual(shown.track, "GrabRelease")
+				T.expect(shown.frame >= length - 1, ticks .. " ticks : fini à l'image " .. shown.frame)
+				expectShown(hold(memory, 1, States.Idle), "Idle", 1)
+			end
+		end)
+
 		T.it("fait tenir toute la montée dans celle, plus courte, de l'attaque du rebord", function()
 			local ticks = LedgeConfig.LEDGE.attackClimbTicks
 			local shown = hold(Choice.newMemory(), ticks, States.LedgeClimb, { ledgeAttack = true })
@@ -131,7 +143,8 @@ return function(T, Loader)
 				local shown = hold(Choice.newMemory(), 3, name, { pummelTick = 3 })
 				T.expect(SET.poses[Choice.poseOf(SET, shown)] ~= nil, name)
 				local ownTrack = name ~= States.Attack and name ~= States.AirAttack and name ~= States.Throw
-				T.expect(not ownTrack or SET.tracks[name] ~= nil or name == States.Grab, name .. " : sans piste")
+				local borrowed = name == States.Grab or name == States.Rebound
+				T.expect(not ownTrack or SET.tracks[name] ~= nil or borrowed, name .. " : sans piste")
 			end
 			for slot in CHUD.moves do
 				local shown = hold(Choice.newMemory(), 1, States.Attack, { moveId = slot })

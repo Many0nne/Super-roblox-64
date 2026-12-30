@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local Clash = require(ReplicatedStorage.Shared.Combat.Clash)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Counter = require(ReplicatedStorage.Shared.Combat.Counter)
 local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
@@ -152,6 +153,10 @@ export type State = {
 	helpless: boolean,
 	helplessSlot: string?,
 	objectTicks: { [string]: number },
+	-- Recul après une attaque annulée (issue #97) : ticks restants et total, vitesse à prendre à la fin de la pause
+	rebound: number,
+	reboundTotal: number,
+	reboundVx: number?,
 	-- Contre (issue #75) : dégâts que rend la riposte en cours (nil : le coup en cours n'en est pas une), et numéro
 	-- (`moveSeq`) du contre qui a ralenti la chute depuis le dernier passage au sol (0 : aucun)
 	riposte: number?,
@@ -209,6 +214,8 @@ states.LedgeClimb = "LedgeClimb"
 states.LedgeRoll = "LedgeRoll"
 states.LedgeJump = "LedgeJump"
 states.Helpless = "Helpless"
+-- Recul après une attaque annulée par une autre (issue #97)
+states.Rebound = "Rebound"
 Fighter.States = table.freeze(states)
 local States = Fighter.States
 local Slots = Moves.Slots
@@ -1186,6 +1193,9 @@ function Fighter.newState(
 		helpless = false,
 		helplessSlot = nil,
 		objectTicks = {},
+		rebound = 0,
+		reboundTotal = 0,
+		reboundVx = nil,
 		riposte = nil,
 		counterAirSeq = 0,
 	}
@@ -1278,6 +1288,11 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				s.fallExcess = true
 				s.pending = nil
 			end
+		elseif s.reboundVx and s.hitlag == 0 then
+			-- Fin de la pause d'une attaque annulée : le recul part, à la place de l'élan
+			s.body = table.clone(s.body)
+			s.body.vx = s.reboundVx
+			s.reboundVx = nil
 		end
 	else
 		if s.ledgeIntangible > 0 then
@@ -1307,6 +1322,11 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			name = stepHold(s, input, character, stage, pressed, tap, grabStats)
 		elseif s.ledgePlatform ~= nil then
 			name = stepLedge(s, input, character, stage, ledgeStats, pressed, jumpPressed, shieldPressed)
+		elseif s.rebound > 0 then
+			-- Repoussé par l'attaque croisée, sans contrôle ; poussé hors du bord, il tombe
+			stepLocked(s, input, character, stage)
+			s.rebound = if s.body.grounded then s.rebound - 1 else 0
+			name = if s.body.grounded then States.Rebound else s.body.name
 		elseif s.shieldBreak > 0 then
 			stepLocked(s, input, character, stage)
 			s.shieldBreak -= 1
@@ -1442,6 +1462,8 @@ local function interrupt(s: State)
 	s.held = false
 	s.heldTicks = 0
 	s.releaseLag = 0
+	s.rebound = 0
+	s.reboundVx = nil
 	s.airDodgeTick = 0
 	s.airDodgeUsed = false
 	s.counterAirSeq = 0
@@ -1562,6 +1584,8 @@ function Fighter.applyCounter(
 	s.pending = nil
 	s.hitstun = 0
 	s.landingLag = 0
+	s.rebound = 0
+	s.reboundVx = nil
 	s.airDodgeTick = 0
 	s.attackBuffer = 0
 	s.attackTap = nil
@@ -1695,6 +1719,42 @@ end
 function Fighter.freeze(state: State, hitlag: number): State
 	local s = table.clone(state)
 	s.hitlag = math.max(s.hitlag, hitlag)
+	return s
+end
+
+-- Cette méthode permet de faire reculer un combattant lorsque le serveur juge son attaque annulée par une autre (issue #97) :
+-- elle est abandonnée, il se fige, puis glisse sans contrôle. En l'air, ou sans recul demandé (0 tick), il se fige
+-- seulement et son coup continue, sans plus toucher `opponent`. Sans effet s'il est déjà éjecté, pris ou au rebord.
+function Fighter.applyRebound(state: State, character: Character, opponent: any, rebound: Types.Rebound): State
+	local busy = state.pending ~= nil or state.hitstun > 0 or state.shieldStun > 0 or state.shieldBreak > 0
+	if busy or state.held or state.holding ~= nil or state.ledgePlatform ~= nil then
+		return state
+	end
+	local s = table.clone(state)
+	if rebound.ticks <= 0 or not s.body.grounded then
+		local move = Fighter.currentMove(s, character)
+		if move and opponent ~= nil then
+			s.struck = Clash.mark(s.struck, move, opponent)
+		end
+		s.hitlag = math.max(s.hitlag, rebound.hitlag)
+		return s
+	end
+	endMove(s)
+	interrupt(s)
+	s.landingLag = 0
+	s.attackBuffer = 0
+	s.attackTap = nil
+	s.shieldDrop = 0
+	local body = table.clone(s.body)
+	body.jumpSquat = 0
+	body.jumpBuffer = 0
+	s.body = body
+	s.hitlag = rebound.hitlag
+	s.rebound = rebound.ticks
+	s.reboundTotal = rebound.ticks
+	s.reboundVx = rebound.vx
+	s.name = States.Rebound
+	s.ticksInState = 0
 	return s
 end
 

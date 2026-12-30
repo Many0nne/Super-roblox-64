@@ -6,7 +6,8 @@
 -- intangibilité de l'accroche et des façons de le quitter. Spéciaux (issue #29) : il retient les objets lancés (le
 -- trajet de chacun, rejoué pour juger une explosion annoncée par le lanceur) et applique leurs explosions de zone,
 -- au lanceur compris quand elles le touchent. Contre (issue #75) : il tient la fenêtre de chacun, juge qu'un coup est
--- contré et arme la riposte ; le client n'annonce que le départ du contre. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
+-- contré et arme la riposte ; le client n'annonce que le départ du contre. Attaques qui se croisent (issue #97) : il les
+-- détecte et les juge seul (Shared.Combat.Clash), avant les coups portés, et envoie leur recul. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
 -- des fenêtres intangibles et de l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7).
 -- Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
@@ -16,6 +17,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local Clash = require(ReplicatedStorage.Shared.Combat.Clash)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local CombatTuning = require(ReplicatedStorage.Shared.CombatTuning)
 local Counter = require(ReplicatedStorage.Shared.Combat.Counter)
@@ -53,8 +55,9 @@ local CombatService = {}
 -- s'est accroché alors qu'un autre le tenait déjà ; `countered` : lance la riposte de son contre (emplacement, regard,
 -- dégâts à rendre, arrêt sur image). `guard` (combattant simulé par le serveur) : son bouclier est-il
 -- levé, et sa réserve ; `intangible` (idem) : est-il intangible ; `countering` (idem) : emplacement du contre dont la
--- fenêtre est ouverte, ou nil. Sans eux, le serveur suit bouclier, esquives, rebord et contre d'après les annonces du
--- client.
+-- fenêtre est ouverte, ou nil ; `swing` et `flying` (idem) : son attaque en cours et ses objets en vol. Sans eux, le serveur
+-- suit bouclier, esquives, rebord, contre, attaque et objets d'après les annonces du client. `rebound` : son attaque est
+-- annulée par celle d'un adversaire (nil : par un objet) ; `objectCancelled` : son objet l'est (emplacement, âge en ticks).
 export type Combatant = {
 	id: string,
 	name: string,
@@ -67,16 +70,24 @@ export type Combatant = {
 	release: (number, number) -> (),
 	ledgeRefused: (number, number) -> (),
 	countered: (string, number, number, number) -> (),
+	rebound: (Combatant?, Types.Rebound) -> (),
+	objectCancelled: (string, number) -> (),
+	swing: (() -> Clash.Swing?)?,
+	flying: (() -> { Flying })?,
 	guard: (() -> (boolean, number))?,
 	intangible: (() -> boolean)?,
 	countering: (() -> string?)?,
 }
 
+-- Objet en vol et emplacement du coup qui l'a lancé
+export type Flying = { p: Projectile.State, slot: string }
+
 -- Coup en cours ou dernier coup d'un joueur : emplacement, regard annoncé, heure de départ, arrêts sur image
 -- accordés (ticks), cibles déjà touchées (et par quels groupes de zones : coups multiples), et charge retenue d'un
 -- smash (nil tant qu'elle n'est pas annoncée). `riposte` : dégâts à rendre, si le coup est la riposte d'un contre (c'est
 -- le serveur qui la lance). `fromTick` : départ du coup en ticks, au plus tôt à la fin possible du précédent ; un contre
--- annoncé en avance, dans la tolérance, compte depuis là, et le suivant aussi.
+-- annoncé en avance, dans la tolérance, compte depuis là, et le suivant aussi. `over` : interrompu, il ne croise plus aucune
+-- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas.
 type Attack = {
 	moveId: string,
 	facing: number,
@@ -86,11 +97,13 @@ type Attack = {
 	charge: number?,
 	riposte: number?,
 	fromTick: number,
+	over: boolean?,
+	heldTick: number?,
 }
 
 -- Objet lancé par un combattant, vu par le serveur (issue #29) : emplacement du coup qui l'a lancé, heure de son
 -- départ (ticks), pieds du lanceur au départ du coup et son regard, définition au réglage en vigueur ; `consumed` :
--- il a déjà explosé.
+-- il a déjà explosé, ou une attaque l'a annulé ; `flight` : son vol depuis là où le lanceur était quand il est parti.
 type ThrownObject = {
 	slot: string,
 	spawnAt: number,
@@ -99,6 +112,7 @@ type ThrownObject = {
 	facing: number,
 	def: Types.ProjectileDef,
 	consumed: boolean,
+	flight: Projectile.State?,
 }
 
 local combatants: { [string]: Combatant } = {}
@@ -116,6 +130,8 @@ local dodges: { [string]: HitValidation.Window } = {}
 local lastAirDodge: { [string]: number } = {}
 -- Fenêtre du contre en cours de chaque combattant tenu par un client
 local counters: { [string]: Counter.Window } = {}
+-- Fin du recul (ticks) de chaque combattant dont l'attaque vient d'être annulée (issue #97)
+local rebounds: { [string]: number } = {}
 -- Rebords (issue #22) : occupant de chaque rebord (Ledge.key), rebord tenu par chaque combattant, accroches depuis
 -- son dernier passage au sol ou dernier coup reçu (vu par le serveur), fenêtre intangible de l'accroche ou de la
 -- façon de le quitter, et heure (ticks) de la dernière attaque de remontée annoncée
@@ -223,6 +239,46 @@ local function isIntangible(combatant: Combatant, now: number): boolean
 	end
 	return HitValidation.isIntangible(dodges[combatant.id], now)
 		or HitValidation.isIntangible(ledgeWindows[combatant.id], now)
+end
+
+-- Cette méthode permet de retrouver le joueur qui tient un combattant et son dernier coup lorsque le serveur le juge ; nil
+-- pour un combattant simulé par le serveur.
+local function attackOf(id: string): (Player?, Attack?)
+	for player, playerId in playerIds do
+		if playerId == id then
+			return player, attacks[player]
+		end
+	end
+	return nil, nil
+end
+
+-- Cette méthode permet de savoir si le serveur voit un combattant posé sur un bloc lorsqu'il juge un croisement.
+local function isGrounded(combatant: Combatant): boolean
+	local stage = currentStage
+	local x, y = combatant.position()
+	return stage ~= nil and Ledge.isGrounded(stage, x, y, combatant.character.movement)
+end
+
+-- Cette méthode permet de savoir si un combattant recule encore lorsqu'il annonce un coup ou un bouclier : tombé du bord, il
+-- a repris la main. Son client finit toujours après le serveur, la tolérance ne couvre que l'irrégularité du réseau.
+local function isRebounding(combatant: Combatant, now: number): boolean
+	local till = rebounds[combatant.id]
+	return till ~= nil and now < till - CombatConfig.CLASH.windowTolerance and isGrounded(combatant)
+end
+
+-- Cette méthode permet d'oublier l'attaque et le recul d'un combattant lorsqu'un coup reçu, un blocage ou une saisie les
+-- interrompt : son attaque ne croise plus rien.
+local function stopAttack(id: string, model: Model?)
+	local _, attack = attackOf(id)
+	if attack then
+		attack.over = true
+	end
+	if rebounds[id] then
+		rebounds[id] = nil
+		if model then
+			model:SetAttribute(CombatConfig.REBOUND_ATTRIBUTE, "")
+		end
+	end
 end
 
 -- Cette méthode permet d'annoncer sur le modèle d'un combattant ce qu'il fait au rebord lorsqu'il s'y accroche ou le
@@ -352,6 +408,9 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 	end
 	if kind == CombatConfig.SHIELD_UP and (holds[defender.id] or heldBy[defender.id]) then
 		probe(string.format("bouclier refusé à %s : %s", defender.name, HitValidation.Reasons.Holding))
+		return
+	elseif kind == CombatConfig.SHIELD_UP and isRebounding(defender, now) then
+		probe(string.format("bouclier refusé à %s : %s", defender.name, HitValidation.Reasons.Rebounding))
 		return
 	elseif kind == CombatConfig.SHIELD_UP then
 		local attack = attacks[player]
@@ -510,7 +569,9 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	if ok and (facing ~= 1 and facing ~= -1) then
 		ok, reason = false, "regard invalide"
 	end
-	if ok and heldBy[attacker.id] then
+	if ok and isRebounding(attacker, nowTicks()) then
+		ok, reason = false, Reasons.Rebounding
+	elseif ok and heldBy[attacker.id] then
 		ok, reason = false, Reasons.Held
 	elseif ok and hold and (not isThrow or hold.throwAt) then
 		ok, reason = false, Reasons.Holding
@@ -702,6 +763,7 @@ local function applyStrike(
 	local tuning = CombatTuning.current()
 	local targetX = target.position()
 	local side = Explosion.side(fromX, targetX, facing)
+	stopAttack(target.id, model)
 	-- Même bloqué ou contré, un coup entame la vie des deux
 	engaged[attacker.id], engaged[target.id] = true, true
 
@@ -798,6 +860,257 @@ local function applyStrike(
 	return Outcomes.Hit, launch.hitlag
 end
 
+-- Cette méthode permet de donner l'attaque en cours d'un combattant lorsqu'on cherche ce qu'elle croise : nil s'il n'en a pas,
+-- si elle est interrompue, si c'est une riposte (elle ignore la règle) ou un smash dont la charge n'est pas annoncée.
+local function swingOf(combatant: Combatant): Clash.Swing?
+	if not modelInPlay(combatant) or holds[combatant.id] or heldBy[combatant.id] then
+		return nil
+	elseif combatant.swing then
+		return combatant.swing()
+	end
+	local _, attack = attackOf(combatant.id)
+	if not attack or attack.over or attack.riposte then
+		return nil
+	end
+	local move = combatant.character.moves[attack.moveId]
+	if not Moves.strikes(move) or (move.chargeable and attack.charge == nil) then
+		return nil
+	end
+	local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE - attack.hitlag
+	local charge = attack.charge or 0
+	local x, y = combatant.position()
+	return {
+		move = move,
+		tick = math.max(elapsed, attack.heldTick or elapsed) - charge + 1,
+		tolerance = CombatConfig.CLASH.windowTolerance,
+		charge = charge,
+		facing = attack.facing,
+		x = x,
+		y = y,
+		struck = attack.struck,
+	}
+end
+
+-- Cette méthode permet d'annuler l'attaque d'un combattant lorsqu'elle en croise une autre (de `opponent`) ou un objet (nil),
+-- en `fromX` : au sol il recule d'après ses propres dégâts, et le coup est oublié ; en l'air, ou si son coup est sans recul,
+-- il se fige et le coup continue sans plus toucher cet adversaire.
+local function cancelAttack(
+	combatant: Combatant,
+	swing: Clash.Swing,
+	opponent: Combatant?,
+	damage: number,
+	fromX: number
+)
+	local rebound = Clash.rebound(damage, Clash.away(swing.x, fromX, swing.facing))
+	if swing.move.steady or not Clash.isGrounded(swing.move) or not isGrounded(combatant) then
+		rebound.ticks, rebound.vx = 0, 0
+	end
+	local model = combatant.model()
+	local player, attack = attackOf(combatant.id)
+	if rebound.ticks > 0 then
+		if player then
+			attacks[player] = nil
+		end
+		rebounds[combatant.id] = nowTicks() + rebound.hitlag + rebound.ticks
+		if model then
+			model:SetAttribute(CombatConfig.MOVE_ATTRIBUTE, "")
+		end
+		announce(model, CombatConfig.REBOUND_ATTRIBUTE, string.format("%d:%d", rebound.hitlag, rebound.ticks))
+	else
+		local held = swing.tick + swing.charge - 1
+		-- Annulé par deux adversaires à la fois, il ne se fige qu'une fois
+		if attack and attack.heldTick ~= held then
+			attack.heldTick = held
+			attack.hitlag += rebound.hitlag
+		end
+		if attack and opponent then
+			attack.struck = Clash.mark(attack.struck, swing.move, opponent.id)
+		end
+		announceFreeze(model, rebound.hitlag)
+	end
+	probe(
+		string.format(
+			"%s de %s annulé (%.1f points) : figé %d ticks, recul %d ticks à %.1f studs/s",
+			swing.move.label,
+			combatant.name,
+			damage,
+			rebound.hitlag,
+			rebound.ticks,
+			rebound.vx
+		)
+	)
+	combatant.rebound(opponent, rebound)
+end
+
+-- Cette méthode permet de lister les objets en vol d'un combattant qui peuvent être croisés lorsqu'on cherche ce qu'ils
+-- rencontrent. Celui d'un joueur part d'où le serveur voit son lanceur à ce moment-là, pas du début du coup : il a pu
+-- sauter entre-temps.
+local function flyingOf(owner: Combatant, now: number): { Flying }
+	local flying: { Flying } = {}
+	if owner.flying then
+		for _, entry in owner.flying() do
+			if not entry.p.def.ignoresClash then
+				table.insert(flying, entry)
+			end
+		end
+		return flying
+	end
+	local stage = currentStage
+	local objects: { ThrownObject } = thrown[owner.id] or {}
+	for _, object in objects do
+		local age = math.floor(now - object.spawnAt)
+		if not stage or object.consumed or object.def.ignoresClash or age < 0 then
+			continue
+		end
+		local p = object.flight
+		if not p then
+			local x, y = owner.position()
+			p = Projectile.spawn(object.def, x, y, object.facing)
+		end
+		while p.age < age and not p.ended do
+			p = Projectile.step(p, stage)
+		end
+		object.flight = p
+		if not p.ended then
+			table.insert(flying, { p = p, slot = object.slot })
+		end
+	end
+	return flying
+end
+
+-- Cette méthode permet de faire disparaître l'objet d'un combattant lorsqu'une attaque ou un autre objet l'annule : ni
+-- explosion ni dégâts, chez personne.
+local function cancelObject(owner: Combatant, entry: Flying)
+	local objects: { ThrownObject } = thrown[owner.id] or {}
+	for _, object in objects do
+		if object.flight == entry.p then
+			object.consumed = true
+		end
+	end
+	announce(owner.model(), SpecialConfig.CANCEL_ATTRIBUTE, string.format("%s:%d", entry.slot, entry.p.age))
+	probe(string.format("%s de %s annulé", entry.p.def.label, owner.name))
+	owner.objectCancelled(entry.slot, entry.p.age)
+end
+
+-- Cette méthode permet de montrer le croisement de deux combattants lorsqu'il vient d'être jugé : un éclat entre les deux,
+-- d'après les dégâts de ce qui est annulé. Leur vie en cours est entamée.
+local function announceClash(first: Combatant, second: Combatant, meeting: Clash.Meeting, damage: number)
+	engaged[first.id], engaged[second.id] = true, true
+	EffectsService.clash(meeting.x, meeting.y, damage)
+end
+
+-- Cette méthode permet de chercher si les attaques de deux combattants au sol se croisent lorsque le serveur juge leur paire ;
+-- rend de quoi appliquer le verdict (vrai si l'attaque du premier est annulée), ou nil. Chercher et appliquer sont séparés : à
+-- trois, l'ordre des paires ne compte pas.
+local function findClash(first: Combatant, second: Combatant): (() -> boolean)?
+	local a, b = swingOf(first), swingOf(second)
+	if not a or not b or not Clash.isGrounded(a.move) or not Clash.isGrounded(b.move) then
+		return nil
+	elseif not isGrounded(first) or not isGrounded(second) then
+		return nil
+	end
+	local meeting = Clash.meet(Clash.zones(a, second.id, CombatConfig.CLASH.rangeTolerance), Clash.zones(b, first.id))
+	if not meeting then
+		return nil
+	end
+	return function()
+		local lost = 0
+		local cancelled = Clash.isCancelled(meeting.first, meeting.second)
+		if cancelled then
+			lost = meeting.first
+			cancelAttack(first, a, second, meeting.first, b.x)
+		end
+		if Clash.isCancelled(meeting.second, meeting.first) then
+			lost = math.max(lost, meeting.second)
+			cancelAttack(second, b, first, meeting.second, a.x)
+		end
+		announceClash(first, second, meeting, lost)
+		return cancelled
+	end
+end
+
+-- Cette méthode permet de juger les objets en vol d'un combattant contre les attaques (au sol comme en l'air) et les objets
+-- des autres lorsqu'une image serveur passe ou qu'il annonce une explosion : un objet croisé disparaît, l'attaque qui le
+-- croise est annulée si elle n'est pas assez forte.
+local function clashObjects(owner: Combatant)
+	local now = nowTicks()
+	for _, entry in flyingOf(owner, now) do
+		local p = entry.p
+		local rect = Projectile.rect(p)
+		local damage = p.def.explosion.hit.damage
+		for _, other in combatants do
+			if other == owner then
+				continue
+			end
+			local swing = swingOf(other)
+			-- Contre un objet, les adversaires déjà touchés ne comptent pas
+			local zones = if swing then Clash.zones(swing, "", CombatConfig.CLASH.rangeTolerance) else {}
+			local meeting = Clash.meetObject(zones, rect, damage)
+			if swing and meeting then
+				local lost = damage
+				cancelObject(owner, entry)
+				if Clash.isCancelled(meeting.first, damage) then
+					lost = math.max(lost, meeting.first)
+					cancelAttack(other, swing, nil, meeting.first, p.x)
+				end
+				announceClash(owner, other, meeting, lost)
+				break
+			end
+			local crossed = nil
+			for _, against in flyingOf(other, now) do
+				local box = Projectile.rect(against.p, CombatConfig.CLASH.rangeTolerance)
+				if Projectile.overlaps(rect, box) then
+					crossed = against
+					break
+				end
+			end
+			if crossed then
+				local x, y = Hitboxes.between(rect, Projectile.rect(crossed.p))
+				local against = crossed.p.def.explosion.hit.damage
+				cancelObject(owner, entry)
+				cancelObject(other, crossed)
+				local met = { x = x, y = y, first = damage, second = against }
+				announceClash(owner, other, met, math.max(damage, against))
+				break
+			end
+		end
+	end
+end
+
+-- Cette méthode permet de juger la paire d'un attaquant et de sa cible lorsqu'un coup porté arrive : le croisement passe
+-- avant les corps, même si le message arrive entre deux images serveur. Retourne vrai si le coup est annulé.
+local function clashBeforeHit(attacker: Combatant, target: Combatant): boolean
+	local apply = findClash(attacker, target)
+	return apply ~= nil and apply()
+end
+
+-- Cette méthode permet de juger tous les croisements lorsqu'une image serveur passe : ils se cherchent tous avant que le
+-- premier s'applique. Sans elle, deux attaques qui se croisent hors de portée des corps passeraient inaperçues.
+local function updateClashes()
+	if not MatchService.isPlaying() then
+		return
+	end
+	local list: { Combatant } = {}
+	for _, combatant in combatants do
+		table.insert(list, combatant)
+	end
+	local verdicts = {}
+	for index, first in list do
+		for other = index + 1, #list do
+			local apply = findClash(first, list[other])
+			if apply then
+				table.insert(verdicts, apply)
+			end
+		end
+	end
+	for _, apply in verdicts do
+		apply()
+	end
+	for _, owner in list do
+		clashObjects(owner)
+	end
+end
+
 -- Cette méthode permet de traiter un coup porté lorsqu'un client le signale : fenêtre active, portée et état de
 -- la cible sont contrôlés, puis le serveur ajoute les dégâts, calcule l'éjection et la fait appliquer à la cible
 -- (ou le fait bloquer par son bouclier). Une cible n'est touchée qu'une fois par groupe de
@@ -827,6 +1140,10 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		return
 	end
 	probe(string.format("coup porté reçu de %s sur %s (zone %s)", attacker.name, target.name, tostring(hitboxIndex)))
+	if clashBeforeHit(attacker, target) then
+		probe(string.format("coup porté de %s sur %s refusé : attaque annulée", attacker.name, target.name))
+		return
+	end
 
 	local move = kitOf(attacker, attack)[attack.moveId]
 	if holds[attacker.id] or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
@@ -877,6 +1194,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
 	local effect = { predictedBy = player, shape = shape }
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.facing, attackerX, label, effect)
+	attack.heldTick = math.max(elapsed, attack.heldTick or elapsed)
 	attack.hitlag += hitlag
 	announceFreeze(attackerModel, hitlag)
 end
@@ -925,6 +1243,9 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 		return
 	end
 	local now = nowTicks()
+	if MatchService.isPlaying() then
+		clashObjects(attacker)
+	end
 	pruneThrown(attacker.id, now, false)
 	local object = findThrown(attacker, slot, age, now)
 	local point = if object then explosionPoint(object, math.floor(age), stage) else nil
@@ -1013,6 +1334,9 @@ function CombatService.serverHit(
 		return false
 	end
 	if holds[attacker.id] or heldBy[attacker.id] then
+		return false
+	end
+	if clashBeforeHit(attacker, target) then
 		return false
 	end
 	local attackerX = attacker.position()
@@ -1165,6 +1489,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	lastAirDodge[target.id] = nil
 	-- La saisie passe au travers du contre
 	counters[target.id] = nil
+	stopAttack(target.id, model)
 	target.grabbed(x, y, -attack.facing, limit)
 end
 
@@ -1471,6 +1796,8 @@ function CombatService.occupation(id: string, player: Player): string?
 		return "prise"
 	elseif ledgeHeld[id] then
 		return "rebord"
+	elseif now < (rebounds[id] or now) then
+		return "recul"
 	end
 	local entry = guards[id]
 	if entry and entry.model == combatant.model() then
@@ -1512,6 +1839,7 @@ function CombatService.reset(id: string, player: Player?)
 	ledgeGrabs[id] = nil
 	ledgeAttackAt[id] = nil
 	thrown[id] = nil
+	rebounds[id] = nil
 	if player then
 		attacks[player] = nil
 	end
@@ -1563,6 +1891,48 @@ end
 function CombatService.sendCounter(player: Player, slot: string, facing: number, damage: number, hitlag: number)
 	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
 	event:FireClient(player, CombatConfig.ACTION_COUNTER, slot, facing, damage, hitlag)
+end
+
+-- Cette méthode permet d'annoncer au client d'un joueur que son attaque est annulée lorsque le serveur l'a jugé (modèle de
+-- l'adversaire, nil pour un objet) : c'est sa simulation qui le fige, puis le fait reculer.
+function CombatService.sendRebound(player: Player, opponent: Model?, rebound: Types.Rebound)
+	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
+	event:FireClient(player, CombatConfig.ACTION_REBOUND, opponent, rebound.hitlag, rebound.ticks, rebound.vx)
+end
+
+-- Cette méthode permet d'annoncer au client d'un joueur que son objet est annulé lorsqu'une attaque l'a croisé (emplacement
+-- du coup, âge en ticks) : il le retire sans explosion.
+function CombatService.sendObjectCancelled(player: Player, slot: string, age: number)
+	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
+	event:FireClient(player, CombatConfig.ACTION_OBJECT_CANCELLED, slot, age)
+end
+
+-- Attaque d'un joueur vue par un combattant de debug : ce qui l'identifie, où est son auteur, le coup, son tick (charge comprise) et sa
+-- charge (nil : pas encore annoncée)
+export type Seen = { key: number, x: number, move: Types.Move, tick: number, charge: number? }
+
+-- Cette méthode permet de donner l'attaque du joueur le plus proche de `x` lorsque le mannequin de test cherche à lui répondre
+-- (debug Studio) ; nil si personne n'a encore frappé.
+function CombatService.attackNear(x: number): Seen?
+	local best: Seen?, distance = nil, math.huge
+	for player, id in playerIds do
+		local combatant, attack = combatants[id], attacks[player]
+		if combatant and attack and modelInPlay(combatant) then
+			local at = combatant.position()
+			local gap = math.abs(at - x)
+			if gap < distance then
+				distance = gap
+				best = {
+					key = attack.startedAt,
+					x = at,
+					move = kitOf(combatant, attack)[attack.moveId],
+					tick = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE + 1,
+					charge = attack.charge,
+				}
+			end
+		end
+	end
+	return best
 end
 
 -- Cette méthode permet d'annoncer au client d'un joueur qu'il est saisi lorsque le serveur accepte la saisie :
@@ -1638,8 +2008,12 @@ function CombatService.start(stage: StageTypes.Stage)
 			if model then
 				model:SetAttribute(CombatConfig.MOVE_ATTRIBUTE, "")
 			end
-			-- Coup interrompu : l'objet qu'il devait lancer ne part pas, son contre n'encaisse plus rien
+			-- Coup interrompu : l'objet qu'il devait lancer ne part pas, son contre n'encaisse plus rien, il ne croise plus
 			counters[attacker.id] = nil
+			local attack = attacks[player]
+			if attack then
+				attack.over = true
+			end
 			pruneThrown(attacker.id, nowTicks(), true)
 		end
 	end)
@@ -1650,6 +2024,7 @@ function CombatService.start(stage: StageTypes.Stage)
 	end)
 	RunService.Heartbeat:Connect(updateHolds)
 	RunService.Heartbeat:Connect(updateLedges)
+	RunService.Heartbeat:Connect(updateClashes)
 end
 
 return CombatService

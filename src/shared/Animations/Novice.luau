@@ -116,6 +116,8 @@ local Novice: Types.AnimationSet = {
 		LedgeJump = { clip = "Jump", fade = 0.05, restart = true },
 		-- Spéciaux (issue #29) : chute impuissante sur la chute
 		Helpless = { clip = "Fall", fade = 0.1 },
+		-- Recul après une attaque annulée (issue #97) : geste ou pose par-dessus le repos
+		Rebound = { clip = "Idle", fade = 0.05 },
 	},
 }
 

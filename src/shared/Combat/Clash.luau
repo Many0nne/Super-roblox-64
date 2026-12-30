@@ -1,0 +1,137 @@
+-- Deux attaques qui se croisent (issue #97), en fonctions pures : quelles attaques peuvent se croiser, si leurs zones se
+-- touchent et où, laquelle est annulée, et le recul de son auteur. Jugé par le serveur seul (Server.CombatService), avant
+-- que les coups touchent les corps. Règles relevées dans la référence, valeurs dans CombatConfig.CLASH. Aucun accès à
+-- workspace. Voir docs/combat.md, « Attaques qui se croisent ».
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
+local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
+local Types = require(ReplicatedStorage.Shared.Combat.Types)
+
+local Clash = {}
+
+-- Attaque en cours, vue par le serveur. `tick` : son tick sans la charge (1 : le premier, fractionnaire pour un joueur) ;
+-- `tolerance` : ticks de marge autour de ses fenêtres ; `x`, `y` : pieds de son auteur ; `struck` : adversaires déjà
+-- touchés ou croisés, par groupe de zones.
+export type Swing = {
+	move: Types.Move,
+	tick: number,
+	tolerance: number,
+	charge: number,
+	facing: number,
+	x: number,
+	y: number,
+	struck: { [any]: { [number]: boolean } },
+}
+
+-- Zone d'attaque placée, et les dégâts qu'elle inflige (charge comprise, sans arrondi)
+export type Zone = { shape: Hitboxes.Shape, damage: number }
+
+-- Point où deux attaques se croisent, et les dégâts de chacune à cet endroit
+export type Meeting = { x: number, y: number, first: number, second: number }
+
+-- Cette méthode permet de savoir si une attaque peut en croiser une autre lorsque son auteur est au sol : un coup qui
+-- frappe, ni aérien, ni un spécial qui décolle en frappant.
+function Clash.isGrounded(move: Types.Move): boolean
+	if move.air or not Moves.strikes(move) then
+		return false
+	end
+	for _, segment in move.motion or {} :: { Types.Motion } do
+		if (segment.vy or 0) > 0 then
+			return false
+		end
+	end
+	return true
+end
+
+-- Cette méthode permet de lister les zones actives d'une attaque lorsqu'on cherche ce qu'elle croise : pas celles d'un
+-- groupe qui a déjà touché ou croisé `opponent`. `margin` les agrandit.
+function Clash.zones(swing: Swing, opponent: any, margin: number?): { Zone }
+	local zones = {}
+	local move = swing.move
+	local struck = swing.struck[opponent]
+	for _, hitbox in move.hitboxes do
+		local from, to = Moves.window(move, hitbox)
+		local active = swing.tick >= from - swing.tolerance and swing.tick < to + 1 + swing.tolerance
+		if active and not (struck and struck[Moves.groupOf(hitbox)]) then
+			table.insert(zones, {
+				shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin),
+				damage = Moves.chargedHit(Moves.hitOf(move, hitbox), swing.charge).damage,
+			})
+		end
+	end
+	return zones
+end
+
+-- Cette méthode permet de trouver où deux attaques se croisent lorsque leurs zones sont placées : la première paire qui se
+-- touche, dans l'ordre de priorité des zones ; nil si aucune.
+function Clash.meet(first: { Zone }, second: { Zone }): Meeting?
+	for _, a in first do
+		for _, b in second do
+			if Hitboxes.crosses(a.shape, b.shape) then
+				local x, y = Hitboxes.between(Hitboxes.bounds(a.shape), Hitboxes.bounds(b.shape))
+				return { x = x, y = y, first = a.damage, second = b.damage }
+			end
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de trouver où une attaque croise un objet lancé (`rect` : sa boîte) lorsqu'il passe dans une de ses
+-- zones ; `damage` : dégâts de l'objet, rendus en second.
+function Clash.meetObject(zones: { Zone }, rect: StageTypes.Rect, damage: number): Meeting?
+	for _, zone in zones do
+		if Hitboxes.overlaps(zone.shape, rect) then
+			local x, y = Hitboxes.between(Hitboxes.bounds(zone.shape), rect)
+			return { x = x, y = y, first = zone.damage, second = damage }
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de savoir si une attaque est annulée par celle qu'elle croise lorsque les dégâts des deux sont
+-- connus : elle n'est épargnée qu'avec au moins CLASH.threshold points de plus. Chacune se juge séparément.
+function Clash.isCancelled(damage: number, other: number): boolean
+	return damage - CombatConfig.CLASH.threshold < other
+end
+
+-- Cette méthode permet de calculer le recul de l'auteur d'une attaque annulée lorsque ses propres dégâts sont connus :
+-- pause, durée, et vitesse de départ dans le sens `direction` (1 vers +X, -1 vers -X).
+function Clash.rebound(damage: number, direction: number): Types.Rebound
+	local clash = CombatConfig.CLASH
+	local duration = clash.reboundBase + clash.reboundPerDamage * damage
+	return {
+		hitlag = math.floor(clash.hitlagBase + clash.hitlagPerDamage * damage + 1e-6),
+		ticks = math.ceil(duration - 1e-6),
+		vx = direction * clash.reboundSpeedPerTick * duration,
+	}
+end
+
+-- Cette méthode permet de donner le sens du recul lorsqu'une attaque est annulée : à l'opposé de ce qu'elle a croisé (en
+-- `otherX`) ; pile à la même place, dans le dos de son auteur.
+function Clash.away(x: number, otherX: number, facing: number): number
+	if x == otherX then
+		return -facing
+	end
+	return if x > otherX then 1 else -1
+end
+
+-- Cette méthode permet de marquer un adversaire comme touché par toutes les zones d'un coup lorsque ce coup est annulé
+-- contre lui : il ne le touchera plus. Retourne une nouvelle table.
+function Clash.mark(
+	struck: { [any]: { [number]: boolean } },
+	move: Types.Move,
+	opponent: any
+): { [any]: { [number]: boolean } }
+	local marked = table.clone(struck)
+	local groups = table.clone(marked[opponent] or {})
+	for _, hitbox in move.hitboxes do
+		groups[Moves.groupOf(hitbox)] = true
+	end
+	marked[opponent] = groups
+	return marked
+end
+
+return Clash

@@ -337,6 +337,8 @@ function EffectsController.start(stage: StageTypes.Stage)
 			playStrike(first, second, third, fourth, fifth, sixth)
 		elseif action == EffectsConfig.ACTION_KNOCK_OUT then
 			playKnockOut(first, second, third)
+		elseif action == EffectsConfig.ACTION_CLASH then
+			play("Clash", { x = first, y = second, z = GameConfig.PLANE_Z, scale = EffectEvents.clashScale(third) })
 		end
 	end)
 end

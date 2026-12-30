@@ -34,6 +34,7 @@ export type Signals = {
 	grab: unknown,
 	helpless: unknown,
 	freeze: unknown,
+	rebound: unknown,
 	base: string?,
 	-- État d'où il vient, quand la piste le dit (piste d'entrée propre à une origine)
 	via: string?,
@@ -72,6 +73,9 @@ export type State = {
 	ledgeTicks: number,
 	grab: string?,
 	release: number,
+	-- Recul après une attaque annulée (issue #97) : ticks restants, durée
+	rebound: number,
+	reboundTotal: number,
 	airborne: boolean,
 	landed: number,
 	-- Dernier état de déplacement montré, dernière origine lue sur une piste ; chute impuissante au tick précédent
@@ -125,6 +129,8 @@ function Remote.new(): State
 		ledgeTicks = 0,
 		grab = nil,
 		release = 0,
+		rebound = 0,
+		reboundTotal = 0,
 		airborne = false,
 		landed = 0,
 		shownBase = nil,
@@ -188,7 +194,7 @@ local function readStrike(state: State, signals: Signals)
 		state.stun = tonumber(valueOf(signals.stun)) or 0
 		state.hitstun = math.max(state.stun - freeze, 0)
 		state.move = nil
-		state.landing, state.release = 0, 0
+		state.landing, state.release, state.rebound = 0, 0, 0
 		state.shieldStun, state.shieldDrop, state.shieldBreak = 0, 0, 0
 	end
 end
@@ -210,8 +216,22 @@ local function readMove(state: State, signals: Signals)
 	state.moveNewerThanLedge = true
 	state.flew = false
 	if slot then
-		state.stun, state.landing, state.release = 0, 0, 0
+		state.stun, state.landing, state.release, state.rebound = 0, 0, 0, 0
 		state.shieldStun, state.shieldDrop, state.shieldBreak = 0, 0, 0
+	end
+end
+
+-- Cette méthode permet de lire le recul d'un combattant dont l'attaque est annulée lorsqu'il vient d'être annoncé (« pause:ticks »),
+-- ou de l'oublier quand le serveur l'interrompt ; un coup reçu au même moment l'emporte.
+local function readRebound(state: State, signals: Signals)
+	if not changed(state, "rebound", signals.rebound) then
+		return
+	end
+	local lag, ticks = string.match(valueOf(signals.rebound) or "", "^(%d+):(%d+)$")
+	state.rebound = if state.stun > 0 then 0 else tonumber(ticks) or 0
+	state.reboundTotal = state.rebound
+	if state.rebound > 0 then
+		state.frozen = math.max(state.frozen, tonumber(lag) or 0)
 	end
 end
 
@@ -262,7 +282,7 @@ end
 
 -- Cette méthode permet de faire avancer d'un tick les compteurs d'un combattant lorsqu'il n'est pas figé.
 local function advance(state: State, stats: CombatTypes.ShieldStats)
-	for _, name in { "landing", "shieldStun", "shieldDrop", "shieldBreak", "release", "landed" } do
+	for _, name in { "landing", "shieldStun", "shieldDrop", "shieldBreak", "release", "rebound", "landed" } do
 		(state :: any)[name] = math.max((state :: any)[name] - 1, 0)
 	end
 	state.moveTick += 1
@@ -346,7 +366,7 @@ local function moveState(
 end
 
 -- Cette méthode permet de déduire ce que fait un combattant simulé ailleurs lorsqu'un tick passe : à appeler une fois par
--- tick. Ordre des priorités : coup reçu, bouclier, rebord (sauf un coup annoncé depuis), coup, récupération, prise, chute
+-- tick. Ordre des priorités : coup reçu, bouclier, recul, rebord (sauf un coup annoncé depuis), coup, récupération, prise, chute
 -- impuissante, déplacement.
 function Remote.step(
 	state: State,
@@ -366,12 +386,13 @@ function Remote.step(
 	state.stun = math.max(state.stun - 1, 0)
 	readStrike(state, signals)
 	readMove(state, signals)
+	readRebound(state, signals)
 	readShield(state, signals, tuning.shield)
 	readHolds(state, signals, tuning.grab)
 	if fresh then
 		-- Premier regard : un coup ou une réaction annoncés avant ne se rejouent pas ; bouclier, rebord et prise durent
 		state.move, state.charging, state.riposting = nil, false, false
-		state.stun, state.frozen, state.shieldBreak, state.release = 0, 0, 0, 0
+		state.stun, state.frozen, state.shieldBreak, state.release, state.rebound = 0, 0, 0, 0, 0
 	end
 
 	if signals.helpless == true then
@@ -393,6 +414,11 @@ function Remote.step(
 		onLedge = if state.ledgeTicks < Ledge.actionTicks(state.ledge :: string, tuning.ledge) then onLedge else nil
 	end
 
+	if not signals.grounded then
+		-- Poussé hors du bord, il tombe
+		state.rebound = 0
+	end
+
 	local name
 	if state.stun > 0 then
 		name = if signals.grounded and state.frozen <= 0 then States.Stunned else States.Tumble
@@ -400,6 +426,8 @@ function Remote.step(
 		name = States.ShieldBreak
 	elseif state.shield == ShieldConfig.KIND_UP then
 		name = if state.shieldStun > 0 then States.ShieldStun else States.Shield
+	elseif state.rebound > 0 then
+		name = States.Rebound
 	elseif onLedge and not (state.move and state.moveNewerThanLedge) then
 		name = onLedge
 	else
@@ -435,6 +463,7 @@ function Remote.step(
 		hitstun = state.hitstun,
 		ledgeAttack = state.ledge == LedgeKinds.Attack,
 		backwards = signals.backwards,
+		rebound = state.reboundTotal,
 	}
 end
 

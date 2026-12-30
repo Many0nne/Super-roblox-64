@@ -108,6 +108,38 @@ return function(T, Loader)
 			T.expectEqual(fighter.run(20).name, States.Idle)
 		end)
 
+		T.it(
+			"lit le recul d'une attaque annulée : pause, glisse, puis la suite ; un coup reçu ou le bord y met fin",
+			function()
+				-- Cette méthode permet de montrer un combattant dont le Coup d'élan vient d'être annulé.
+				local function clashed()
+					local fighter = watch()
+					fighter.announce("move", "TiltForward")
+					fighter.run(15)
+					fighter.announce("move", nil)
+					fighter.announce("rebound", "9:26")
+					return fighter
+				end
+				local fighter = clashed()
+				local view = fighter.run(1)
+				T.expectEqual(view.name, States.Rebound)
+				T.expectEqual(view.rebound, 26)
+				T.expect(view.frozen and view.moveId == nil, "figé, coup abandonné")
+				T.expectEqual(fighter.run(9).frozen, false)
+				T.expectEqual(fighter.run(24).name, States.Rebound)
+				T.expectEqual(fighter.run(3).name, States.Idle)
+				fighter = clashed()
+				fighter.run(12)
+				fighter.announce("stun", "20")
+				T.expectEqual(fighter.run(1).name, States.Stunned)
+				T.expectEqual(fighter.run(20).name, States.Idle, "le recul ne reprend pas")
+				fighter = clashed()
+				fighter.run(12)
+				fighter.signals.grounded, fighter.signals.base = false, States.Fall
+				T.expectEqual(fighter.run(1).name, States.Fall)
+			end
+		)
+
 		T.it("lit le bouclier : levé, coup bloqué, baissé, cassé", function()
 			local fighter = watch()
 			fighter.announce("shield", "up:50.00")

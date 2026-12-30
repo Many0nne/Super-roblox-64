@@ -128,6 +128,10 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 		duration = tick + state.landingLag
 	elseif name == States.GrabRelease then
 		duration = tick + state.releaseLag
+	elseif name == States.Rebound then
+		-- Pendant la pause, le geste attend sur sa première image
+		tick = math.max(state.reboundTotal - state.rebound, 1)
+		duration = state.reboundTotal
 	elseif LEDGE_ACTIONS[name] and memory.ledge then
 		duration = Ledge.actionTicks(memory.ledge, tuning.ledge)
 	end

@@ -550,6 +550,9 @@ local function validateSpecial(problems: { string }, name: string, move: Move)
 		if projectile.halfWidth <= 0 or projectile.halfHeight <= 0 or projectile.lifetime < 1 then
 			table.insert(problems, name .. " : objet sans taille ou sans durée de vie")
 		end
+		if projectile.contact and projectile.ignoresClash then
+			table.insert(problems, name .. " : un objet qui finit au contact se croise")
+		end
 		local explosion = projectile.explosion
 		if not explosion or explosion.radius <= 0 then
 			table.insert(problems, name .. " : objet sans explosion")
@@ -664,6 +667,9 @@ local function validateShape(problems: { string }, name: string, slot: string, m
 	end
 	if slot ~= Slots.DodgeRoll and move.travel then
 		table.insert(problems, name .. " : distance réservée à la roulade")
+	end
+	if move.steady and (move.air or not Moves.strikes(move)) then
+		table.insert(problems, name .. " : « sans recul » réservé à un coup au sol qui frappe")
 	end
 	-- Au sol comme en l'air : réservé aux spéciaux (les autres emplacements disent par leur nom où ils servent)
 	if move.anywhere and Moves.CATEGORY_OF[slot] ~= Moves.Categories.Special then

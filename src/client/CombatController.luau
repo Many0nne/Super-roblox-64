@@ -306,6 +306,10 @@ function CombatController.start(stage: StageTypes.Stage)
 	local grabEvents: { { any } } = {}
 	-- Contres jugés par le serveur (emplacement, regard, dégâts à rendre, arrêt sur image), appliqués avant les éjections
 	local counters: { { any } } = {}
+	-- Attaques annulées par celle d'un adversaire (issue #97 : son modèle, le recul), appliquées avant tout le reste : une prise
+	-- ou un coup reçu l'emporte ; objets annulés (emplacement, âge)
+	local rebounds: { { opponent: Model?, rebound: Types.Rebound } } = {}
+	local cancelled: { { slot: string, age: number } } = {}
 	-- Rebords refusés par le serveur (bloc, côté) : déjà tenus, appliqués au tick suivant
 	local refusals: { { number } } = {}
 	MovementController.setLedgeBlocker(blockedLedges)
@@ -361,6 +365,19 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(fourth) == "number"
 		then
 			table.insert(counters, { first, second, third, fourth } :: { any })
+		elseif
+			action == CombatConfig.ACTION_REBOUND
+			and typeof(second) == "number"
+			and typeof(third) == "number"
+			and typeof(fourth) == "number"
+		then
+			table.insert(rebounds, { opponent = first, rebound = { hitlag = second, ticks = third, vx = fourth } })
+		elseif
+			action == CombatConfig.ACTION_OBJECT_CANCELLED
+			and typeof(first) == "string"
+			and typeof(second) == "number"
+		then
+			table.insert(cancelled, { slot = first, age = second })
 		end
 	end)
 
@@ -379,6 +396,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			table.clear(grabEvents)
 			table.clear(refusals)
 			table.clear(counters)
+			table.clear(rebounds)
+			table.clear(cancelled)
 			table.clear(projectiles)
 			table.clear(projectileSlots)
 			meter.record = nil
@@ -400,6 +419,12 @@ function CombatController.start(stage: StageTypes.Stage)
 			state = Fighter.applyLedgeRefused(state, refusal[1], refusal[2])
 		end
 		table.clear(refusals)
+
+		-- Attaque annulée par celle d'un adversaire, ou par un objet : pause, puis recul au sol
+		for _, entry in rebounds do
+			state = Fighter.applyRebound(state, character, entry.opponent, entry.rebound)
+		end
+		table.clear(rebounds)
 
 		-- Prises : saisie confirmée (durée du maintien) ou refusée, saisi par un autre, libéré
 		for _, event in grabEvents do
@@ -507,6 +532,20 @@ function CombatController.start(stage: StageTypes.Stage)
 			table.insert(projectiles, Projectile.spawn(def, state.body.x, state.body.y, state.body.facing))
 			table.insert(projectileSlots, launchedSlot)
 		end
+		-- Objets annulés par une attaque (issue #97) : retirés, sans explosion
+		for _, entry in cancelled do
+			local flying = {}
+			for index, p in projectiles do
+				table.insert(flying, { p = p, slot = projectileSlots[index] })
+			end
+			local index = Projectile.nearestAge(flying, entry.slot, entry.age)
+			if index then
+				table.remove(projectiles, index)
+				table.remove(projectileSlots, index)
+				state = Fighter.objectGone(state, entry.slot)
+			end
+		end
+		table.clear(cancelled)
 		if #projectiles > 0 then
 			local targets = collectTargets(model)
 			for index = #projectiles, 1, -1 do

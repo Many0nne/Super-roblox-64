@@ -20,6 +20,9 @@ local SpecialConfig = {
 	-- ("numéro:emplacement:x:y") : les autres clients retirent le plus ancien de ce coup qu'ils dessinent et montrent
 	-- l'explosion à cet endroit
 	EXPLOSION_ATTRIBUTE = "CombatExplosion",
+	-- Écrit de même quand une attaque annule l'un de ses objets (issue #97, « numéro:emplacement:âge ») : les autres clients
+	-- retirent celui de cet âge, sans explosion
+	CANCEL_ATTRIBUTE = "CombatObjectCancelled",
 	-- Combattants qu'une explosion annoncée par un client peut toucher au plus (contrôle du serveur)
 	EXPLOSION_MAX_TARGETS = 8,
 
