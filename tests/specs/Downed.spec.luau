@@ -165,20 +165,21 @@ return function(T, Loader)
 
 	T.describe("Mis à terre : sol", function()
 		T.it("tombe sur le ventre ou sur le dos selon la rotation, sans rebond", function()
-			for from, backFirst in { [-1] = true, [1] = false } do
+			-- Poussé d'un côté ou de l'autre, il s'est tourné vers l'attaquant : il part toujours en arrière
+			for _, from in { -1, 1 } do
 				local seen = {}
 				for speed = SPEED + 1, SPEED + 40, 2 do
 					local state = untilTrue(struck(speed, from), NEUTRAL, function(s)
 						return s.body.grounded and s.pending == nil
 					end)
 					T.expectEqual(state.name, States.Crash)
-					T.expectEqual(state.prone, Downed.isProne(state.tumbleTick, from))
+					T.expectEqual(state.prone, Downed.isProne(state.tumbleTick, -1))
 					T.expectEqual(run(state, NEUTRAL, 5).body.y, state.body.y, "pas de rebond")
 					seen[state.prone] = true
 				end
 				T.expect(seen[true] and seen[false], "les deux côtés arrivent")
-				T.expectEqual(Downed.isProne(10, from), not backFirst)
 			end
+			T.expect(not Downed.isProne(10, -1) and Downed.isProne(10, 1), "d'abord sur le dos, en arrière")
 		end)
 
 		T.it("tient les durées de la référence : écrasement 26, allongé 180, relevé 30", function()

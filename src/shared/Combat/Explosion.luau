@@ -4,6 +4,8 @@
 -- de portée), les tests et l'outil de mesure. Aucun accès à workspace. Voir docs/combat.md, « Attaques spéciales ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
+local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -36,6 +38,18 @@ function Explosion.side(x: number, targetX: number, facing: number): number
 		return -1
 	end
 	return if facing < 0 then -1 else 1
+end
+
+-- Cette méthode permet de donner le côté vers lequel un objet qui explose (`p`) éjecte un combattant (pieds en `targetX`, boîte
+-- `rect`) lorsqu'il le touche : celui de son vol s'il l'a percuté en vol, sinon loin du centre (règle de la référence). `margin` : retard
+-- du corps vu par le serveur.
+function Explosion.sideOf(p: Projectile.State, targetX: number, rect: Rect, margin: number?): number
+	local flying = math.abs(p.vx) >= SpecialConfig.FLYING_SPEED
+	local onFighter = p.ended == nil or p.ended == Projectile.Ends.Hit
+	if p.def.contact and flying and onFighter and Projectile.overlaps(Projectile.rect(p, margin), rect) then
+		return if p.vx < 0 then -1 else 1
+	end
+	return Explosion.side(p.x, targetX, p.facing)
 end
 
 -- Cette méthode permet de lister les combattants que touche une explosion (`def`, centrée en `x`, `y`) lorsqu'un

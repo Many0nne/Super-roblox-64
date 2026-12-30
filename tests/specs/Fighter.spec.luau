@@ -357,14 +357,16 @@ return function(T, Loader)
 			local dodging = Fighter.step(airborne(0), input({ shield = true, moveX = -1 }), NOVICE, STAGE)
 			T.expectEqual(dodging.name, States.AirDodge)
 			local launched = Fighter.applyHit(airborne(0), blow(5, 60, 10))
+			T.expectEqual(launched.body.facing, -1, "frappé, il s'est tourné vers l'attaquant")
 			for label, start in { impuissante = falling, esquive = dodging, ["éjection"] = launched } do
 				local state = start
+				local facing, held = state.body.facing, if state.body.facing > 0 then LEFT else RIGHT
 				for _ = 1, 60 do
-					state = Fighter.step(state, LEFT, NOVICE, STAGE)
+					state = Fighter.step(state, held, NOVICE, STAGE)
 					if state.body.grounded then
 						break
 					end
-					T.expectEqual(state.body.facing, 1, label)
+					T.expectEqual(state.body.facing, facing, label)
 				end
 			end
 		end)
@@ -642,7 +644,7 @@ return function(T, Loader)
 			for _, held in { LEFT, RIGHT } do
 				local body = flown(held)
 				T.expectEqual(body.x, neutral.x)
-				T.expectEqual(body.facing, 1, "le regard ne change pas")
+				T.expectEqual(body.facing, -1, "tourné vers l'attaquant, il le reste")
 			end
 		end)
 
@@ -687,8 +689,8 @@ return function(T, Loader)
 				T.expect(s.body.vx == 0 and s.body.pushX <= 12, "ne repart pas")
 				return s.hitstun == 0
 			end, 60)
-			state = run(state, RIGHT, 5)
-			-- Direction tenue depuis le vol : pas un coup sec, il marche
+			state = run(state, RIGHT, 20)
+			-- Direction tenue depuis le vol : pas un coup sec, il se retourne puis marche
 			T.expect(state.body.vx > 0 and state.name == States.Walk, "contrôle rendu au sol")
 		end)
 

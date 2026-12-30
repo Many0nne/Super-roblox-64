@@ -45,6 +45,7 @@ local Special = require(ReplicatedStorage.Shared.Combat.Special)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
+local StruckLook = require(ReplicatedStorage.Shared.Combat.StruckLook)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local EffectsService = require(script.Parent.EffectsService)
@@ -320,11 +321,12 @@ local function facingOf(model: Model): number
 end
 
 -- Cette méthode permet de donner la boîte dans laquelle un combattant peut être touché maintenant (`now`, ticks) lorsque le serveur
--- le juge : dans la posture qu'il a lui-même acceptée, pas celle qu'annonce le client.
+-- le juge : dans la posture qu'il a lui-même acceptée, pas celle qu'annonce le client, et couché, du côté où le coup l'a tourné.
 local function hurtboxOf(combatant: Combatant, now: number): Types.Hurtbox
 	local model = combatant.model()
-	local posture = Downed.postureOf(downOf(combatant), now)
-	return Hitboxes.hurtbox(combatant.character.hurtboxes, posture, if model then facingOf(model) else 1)
+	local down = downOf(combatant)
+	local facing = Downed.facingOf(down, now, if model then facingOf(model) else 1)
+	return Hitboxes.hurtbox(combatant.character.hurtboxes, Downed.postureOf(down, now), facing)
 end
 
 -- Cette méthode permet de retenir et d'annoncer la situation au sol d'un combattant lorsqu'elle change (`record` nil : il n'est
@@ -355,6 +357,13 @@ end
 local function knockDown(target: Combatant, launch: Types.Launch)
 	downWindows[target.id] = nil
 	setDown(target, if Ejection.knocksDown(launch.impulse) then Downed.newRecord(nowTicks(), launch) else nil)
+end
+
+-- Cette méthode permet d'annoncer l'étourdissement d'un combattant lorsque le serveur lui applique une éjection : sa durée, arrêt sur
+-- image compris, et le regard qu'elle lui donne. À annoncer après l'arrêt sur image et la mise à terre.
+local function announceStun(model: Model?, launch: Types.Launch)
+	local facing = StruckLook.facing(launch.impulse.direction)
+	announce(model, CombatConfig.STUN_ATTRIBUTE, StruckLook.announcement(launch.hitlag + launch.hitstun, facing))
 end
 
 -- Cette méthode permet de retrouver le joueur qui tient un combattant et son dernier coup lorsque le serveur le juge ; nil
@@ -981,8 +990,7 @@ end
 -- mannequin) lorsque le serveur le résout : contre ouvert (rien n'est encaissé, il riposte), bouclier levé (coup bloqué),
 -- sinon dégâts et éjection. `attacker` : celui qui a porté ou lancé le coup ; le contre ne prend pas sur soi-même (sa
 -- propre bombe le blesse). `facing` : regard
--- de l'attaquant (ou du lanceur) ; `fromX` : position d'où part le coup (centre d'une explosion), qui décide du côté
--- de la cible ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. `hit` : le coup frais (charge ou dégâts rendus
+-- de l'attaquant (ou du lanceur) ; `side` : côté où part la cible, qui se tourne à l'opposé ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. `hit` : le coup frais (charge ou dégâts rendus
 -- compris) ; c'est ici, et ici seulement, que l'usure de son exécution `use` s'y applique, et qu'elle entre dans la file si des
 -- dégâts sont infligés à un autre. Retourne le résultat et l'arrêt sur image subi par l'attaquant.
 local function applyStrike(
@@ -992,13 +1000,11 @@ local function applyStrike(
 	hit: Types.Hit,
 	use: Staleness.Use,
 	facing: number,
-	fromX: number,
+	side: number,
 	label: string,
 	effect: StrikeEffect?
 ): (string, number)
 	local tuning = CombatTuning.current()
-	local targetX = target.position()
-	local side = Explosion.side(fromX, targetX, facing)
 	stopAttack(target.id, model)
 	-- Même bloqué ou contré, un coup entame la vie des deux
 	engaged[attacker.id], engaged[target.id] = true, true
@@ -1091,7 +1097,7 @@ local function applyStrike(
 	end
 	announceFreeze(model, launch.hitlag)
 	knockDown(target, launch)
-	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
+	announceStun(model, launch)
 	local described = string.format("%s sur %s à %d %%", label, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks, %s", described, before, percent, launch.hitstun, wear))
 	breakHoldOnHit(target.id)
@@ -1501,7 +1507,8 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
 	local effect = { predictedBy = player, shape = shape }
-	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
+	local side = Explosion.side(attackerX, targetX, attack.facing)
+	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect)
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
 	-- Son client s'est figé d'après ce qu'il croit infliger : il reçoit la vraie durée, le serveur n'a pas à deviner la sienne
@@ -1612,7 +1619,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 				explosion.hit,
 				object.use,
 				object.facing,
-				point.x,
+				Explosion.sideOf(point, x, rect, SpecialConfig.CONTACT_TOLERANCE),
 				label,
 				{ quiet = true }
 			)
@@ -1629,7 +1636,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 				explosion.hit,
 				object.use,
 				object.facing,
-				point.x,
+				Explosion.side(point.x, x, object.facing),
 				label,
 				{ quiet = true }
 			)
@@ -1665,7 +1672,9 @@ function CombatService.serverHit(
 		return nil
 	end
 	local attackerX = attacker.position()
-	local _, hitlag = applyStrike(attacker, target, model, hit, use, facing, attackerX, label, { shape = shape })
+	local targetX = target.position()
+	local side = Explosion.side(attackerX, targetX, facing)
+	local _, hitlag = applyStrike(attacker, target, model, hit, use, facing, side, label, { shape = shape })
 	announceFreeze(attacker.model(), hitlag)
 	return hitlag
 end
@@ -1703,7 +1712,7 @@ function CombatService.serverExplosion(attacker: Combatant, slot: string, object
 					explosion.hit,
 					use,
 					object.facing,
-					object.x,
+					Explosion.sideOf(object, x, rect),
 					label,
 					{ quiet = true }
 				)
@@ -1946,7 +1955,7 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	announceFreeze(holder.model(), launch.hitlag)
 	announceFreeze(target.model(), launch.hitlag)
 	knockDown(target, launch)
-	announce(target.model(), CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
+	announceStun(target.model(), launch)
 	local label = string.format("%s de %s sur %s à %d %%", move.label, holder.name, target.name, before)
 	local wear = wearText(hit.damage, factor)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks, %s", label, before, percent, launch.hitstun, wear))

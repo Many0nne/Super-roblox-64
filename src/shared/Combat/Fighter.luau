@@ -23,6 +23,7 @@ local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Special = require(ReplicatedStorage.Shared.Combat.Special)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
+local StruckLook = require(ReplicatedStorage.Shared.Combat.StruckLook)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Character = CharacterTypes.Character
@@ -85,8 +86,8 @@ export type State = {
 	pending: Types.Launch?,
 	-- Ticks d'étourdissement restants : aucun contrôle
 	hitstun: number,
-	-- Vrai si le dernier coup reçu l'a touché en l'air : posé par un décalage pendant l'arrêt sur image, il glissera
-	hitAirborne: boolean,
+	-- Vrai si un décalage vers le bas l'a posé, ou gardé au sol, pendant l'arrêt sur image du dernier coup reçu : il glissera
+	settled: boolean,
 	-- Ticks restants de la récupération d'un coup aérien interrompu par l'atterrissage ; vrai si c'est une attaque
 	-- aérienne (le bord l'arrête, issue #96)
 	landingLag: number,
@@ -950,10 +951,10 @@ local function stunName(s: State): string
 	return if (pending and lifts(pending)) or not s.body.grounded then States.Tumble else States.Stunned
 end
 
--- Cette méthode permet de savoir si une cible au sol va glisser au lieu de décoller : coup trop faible pour la soulever, ou qui l'a
--- touchée en l'air avant qu'un décalage la pose.
+-- Cette méthode permet de savoir si une cible au sol va glisser au lieu de décoller : coup trop faible pour la soulever, ou cible
+-- qu'un décalage vers le bas y a posée ou gardée.
 local function slides(s: State, launch: Types.Launch): boolean
-	return s.body.grounded and (s.hitAirborne or not lifts(launch))
+	return s.body.grounded and (s.settled or not lifts(launch))
 end
 
 -- Cette méthode permet de faire partir une éjection lorsque l'arrêt sur image est fini : l'élan du corps est effacé, il est poussé
@@ -964,15 +965,19 @@ local function eject(s: State, launch: Types.Launch)
 end
 
 -- Cette méthode permet de décaler une cible lorsqu'une direction est donnée d'un coup sec pendant son arrêt sur image. Un geste
--- commencé avant l'impact ne compte pas. Ni sa force ni son étourdissement ne changent. Arrivée au sol, elle s'y pose si le coup
--- (`launch`) ne met pas à terre ; une cible qui va glisser reste au sol, vers le haut aussi.
+-- commencé avant l'impact ne compte pas. Ni sa force ni son étourdissement ne changent. Vers le bas contre le sol, elle s'y pose, ou
+-- y reste, si le coup (`launch`) ne met pas à terre ; une cible qui va glisser reste au sol, vers le haut aussi.
 local function stepNudge(s: State, input: Input, character: Character, stage: Stage, launch: Types.Launch)
 	local nudge = input.nudge
 	if nudge and nudge.age <= s.ticksInState + 1 then
 		local distance = CombatConfig.PAUSE.nudgeDistance
 		local up = if slides(s, launch) then 0 else nudge.y
 		local lands = not Ejection.knocksDown(launch.impulse)
+		local airborne = not s.body.grounded
 		s.body = Movement.displace(s.body, nudge.x * distance, up * distance, character.movement, stage, lands)
+		if lands and s.body.grounded and (airborne or up < 0) then
+			s.settled = true
+		end
 	end
 end
 
@@ -1409,7 +1414,7 @@ function Fighter.newState(
 		hitlag = 0,
 		pending = nil,
 		hitstun = 0,
-		hitAirborne = false,
+		settled = false,
 		landingLag = 0,
 		attackLanding = false,
 		attackBuffer = 0,
@@ -1786,7 +1791,7 @@ end
 -- Cette méthode permet de faire encaisser une éjection à un combattant lorsqu'un coup le touche : ce qu'il faisait
 -- est interrompu (bouclier compris), il est figé le temps de l'arrêt sur image puis part étourdi. Touché pendant l'étourdissement d'une casse, il récupère tout de
 -- suite la part de réserve rendue à sa fin (`tuning` : réglages en vigueur, CombatConfig.TUNING par défaut). Le
--- compte des accroches au rebord repart de zéro.
+-- compte des accroches au rebord repart de zéro. Il se tourne vers ce qui l'a frappé, au tick de l'impact (issue #130).
 function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuning?): State
 	local s = table.clone(state)
 	endMove(s)
@@ -1803,6 +1808,7 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 	s.shieldStun = 0
 	s.shieldDrop = 0
 	s.shieldBreak = 0
+	s.body = Movement.face(s.body, StruckLook.facing(launch.impulse.direction))
 	-- Assez fort, il l'envoie en l'air : il culbutera jusqu'au sol
 	if Ejection.knocksDown(launch.impulse) then
 		s.downKind = DownKinds.Tumble
@@ -1810,7 +1816,7 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 		s.tumbleSpin = Downed.spinOf(launch.vx, s.body.facing)
 	end
 	-- La direction se décide ici, à l'impact : le serveur voit la cible en retard, elle seule sait si elle est au sol
-	s.hitAirborne = not s.body.grounded
+	s.settled = false
 	local pending: Types.Launch = table.clone(launch)
 	pending.vx, pending.vy = Ejection.aim(launch.impulse, s.body.grounded)
 	if launch.hitlag > 0 then
@@ -1857,6 +1863,12 @@ function Fighter.applyBlock(state: State, block: Types.Block): State
 	s.body = body
 	s.ticksInState = 0
 	return s
+end
+
+-- Cette méthode permet de savoir si un combattant est figé par un coup reçu ou étourdi lorsqu'on l'affiche : son demi-tour vers
+-- l'attaquant ne se montre pas, il est déjà fait.
+function Fighter.isStruck(state: State): boolean
+	return state.pending ~= nil or state.hitstun > 0
 end
 
 -- Cette méthode permet de savoir si un combattant encaisserait un coup avec son contre lorsqu'on le vise : pendant la

@@ -29,6 +29,7 @@ local ShieldConfig = require(Shared.ShieldConfig)
 local SpecialConfig = require(Shared.SpecialConfig)
 local StageGeometry = require(Shared.StageGeometry)
 local StageTypes = require(Shared.Stages.Types)
+local StruckLook = require(Shared.Combat.StruckLook)
 local Types = require(Shared.Combat.Types)
 
 local HookedPrey = require(script.Parent.HookedPrey)
@@ -48,17 +49,14 @@ local AIRBORNE_HEIGHT = 0.25
 -- Images d'avance prises sur la chute d'un corps annoncé à terre : une image plus longue que la précédente ne l'enfonce pas
 local LANDING_FRAMES = 2
 -- Combattant distant frappé : déplacement par image sous lequel son corps affiché est immobile, distance à partir de laquelle
--- l'éjection l'a fait partir (studs), délai (ticks) laissé au réseau pour qu'elle se voie, et poussée donnée pour lire son sens
+-- l'éjection l'a fait partir (studs), et délai (ticks) laissé au réseau pour qu'elle se voie
 local STILL_STEP = 0.03
 local DEPART_DISTANCE = 0.15
--- Distance (studs) à laquelle ce départ dit son sens
+-- Distance (studs) à laquelle ce départ dit s'il monte tout droit
 local READ_DISTANCE = 0.6
 local LATE_TICKS = 12
 -- Vitesse affichée (studs/s) sous laquelle un corps qui bouge se décale pendant son arrêt sur image (issue #105) : il n'est pas parti
 local NUDGE_SPEED = 5
-local PUSH_SPEED = 10
--- Part de côté de cette poussée qu'il faut pour croire son sens : un tiers
-local SIDE_SPEED = PUSH_SPEED / 3
 -- Temps (secondes) avant et après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs)
 -- entre la cible tenue et sa place devant son teneur
 local TURN_EARLY = 0.05
@@ -152,6 +150,8 @@ type Rig = {
 	-- encore su) ; circonstances du coup reçu et si son mouvement les a confirmées
 	look: number,
 	lookAt: number,
+	-- Regard de la dernière image posée
+	shownLook: number,
 	hurt: Gesture.Flags,
 	-- Son arrêt sur image (ticks), et le corps affiché depuis le coup : sa dernière place, celle où il s'est immobilisé, et
 	-- l'heure où l'éjection l'en a fait partir
@@ -159,7 +159,7 @@ type Rig = {
 	hurtPosition: Vector3?,
 	stillPosition: Vector3?,
 	departAt: number?,
-	-- Vrai : le sens du coup a été lu dans l'éjection
+	-- Vrai : son éjection a été vue, on sait si elle monte tout droit
 	hurtRead: boolean,
 	-- Vrai : il a été vu en l'air depuis le début du coup annoncé
 	flown: boolean,
@@ -256,6 +256,7 @@ local function rigOf(model: Model): Rig
 		memory = Gesture.newMemory(),
 		look = 0,
 		lookAt = -math.huge,
+		shownLook = 0,
 		hurt = {},
 		freeze = 0,
 		hurtPosition = nil,
@@ -483,26 +484,9 @@ local function readLook(rig: Rig, root: BasePart?, now: number)
 	end
 end
 
--- Cette méthode permet de savoir de quel côté vient le coup que reçoit un combattant distant lorsqu'il ne bouge pas encore
--- (arrêt sur image) : celui du combattant le plus proche. Retourne le sens de la poussée probable (0 : inconnu).
-local function pushedFrom(model: Model, root: BasePart?): number
-	local best, sign = math.huge, 0
-	for other in rigs do
-		local otherRoot = if other ~= model and root then other:FindFirstChild("HumanoidRootPart") else nil
-		if root and otherRoot and otherRoot:IsA("BasePart") then
-			local dx = root.Position.X - otherRoot.Position.X
-			local distance = math.abs(dx) + math.abs(root.Position.Y - otherRoot.Position.Y)
-			if distance < best then
-				best, sign = distance, if dx < 0 then -1 else 1
-			end
-		end
-	end
-	return sign
-end
-
 -- Cette méthode permet de suivre le corps affiché d'un combattant distant depuis un coup reçu lorsqu'une image est rendue : il a
 -- d'abord son élan d'avant, l'arrêt sur image l'immobilise, puis l'éjection part, plus tard que l'annonce (réseau). Son
--- déplacement dit alors le sens du coup.
+-- déplacement dit alors s'il monte tout droit ; le côté, lui, est annoncé.
 local function followBody(rig: Rig, root: BasePart?, now: number)
 	if not root or rig.hurtRead then
 		return
@@ -525,21 +509,15 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 			rig.departAt = now
 		end
 		if way.Magnitude > READ_DISTANCE then
-			-- Envoyé presque droit vers le haut, son écart de côté ne dit rien de sûr : le côté de l'attaquant reste le meilleur
 			rig.hurtRead = true
-			local behind = rig.hurt.behind
-			-- Un décalage a pu s'ajouter à ce chemin (issue #105) : c'est la vitesse affichée qui dit le sens
-			local push = velocity.Unit * PUSH_SPEED
-			rig.hurt = Gesture.hurtFlags(rig.hurt.heavy, push.X, push.Y, rig.look)
-			if math.abs(push.X) < SIDE_SPEED then
-				rig.hurt.behind = behind
-			end
+			-- Un décalage a pu s'ajouter à ce chemin (issue #105) : c'est la vitesse affichée qui compte. Il part dos à son regard
+			rig.hurt = Gesture.hurtFlags(rig.hurt.heavy, -math.abs(velocity.X) * rig.look, velocity.Y, rig.look)
 		end
 	end
 end
 
 -- Cette méthode permet de donner le moment d'un combattant distant étourdi lorsqu'une image est rendue : force d'après la durée
--- annoncée, sens d'après le côté de l'attaquant, puis d'après son vol dès qu'il part. L'arrêt sur image dure jusqu'à ce départ :
+-- annoncée, regard annoncé avec elle, montée d'après son vol dès qu'il part. L'arrêt sur image dure jusqu'à ce départ :
 -- la culbute se voit en vol, pas au sol pendant le délai du réseau. Nil s'il n'est pas étourdi.
 local function hurtMoment(
 	model: Model,
@@ -551,7 +529,9 @@ local function hurtMoment(
 	local stunStamp = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE)
 	if stunStamp ~= rig.stunStamp then
 		rig.stunStamp = stunStamp
-		rig.stunTicks = tonumber(parse(stunStamp)) or 0
+		local ticks, facing = StruckLook.parse(stunStamp)
+		rig.stunTicks = ticks
+		rig.look = facing or rig.look
 		rig.stunStart = now
 		local freeze = tonumber(parse(model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE))) or 0
 		rig.freeze = math.clamp(freeze, 0, rig.stunTicks)
@@ -559,7 +539,7 @@ local function hurtMoment(
 		rig.hurtRead = false
 		rig.memory.seq += 1
 		local heavy = rig.downKind == DownConfig.Kinds.Tumble
-		rig.hurt = Gesture.hurtFlags(heavy, pushedFrom(model, root) * PUSH_SPEED, 0, rig.look)
+		rig.hurt = Gesture.hurtFlags(heavy, 0, 0, rig.look)
 	end
 	local rate = MovementConfig.TICK_RATE
 	local elapsed = (now - rig.stunStart) * rate
@@ -1040,10 +1020,24 @@ local function landingSide(rig: Rig, playing: Playing): boolean?
 	return rig.landing
 end
 
+-- Cette méthode permet de garder la silhouette d'un corps lorsqu'un coup vient de tourner son modèle : le geste d'avant se lit en miroir,
+-- l'avance et le penché restent du même côté à l'écran. Une cible projetée en arrière part ainsi des mains qui la tenaient.
+local function mirrored(shown: { [string]: CFrame }): { [string]: CFrame }
+	local result = {}
+	for name, transform in shown do
+		local x, y, z, xx, xy, xz, yx, yy, yz, zx, zy, zz = transform:GetComponents()
+		result[name] = CFrame.new(x, y, -z, xx, xy, -xz, yx, yy, -yz, -zx, -zy, zz)
+	end
+	return result
+end
+
 -- Cette méthode permet de mener les fondus d'un modèle lorsqu'une image est rendue : une animation de coup remplace la pose
 -- provisoire et part de la dernière image affichée, ce qui la suit aussi. Sans animation ni fondu en cours, rien n'est lu.
-local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Model)
+-- `look` : regard du modèle.
+local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Model, look: number)
 	local fade = rig.fade
+	local turned = rig.shownLook == -look
+	rig.shownLook = look
 	if not playing and fade.source == nil and not fade.from then
 		return
 	end
@@ -1060,6 +1054,9 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 		if next(fade.shown) == nil then
 			-- Rien n'a été posé à l'image précédente : le corps quitte l'animation de fond
 			fade.shown = shown
+		end
+		if turned and playing.hurt then
+			fade.shown = mirrored(fade.shown)
 		end
 	end
 	local target = shown
@@ -1078,7 +1075,14 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	local source = if playing then playing.source else nil
 	if source ~= fade.source then
 		rig.frozen = rig.victim ~= nil and (rig.victim.leave or 0) > 0 and playing ~= nil and playing.hurt == true
-		rig.leaving = if rig.victim then rig.victim.leave or 0 elseif not playing then rig.exit else 0
+		-- Lâchée, elle décolle avant la fin de ce fondu : il continue vers le geste en vol
+		local rest = if rig.leaving > 0
+				and fade.from
+				and playing
+				and playing.hurt
+			then fade.length - fade.elapsed
+			else 0
+		rig.leaving = if rig.victim then rig.victim.leave or 0 elseif not playing then rig.exit else rest
 	end
 	length = math.max(length, rig.leaving)
 	rig.victim = if playing and playing.held then playing.animation else nil
@@ -1262,7 +1266,7 @@ function PoseController.start(stage: StageTypes.Stage)
 			rig.playing = playing
 			-- Une animation part de la pose provisoire telle qu'affichée : sans temps écoulé, elle ne faiblit pas
 			apply(rig, shape, weight, if playing then 0 else dt)
-			applyPlaying(rig, playing, dt, model)
+			applyPlaying(rig, playing, dt, model, if own then own.body.facing else rig.look)
 			showProp(model, playing)
 		end
 		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do

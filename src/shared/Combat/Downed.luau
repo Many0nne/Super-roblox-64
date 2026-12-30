@@ -12,6 +12,7 @@ local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
+local StruckLook = require(ReplicatedStorage.Shared.Combat.StruckLook)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Kinds = DownConfig.Kinds
@@ -22,7 +23,7 @@ local ACTIONS: { [string]: Action } = DownConfig.ACTIONS :: any
 -- Ce que le serveur retient d'un combattant mis à terre. `kind` : dernière sorte acceptée ; `at` : heure (ticks) où elle commence
 -- (à venir pour une sortie arrivée trop tôt : il est encore écrasé d'ici là) ; `freeAt` : culbute, fin de l'étourdissement ;
 -- `landAt` : culbute, sol possible au plus tôt ; `till` : relevé ou rattrapage, sa fin ; `attack` : l'attaque de relevé est permise ;
--- `prone` : tombé sur le ventre
+-- `prone` : tombé sur le ventre ; `facing` : regard donné par le coup, qui ne change pas avant qu'il soit relevé
 export type Record = {
 	kind: string,
 	at: number,
@@ -31,6 +32,7 @@ export type Record = {
 	till: number,
 	attack: boolean,
 	prone: boolean,
+	facing: number,
 }
 
 local Downed = {}
@@ -241,6 +243,7 @@ function Downed.newRecord(now: number, launch: Types.Launch): Record
 		till = math.huge,
 		attack = false,
 		prone = false,
+		facing = StruckLook.facing(launch.impulse.direction),
 	}
 end
 
@@ -315,6 +318,7 @@ function Downed.judge(
 				else at + ticks,
 			attack = kind == Kinds.Attack,
 			prone = if record.kind == Kinds.Tumble then prone == true else record.prone,
+			facing = record.facing,
 		},
 		nil
 end
@@ -344,6 +348,12 @@ function Downed.postureOf(record: Record?, now: number): string
 		return Downed.posture(Kinds.Crash, record.prone)
 	end
 	return Hitboxes.Postures.Standing
+end
+
+-- Cette méthode permet de donner le regard d'un combattant lorsque le serveur juge ce qui le touche : couché, celui que lui a donné le
+-- coup, pas celui du corps que son client oriente (`shown`), qui déplacerait sa boîte.
+function Downed.facingOf(record: Record?, now: number, shown: number): number
+	return if record and isDown(record, now) then record.facing else shown
 end
 
 -- Cette méthode permet de savoir si un combattant est allongé, donc insaisissable, lorsqu'une saisie le vise.

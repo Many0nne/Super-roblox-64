@@ -27,6 +27,7 @@ local PoseController = require(script.Parent.PoseController)
 local PresetSwitcher = require(script.Parent.Debug.PresetSwitcher)
 local ShieldDisplay = require(script.Parent.ShieldDisplay)
 local SpecialDisplay = require(script.Parent.SpecialDisplay)
+local StruckFacing = require(script.Parent.StruckFacing)
 
 -- Avant d'attendre le stage : ce sont des téléchargements
 DrawnMeshes.start()
@@ -35,6 +36,7 @@ DrawnMeshes.start()
 local stageFolder = Workspace:WaitForChild(GameConfig.STAGE_FOLDER)
 local stage = Stages[stageFolder:GetAttribute(GameConfig.STAGE_ID_ATTRIBUTE)]
 
+StruckFacing.start()
 CameraController.start(stage)
 MovementController.start(stage)
 AnimationController.start()

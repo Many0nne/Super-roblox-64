@@ -67,7 +67,8 @@ return function(T, Loader)
 			state = Fighter.applyHit(state, blow(60, 5, 40, 4), TUNING)
 			moment = step(state, memory)
 			T.expect(moment.seq ~= seq and moment.tick == 1, "nouveau coup")
-			T.expect(moment.flags.behind and moment.flags.heavy, "gros coup dans le dos")
+			-- Frappé dans le dos, il s'est tourné : toujours le geste de face (issue #130)
+			T.expect(moment.flags.heavy and not moment.flags.behind, "gros coup, de face")
 		end)
 
 		T.it("garde le geste du coup reçu jusqu'au dernier tick de l'étourdissement", function()
@@ -77,7 +78,7 @@ return function(T, Loader)
 			local moment = step(state, memory)
 			local seen = 0
 			while state.name == "Tumble" do
-				T.expect(moment.flags.heavy and moment.flags.behind, "même geste au tick " .. moment.tick)
+				T.expect(moment.flags.heavy and not moment.flags.behind, "même geste au tick " .. moment.tick)
 				T.expect(moment.tick > seen, "le geste avance")
 				seen = moment.tick
 				state =
@@ -101,7 +102,7 @@ return function(T, Loader)
 			local moment = step(state, memory)
 			T.expect(moment.seq ~= seq, "nouveau coup")
 			T.expectEqual(moment.tick, 1)
-			T.expect(moment.flags.behind and not moment.flags.heavy, "petit coup, dans le dos")
+			T.expect(not moment.flags.behind and not moment.flags.heavy, "petit coup, de face")
 		end)
 
 		T.it("fait avancer l'esquive aérienne jusqu'à sa dernière image", function()
