@@ -1098,8 +1098,16 @@ réseau simulé). « Vraiment croisées » : les zones se touchent avant que l'u
 
 Nettement pas croisées, jugées croisées à tort : 0 sur 643 sans, 3 sur 618 avec. Peu de Directs sont vraiment simultanés (4 à 11 par case).
 
-**En jeu, avant l'issue #135** (Studio, deux joueurs, 2026-12-30, aller-retour de 0, 100 puis 200 ms, rencontres vraiment simultanées) : Directs 1 sur 6,
-0 sur 3, 0 sur 5 ; Ruée contre Direct 0, 1 et 3 sur 5 ; Ruée contre Ruée 5 (mais 10 ticks trop tard), 2 et 4 sur 5. **Après : à vérifier en jeu.**
+**En jeu** (Studio, deux joueurs, 2026-12-30, rencontres vraiment simultanées), sans puis avec l'issue #135 :
+
+| Rencontre | 0 ms | 100 ms | 200 ms |
+|---|---|---|---|
+| Direct contre Direct | 1 sur 6 → 2 sur 3 | 0 sur 3 → 3 sur 3 | 0 sur 5 → 3 sur 3 |
+| Ruée contre Direct | 0 sur 5 → 5 sur 6 | 1 sur 5 → 7 sur 7 | 3 sur 5 → 7 sur 7 |
+| Ruée contre Ruée | 5 sur 5, 10 ticks trop tard → 7 sur 7 | 2 sur 5 → 6 sur 7 | 4 sur 5 → 7 sur 7 |
+
+Deux des trois manqués viennent d'un poste saturé : annonce arrivée 2 ticks après l'appui, positions reçues par bonds de 5 à 8 ticks. Le troisième, une
+Ruée contre un Direct à 0 ms, n'est pas expliqué.
 
 **Rendu :** éclat blanc (`docs/effects.md`) ; geste `Rebound` du Novice et dessin `GrabRelease` du Chud, étirés sur le recul.
 
@@ -2334,7 +2342,9 @@ d'après les annonces existantes. **Un personnage sans `animations` garde ses `p
 | Rebord | Pendu à bout de bras ; traction, genou sur le dessus ; roulade ; saut | `Cliff Wait`, `Cliff Climb`, `Cliff Escape` |
 
 **Prises, à deux corps :** la simulation ne déplace pas la cible avant son départ ; c'est son corps (`px`, `py`) qui suit les mains.
-Le client trouve le teneur d'une cible par sa place (à `holdDistance` devant lui) et lit le geste au même tick. Main à cible :
+Le client trouve le teneur d'une cible par sa place (le plus proche de `holdDistance` devant lui, à `DrawnConfig.HOOK_REACH` au plus) et lit le geste
+au même tick. La prise l'y met d'un coup, et les autres ne le voient que jusqu'à 0,4 s plus tard (mesuré, avec ou sans vitesse donnée au corps) : elle
+est dessinée à cette place sans attendre (`apart`). Avant, elle restait debout à 4 studs pendant que le lanceur projetait dans le vide. Main à cible :
 0,08 stud au plus dès le deuxième tick, 0,38 pendant la projection arrière. Pour qu'elles tournent ensemble, le geste de la cible prend le lanceur pour centre
 (`cf` = `holdDistance`) et les mêmes tours (`spin`). Projetée en arrière, elle reste dans ses mains pendant l'arrêt
 sur image, puis part de là (`leave` du geste `victim`).
