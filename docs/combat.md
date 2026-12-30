@@ -984,12 +984,16 @@ fenêtre (négatif : c'est la cible qui agit d'abord), puis écart des deux en s
 
 - Mannequin frappé par chaque attaque du Novice, la fusée et les deux projections, en A (0 et 50 %) et en B (0 et 50 %, une partie à
   100 %) ; joueur frappé par le mannequin en B à 0, 50 et 100 % ; bouclier et contre dans les deux ; sorties par le haut et par le
-  côté en B. Bombe, gravity coil, attaques de remontée et de relevé : simulés seulement.
+  côté en B. Avec la pause de l'issue #105, en A et en B : bombe et gravity coil à 0, 50 et 100 %, mannequin décalé vers le haut
+  (Direct à 0 % en B : 2,2 studs de haut, à plat). Attaques de remontée et de relevé : simulées seulement.
+- Chud joué par le joueur, en B : mêmes éjections que le Novice, Truth Nuke, Chuddha, Pichenette après un contre, et frappé à 0, 50 et
+  100 %.
 - Deux joueurs en B, réseau simulé (150 et 180 ms par sens, variation de 70 et 90 ms, 0,5 % de perte) : glissade, mise à terre,
   rattrapage, roulade, coup aérien dès la fin de l'étourdissement, projection, sorties par le haut et par le côté. Aucune action
   refusée, même vol chez la cible que dans la simulation, hauteur vue par l'attaquant à un stud près sous 20 studs.
 - Aucun bloc traversé jusqu'à la force maximale (2 500, 33 studs par tick), par test : les collisions sont balayées.
-- **Non vérifié :** la manette, et le Chud joué par le joueur en B.
+- **Non vérifié :** la manette. L'essai à deux joueurs date d'avant la pause de l'issue #105 ; depuis, le serveur simulé des tests le
+  couvre.
 
 ### Avec la pause à l'impact (issue #105)
 
