@@ -171,13 +171,71 @@ ratio de l'écran, elle garantit la largeur montrée, pas la hauteur. C'est voul
   l'écart par image. Ici ce retard porte sur la cible (`ZOOM_IN_DELAY` = 0,21 s), avant le ressort commun.
 - **Réapparition :** le combattant qui revient sur son socle prend 0,6 fois ses marges là-bas ; nous n'avons pas de socle, il
   prend ses marges normales dès son retour.
-- **Pas de loupe :** la référence montre dans une bulle au bord de l'écran un combattant sorti du cadre. Nous n'en avons
-  pas. L'ancien stage compensait par une zone de suivi plus large (70 studs de chaque côté) ; elle vaut maintenant celle de la référence (45),
-  et un combattant à plus de 57 studs du centre environ sort de l'image, alors que la limite est à 105 et qu'on revient de 85 : issue #121.
+- **Combattant hors de l'image :** montré dans une bulle au bord de l'écran, comme dans la référence (issue #121) : voir « Bulle d'un
+  combattant hors de l'image ».
 - **Panneaux de vies (issue #87) :** taille fixe en points, ils couvrent 9 % d'un écran de 1080 de haut mais 34 % d'un petit
   téléphone (Galaxy A06, marge de sécurité comprise). Le cadre descend pour que les pieds du plus bas passent au-dessus, et s'élargit un peu si la place
   manque. Sans effet à partir de 536 de haut dans les situations du tableau ; sur le petit téléphone, « un en hauteur » passe de 29,1 à
   33,9 studs. De même, le centre abaissé ne descend jamais jusqu'à couper la tête du plus haut.
+
+### Bulle d'un combattant hors de l'image
+
+La caméra suit un combattant jusqu'à 45 studs du centre et le perd vers 57, alors qu'on revient de 85 : depuis l'issue #121, une bulle le montre
+au bord de l'image, à tous les joueurs, lui compris. Règles de la référence (`ifCommonPlayerMagnify*` dans `ifcommon.c`,
+`gmCameraPlayerMagnifyFuncMatrix`, `ftDisplayMainProcDisplay`), réglages dans `Shared.BubbleConfig`, calcul pur dans
+`Shared.OffscreenBubble`, dessin dans `Client.BubbleDisplay`. Rien sur le serveur ni dans la simulation.
+
+| Règle | Référence (image de 300 × 220 points) | Ici |
+|---|---|---|
+| Apparition | le point du corps à 250 unités des pieds, avancé de 250 vers le centre de l'image, passe le bord : le corps entier est sorti | idem (2,9 studs) |
+| Disparition | dès que ce point rentre | quand il est rentré de 45 unités (0,5 stud) : un corps sur le bord ne fait pas clignoter la bulle |
+| Place | sur la ligne du centre de l'image au combattant, à 20 points × taille du bord (5 de plus à gauche et à droite) | idem, puis ramenée hors de l'interface |
+| Taille | celle de 600 unités à l'image, divisée par 18 points ; 3 au plus : **elle suit le zoom, pas la distance du combattant** | idem ; réduite si la place libre manque |
+| Anneau | rayon 11,2 points × taille, épaisseur 2,3 (mesurés sur la vidéo) | idem |
+| Contenu | le personnage dans sa pose, sans perspective, fenêtre de 900 unités centrée 300 au-dessus des pieds : il est un peu sous le centre, aux deux tiers de sa taille à l'image | idem |
+| Flèche | triangle plein de 13 à 19,7 points × taille du centre, large de 6, du côté du combattant | idem |
+| Couleurs | anneau et flèche à la couleur du joueur (blanc pour l'ordinateur) ; fond à la couleur de brume du stage, **opaque** | idem ; fond bleu ciel de la vidéo (174, 243, 253) |
+| Plusieurs dehors | une bulle chacun ; elles se recouvrent si elles tombent au même endroit | idem, celle du joueur local devant |
+| Éliminé, éjecté vers le haut (étoile), réapparition | pas de bulle | disparaît avec le tag `Fighter`, à la sortie des limites |
+
+La taille mesurée sur la vidéo tombe sur la règle : 2,23 à 280,1 s et 2,00 à 247,57 s, d'après la place de la bulle comme d'après son diamètre
+(49,6 et 44,9 points).
+
+**Écarts :**
+
+- **Place libre.** La référence laisse la bulle passer sur les pourcentages. Ici elle reste entre la barre du haut (boutons de personnage) et les
+  panneaux de vies, dans la zone sûre d'un téléphone. Écartée, elle n'est plus sur la ligne du centre : la flèche vise alors le combattant
+  depuis la bulle.
+- **Entrée en scène.** Pas de bulle pour un combattant qui apparaît tant qu'il n'est pas entré dans l'image, ou resté 1 s dans les limites :
+  Roblox le charge au-dessus du stage (« Apparition »), et la caméra met un instant à le rejoindre.
+- **Pas repris :** les flèches roses qui défilent à mi-hauteur (`ifCommonPlayerArrows*`) préviennent qu'un combattant est sorti par la gauche ou la
+  droite et pointent vers l'intérieur, avec un son répété toutes les 30 images.
+- **Absents de la bulle :** ce qui n'est pas une pièce du personnage (bouclier, traînée, ressort du spécial haut).
+
+**Dessin.** Un `ViewportFrame` par bulle, avec une copie des pièces visibles du personnage, créées la première fois qu'elles se montrent et
+replacées à chaque image. Fermée, elle n'est pas dessinée.
+
+Mesures (Studio, 2026-12-30, deux Novice et deux Chud dehors, tous en mouvement, bulles montrées et masquées en alternance toutes les
+secondes) :
+
+| Écran simulé | Avec quatre bulles | Bulles masquées |
+|---|---|---|
+| Galaxy A06 (799 × 359) | 60,0 images/s ; 95e centile 18,1 ms ; rendu 3,15 ms (processeur) et 3,66 ms (carte graphique) | 60,0 ; 18,1 ; 3,09 et 2,90 |
+| 1920 × 1080, poste chargé par d'autres tâches | 31,5 images/s | 31,8 |
+
+Le script prend 0,55 ms par image avec quatre bulles. C'est le poste de développement qui calcule : **non mesuré sur un vrai téléphone**.
+
+**Pièges :**
+
+- **Une pièce qui porte un nom de membre (`Head`, `UpperTorso`…) perd sa matière Neon sous un modèle à `Humanoid` :** le Chud sortait gris.
+  Ses copies vont droit dans le `WorldModel` ; seul le rig passe par un corps à `Humanoid`, sans lequel son pantalon ne se dessine pas.
+- **Un maillage qu'un `ViewportFrame` dessine pour la première fois vide toute la fenêtre 4 à 5 images**, même s'il est déjà à l'écran dans le
+  monde. D'où la réserve (`createStock`) : une copie de chaque maillage, dessinée d'avance dans une fenêtre de 4 points presque transparente.
+- **Un `ViewportFrame` ne connaît que la perspective** : l'absence de perspective est imitée par un champ de 4° vu de loin.
+- **Position et taille en parts de l'écran** (`UDim2.fromScale`) : en points, elles sont arrondies à l'entier et la bulle avance par à-coups.
+- **Ne pas copier le modèle entier :** la copie porterait le tag `Fighter` et la caméra la cadrerait.
+- **Entre l'image et la bulle, un court vide :** un corps qui passe le bord à l'horizontale n'est plus visible 1 à 2 studs avant que la bulle s'ouvre
+  (et après qu'elle se ferme). La référence a le même (vidéo, 247,5 s).
 
 ### Tremblement (relevé, pas appliqué)
 
