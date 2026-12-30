@@ -255,7 +255,7 @@ Règles retenues, cas par cas :
 | Coup multiple, autre attaquant | La riposte est intangible pendant l'arrêt sur image, sa préparation et sa fenêtre active. Sa récupération (18 ticks) se punit |
 | Deux contres face à face | Rien ne se passe tant que personne ne frappe. Une riposte se contre comme un coup ; l'échange s'arrête là, le premier étant encore en récupération |
 | Au bord | Il glisse sur son élan ; sorti du bord, le contre continue en l'air, ralenti. Pas d'accroche au rebord avant sa fin |
-| En l'air | Ralenti pendant la fenêtre, **une fois par passage en l'air** (rendu au sol, au rebord, par un coup reçu ; pas par un contre réussi). Les suivants encaissent mais tombent normalement. En montée, la gravité reste entière : le sommet ne change pas |
+| En l'air | Ralenti pendant la fenêtre, **une fois par passage en l'air** (rendu au sol, au rebord, par un coup reçu ; pas par un contre réussi). Les suivants encaissent mais tombent normalement. En montée, la gravité reste entière : le sommet ne change pas. La poussée d'une éjection compte dans la montée et dans la vitesse de chute : il ne remonte jamais |
 | KO pendant la riposte | Celui qui contre sort du jeu : sa riposte ne touche plus. L'attaquant sort du jeu : elle ne le touche pas. Réapparu, un combattant n'a plus de fenêtre ouverte |
 | Changement de personnage | Contre et riposte oubliés |
 
@@ -474,7 +474,7 @@ interrompt toujours le coup ; ce que cela coûte dépend du moment :
 | Posé pendant que le coup touche | récupération longue | `landingLag`, pendant `landingWindow` |
 | Posé avant ou après | atterrissage ordinaire | atterrissage ordinaire (`Land`) : libre au tick suivant |
 | Bouclier (Z) pressé au plus 10 images avant le sol | atterrissage ordinaire | pareil, `CombatConfig.SMOOTH_LANDING_TICKS` (10, ou au tick même) |
-| Glisse jusqu'au bord pendant la récupération | s'y arrête et reprend la main, s'il fait face au vide sans pousser la direction à fond ; sinon il tombe | pareil (`stepLanding`) |
+| Glisse jusqu'au bord pendant la récupération | s'y arrête et reprend la main, s'il fait face au vide sans pousser la direction à fond ; sinon il tombe | pareil (`stepLanding`), quel que soit ce qui le déplace : élan ou poussée |
 | Posé très lentement (moins de 20 unités par image, 15,6 studs/s) | l'atterrissage ordinaire est sauté ; la récupération longue reste due | écarté : l'atterrissage ordinaire ne bloque déjà pas |
 
 **Fenêtres.** Dans la référence, le script d'animation de chaque coup ouvre et ferme la récupération longue. Pour le
@@ -528,10 +528,10 @@ déroulé dans `Fighter` (`stepTumble`, `stepTumbleFall`, `landTumble`, `stepDow
 | Façon | Durée (ticks) | Intangible | Distance | Source |
 |---|---|---|---|---|
 | Relevé | 30 | 22 | | script `DownStandD` |
-| Roulade au sol, avant ou arrière | 36 | 20 | 13,7 studs (1 050 unités) | script `DownForwardD`, piste de déplacement |
+| Roulade au sol, avant ou arrière | 36 | 20 | 13,7 studs (1 050 unités), poussée restante en plus ou en moins | script `DownForwardD`, piste de déplacement |
 | Attaque de relevé | 50 | 25 | | script `DownAttackD` |
 | Rattrapage sur place | 26 | 24 | | script `Tech` |
-| Rattrapage en roulant | 40 | 20 | 15,6 studs (1 200 unités) | script `TechF`, piste de déplacement |
+| Rattrapage en roulant | 40 | 20 | 15,6 studs (1 200 unités), poussée restante en plus ou en moins | script `TechF`, piste de déplacement |
 
 - **Seuls les coups assez forts mettent à terre, en l'air aussi.** Dans la table des états de la référence, `DamageAir1` à `3` finissent
   par `ftCommonDamageCommonProcUpdate` (chute ordinaire) ; seuls `DamageFly*` et `DamageE2` passent par la culbute. L'issue
@@ -740,7 +740,27 @@ vérifie. La version américaine affiche ce personnage agrandi de 1,12 (447 unit
 
 **Ce que devient la poussée** : un mur en annule la part horizontale, un plafond la part verticale (rebond : #106) ; une plateforme
 traversable ne l'arrête qu'en descente ; le sol en garde la part horizontale. Saut en l'air, attaque et esquive la gardent (elles s'y
-ajoutent). Rebord attrapé, prise et nouveau coup l'effacent, ainsi qu'une roulade arrêtée au bord.
+ajoutent), un spécial qui décolle du sol aussi. Rebord attrapé, prise et nouveau coup l'effacent.
+
+**Au sol, rien d'autre ne l'efface**, comme dans la référence : changer d'état n'y touche pas (`ftMainSetStatus`), seule
+`ftPhysicsStopVelAll` la remet à zéro (rebord, prise subie, réapparition). Elle est plafonnée à 250 (195 studs/s) au rattrapage et à
+l'écrasement (`ftParamVelDamageTransferGround`), puis s'use en s'ajoutant à ce que fait le combattant :
+
+- **Rattrapage, écrasement, relevé, roulades** : la distance prévue, plus ou moins v² / 141 studs (v : poussée en studs/s au contact).
+- **Coup bloqué, bouclier cassé, attaques qui se croisent** : ils ne remplacent que l'élan (`vel_ground`, `vel_air`), pas la poussée.
+- **Bord** : une roulade y est retenue (`mpCommonCheckSetFighterEdge`) sans que la poussée soit perdue. S'il en reste à la fin de la
+  roulade, il glisse et tombe.
+
+Distance réelle d'un rattrapage en roulant (simulation, sol sans fin), dans le sens de la poussée, puis à contresens :
+
+| Coup reçu | Poussée au contact | Dans le sens | À contresens | Sur place, ou écrasé |
+|---|---|---|---|---|
+| Coup d'élan à 20 %, au sol | 12,6 studs/s | 16,8 | 14,4 | 1,2 |
+| Coup d'élan à 50 %, au sol | 7,2 | 16,0 | 15,2 | 0,4 |
+| Frappe lourde à 0 %, au sol | 12,3 | 16,8 | 14,4 | 1,2 |
+| Talon plongeant à 30 %, à 3 studs du sol | 20,4 | 18,7 | 12,5 | 3,1 |
+| Talon plongeant à 60 %, à 3 studs du sol | 30,0 | 22,2 | 9,0 | 6,6 |
+| Talon plongeant à 100 %, à 3 studs du sol | 43,2 | 29,2 | 2,0 | 12,6 en 26 ticks, puis il glisse encore |
 
 **Qui décide quoi** : le serveur calcule la force avec **son** pourcentage et envoie force, angle et côté (`launch`). La **direction** est
 décidée par la simulation de la cible, à l'impact (`Ejection.aim` dans `applyHit`) : elle seule sait si elle est au sol. Le serveur, qui la
@@ -854,6 +874,8 @@ l'impact. La référence replace la cible à chaque image, pause comprise (`mpCo
 
 - Se décaler vers le bas contre le sol y met à terre tout de suite si le coup est assez fort, et empêche un coup plus faible de
   décoller, même frappé au sol. Ici l'éjection part (choix de l'issue #105, à revoir : issue #118).
+- Arrêté au bord pendant la récupération d'une attaque aérienne, il perd le reste de sa poussée : la référence la garde, et il peut
+  encore en glisser. Celui qui saisit une cible la perd aussi : la prise est tenue à une place fixe.
 - Pourcentages à décimales (petit coup du maintien, dégâts réduits à terre) : la référence n'a que des entiers.
 - Un second coup reçu pendant l'arrêt sur image remplace toujours le premier ; la référence l'ignore s'il n'est pas plus fort de 30.
 - Le rebond sur un mur ou un plafond pendant une culbute manque (#106).

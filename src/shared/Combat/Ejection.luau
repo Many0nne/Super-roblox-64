@@ -50,8 +50,7 @@ function Ejection.knocksDown(impulse: Types.Impulse): boolean
 end
 
 -- Cette méthode permet de donner la vitesse de départ (studs/s) d'une éjection lorsque l'on sait si la cible est au sol : un coup
--- vers le bas qui la mettrait à terre la renvoie vers le haut. Au sol, trop faible pour la soulever, il la fait glisser : sa
--- vitesse verticale est nulle.
+-- vers le bas y rebondit s'il la met à terre, et la fait glisser sinon.
 function Ejection.aim(impulse: Types.Impulse, grounded: boolean): (number, number)
 	local angle = math.rad(Ejection.angle(impulse.angle, impulse.force, grounded))
 	local speed = impulse.force * SPEED

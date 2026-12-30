@@ -470,6 +470,82 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("Ejection : ce qui reste de la poussée au sol", function()
+		-- Cette méthode permet de donner la distance qu'une poussée seule fait glisser au sol.
+		local function glide(pushX: number): number
+			local state, total = at(0, 0), 0
+			state.body.pushX = pushX
+			for _ = 1, 200 do
+				state.body.pushX = (Ejection.wear(state.body.pushX, 0, true))
+				total += state.body.pushX / 60
+			end
+			return total
+		end
+
+		T.it("s'ajoute aux roulades, dans un sens comme dans l'autre, et à l'écrasement", function()
+			for kind, distance in { TechForward = 15.6, RollForward = 13.7, Crash = 0 } do
+				for _, pushX in { 0, 12, -12 } do
+					local state = at(0, 0)
+					state.downKind = DownConfig.Kinds[kind]
+					state.downDirection = 1
+					state.body.pushX = pushX
+					for _ = 1, 26 + 14 do
+						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+					end
+					T.expectNear(state.body.x, distance + glide(pushX), 0.01, kind .. " poussé à " .. pushX)
+				end
+			end
+		end)
+
+		T.it("est retenue au bord par une roulade sans être perdue : elle s'y use", function()
+			local kinds = DownConfig.Kinds
+			for _, kind in { kinds.TechBack, kinds.RollBack } do
+				local state = at(40.4, 0)
+				state.downKind = kind
+				state.downDirection = -1
+				state.body.pushX = 100
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				T.expect(state.body.grounded, kind .. " : tombe du bord")
+				T.expectNear(state.body.pushX, 100 - EjectionConfig.GROUND_WEAR * SPEED, 1e-6, kind)
+			end
+			local dodge = at(40.4, 0)
+			dodge.moveId, dodge.moveTick, dodge.rollDirection = Moves.Slots.DodgeRoll, 0, 1
+			dodge.body.pushX = 10
+			dodge = Fighter.step(dodge, NEUTRAL, NOVICE, STAGE)
+			T.expect(dodge.body.grounded, "roulade du bouclier")
+			T.expectNear(dodge.body.pushX, 10 - EjectionConfig.GROUND_WEAR * SPEED, 1e-6)
+		end)
+
+		T.it(
+			"reste au blocage, à la casse du bouclier et au recul d'un croisement, qui ne changent que l'élan",
+			function()
+				local state = at(0, 0)
+				state.body.vx, state.body.pushX = 9, 12
+				local block = { vx = -5, stun = 10, hitlag = 0, shield = 20, broken = false }
+				local blocked = Fighter.applyBlock(state, block)
+				T.expectEqual(blocked.body.vx, -5)
+				T.expectEqual(blocked.body.pushX, 12)
+				block.broken = true
+				local broken = Fighter.applyBlock(state, block)
+				T.expectEqual(broken.body.vx, 0)
+				T.expectEqual(broken.body.pushX, 12)
+				local rebound = Fighter.applyRebound(state, NOVICE, "B", { hitlag = 1, ticks = 10, vx = -7 })
+				rebound = Fighter.step(rebound, NEUTRAL, NOVICE, STAGE)
+				T.expectEqual(rebound.body.vx, -7)
+				T.expectEqual(rebound.body.pushX, 12)
+			end
+		)
+
+		T.it("reste quand un spécial décolle du sol, comme dans un saut", function()
+			local state = at(0, 0)
+			state.moveId, state.moveTick = Moves.Slots.SpecialUp, 4
+			state.body.pushX = 12
+			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+			T.expect(not state.body.grounded, "décollé")
+			T.expect(state.body.pushX > 9, "poussée gardée")
+		end)
+	end)
+
 	T.describe("Ejection : décalage pendant la pause", function()
 		-- Cette méthode permet de faire passer la pause d'un coup en se décalant une fois au tick `when`.
 		local function paused(x: number, y: number, launch, nudge, when: number?)

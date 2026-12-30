@@ -104,9 +104,9 @@ end
 type AirStats = { falling: Stats, rising: Stats }
 local airCache: { [Stats]: { [Types.CounterAir]: AirStats } } = setmetatable({}, { __mode = "k" }) :: any
 
--- Cette méthode permet de donner les stats de mouvement d'un combattant qui contre en l'air : l'élan horizontal se perd
--- vite et la chute est ralentie ; en montée (`rising`) la gravité reste entière, sinon il monterait plus haut qu'en sautant.
-function Counter.airStats(base: Stats, air: Types.CounterAir, rising: boolean): Stats
+-- Cette méthode permet de donner les stats de mouvement d'un combattant qui contre en l'air : l'élan horizontal se perd vite et la
+-- chute est ralentie, sauf s'il monte. `vy`, `pushY` : sa vitesse et la poussée d'une éjection, c'est leur somme qui compte.
+function Counter.airStats(base: Stats, air: Types.CounterAir, vy: number, pushY: number): Stats
 	local byAir = airCache[base]
 	if not byAir then
 		byAir = setmetatable({}, { __mode = "k" }) :: any
@@ -122,7 +122,15 @@ function Counter.airStats(base: Stats, air: Types.CounterAir, rising: boolean): 
 		cached = { falling = slowed, rising = braked }
 		byAir[air] = cached
 	end
-	return if rising then cached.rising else cached.falling
+	if vy + pushY > 0 then
+		return cached.rising
+	elseif pushY > 0 then
+		-- Sinon, sa chute ralentie, la poussée vers le haut l'emporterait et il remonterait
+		local lifted = table.clone(cached.falling)
+		lifted.maxFallSpeed += pushY
+		return lifted
+	end
+	return cached.falling
 end
 
 -- Cette méthode permet d'écrire l'annonce d'une riposte lorsqu'un contre prend : emplacement, suffixe et arrêt sur image,

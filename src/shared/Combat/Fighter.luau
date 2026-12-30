@@ -551,7 +551,9 @@ local function stepMotion(
 	local dt = MovementConfig.TICK_DURATION
 	local body = table.clone(before)
 	if vy and vy > 0 and body.grounded then
+		-- Il décolle avec ce qui reste d'une éjection, comme en sautant
 		body = Movement.launch(body, body.vx, vy)
+		body.pushX = before.pushX
 	elseif vy then
 		body.vy = vy
 	elseif not body.grounded then
@@ -573,7 +575,7 @@ end
 
 -- Cette méthode permet d'avancer d'un tick le corps d'un combattant qui contre en l'air, pendant sa fenêtre : direction
 -- tenue sans effet, élan horizontal amorti ; en descente la chute est ralentie, en montée la gravité reste entière (le
--- contre ne fait jamais gagner de hauteur). La chute rapide s'arrête.
+-- contre ne fait jamais gagner de hauteur), poussée d'une éjection comprise. La chute rapide s'arrête.
 local function stepCounterAir(
 	before: Movement.State,
 	input: Input,
@@ -585,7 +587,7 @@ local function stepCounterAir(
 	local body = table.clone(before)
 	body.fastFalling = false
 	body.fastFallArmed = false
-	return Movement.step(body, lockedInput(input), Counter.airStats(stats, air, body.vy > 0), stage)
+	return Movement.step(body, lockedInput(input), Counter.airStats(stats, air, body.vy, body.pushY), stage)
 end
 
 -- Cette méthode permet de savoir si le contre en cours ralentit la chute à ce tick lorsque son auteur est en l'air :
@@ -617,7 +619,8 @@ local function stepLanding(s: State, input: Input, character: Character, stage: 
 	local body = Movement.step(before, lockedInput(input), actionStats(character.movement), stage)
 	s.landingLag = if body.grounded then s.landingLag - 1 else 0
 	if s.attackLanding and not body.grounded then
-		local leaving = before.vx * before.facing > 0
+		-- Le côté par où il sort : son déplacement du tick, élan et poussée compris
+		local leaving = (body.x - before.x) * before.facing > 0
 		local pushing = input.run and input.moveX * before.facing > 0
 		if leaving and not pushing then
 			body = table.clone(before)
@@ -626,6 +629,15 @@ local function stepLanding(s: State, input: Input, character: Character, stage: 
 		end
 	end
 	s.body = body
+end
+
+-- Cette méthode permet de retenir une roulade au bord lorsque son déplacement du tick (`moved`) l'en ferait tomber : elle reste où
+-- elle était (`before`), et ce qui reste d'une éjection continue de s'user (docs/combat.md, « Ce que devient la poussée »).
+local function heldAtEdge(before: Movement.State, moved: Movement.State): Movement.State
+	local body = table.clone(before)
+	body.vx = 0
+	body.pushX = moved.pushX
+	return body
 end
 
 -- Cette méthode permet d'avancer d'un tick un combattant qui porte un coup : au sol il ne se déplace plus (il
@@ -679,7 +691,7 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 		end
 	elseif s.moveId == Slots.DodgeRoll then
 		-- Roulade : vitesse constante pendant la préparation et la fenêtre intangible, puis arrêt net. Elle
-		-- s'arrête au bord au lieu d'en tomber.
+		-- s'arrête au bord au lieu d'en tomber (heldAtEdge).
 		local travelTicks = move.startup + move.active
 		local moving = table.clone(before)
 		local stats = character.movement
@@ -690,12 +702,7 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 			moving.vx = 0
 		end
 		local body = Movement.step(moving, lockedInput(input), stats, stage)
-		if not body.grounded then
-			body = table.clone(before)
-			body.vx = 0
-			body.pushX = 0
-		end
-		s.body = body
+		s.body = if body.grounded then body else heldAtEdge(before, body)
 	else
 		local body = Movement.step(before, lockedInput(input), actionStats(character.movement), stage)
 		s.body = body
@@ -869,16 +876,11 @@ local function stepDown(
 	end
 	local speed = if kind == DownKinds.Crash then 0 else Downed.rollSpeed(kind, s.downTick)
 	if s.downDirection ~= 0 and (DOWN_STATES[kind] == States.DownRoll or DOWN_STATES[kind] == States.TechRoll) then
-		-- Roulade : elle s'arrête au bord au lieu d'en tomber
+		-- Roulade : elle s'arrête au bord au lieu d'en tomber. La poussée de l'éjection s'y ajoute, dans un sens comme dans l'autre
 		local moving = table.clone(before)
 		moving.vx = s.downDirection * speed
 		local body = Movement.step(moving, lockedInput(input), rollStats(character.movement), stage)
-		if not body.grounded then
-			body = table.clone(before)
-			body.pushX = 0
-		end
-		body.vx = if body.grounded and body.x ~= before.x then body.vx else 0
-		s.body = body
+		s.body = if body.grounded then body else heldAtEdge(before, body)
 	else
 		s.body = Movement.step(before, lockedInput(input), actionStats(character.movement), stage)
 		if not s.body.grounded then
@@ -1543,7 +1545,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				stepNudge(s, input, character, stage, s.pending)
 			end
 		elseif s.reboundVx and s.hitlag == 0 then
-			-- Fin de la pause d'une attaque annulée : le recul part, à la place de l'élan
+			-- Fin de la pause d'une attaque annulée : le recul part, à la place de l'élan (pas de la poussée, qui s'use à part)
 			s.body = table.clone(s.body)
 			s.body.vx = s.reboundVx
 			s.reboundVx = nil
@@ -1793,7 +1795,8 @@ end
 
 -- Cette méthode permet de faire encaisser à un combattant un coup bloqué par son bouclier lorsque le serveur l'a
 -- résolu : il est figé le temps de l'arrêt sur image, puis poussé et figé (shield stun) ; si la réserve est tombée
--- à zéro, le bouclier casse et il reste étourdi sur place. La réserve devient celle calculée par le serveur.
+-- à zéro, le bouclier casse et il reste étourdi sur place. La réserve devient celle calculée par le serveur. Le reste d'une
+-- éjection n'est pas effacé : il finit de s'user.
 function Fighter.applyBlock(state: State, block: Types.Block): State
 	local s = table.clone(state)
 	endMove(s)

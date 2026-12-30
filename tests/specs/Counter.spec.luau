@@ -259,6 +259,33 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("ne fait jamais monter non plus un combattant qu'une éjection pousse encore", function()
+			for _, case in { { -70, 60 }, { -40, 39 }, { -30, 25 }, { -5, 40 }, { 20, 30 }, { -96, 80 }, { -20, -60 } } do
+				-- Cette méthode permet de suivre la hauteur de sa chute, avec ou sans contre.
+				local function heights(countering: boolean)
+					local state = idle(0, 60)
+					state.body.vy, state.body.pushY = case[1], case[2]
+					local list = {}
+					for tick = 1, 40 do
+						state = Fighter.step(state, if countering and tick == 1 then COUNTER else NEUTRAL, CHUD, STAGE)
+						list[tick] = state.body.y
+					end
+					return list
+				end
+				local with, without = heights(true), heights(false)
+				local label = string.format("vitesse %d, poussée %d", case[1], case[2])
+				T.expect(
+					math.max(60, table.unpack(with)) <= math.max(60, table.unpack(without)) + 1e-9,
+					label .. " : sommet"
+				)
+				local falling = false
+				for tick = 2, #with do
+					falling = falling or with[tick] < with[tick - 1]
+					T.expect(not falling or with[tick] <= with[tick - 1] + 1e-9, label .. " : remonte au tick " .. tick)
+				end
+			end
+		end)
+
 		T.it("ne ralentit qu'une fois par passage en l'air, rendu au sol et par un coup reçu", function()
 			local state = fall(true, 0, -10, Moves.duration(MOVE) + 1)
 			T.expectEqual(state.moveId, nil)
