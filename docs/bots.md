@@ -119,11 +119,12 @@ Niveaux entre eux, sans Studio (`tools/measure-bots.luau`, 6 combats de 60 s, de
 
 | Combat | Dégâts infligés | Sorties du stage |
 |---|---|---|
-| Facile contre moyen | 69 contre 209 | 1 contre 0,3 |
-| Moyen contre difficile | 82 contre 235 | 1,5 contre 0,2 |
-| Facile entre eux, moyen entre eux, difficile entre eux | 120, 144, 168 en moyenne | 0,4, 0,8, 0,8 |
+| Facile contre moyen | 68 contre 188 | 1,2 contre 0,2 |
+| Moyen contre difficile | 98 contre 213 | 1,2 contre 0,3 |
+| Facile entre eux, moyen entre eux, difficile entre eux | 112, 158, 164 en moyenne | 0,3, 0,8, 0,8 |
 
-Aucun ne s'est jeté dans le vide.
+Aucun ne s'est jeté dans le vide. Refait avec les kits de l'issue #144 ; un test vérifie que le bot de chaque personnage touche avec chacun de ses huit coups
+au sol.
 
 ## Régler, vérifier
 

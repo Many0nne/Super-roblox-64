@@ -310,6 +310,46 @@ return function(T, Loader)
 			T.expectNear(Reach.of(longer).front, Reach.of(move).front + 3, 1e-6)
 		end)
 
+		T.it("touche avec chacun de ses coups au sol, quel que soit son personnage (#144)", function()
+			for _, id in { "Novice", "Chud" } do
+				local launched, landed = {}, {}
+				for seed = 1, 2 do
+					local arena = Arena.new(seed)
+					local bot = Arena.join(arena, id, "Fight", LEVELS.Hard)
+					local target = Arena.join(arena, "Novice", nil, nil, 5, 0)
+					local hits, seq = 0, 0
+					run(arena, 7200, function()
+						-- Toujours frais : il reste sur le stage, à portée
+						target.percent = 0
+						local slot = bot.move
+						if bot.moveSeq ~= seq and slot then
+							seq = bot.moveSeq
+							launched[slot] = (launched[slot] or 0) + 1
+						end
+						if bot.stats.hits > hits and bot.state.moveId == slot and slot then
+							landed[slot] = (landed[slot] or 0) + 1
+						end
+						hits = bot.stats.hits
+					end)
+				end
+				for _, slot in
+					{
+						"GroundNeutral",
+						"TiltForward",
+						"TiltUp",
+						"TiltDown",
+						"DashAttack",
+						"SmashForward",
+						"SmashUp",
+						"SmashDown",
+					}
+				do
+					local tries, hits = launched[slot] or 0, landed[slot] or 0
+					T.expect(hits >= 1, string.format("%s, %s : %d touchés sur %d", id, slot, hits, tries))
+				end
+			end
+		end)
+
 		T.it("tire au sort de façon égale et bornée", function()
 			local dice, sum = Dice.new(42), 0
 			for _ = 1, 4000 do
