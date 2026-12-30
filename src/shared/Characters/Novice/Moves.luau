@@ -1,8 +1,8 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
 -- spéciaux (issue #29), roulade, saisie et projections (issue #30), attaque de remontée (issue #22). Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
--- et mesures dans docs/combat.md, `lune run tools/measure-combat.luau` recalcule les distances d'éjection.
--- Dégâts alignés sur les ordres de grandeur du genre (issue #36) ; base et croissance de l'éjection recalculées
--- pour le terme en dégâts de la formule, de sorte qu'un coup non chargé sorte au même pourcentage qu'avant.
+-- et mesures dans docs/combat.md, `lune run tools/measure-ejection.luau` recalcule les éjections.
+-- Dégâts alignés sur les ordres de grandeur du genre (issue #36). Éjection (`push`) : celle du coup de même rôle du personnage
+-- moyen de la référence, dans ses unités (issue #112) ; coups sans équivalent : docs/combat.md, « Paramètres des coups ».
 -- Zones : x vers l'avant et y vers le haut depuis les pieds. Les attaques ont leur animation, calée sur leurs durées
 -- (MoveAnimations, même dossier) : changer une durée demande de recaler ses poses clés. Les autres coups ont une pose
 -- provisoire : rotations en degrés (x positif lève un membre vers l'avant, négatif vers l'arrière).
@@ -16,7 +16,7 @@ local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.Spe
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Moves: Types.MoveSet = {
-	-- Direct : le plus rapide du kit, faible, soulève à peine. Sert à interrompre et à ouvrir un enchaînement.
+	-- Direct : le plus rapide du kit, faible, fait à peine glisser. Sert à interrompre et à ouvrir un enchaînement.
 	GroundNeutral = {
 		id = "GroundNeutral",
 		label = "Direct",
@@ -24,7 +24,7 @@ local Moves: Types.MoveSet = {
 		startup = 3,
 		active = 3,
 		recovery = 9,
-		hit = { damage = 3, angle = 68, baseKnockback = 15.8, knockbackGrowth = 5.9 },
+		hit = { damage = 3, push = { angle = 361, growth = 50, base = 8 } },
 		hitboxes = {
 			{ shape = "circle", x = 1.9, y = 3.6, radius = 1.2 },
 		},
@@ -38,7 +38,7 @@ local Moves: Types.MoveSet = {
 		startup = 14,
 		active = 4,
 		recovery = 22,
-		hit = { damage = 13, angle = 38, baseKnockback = 24.7, knockbackGrowth = 41.7 },
+		hit = { damage = 13, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = {
 			{ shape = "circle", x = 2.9, y = 3.1, radius = 1.6 },
 			{ shape = "circle", x = 1.2, y = 3.1, radius = 1.2 },
@@ -53,7 +53,7 @@ local Moves: Types.MoveSet = {
 		startup = 6,
 		active = 5,
 		recovery = 15,
-		hit = { damage = 10, angle = 86, baseKnockback = 31.3, knockbackGrowth = 55.6 },
+		hit = { damage = 10, push = { angle = 86, growth = 150, base = 0 } },
 		hitboxes = {
 			{ shape = "circle", x = 0.5, y = 6.3, radius = 1.6 },
 			-- Le bras part de devant : il touche aussi un adversaire au contact pendant les deux premiers ticks
@@ -61,7 +61,7 @@ local Moves: Types.MoveSet = {
 		},
 		animation = MoveAnimations.TiltUp,
 	},
-	-- Balayage : touche au ras du sol, loin devant, et soulève la cible juste au-dessus de soi pour la suite.
+	-- Balayage : touche au ras du sol, loin devant ; la cible glisse, ou décolle devant soi une fois abîmée.
 	TiltDown = {
 		id = "TiltDown",
 		label = "Balayage",
@@ -69,7 +69,7 @@ local Moves: Types.MoveSet = {
 		startup = 5,
 		active = 4,
 		recovery = 14,
-		hit = { damage = 10, angle = 76, baseKnockback = 25.8, knockbackGrowth = 16.7 },
+		hit = { damage = 10, push = { angle = 361, growth = 100, base = 0 } },
 		hitboxes = {
 			{ shape = "box", x = 2.1, y = 0.8, halfWidth = 2.1, halfHeight = 0.8 },
 		},
@@ -88,7 +88,7 @@ local Moves: Types.MoveSet = {
 		motion = {
 			{ from = 1, to = 12, vx = 34.41 },
 		},
-		hit = { damage = 12, angle = 55, baseKnockback = 24.2, knockbackGrowth = 34.7 },
+		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 } },
 		hitboxes = {
 			{ shape = "circle", x = 1.8, y = 2.8, radius = 1.6 },
 			-- Fin de la fenêtre : le coup touche moins fort
@@ -99,7 +99,7 @@ local Moves: Types.MoveSet = {
 				radius = 1.4,
 				from = 10,
 				to = 12,
-				hit = { damage = 9, angle = 60, baseKnockback = 20.7, knockbackGrowth = 26.1 },
+				hit = { damage = 9, push = { angle = 361, growth = 100, base = 10 } },
 			},
 		},
 		animation = MoveAnimations.DashAttack,
@@ -113,7 +113,7 @@ local Moves: Types.MoveSet = {
 		startup = 15,
 		active = 3,
 		recovery = 30,
-		hit = { damage = 17, angle = 38, baseKnockback = 24.7, knockbackGrowth = 51.1 },
+		hit = { damage = 17, push = { angle = 361, growth = 100, base = 30 } },
 		hitboxes = {
 			{ shape = "circle", x = 3.2, y = 3.0, radius = 1.7 },
 			{ shape = "circle", x = 1.4, y = 3.0, radius = 1.3 },
@@ -129,7 +129,7 @@ local Moves: Types.MoveSet = {
 		startup = 10,
 		active = 5,
 		recovery = 28,
-		hit = { damage = 18, angle = 88, baseKnockback = 32, knockbackGrowth = 73.4 },
+		hit = { damage = 18, push = { angle = 85, growth = 120, base = 26 } },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = 6.6, radius = 1.9 },
 			-- Les bras partent de devant : ils prennent aussi un adversaire au contact au début de la fenêtre
@@ -147,7 +147,7 @@ local Moves: Types.MoveSet = {
 		startup = 8,
 		active = 8,
 		recovery = 28,
-		hit = { damage = 16, angle = 28, baseKnockback = 22.5, knockbackGrowth = 44.3, away = true },
+		hit = { damage = 16, push = { angle = 361, growth = 100, base = 20 }, away = true },
 		hitboxes = {
 			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
 			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
@@ -165,7 +165,7 @@ local Moves: Types.MoveSet = {
 		recovery = 12,
 		landingLag = 14,
 		landingWindow = { from = 4, to = 15 },
-		hit = { damage = 9, angle = 48, baseKnockback = 14.4, knockbackGrowth = 18.7, away = true },
+		hit = { damage = 9, push = { angle = 361, growth = 100, base = 15 }, away = true },
 		hitboxes = {
 			-- Les zones des coups aériens horizontaux descendent sous les pieds : lancés pendant un saut court
 			-- (sommet à 5,5 studs), ils atteignent encore une cible debout au sol (5,2 studs)
@@ -183,7 +183,7 @@ local Moves: Types.MoveSet = {
 		recovery = 16,
 		landingLag = 30,
 		landingWindow = { from = 8, to = 11 },
-		hit = { damage = 12, angle = 40, baseKnockback = 17.9, knockbackGrowth = 32.8 },
+		hit = { damage = 12, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = {
 			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
 		},
@@ -199,7 +199,7 @@ local Moves: Types.MoveSet = {
 		recovery = 17,
 		landingLag = 15,
 		landingWindow = { from = 7, to = 9 },
-		hit = { damage = 14, angle = 142, baseKnockback = 18.1, knockbackGrowth = 39.6 },
+		hit = { damage = 14, push = { angle = 361, growth = 100, base = 10, back = true } },
 		hitboxes = {
 			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
 		},
@@ -216,7 +216,7 @@ local Moves: Types.MoveSet = {
 		recovery = 14,
 		landingLag = 40,
 		landingWindow = { from = 6, to = 10 },
-		hit = { damage = 11, angle = 84, baseKnockback = 21.8, knockbackGrowth = 46 },
+		hit = { damage = 11, push = { angle = 80, growth = 120, base = 0 } },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = 6.1, radius = 1.6 },
 		},
@@ -233,7 +233,7 @@ local Moves: Types.MoveSet = {
 		recovery = 20,
 		landingLag = 35,
 		landingWindow = { from = 13, to = 16 },
-		hit = { damage = 15, angle = 282, baseKnockback = 12.5, knockbackGrowth = 39.3 },
+		hit = { damage = 15, push = { angle = -70, growth = 100, base = 10 } },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = -0.4, radius = 1.5 },
 		},
@@ -271,7 +271,7 @@ local Moves: Types.MoveSet = {
 			contact = true,
 			explosion = {
 				radius = 3.5,
-				hit = { damage = 9, angle = 50, baseKnockback = 20, knockbackGrowth = 38, away = true },
+				hit = { damage = 9, push = { angle = 50, growth = 125, base = 10 }, away = true },
 				visual = { color = { 255, 150, 40 }, duration = 0.35 },
 			},
 			-- Corps blanc de 2 studs, nez et ailerons bleus, flamme et fumée derrière
@@ -302,7 +302,7 @@ local Moves: Types.MoveSet = {
 			{ from = 5, to = 14, vy = 60, drift = 10, driftAcceleration = 80, carry = 0.5 },
 		},
 		-- Frappe légère au départ, autour du corps : soulève sans sortir
-		hit = { damage = 6, angle = 80, baseKnockback = 34, knockbackGrowth = 30 },
+		hit = { damage = 6, push = { angle = 80, growth = 100, base = 20 } },
 		hitboxes = {
 			{ shape = "circle", x = 0.4, y = 2.8, radius = 2.3 },
 		},
@@ -340,7 +340,7 @@ local Moves: Types.MoveSet = {
 			ignoresClash = true,
 			explosion = {
 				radius = 4.5,
-				hit = { damage = 12, angle = 60, baseKnockback = 24, knockbackGrowth = 44, away = true },
+				hit = { damage = 12, push = { angle = 60, growth = 110, base = 10 }, away = true },
 				hurtsOwner = true,
 				visual = { color = { 255, 120, 30 }, duration = 0.45 },
 			},
@@ -394,7 +394,7 @@ local Moves: Types.MoveSet = {
 			},
 		},
 	},
-	-- Projection avant : envoie loin devant, plutôt pour placer que pour sortir (la cible part à 42°).
+	-- Projection avant : envoie loin devant, la cible part toujours en culbute, à 45°.
 	ThrowForward = {
 		id = "ThrowForward",
 		label = "Projection avant",
@@ -402,7 +402,7 @@ local Moves: Types.MoveSet = {
 		startup = 10,
 		active = 1,
 		recovery = 18,
-		hit = { damage = 9, angle = 42, baseKnockback = 30, knockbackGrowth = 30 },
+		hit = { damage = 9, push = { angle = 45, growth = 70, base = 80 } },
 		hitboxes = {},
 		animation = GrabAnimations.ThrowForward,
 	},
@@ -414,13 +414,12 @@ local Moves: Types.MoveSet = {
 		startup = 12,
 		active = 1,
 		recovery = 20,
-		hit = { damage = 11, angle = 140, baseKnockback = 26, knockbackGrowth = 38 },
+		hit = { damage = 11, push = { angle = 45, growth = 70, base = 70, back = true } },
 		hitboxes = {},
 		animation = GrabAnimations.ThrowBack,
 	},
 	-- Attaque de remontée (issue #22) : donnée à la fin de la remontée lancée par attaque depuis le rebord. Balayage
-	-- rasant devant soi, qui repousse vers le bord sans sortir (ordre de grandeur du genre : une dizaine de dégâts,
-	-- éjection faible) ; la remontée qui la précède est intangible (Shared.LedgeConfig).
+	-- rasant devant soi, qui met à terre sans sortir (une dizaine de dégâts, force fixe) ; la remontée qui la précède est intangible (Shared.LedgeConfig).
 	LedgeAttack = {
 		id = "LedgeAttack",
 		label = "Attaque de remontée",
@@ -429,7 +428,7 @@ local Moves: Types.MoveSet = {
 		startup = 4,
 		active = 4,
 		recovery = 22,
-		hit = { damage = 9, angle = 35, baseKnockback = 24, knockbackGrowth = 22 },
+		hit = { damage = 9, push = { angle = 361, growth = 100, base = 0, fixed = 100 } },
 		hitboxes = {
 			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1 },
 		},
@@ -445,14 +444,7 @@ local Moves: Types.MoveSet = {
 		startup = 20,
 		active = 7,
 		recovery = 23,
-		hit = {
-			damage = 6,
-			angle = 44,
-			baseKnockback = 0,
-			knockbackGrowth = 0,
-			setKnockback = 64.4,
-			away = true,
-		},
+		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, away = true },
 		hitboxes = {
 			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 21, to = 22 },
 			{ shape = "box", x = -1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 26, to = 27 },

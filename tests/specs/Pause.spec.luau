@@ -2,6 +2,7 @@
 -- cible se décale sans toucher à son éjection ; correction de la pause de l'attaquant.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -18,7 +19,7 @@ return function(T, Loader)
 	local HALF_WIDTH = NOVICE.movement.bodyHalfWidth
 	local TUNING = CombatConfig.TUNING
 	local DISTANCE = CombatConfig.PAUSE.nudgeDistance
-	local LAUNCH = { vx = 30, vy = 40, hitstun = 20, hitlag = 9 }
+	local LAUNCH = blow(30, 40, 20, 9)
 
 	-- Cette méthode permet de donner les entrées d'un tick sans touche, avec un coup sec s'il y en a un.
 	local function input(x: number?, y: number?, age: number?): any
@@ -127,14 +128,14 @@ return function(T, Loader)
 
 		T.it("respecte sols, murs, dessous et plateformes traversables", function()
 			local ground = STAGE.platforms[1].rect
-			-- Vers le bas : posé, il y reste ; en l'air, il s'arrête sur le sol sans s'y poser
+			-- Vers le bas : posé, il y reste ; en l'air, il s'arrête sur le sol, sans s'y poser si le coup met à terre
 			local low = Fighter.step(struck(0), input(1, -1), NOVICE, STAGE)
 			T.expectEqual(low.body.y, ground.top)
 			T.expectNear(low.body.x, DISTANCE)
 			local air = Fighter.step(struck(0, 1), input(0, -1), NOVICE, STAGE)
 			T.expectEqual(air.body.y, ground.top)
 			T.expectEqual(air.body.grounded, false)
-			T.expectEqual(wait(air, LAUNCH.hitlag).body.vy > 0, true, "il part quand même")
+			T.expectEqual(wait(air, LAUNCH.hitlag).body.pushY > 0, true, "il part quand même")
 			-- Contre le côté du bloc, et sous lui
 			local x = ground.right + HALF_WIDTH + 1
 			local wall = Fighter.step(struck(x, -8), input(-1, 0), NOVICE, STAGE)

@@ -6,22 +6,22 @@
 export type Hit = {
 	-- Dégâts ajoutés au pourcentage de la cible
 	damage: number,
-	-- Angle d'éjection en degrés, par rapport au regard de l'attaquant : 0 droit devant, 90 vers le haut,
-	-- 180 derrière lui, 270 vers le bas
-	angle: number,
-	-- Part fixe de la vitesse d'éjection (studs/s), avant le terme en dégâts (Shared.Combat.Knockback.speed)
-	baseKnockback: number,
-	-- Vitesse d'éjection ajoutée (studs/s) par tranche de 100 % de la cible (dégâts du coup compris), avant la
-	-- majoration par les dégâts du coup (CombatConfig.KNOCKBACK_DAMAGE_GROWTH)
-	knockbackGrowth: number,
-	-- Ticks d'étourdissement ajoutés à ceux que donne la force de l'éjection (0 par défaut)
-	stun: number?,
+	-- Éjection, dans les unités de la référence
+	push: Push,
 	-- Vrai : la cible part du côté où elle se trouve par rapport à l'attaquant, plutôt que selon son regard
 	-- (coup qui frappe tout autour)
 	away: boolean?,
-	-- Éjection fixe (studs/s) : remplace la formule (ni pourcentage, ni dégâts, ni poids, ni force globale). Sert aux
-	-- coups multiples, dont les premiers coups doivent garder la cible devant l'attaquant (issue #29)
-	setKnockback: number?,
+}
+
+-- Paramètres d'éjection d'un coup (issue #112, Shared.Combat.Ejection), dans les unités de la référence (Shared.EjectionConfig). `angle` : degrés, 0 devant, 90 vers le
+-- haut, négatif vers le bas, AUTO_ANGLE pour l'automatique ; `growth` : croissance (100 : entière) ; `base` : part fixe ;
+-- `fixed` : force fixe, sans pourcentage ni dégâts (coups multiples, qui gardent la cible devant l'attaquant) ; `back` : la cible part dans le dos de l'attaquant
+export type Push = {
+	angle: number,
+	growth: number,
+	base: number,
+	fixed: number?,
+	back: boolean?,
 }
 
 -- Zone qui touche. `x`, `y` : centre par rapport aux pieds de l'attaquant, x vers l'avant (son regard), y vers le haut.
@@ -295,7 +295,12 @@ export type Launch = {
 	vy: number,
 	hitstun: number,
 	hitlag: number,
+	-- Ce dont la cible tire la direction, selon qu'elle est au sol ; `vx` et `vy` valent pour la situation vue par l'appelant
+	impulse: Impulse,
 }
+
+-- Force (unités par image), angle du coup (degrés, ou automatique) et côté (1 vers +X) d'une éjection
+export type Impulse = { force: number, angle: number, direction: number }
 
 -- Réglages du bouclier (Shared.ShieldConfig.STATS par défaut). Réserve en points, durées en ticks, vitesses en
 -- studs/s, usure et recharge par tick.
@@ -343,7 +348,7 @@ export type GrabStats = {
 	-- Matraquage de la cible : ticks retirés au maintien par appui compté, écart minimal entre deux appuis comptés
 	mashTicks: number,
 	mashInterval: number,
-	-- Éjection des projections (part fixe et croissance) multipliée
+	-- Éjection des projections (base et croissance) multipliée
 	throwScale: number,
 	-- Libération sans projection : poussée qui écarte les deux combattants, ticks sans contrôle
 	releaseSpeed: number,
@@ -408,7 +413,6 @@ export type SpecialStats = {
 
 -- Réglages globaux que les préréglages de debug font varier (CombatConfig.TUNING par défaut)
 export type Tuning = {
-	knockbackScale: number,
 	hitlagScale: number,
 	shield: ShieldStats,
 	grab: GrabStats,

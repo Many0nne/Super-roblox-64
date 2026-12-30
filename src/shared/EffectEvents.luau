@@ -5,10 +5,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
-local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local EffectsConfig = require(ReplicatedStorage.Shared.EffectsConfig)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
+local Movement = require(ReplicatedStorage.Shared.Movement)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -41,17 +41,12 @@ local function isTurning(state: Fighter.State): boolean
 end
 
 -- Cette méthode permet de savoir si un combattant vient de toucher le sol pour de bon lorsqu'un tick se termine : pas
--- quand une remontée du rebord ou une prise l'y pose. Un rebond d'éjection compte aussi (il repart vers le haut).
+-- quand une remontée du rebord ou une prise l'y pose.
 local function hasLanded(previous: Fighter.State, current: Fighter.State): boolean
 	if previous.body.grounded or previous.ledgePlatform ~= nil or previous.held or current.held then
 		return false
 	end
-	local bounced = previous.hitstun > 0
-		and previous.hitlag == 0
-		and previous.body.vy < 0
-		and current.body.vy > 0
-		and not current.body.grounded
-	return current.body.grounded or bounced
+	return current.body.grounded
 end
 
 -- Cette méthode permet de déduire les effets de déplacement d'un tick lorsque l'état d'avant et d'après sont connus :
@@ -79,7 +74,8 @@ function EffectEvents.motion(
 	end
 
 	if hasLanded(previous, current) then
-		local strength = ratio(-before.vy, EffectsConfig.LAND_MIN_SPEED, EffectsConfig.LAND_MAX_SPEED)
+		local _, vy = Movement.velocity(before)
+		local strength = ratio(-vy, EffectsConfig.LAND_MIN_SPEED, EffectsConfig.LAND_MAX_SPEED)
 		add(Kinds.Land, after.vx, strength)
 	end
 	-- Départ de course : premier tick du départ instantané, ou entrée en course d'un personnage qui n'en a pas. Se
@@ -116,17 +112,8 @@ function EffectEvents.clashScale(damage: number): number
 end
 
 -- Cette méthode permet d'orienter l'éclat d'un coup (angle en radians, force) lorsque l'éjection est connue : dans
--- son sens (rebond compris si la cible est au sol), ou à l'opposé de l'attaquant s'il est bloqué ou n'éjecte pas.
-function EffectEvents.strikeAim(
-	vx: number,
-	vy: number,
-	side: number,
-	blocked: boolean,
-	grounded: boolean
-): (number, number)
-	if grounded and vy < 0 and not blocked then
-		vy = -vy * CombatConfig.GROUND_REFLECT
-	end
+-- son sens, ou à l'opposé de l'attaquant s'il est bloqué ou n'éjecte pas.
+function EffectEvents.strikeAim(vx: number, vy: number, side: number, blocked: boolean): (number, number)
 	local speed = math.sqrt(vx * vx + vy * vy)
 	local away = if side > 0 then 0 else math.pi
 	return if blocked or speed == 0 then away else math.atan2(vy, vx), EffectEvents.strikeStrength(speed)

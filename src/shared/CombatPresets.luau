@@ -27,20 +27,20 @@ export type Group = {
 }
 
 local CombatPresets = {
-	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig (force d'éjection
-	-- × 0,8, choix de l'utilisateur du 2026-12-06 ; pause à l'impact, 2026-12-30), dans Shared.ShieldConfig (bouclier
+	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig (pause à
+	-- l'impact, 2026-12-30), Shared.EjectionConfig (éjection de la référence, choix de l'utilisateur, 2026-12-30), dans Shared.ShieldConfig (bouclier
 	-- « équilibré », 2026-12-06), Shared.DefenseConfig (prises et esquives, 2026-12-07), Shared.LedgeConfig (rebord,
 	-- 2026-12-07) et Shared.SpecialConfig (spéciaux du Novice, issue #29 : préréglage A des trois groupes, hauteur et
 	-- flottement du coil, vitesse de la fusée, choix de l'utilisateur du 2026-12-07). Pour la prochaine question de
 	-- ressenti, déclarer ici un groupe, par exemple :
 	-- {
-	-- 	id = "knockback",
-	-- 	title = "Force d'éjection",
-	-- 	attribute = "KnockbackPreset",
+	-- 	id = "pause",
+	-- 	title = "Pause à l'impact",
+	-- 	attribute = "PausePreset",
 	-- 	default = "A",
 	-- 	presets = {
 	-- 		{ id = "A", label = "réglage retenu", overrides = {} },
-	-- 		{ id = "B", label = "éjection plus forte", overrides = { knockbackScale = 1 } },
+	-- 		{ id = "B", label = "pause plus longue", overrides = { hitlagScale = 1.5 } },
 	-- 	},
 	-- },
 	-- puis lui donner une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de

@@ -28,6 +28,7 @@ local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local EffectEvents = require(ReplicatedStorage.Shared.EffectEvents)
+local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
 local Explosion = require(ReplicatedStorage.Shared.Combat.Explosion)
@@ -337,7 +338,7 @@ end
 -- forte, il culbutera jusqu'au sol. À annoncer avant l'étourdissement, dont elle dit la force.
 local function knockDown(target: Combatant, launch: Types.Launch)
 	downWindows[target.id] = nil
-	setDown(target, if Downed.knocksDown(launch.vx, launch.vy) then Downed.newRecord(nowTicks(), launch) else nil)
+	setDown(target, if Ejection.knocksDown(launch.impulse) then Downed.newRecord(nowTicks(), launch) else nil)
 end
 
 -- Cette méthode permet de retrouver le joueur qui tient un combattant et son dernier coup lorsque le serveur le juge ; nil
@@ -909,9 +910,7 @@ local function announceStrike(
 	end
 	local x, y = target.position()
 	local dx, dy = EffectEvents.contact(if effect then effect.shape else nil, x, y, target.character.hurtbox, side)
-	local stage = currentStage
-	local grounded = stage ~= nil and Ledge.isGrounded(stage, x, y, target.character.movement)
-	local angle, strength = EffectEvents.strikeAim(vx, vy, side, blocked, grounded)
+	local angle, strength = EffectEvents.strikeAim(vx, vy, side, blocked)
 	EffectsService.strike(if effect then effect.predictedBy else nil, model, dx, dy, angle, strength, blocked)
 end
 
@@ -989,11 +988,12 @@ local function applyStrike(
 	local factor = CombatService.freezeUse(use)
 	local wear = wearText(hit.damage, factor)
 	hit = Staleness.hit(hit, factor)
+	local grounded = isGrounded(target)
 
 	local counterSlot = if attacker ~= target then openCounter(target, nowTicks()) else nil
 	if counterSlot then
 		local percent = Knockback.percentAfter(MatchService.percent(target.id), hit)
-		local averted = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning)
+		local averted = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning, grounded)
 		local attackerX = attacker.position()
 		probe(
 			string.format(
@@ -1044,7 +1044,7 @@ local function applyStrike(
 		)
 		-- Force de l'éclat : l'éjection qu'aurait donnée le coup sans le bouclier
 		local percent = Knockback.percentAfter(MatchService.percent(target.id), hit)
-		local averted = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning)
+		local averted = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning, grounded)
 		announceStrike(target, model, side, averted.vx, averted.vy, true, effect)
 		target.block(block)
 		return Outcomes.Blocked, block.hitlag
@@ -1058,7 +1058,7 @@ local function applyStrike(
 	end
 	local before = MatchService.percent(target.id)
 	local percent = Knockback.percentAfter(before, hit)
-	local launch = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning)
+	local launch = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning, grounded)
 	if guard then
 		guard.stunnedUntil = guard.at + launch.hitlag + launch.hitstun
 		-- Touché pendant l'étourdissement d'une casse : il en sort avec la part de réserve rendue
@@ -2318,7 +2318,8 @@ end
 -- simulation qui l'applique.
 function CombatService.sendLaunch(player: Player, launch: Types.Launch)
 	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
-	event:FireClient(player, CombatConfig.ACTION_LAUNCH, launch.vx, launch.vy, launch.hitstun, launch.hitlag)
+	local action, impulse = CombatConfig.ACTION_LAUNCH, launch.impulse
+	event:FireClient(player, action, impulse.force, impulse.angle, impulse.direction, launch.hitlag)
 end
 
 -- Cette méthode permet d'envoyer un coup bloqué au client d'un joueur lorsque son bouclier l'a encaissé : c'est sa
