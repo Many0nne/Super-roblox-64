@@ -1,5 +1,6 @@
 -- Boîte dans laquelle un combattant peut être touché maintenant, en fonctions pures : la seule règle, pour celui qui vise, le
--- serveur, les objets, les prises, les éclats et l'affichage. Hors d'un coup, celle de sa posture (Hitboxes.hurtbox). Pendant un
+-- serveur, les objets, les prises, les éclats et l'affichage. Hors d'un coup, celle de sa posture (Hitboxes.hurtbox), en garde
+-- derrière son bouclier compris : ce qu'en arrête la bulle est dans Shared.Combat.Shield. Pendant un
 -- coup, elle suit le corps qu'on voit (issue #133) : le tronc et la tête de son geste, plus le membre qui frappe. Rien à écrire
 -- pour un nouveau coup : tout est tiré de son geste en poses clés, ou de son dessin. Voir docs/combat.md, « Boîte touchée ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

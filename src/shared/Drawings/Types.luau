@@ -50,8 +50,6 @@ export type Set = {
 	hook: { number },
 	-- Pièce du dessin de la proie qui ne se montre que si celui qui la tient a un hameçon
 	hookPart: string,
-	-- Rayon de la plus petite bulle de bouclier qui le contient
-	bubbleRadius: number,
 	-- Maillages publiés, par nom de pièce
 	meshes: { [string]: Mesh },
 }

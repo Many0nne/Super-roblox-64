@@ -241,8 +241,8 @@ local function boxOf(memory: Memory, target: Seen, stage: StageTypes.Stage): (nu
 end
 
 -- Cette méthode permet de donner le poids d'un coup lorsqu'un bot choisit parmi ceux qui toucheraient : il préfère ce qui fait mal,
--- évite ce qu'il vient de faire, et garde ses smashes pour éjecter.
-local function weightOf(memory: Memory, slot: string, move: CombatTypes.Move, percent: number): number
+-- évite ce qu'il vient de faire, et garde ses smashes pour éjecter, ou pour quelqu'un de sonné.
+local function weightOf(memory: Memory, slot: string, move: CombatTypes.Move, sight: Types.Sight): number
 	local weight = 1 + (if move.hit then move.hit.damage else 0) / FIGHT.damageUnit
 	for _, used in memory.recent do
 		if used == slot then
@@ -250,7 +250,8 @@ local function weightOf(memory: Memory, slot: string, move: CombatTypes.Move, pe
 		end
 	end
 	if Moves.CHARGEABLE[slot] then
-		weight *= if percent >= FIGHT.finishPercent then FIGHT.finishWeight else FIGHT.earlyWeight
+		local worth = sight.dizzy or sight.percent >= FIGHT.finishPercent
+		weight *= if worth then FIGHT.finishWeight else FIGHT.earlyWeight
 	end
 	return weight
 end
@@ -323,7 +324,7 @@ local function tryAttack(
 				or strike.advance <= 1
 				or Footing.room(world.stage, body.x, facing) > strike.advance + FIGHT.walkMargin
 			if safe and Reach.hits(strike, facing, mine, box) then
-				weights[slot] = weightOf(memory, slot, move, target.sight.percent)
+				weights[slot] = weightOf(memory, slot, move, target.sight)
 			end
 		end
 	end
@@ -544,6 +545,10 @@ function Brain.think(
 	local gap = if target then math.abs(target.x - body.x) else math.huge
 	if state.rebirthTick then
 		leaveRebirth(memory, state, input, target)
+		return
+	elseif state.name == States.ShieldBreak then
+		-- Sonné : il appuie pour en sortir, à son rythme
+		input.attackPressed = memory.tick % level.mash == 0
 		return
 	elseif Footing.recover(memory.footing, memory.dice, state, input, world, level, gap < FIGHT.crowded) then
 		return

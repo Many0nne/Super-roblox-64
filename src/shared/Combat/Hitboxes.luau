@@ -18,11 +18,13 @@ export type Shape = {
 local Hitboxes = {}
 
 -- Postures qui changent la boîte touchée d'un combattant : debout (en l'air et en culbute aussi), couché sur le ventre, couché sur le
--- dos. Une posture de plus s'ajoute ici et dans la table des personnages ; Shared.Combat.Downed dit laquelle est en cours
+-- dos, en garde derrière son bouclier (issue #146). Une posture de plus s'ajoute ici et dans la table des personnages ;
+-- Shared.Combat.Downed dit si l'on est couché, le bouclier levé si l'on est en garde
 Hitboxes.Postures = table.freeze({
 	Standing = "Standing",
 	Prone = "Prone",
 	Supine = "Supine",
+	Guarding = "Guarding",
 })
 
 -- Cette méthode permet de placer une zone dans le plan de combat lorsque la position des pieds et le regard de
@@ -43,10 +45,26 @@ end
 -- regard. Pour viser ou juger un combattant, passer par Shared.Combat.Hurtbox : pendant un coup, sa boîte suit son corps.
 function Hitboxes.hurtbox(boxes: Types.PostureBoxes, posture: string?, facing: number?): Types.Hurtbox
 	local box = boxes[posture or Hitboxes.Postures.Standing] or boxes[Hitboxes.Postures.Standing]
-	if (facing or 1) < 0 then
-		return { left = -box.front, right = box.back, height = box.height }
+	local turned = (facing or 1) < 0
+	local limbs = nil
+	if box.limbs then
+		limbs = {}
+		for _, limb in box.limbs do
+			table.insert(limbs, {
+				left = if turned then -limb.front else -limb.back,
+				right = if turned then limb.back else limb.front,
+				bottom = limb.bottom,
+				top = limb.top,
+			})
+		end
 	end
-	return { left = -box.back, right = box.front, height = box.height }
+	return {
+		left = if turned then -box.front else -box.back,
+		right = if turned then box.back else box.front,
+		height = box.height,
+		bottom = box.bottom,
+		limbs = limbs,
+	}
 end
 
 -- Cette méthode permet de donner le rectangle du corps d'un combattant lorsque la position de ses pieds et sa boîte sont connues :

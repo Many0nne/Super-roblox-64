@@ -233,7 +233,8 @@ return function(T, Loader)
 			end
 			if all.Shield then
 				T.it(id .. " : le corps tient dans la bulle pleine", function()
-					local center = Vector3.new(0, character.movement.bodyHeight * ShieldConfig.BUBBLE_CENTER, 0)
+					-- Le corps regarde vers -Z
+					local center = Vector3.new(0, ShieldConfig.BUBBLE.height, -ShieldConfig.BUBBLE.forward)
 					for _, name in { "Shield", "ShieldStun" } do
 						for tick = 1, all[name].keys[#all[name].keys].at do
 							for index, frame in placed(all[name], tick) do
@@ -245,7 +246,7 @@ return function(T, Loader)
 											size[2] * (corner // 2 % 2 - 0.5),
 											size[3] * (corner // 4 - 0.5)
 										)
-									local out = (point - center).Magnitude - ShieldConfig.BUBBLE_MAX_RADIUS
+									local out = (point - center).Magnitude - ShieldConfig.BUBBLE.radius
 									T.expect(out <= 0, string.format("%s tick %d : dépasse de %.2f", name, tick, out))
 								end
 							end

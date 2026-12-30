@@ -6,6 +6,7 @@ return function(loader)
 	local BotConfig = loader:require("src/shared/Bots/BotConfig")
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
+	local Downed = loader:require("src/shared/Combat/Downed")
 	local Drills = loader:require("src/shared/Bots/Drills")
 	local Explosion = loader:require("src/shared/Combat/Explosion")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -83,9 +84,10 @@ return function(loader)
 			moveSeq = fighter.moveSeq,
 			move = fighter.move,
 			shielding = Fighter.isShielding(state),
-			invulnerable = fighter.shielded > arena.tick,
+			invulnerable = fighter.shielded > arena.tick or Downed.isBreak(state.downKind),
 			down = state.name == Fighter.States.Crash or state.name == Fighter.States.Downed,
 			hanging = state.ledgePlatform ~= nil,
+			dizzy = state.name == Fighter.States.ShieldBreak,
 			percent = fighter.percent,
 		}
 	end
@@ -98,7 +100,8 @@ return function(loader)
 	end
 
 	-- Cette méthode permet d'appliquer un coup : bloqué, contré ou reçu. Retourne l'arrêt sur image.
-	local function land(arena, attacker, target, hit, facing: number, side: number): number
+	-- `blocked` : la bulle l'arrête (sinon il touche ce qui en dépasse).
+	local function land(arena, attacker, target, hit, facing: number, side: number, blocked: boolean): number
 		local grounded = target.state.body.grounded
 		if Fighter.isCountering(target.state, target.character) then
 			local hitlag = Knockback.hitlag(hit.damage, TUNING)
@@ -112,10 +115,11 @@ return function(loader)
 			)
 			target.stats.counters = (target.stats.counters or 0) + 1
 			return hitlag
-		elseif Fighter.isShielding(target.state) then
-			local block = Shield.block(hit, target.state.shield, side, TUNING)
-			target.state = Fighter.applyBlock(target.state, block)
+		elseif blocked then
+			local block = Shield.block(hit, target.state.shield, side, TUNING, target.percent)
+			target.state = Fighter.applyBlock(target.state, block, TUNING)
 			target.stats.blocks += 1
+			target.stats.breaks = (target.stats.breaks or 0) + if block.broken then 1 else 0
 			return block.hitlag
 		end
 		target.percent = Knockback.percentAfter(target.percent, hit)
@@ -135,14 +139,15 @@ return function(loader)
 			if other ~= fighter and isExposed(arena, other) then
 				local body = other.state.body
 				local hurtbox = Fighter.hurtbox(other.state, other.character)
-				table.insert(targets, { id = other.id, x = body.x, y = body.y, hurtbox = hurtbox })
+				local bubble = Fighter.bubble(other.state, TUNING)
+				table.insert(targets, { id = other.id, x = body.x, y = body.y, hurtbox = hurtbox, bubble = bubble })
 				byId[other.id] = other
 			end
 		end
 		for _, entry in Fighter.detectHits(fighter.state, fighter.character, targets) do
 			local target, body = byId[entry.id], fighter.state.body
 			local side = Explosion.side(body.x, target.state.body.x, body.facing)
-			local hitlag = land(arena, fighter, target, entry.hit, body.facing, side)
+			local hitlag = land(arena, fighter, target, entry.hit, body.facing, side, entry.blocked)
 			fighter.state = Fighter.registerHit(fighter.state, entry.id, hitlag, entry.group)
 		end
 	end
@@ -161,7 +166,8 @@ return function(loader)
 			for _, other in arena.fighters do
 				local body = other.state.body
 				local rects = Hitboxes.hurtRects(body.x, body.y, Fighter.hurtbox(other.state, other.character))
-				if not contact and other ~= fighter and isExposed(arena, other) and Projectile.meets(p, rects) then
+				local meets = Projectile.meets(p, rects, Fighter.bubble(other.state, TUNING))
+				if not contact and other ~= fighter and isExposed(arena, other) and meets then
 					p, contact = Projectile.finish(p, Projectile.Ends.Hit), other
 				end
 			end
@@ -172,12 +178,17 @@ return function(loader)
 				local explosion = p.def.explosion
 				for _, other in arena.fighters do
 					local body = other.state.body
-					local rect = Hitboxes.hurtRect(body.x, body.y, Fighter.hurtbox(other.state, other.character))
+					local rects = Hitboxes.hurtRects(body.x, body.y, Fighter.hurtbox(other.state, other.character))
+					local bubble = Fighter.bubble(other.state, TUNING)
+					local radius = explosion.radius
 					local concerned = other ~= fighter or explosion.hurtsOwner
 					if Projectile.explodes(p) and concerned and isExposed(arena, other) then
-						if Explosion.touches(p.x, p.y, explosion.radius, rect) then
+						if Explosion.reaches(p.x, p.y, radius, rects, nil, bubble) then
 							local side = Explosion.sideOf(p, body.x, other == contact)
-							land(arena, fighter, other, explosion.hit, p.facing, side)
+							local blast =
+								{ shape = "circle", x = p.x, y = p.y, radius = radius, halfWidth = 0, halfHeight = 0 }
+							local blocked = Shield.judge({ blast }, rects, bubble) == Shield.Outcomes.Blocked
+							land(arena, fighter, other, explosion.hit, p.facing, side, blocked)
 						end
 					end
 				end
@@ -242,6 +253,7 @@ return function(loader)
 			if fighter.absent == 0 then
 				local previous = fighter.state
 				fighter.input = inputOf(arena, fighter, sights)
+				fighter.input.percent = fighter.percent
 				fighter.state = Fighter.step(previous, fighter.input, fighter.character, stage, TUNING)
 				local state = fighter.state
 				if state.moveSeq ~= previous.moveSeq and state.moveId then

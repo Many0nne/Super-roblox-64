@@ -11,6 +11,8 @@ local Animations = require(ReplicatedStorage.Shared.Animations)
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local CombatTuning = require(ReplicatedStorage.Shared.CombatTuning)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
+local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local EffectEvents = require(ReplicatedStorage.Shared.EffectEvents)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
@@ -22,6 +24,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
+local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
@@ -78,7 +81,9 @@ export type ServerFighter = {
 	shownColor: Color3,
 	shownTransparency: { [BasePart | Decal]: number },
 	moveAnnounced: boolean,
+	-- Bouclier annoncé, et temps annoncé de sa casse (DownConfig.Kinds)
 	announcedShield: string?,
+	announcedBreak: string?,
 	announcedHelpless: boolean,
 }
 
@@ -164,6 +169,7 @@ function ServerFighter.new(options: Options): ServerFighter?
 		shownTransparency = shownTransparency,
 		moveAnnounced = false,
 		announcedShield = nil,
+		announcedBreak = nil,
 		announcedHelpless = false,
 	}
 	model.Parent = Workspace
@@ -305,7 +311,9 @@ local function describe(self: ServerFighter): CombatService.Combatant
 			self.state = Fighter.applyHit(self.state, launch, CombatTuning.current())
 		end,
 		block = function(block)
-			self.state = Fighter.applyBlock(self.state, block)
+			self.state = Fighter.applyBlock(self.state, block, CombatTuning.current())
+			-- Toujours levé, mais frappé : à annoncer de nouveau
+			self.announcedShield = nil
 		end,
 		grabbed = function(x, y, facing, limit)
 			self.state = Fighter.applyHeld(self.state, x, y, facing, limit)
@@ -448,7 +456,8 @@ local function strike(self: ServerFighter, tuning)
 	local label = string.format("%s de %s", move.label, self.options.name)
 	for _, hit in Fighter.detectHits(self.state, character, CombatService.targetsFor(self.id)) do
 		local facing, shape = self.state.body.facing, shapes[hit.hitbox]
-		local hitlag = CombatService.serverHit(combatant, hit.id, hit.hit, use, facing, label, shape)
+		local pierces = not hit.blocked
+		local hitlag = CombatService.serverHit(combatant, hit.id, hit.hit, use, facing, label, shape, pierces)
 		local struck = self.state.struck[hit.id]
 		if not self.state.moveId then
 			break
@@ -484,7 +493,7 @@ local function fly(self: ServerFighter, previous: Fighter.State, tuning)
 		local p = Projectile.step(entry.p, self.options.stage)
 		local contactId: string? = nil
 		for _, target in targets do
-			if Projectile.meets(p, Hitboxes.hurtRects(target.x, target.y, target.hurtbox)) then
+			if Projectile.meets(p, Hitboxes.hurtRects(target.x, target.y, target.hurtbox), target.bubble) then
 				p = Projectile.finish(p, Projectile.Ends.Hit)
 				contactId = target.id
 				break
@@ -520,20 +529,30 @@ end
 -- serveur le fait pour un joueur : ils dessinent la bulle et jouent la pose.
 local function announceShield(self: ServerFighter)
 	local state = self.state
+	local stats = CombatTuning.current().shield
 	local kind = if Fighter.isShielding(state)
 		then ShieldConfig.KIND_UP
-		elseif state.name == Fighter.States.ShieldBreak then ShieldConfig.KIND_BREAK
+		elseif state.shieldBreak > 0 then ShieldConfig.KIND_BREAK
 		else nil
-	if kind == self.announcedShield then
-		return
+	if kind ~= self.announcedShield then
+		self.announcedShield = kind
+		if kind == ShieldConfig.KIND_UP then
+			local reserve = Shield.announcedReserve(state.shield, state.shieldUp - 1, stats)
+			local frozen = if state.shieldStun > 0 then state.hitlag + state.shieldStun else 0
+			CombatService.announceShield(self.model, kind, reserve, frozen)
+		elseif kind == ShieldConfig.KIND_BREAK then
+			local body, actions = state.body, DownConfig.ACTIONS
+			local flight = Shield.flightTicks(stats, self.character.movement, self.options.stage, body.x, body.y)
+			local dizzyAt = state.hitlag + flight + actions.BreakCrash.ticks + actions.BreakStand.ticks
+			CombatService.announceShield(self.model, kind, dizzyAt + state.shieldBreak, dizzyAt)
+		else
+			CombatService.announceShield(self.model, nil)
+		end
 	end
-	self.announcedShield = kind
-	if kind == ShieldConfig.KIND_UP then
-		CombatService.announceShield(self.model, kind, state.shield)
-	elseif kind == ShieldConfig.KIND_BREAK then
-		CombatService.announceShield(self.model, kind, state.shieldBreak + state.hitlag)
-	else
-		CombatService.announceShield(self.model, nil)
+	local broken = if Downed.isBreak(state.downKind) then state.downKind else nil
+	if broken ~= self.announcedBreak then
+		self.announcedBreak = broken
+		CombatService.announceBreak(self.model, broken, state.prone)
 	end
 end
 
@@ -580,6 +599,9 @@ local function step(self: ServerFighter, blocked: { [string]: boolean }, tuning)
 	input.blockedLedges = blocked
 	self.options.think(self, input, self.ticks)
 	local previous = self.state
+	if previous.shield <= 1 then
+		input.percent = MatchService.percent(self.id)
+	end
 	self.state = Fighter.step(previous, input, self.character, self.options.stage, tuning)
 	local state = self.state
 	if state.moveId and state.moveSeq ~= previous.moveSeq then

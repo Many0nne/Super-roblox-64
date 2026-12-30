@@ -4,6 +4,7 @@
 -- de portée), les tests et l'outil de mesure. Aucun accès à workspace. Voir docs/combat.md, « Attaques spéciales ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
@@ -13,10 +14,12 @@ type Rect = StageTypes.Rect
 
 local Explosion = {}
 
--- Combattant que l'explosion peut toucher : identifiant libre et rectangles où il se touche (Hitboxes.hurtRects).
+-- Combattant que l'explosion peut toucher : identifiant libre, rectangles où il se touche (Hitboxes.hurtRects), et son bouclier levé
+-- (Shield.bubble).
 export type Candidate = {
 	id: any,
 	rects: { Rect },
+	bubble: Hitboxes.Shape?,
 }
 
 -- Cette méthode permet de savoir si une explosion centrée en `x`, `y` (rayon `radius`, agrandi de `margin`) touche
@@ -29,8 +32,22 @@ function Explosion.touches(x: number, y: number, radius: number, rect: Rect, mar
 	return dx * dx + dy * dy <= reach * reach
 end
 
--- Cette méthode permet de savoir si une explosion touche un combattant lorsqu'un de ses rectangles, corps ou membre, est dedans.
-function Explosion.reaches(x: number, y: number, radius: number, rects: { Rect }, margin: number?): boolean
+-- Cette méthode permet de savoir si une explosion touche un combattant lorsqu'un de ses rectangles, corps ou membre, est dedans, ou sa
+-- bulle : si elle l'arrête ou non se juge ensuite (Shield.pierces).
+function Explosion.reaches(
+	x: number,
+	y: number,
+	radius: number,
+	rects: { Rect },
+	margin: number?,
+	bubble: Hitboxes.Shape?
+): boolean
+	if bubble then
+		local reach = radius + bubble.radius + (margin or 0)
+		if (x - bubble.x) ^ 2 + (y - bubble.y) ^ 2 <= reach * reach then
+			return true
+		end
+	end
 	for _, rect in rects do
 		if Explosion.touches(x, y, radius, rect, margin) then
 			return true
@@ -73,7 +90,7 @@ function Explosion.targets(
 	local hit = {}
 	for _, candidate in candidates do
 		local allowed = candidate.id ~= ownerId or def.hurtsOwner == true
-		if allowed and Explosion.reaches(x, y, def.radius, candidate.rects, margin) then
+		if allowed and Explosion.reaches(x, y, def.radius, candidate.rects, margin, candidate.bubble) then
 			table.insert(hit, candidate.id)
 		end
 	end

@@ -35,6 +35,8 @@ local LedgeConfig = require(Shared.LedgeConfig)
 local MovementConfig = require(Shared.MovementConfig)
 local Moves = require(Shared.Combat.Moves)
 local Projectile = require(Shared.Combat.Projectile)
+local Shield = require(Shared.Combat.Shield)
+local ShieldConfig = require(Shared.ShieldConfig)
 local StageGeometry = require(Shared.StageGeometry)
 local StageTypes = require(Shared.Stages.Types)
 local StrikePause = require(Shared.Combat.StrikePause)
@@ -260,6 +262,25 @@ local function seenMoment(model: Model, character: CharacterTypes.Character, now
 	}
 end
 
+-- Bouclier annoncé de chaque autre combattant
+local shieldSeen: { [Model]: Shield.Seen } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de placer la bulle d'un autre combattant, vue par ce client, lorsqu'on le vise : là où il l'affiche, à la taille de
+-- la réserve annoncée par le serveur, usée depuis. Nil sans bouclier levé.
+function CombatController.seenBubble(model: Model): Hitboxes.Shape?
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
+	local stats = CombatTuning.current().shield
+	local raw = model:GetAttribute(ShieldConfig.ATTRIBUTE)
+	local seen, kind, reserve = Shield.follow(shieldSeen[model], raw, os.clock(), stats)
+	shieldSeen[model] = seen
+	if kind ~= ShieldConfig.KIND_UP or not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
+		return nil
+	end
+	local facing = if model:GetPivot().LookVector.X < 0 then -1 else 1
+	return Shield.bubble(root.Position.X, root.Position.Y - rootHeight, facing, reserve, stats)
+end
+
 -- Cette méthode permet de donner la boîte touchée d'un autre combattant, vue par ce client, lorsqu'on le vise, qu'on place l'éclat
 -- d'un coup ou qu'on la dessine : posture et coup annoncés par le serveur, regard du corps affiché.
 function CombatController.seenHurtbox(model: Model): Types.Hurtbox
@@ -267,6 +288,9 @@ function CombatController.seenHurtbox(model: Model): Types.Hurtbox
 	local seen = announcedDown(model, now)
 	local character = CharacterRegistry.of(model)
 	local facing = if model:GetPivot().LookVector.X < 0 then -1 else 1
+	if CombatController.seenBubble(model) then
+		return Hurtbox.of(character, Hitboxes.Postures.Guarding, facing, nil)
+	end
 	return Hurtbox.of(character, Downed.posture(seen.kind, seen.prone), facing, seenMoment(model, character, now))
 end
 
@@ -307,6 +331,7 @@ local function watchAnnouncements(own: Model)
 			ledgeStatus(model, now)
 			downStatus(model, now)
 			announcedMove(model, now)
+			CombatController.seenBubble(model)
 		end
 	end
 end
@@ -351,7 +376,7 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 		end
 		local downIntangible, lying = downStatus(model, now)
 		if not excluded and downIntangible then
-			excluded = "relevé ou rattrapage intangible"
+			excluded = "relevé, rattrapage ou casse intangible"
 		end
 		if report then
 			local seen = ledgeSeen[model]
@@ -376,6 +401,7 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 				x = x,
 				y = y,
 				hurtbox = CombatController.seenHurtbox(model),
+				bubble = CombatController.seenBubble(model),
 				grabbable = not (typeof(grab) == "string" and grab ~= "")
 					and ledgeKind ~= LedgeConfig.Kinds.Hang
 					and not lying,
@@ -614,7 +640,7 @@ function CombatController.start(stage: StageTypes.Stage)
 		-- Coups reçus, bloqués puis non bloqués : le dernier l'emporte s'il y en a plusieurs dans le même tick
 		local tuning = CombatTuning.current()
 		for _, block in blocks do
-			state = Fighter.applyBlock(state, block)
+			state = Fighter.applyBlock(state, block, tuning)
 		end
 		table.clear(blocks)
 		-- Contre réussi : la riposte part, sans annonce (le serveur l'a lancée)
@@ -637,9 +663,9 @@ function CombatController.start(stage: StageTypes.Stage)
 		local wasShielding, isShielding = Fighter.isShielding(previous), Fighter.isShielding(state)
 		local startsMove = state.moveId ~= nil and state.moveSeq ~= announcedSeq
 		if isShielding and not wasShielding then
-			remote:FireServer(CombatConfig.ACTION_SHIELD, CombatConfig.SHIELD_UP)
+			remote:FireServer(CombatConfig.ACTION_SHIELD, CombatConfig.SHIELD_UP, state.shield)
 		elseif wasShielding and not isShielding and not startsMove then
-			local broken = state.name == Fighter.States.ShieldBreak and state.hitlag == 0
+			local broken = state.shieldBreak > 0 and state.hitlag == 0
 			remote:FireServer(
 				CombatConfig.ACTION_SHIELD,
 				if broken then CombatConfig.SHIELD_BREAK else CombatConfig.SHIELD_DOWN
@@ -687,6 +713,11 @@ function CombatController.start(stage: StageTypes.Stage)
 		end
 		if state.held and state.mashSeq ~= previous.mashSeq then
 			remote:FireServer(CombatConfig.ACTION_MASH)
+		elseif previous.shieldBreak > 0 then
+			-- Sonné : chaque appui l'écourte, deux au plus par tick
+			for _ = previous.mashSeq + 1, state.mashSeq do
+				remote:FireServer(CombatConfig.ACTION_MASH)
+			end
 		end
 
 		-- Coups portés : l'attaquant se fige tout de suite, le serveur décide des dégâts et de l'éjection
@@ -699,7 +730,8 @@ function CombatController.start(stage: StageTypes.Stage)
 		elseif state.moveId then
 			local shapes = if targetProbing then Fighter.activeShapes(state, character) else {}
 			local report = if #shapes > 0 then {} else nil
-			local strikes = Fighter.detectHits(state, character, collectTargets(model, report))
+			local targets = collectTargets(model, report)
+			local strikes = Fighter.detectHits(state, character, targets)
 			if report then
 				printTargetProbe(state, shapes, report, #strikes)
 			end
@@ -708,7 +740,15 @@ function CombatController.start(stage: StageTypes.Stage)
 				strikeCount += 1
 				StrikePause.add(pause, state.hitlag, strikeCount, tick, hitlag)
 				state = Fighter.registerHit(state, strike.id, hitlag, strike.group)
-				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox, strikeCount)
+				-- Où il se voit par rapport à sa cible, et à quel tick du coup : le serveur s'en sert contre un bouclier entamé
+				local offsetX, offsetY = 0, 0
+				for _, target in targets do
+					if target.id == strike.id then
+						offsetX, offsetY = state.body.x - target.x, state.body.y - target.y
+					end
+				end
+				local own = state.moveTick - state.charge
+				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox, strikeCount, offsetX, offsetY, own)
 				for _, listener in strikeListeners do
 					listener(state, character, strike)
 				end
@@ -743,7 +783,8 @@ function CombatController.start(stage: StageTypes.Stage)
 				local p = Projectile.step(projectiles[index], stage)
 				local contact: Model? = nil
 				for _, target in targets do
-					if Projectile.meets(p, Hitboxes.hurtRects(target.x, target.y, target.hurtbox)) then
+					local rects = Hitboxes.hurtRects(target.x, target.y, target.hurtbox)
+					if Projectile.meets(p, rects, target.bubble) then
 						p = Projectile.finish(p, Projectile.Ends.Hit)
 						contact = target.id
 						break
@@ -764,13 +805,15 @@ function CombatController.start(stage: StageTypes.Stage)
 									state.body.y,
 									Fighter.hurtbox(state, character)
 								),
+								bubble = Fighter.bubble(state, tuning),
 							},
 						}
 						for _, target in targets do
-							table.insert(
-								candidates,
-								{ id = target.id, rects = Hitboxes.hurtRects(target.x, target.y, target.hurtbox) }
-							)
+							table.insert(candidates, {
+								id = target.id,
+								rects = Hitboxes.hurtRects(target.x, target.y, target.hurtbox),
+								bubble = target.bubble,
+							})
 						end
 						local explosion = p.def.explosion
 						local hit = Explosion.targets(explosion, p.x, p.y, candidates, model)

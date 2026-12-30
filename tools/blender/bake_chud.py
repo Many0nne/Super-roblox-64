@@ -41,8 +41,6 @@ LIMBS = {
 }
 # Studio refuse un script de plus de 200 000 caractères
 LIMIT = 199000
-# Centre de la bulle du bouclier au-dessus des pieds : ShieldConfig.BUBBLE_CENTER × hauteur du corps (bodyHeight)
-BUBBLE_CENTER = 2.6
 
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ASSETS, "Chud.blend"))
 scene = bpy.context.scene
@@ -141,7 +139,6 @@ for owner in things.DRAWN:
 
 # Dessins : place de chaque pièce montrée (hauteur, recul, angle autour de l'axe latéral, et allongement s'il y en a un)
 poses, tracks, worst = [], {}, 0.0
-bubble = 0.0
 for name in anims.TRACKS:
     action = bpy.data.actions[name]
     rig.animation_data.action = action
@@ -163,11 +160,6 @@ for name in anims.TRACKS:
             stretch = round(math.hypot(m[2][1], m[1][1]), 4)
             if abs(stretch - 1) > 1e-3:
                 pose[owner].append(stretch)
-            if name in ("Shield", "ShieldStun"):
-                obj = bpy.data.objects[owner]
-                for vertex in obj.data.vertices:
-                    p = m @ obj.matrix_basis @ vertex.co
-                    bubble = max(bubble, math.hypot(p.y, p.z - BUBBLE_CENTER))
         if pose not in poses:
             poses.append(pose)
         frames.append(poses.index(pose) + 1)
@@ -195,7 +187,6 @@ write(
         "objects": objects,
         # Point où il tient sa proie, dans son repère (avance, hauteur), et rayon de la bulle qui le contient accroupi
         "hook": list(states.PREY),
-        "bubbleRadius": round(bubble, 2),
     },
 )
-print("CUISSON", json.dumps({"pieces": len(pieces), "triangles": triangles, "drawings": len(poses), "tracks": len(tracks), "bubble": round(bubble, 3), "offPlane": worst}))
+print("CUISSON", json.dumps({"pieces": len(pieces), "triangles": triangles, "drawings": len(poses), "tracks": len(tracks), "offPlane": worst}))

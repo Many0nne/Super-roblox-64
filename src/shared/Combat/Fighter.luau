@@ -23,6 +23,7 @@ local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Rebirth = require(ReplicatedStorage.Shared.Combat.Rebirth)
 local RebirthConfig = require(ReplicatedStorage.Shared.RebirthConfig)
+local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local Special = require(ReplicatedStorage.Shared.Combat.Special)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
@@ -59,6 +60,8 @@ export type Input = Movement.Input & {
 	aim: boolean?,
 	blockedLedges: { [string]: boolean }?,
 	nudge: Types.Nudge?,
+	-- Son pourcentage, s'il casse son bouclier à ce tick (issue #146)
+	percent: number?,
 }
 
 -- État d'un combattant. `body` : état du déplacement (position des pieds, vitesse, regard) ; `name` : état nommé
@@ -101,12 +104,17 @@ export type State = {
 	-- Vrai depuis un coup lancé bas tenu, jusqu'à ce que bas soit relâché : ce bas-là a servi à choisir le coup, il
 	-- ne déclenche ni chute rapide ni descente de plateforme
 	downLock: boolean,
-	-- Bouclier : réserve (points), ticks restants de figement après un coup bloqué, de baisse du bouclier, et
-	-- d'étourdissement après une casse
+	-- Bouclier (issue #146) : réserve (points) ; ticks depuis qu'il est levé, figements exclus (0 : la bulle ne protège pas, 1 : premier
+	-- tick) ; ticks faits vers le prochain point de recharge ; ticks restants de figement après un coup bloqué et de baisse ; après une
+	-- casse, ticks qu'il passera encore sonné une fois relevé. Sonné, dernières directions données, et appuis comptés
 	shield: number,
+	shieldUp: number,
+	shieldRest: number,
 	shieldStun: number,
 	shieldDrop: number,
 	shieldBreak: number,
+	mashX: number,
+	mashY: number,
 	-- Touches tenues au tick précédent (bouclier, saisie) et ticks pendant lesquels un appui sur saisie reste à servir
 	shieldHeld: boolean,
 	-- Ticks écoulés depuis le dernier appui sur bouclier (plafonnés) : juste avant le sol, il évite la récupération
@@ -193,21 +201,24 @@ export type State = {
 }
 
 -- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte (Shared.Combat.Hurtbox). `grabbable` faux : une
--- saisie ne la prend pas (déjà tenue, ou elle tient quelqu'un) ; absent, elle peut être saisie.
+-- saisie ne la prend pas (déjà tenue, ou elle tient quelqu'un) ; absent, elle peut être saisie. `bubble` : son bouclier levé
+-- (Shield.bubble) ; une saisie passe au travers.
 export type Target = {
 	id: any,
 	x: number,
 	y: number,
 	hurtbox: Types.Hurtbox,
 	grabbable: boolean?,
+	bubble: Hitboxes.Shape?,
 }
 
--- Coup porté : cible, index de la zone dans le coup, ce qu'elle inflige et son groupe (coups multiples).
+-- Coup porté : cible, index de la zone dans le coup, ce qu'elle inflige et son groupe (coups multiples) ; `blocked` : sa bulle l'arrête.
 export type Strike = {
 	id: any,
 	hitbox: number,
 	hit: Types.Hit,
 	group: number,
+	blocked: boolean,
 }
 
 local Fighter = {}
@@ -1014,27 +1025,115 @@ local function wantsShield(s: State, input: Input): boolean
 		and GroundActions.guard(s.body)
 end
 
+-- Cette méthode permet de savoir si un combattant derrière son bouclier descend de sa plateforme à ce tick : coup sec vers le bas, sur
+-- une plateforme traversable.
+local function dropsThrough(s: State, input: Input, stage: Stage): boolean
+	local under = if s.body.platform then stage.platforms[s.body.platform] else nil
+	return input.downPressed == true and under ~= nil and under.passThrough == true
+end
+
 -- Cette méthode permet d'avancer d'un tick un combattant sans contrôle mais posé (figé derrière son bouclier,
 -- bouclier qui se baisse, étourdi après une casse) : il glisse sur son élan, freiné par le sol.
 local function stepLocked(s: State, input: Input, character: Character, stage: Stage)
 	s.body = Movement.step(s.body, lockedInput(input), actionStats(character.movement), stage)
 end
 
--- Cette méthode permet de faire évoluer la réserve du bouclier à la fin d'un tick, selon l'état qu'il a simulé :
--- elle s'use bouclier levé (figement compris) et casse à zéro, reste en l'état pendant l'étourdissement de casse
--- (rendue en partie à sa fin), et se recharge sinon. Retourne le nom de l'état, changé si le bouclier casse.
-local function updateShield(s: State, name: string, stats: Types.ShieldStats): string
-	if name == States.Shield or name == States.ShieldStun then
-		s.shield -= stats.holdDrain
-		if s.shield <= 0 then
-			s.shield = 0
-			s.shieldStun = 0
-			-- Ce tick est le premier de l'étourdissement
-			s.shieldBreak = stats.breakStun - 1
-			return States.ShieldBreak
+-- Cette méthode permet de casser le bouclier d'un combattant lorsque sa réserve tombe à zéro : projeté tout droit vers le haut, il
+-- retombera, se relèvera, puis restera sonné `dizzy` ticks. Retourne le nom de l'état.
+local function shatter(s: State, dizzy: number, stats: Types.ShieldStats): string
+	s.shield = stats.breakReserve
+	s.shieldRest = 0
+	s.shieldUp = 0
+	s.shieldStun = 0
+	s.shieldDrop = 0
+	s.shieldBreak = dizzy
+	s.mashX = 0
+	s.mashY = 0
+	s.downKind = DownKinds.BreakFly
+	s.downTick = 0
+	s.tumbleTick = 0
+	s.body = Movement.launch(s.body, 0, stats.breakSpeed)
+	return States.TumbleFall
+end
+
+-- Cette méthode permet de compter les appuis d'un combattant sonné lorsqu'un tick est simulé : attaque, spécial, saisie ou bouclier
+-- (un seul par tick), et une direction différente de la dernière donnée sur le même axe. Le saut ne compte pas.
+local function dizzyMashes(s: State, input: Input, pressed: boolean): number
+	local count = if pressed then 1 else 0
+	local x = if math.abs(input.moveX) > 0.5 then math.sign(input.moveX) else s.mashX
+	local y = if input.up == true then 1 elseif input.down then -1 else s.mashY
+	if x ~= s.mashX or y ~= s.mashY then
+		count += 1
+	end
+	s.mashX, s.mashY = x, y
+	return count
+end
+
+-- Cette méthode permet d'avancer d'un tick un combattant dont le bouclier vient de casser : il vole, s'écrase, se relève, sans contrôle ;
+-- puis, sonné, chaque appui l'écourte. Ni rattrapage, ni rebord, ni attaque de relevé. Retourne le nom de l'état.
+local function stepShattered(
+	s: State,
+	input: Input,
+	character: Character,
+	stage: Stage,
+	pressed: boolean,
+	stats: Types.ShieldStats
+): string
+	local kind = s.downKind
+	s.downTick += 1
+	if kind == DownKinds.BreakFly then
+		s.tumbleTick += 1
+		s.body = Movement.step(s.body, STUNNED_INPUT, character.movement, stage)
+		if s.body.grounded then
+			s.prone = Downed.isProne(s.tumbleTick)
+			s.downKind = DownKinds.BreakCrash
+			s.downTick = 0
 		end
-	elseif name ~= States.ShieldBreak then
-		s.shield = math.min(s.shield + stats.regen, stats.max)
+		return States.TumbleFall
+	end
+	stepLocked(s, input, character, stage)
+	if kind == DownKinds.BreakCrash or kind == DownKinds.BreakStand then
+		if s.downTick >= Downed.timing(kind) then
+			s.downKind = if kind == DownKinds.BreakCrash then DownKinds.BreakStand else nil
+			s.downTick = 0
+		end
+		return DOWN_STATES[kind]
+	elseif not s.body.grounded then
+		-- Poussé hors du bord : il tombe, libre
+		s.shieldBreak = 0
+		return s.body.name
+	end
+	-- Un appui contre l'étourdissement ne lance rien quand il finit
+	s.attackBuffer, s.attackTap, s.grabBuffer, s.specialBuffer = 0, nil, 0, 0
+	local mashes = dizzyMashes(s, input, pressed)
+	s.mashSeq += mashes
+	s.shieldBreak = math.max(s.shieldBreak - 1 - mashes * stats.mashTicks, 0)
+	return States.ShieldBreak
+end
+
+-- Cette méthode permet de faire évoluer le bouclier à la fin d'un tick, selon l'état qu'il a simulé : levé, il s'use (pas pendant un
+-- figement, ni un arrêt sur image, `frozen`) et casse à zéro ; relâché trop tôt, sa bulle protège encore quelques ticks de sa
+-- baisse ; sinon la réserve se recharge, sauf pendant une casse. Retourne le nom de l'état, changé s'il casse.
+local function updateShield(s: State, name: string, frozen: boolean, input: Input, stats: Types.ShieldStats): string
+	local covering = name == States.ShieldDrop and s.shieldUp > 0 and s.shieldUp < stats.coverTicks
+	if name == States.ShieldStun then
+		s.shieldUp = math.max(s.shieldUp, 1)
+	elseif name == States.Shield or covering then
+		if frozen then
+			return name
+		end
+		s.shieldUp += 1
+		if s.shieldUp > 1 then
+			s.shield = Shield.drain(s.shield, s.shieldUp - 2, 1, stats)
+			if s.shield <= 0 then
+				return shatter(s, Shield.dizzyTicks(input.percent or 0, stats), stats)
+			end
+		end
+	else
+		s.shieldUp = 0
+		if s.shieldBreak == 0 and not Downed.isBreak(s.downKind) then
+			s.shield, s.shieldRest = Shield.regen(s.shield, s.shieldRest, 1, stats)
+		end
 	end
 	return name
 end
@@ -1237,6 +1336,7 @@ local function canCatch(s: State, input: Input, name: string, character: Charact
 		and s.hitstun == 0
 		and not s.held
 		and s.holding == nil
+		and not Downed.isBreak(s.downKind)
 		and (
 			name == body.name
 			or name == States.AirDodge
@@ -1452,9 +1552,13 @@ function Fighter.newState(
 		attackHeld = true,
 		downLock = false,
 		shield = stats.max,
+		shieldUp = 0,
+		shieldRest = 0,
 		shieldStun = 0,
 		shieldDrop = 0,
 		shieldBreak = 0,
+		mashX = 0,
+		mashY = 0,
 		shieldHeld = true,
 		shieldAge = INPUT_AGE_CAP,
 		grabHeld = true,
@@ -1571,7 +1675,7 @@ end
 
 -- Cette méthode permet d'avancer un combattant d'un tick lorsque ses entrées sont connues ; elle retourne un
 -- nouvel état sans modifier celui qu'elle reçoit. Ordre : arrêt sur image, étourdissement, tenu, libéré, il tient,
--- étourdissement de casse, figement derrière le bouclier, récupération d'atterrissage, esquive aérienne, baisse
+-- casse du bouclier, figement derrière lui, récupération d'atterrissage, esquive aérienne, baisse
 -- du bouclier, coup en cours, bouclier (roulade, saisie), esquive aérienne, saisie, nouveau coup, sinon déplacement
 -- libre ; rebord : accroché (ou en train de le quitter) après la prise, et accroche au rebord
 -- quand un combattant libre passe à portée en tombant. L'état porte le nom de ce que le tick a simulé : un coup de N ticks est nommé
@@ -1583,6 +1687,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	end
 	local s = table.clone(state)
 	local name = state.name
+	local frozen = state.hitlag > 0
 	local tuned = tuning or CombatConfig.TUNING
 	local shieldStats = tuned.shield
 	local grabStats = tuned.grab
@@ -1704,6 +1809,9 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			name = stepHold(s, input, character, stage, pressed, tap, grabStats)
 		elseif s.ledgePlatform ~= nil then
 			name = stepLedge(s, input, character, stage, ledgeStats, pressed, jumpPressed, shieldPressed)
+		elseif s.shieldBreak > 0 or Downed.isBreak(s.downKind) then
+			local mashed = pressed or specialPressed or grabPressed or shieldPressed
+			name = stepShattered(s, input, character, stage, mashed, shieldStats)
 		elseif s.downKind == DownKinds.Tumble then
 			name = stepTumbleFall(s, input, character, stage, jumpPressed, tuned)
 		elseif s.downKind ~= nil then
@@ -1714,13 +1822,6 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			stepLocked(s, input, character, stage)
 			s.rebound = if s.body.grounded then s.rebound - 1 else 0
 			name = if s.body.grounded then States.Rebound else s.body.name
-		elseif s.shieldBreak > 0 then
-			stepLocked(s, input, character, stage)
-			s.shieldBreak -= 1
-			if s.shieldBreak == 0 then
-				s.shield = shieldStats.max * shieldStats.breakRefill
-			end
-			name = States.ShieldBreak
 		elseif s.shieldStun > 0 then
 			-- Figé derrière le bouclier, poussé par le coup bloqué ; poussé hors du bord, il tombe
 			stepLocked(s, input, character, stage)
@@ -1738,9 +1839,11 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		elseif s.helpless then
 			name = stepHelpless(s, input, character, stage, tuned)
 		else
-			-- Bouclier relâché (sans saut) : il se baisse, sans protection ni action
+			-- Bouclier relâché (sans saut) : il se baisse, sans action. À peine levé, il finit d'abord de se lever
+			local entering = false
 			if wasShielding and not wantsShield(s, input) and not jumpPressed and s.body.grounded then
-				s.shieldDrop = shieldStats.dropLag
+				entering = state.name == States.Shield and s.shieldUp < shieldStats.entryTicks
+				s.shieldDrop = if entering then 0 else shieldStats.dropLag
 			end
 			if tap and s.moveId then
 				tryUpgradeMove(s, input, character, tap)
@@ -1761,9 +1864,9 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			elseif move then
 				stepMove(s, input, character, stage, tuned)
 				name = moveStateName(slot :: string, move, s.body)
-			elseif wantsShield(s, input) and not jumpPressed then
-				-- Bouclier levé : immobile (il glisse sur son élan) ; il peut sauter, rouler (impulsion de côté) ou
-				-- saisir (attaque ou touche de saisie). Glissé hors du bord, le bouclier tombe
+			elseif (entering or wantsShield(s, input)) and not jumpPressed then
+				-- Bouclier levé : immobile (il glisse sur son élan) ; il peut sauter, rouler (impulsion de côté), saisir (attaque ou
+				-- touche de saisie) ou descendre d'une plateforme (coup sec vers le bas). Glissé hors du bord, le bouclier tombe
 				local aimed = s.attackTap ~= nil and s.attackTap.aim
 				local rollSide = if tap and tap.kind == Moves.TapKinds.Side then tap.sign else dashRoll
 				if character.moves[Slots.DodgeRoll] and state.name == States.Shield and rollSide ~= 0 then
@@ -1775,6 +1878,9 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 					beginMove(s, input, character, Slots.Grab, s.body.facing)
 					stepMove(s, input, character, stage)
 					name = States.Grab
+				elseif state.name == States.Shield and dropsThrough(s, input, stage) then
+					stepFree(s, input, character, stage)
+					name = s.body.name
 				else
 					-- Pressé au tout début d'un départ, il donne la roulade avant ; le serveur doit voir le bouclier levé d'abord
 					local dash = s.body.ground == Movement.States.Dash and s.body.groundFlag
@@ -1839,7 +1945,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		s.counterAirSeq = 0
 		s.ledgeGrabs = 0
 	end
-	name = updateShield(s, name, shieldStats)
+	name = updateShield(s, name, frozen, input, shieldStats)
 	s.ticksInState = if name == state.name then state.ticksInState + 1 else 0
 	s.name = name
 	return s
@@ -1885,10 +1991,9 @@ local function interrupt(s: State)
 end
 
 -- Cette méthode permet de faire encaisser une éjection à un combattant lorsqu'un coup le touche : ce qu'il faisait
--- est interrompu (bouclier compris), il est figé le temps de l'arrêt sur image puis part étourdi. Touché pendant l'étourdissement d'une casse, il récupère tout de
--- suite la part de réserve rendue à sa fin (`tuning` : réglages en vigueur, CombatConfig.TUNING par défaut). Le
+-- est interrompu (bouclier compris), il est figé le temps de l'arrêt sur image puis part étourdi. Sonné après une casse, il en sort. Le
 -- compte des accroches au rebord repart de zéro. Il se tourne vers ce qui l'a frappé, au tick de l'impact (issue #130).
-function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuning?): State
+function Fighter.applyHit(state: State, launch: Types.Launch, _tuning: Types.Tuning?): State
 	local s = table.clone(state)
 	endMove(s)
 	interrupt(s)
@@ -1897,10 +2002,7 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 	s.attackBuffer = 0
 	s.attackTap = nil
 	s.hitstun = 0
-	if s.shieldBreak > 0 then
-		local stats = (tuning or CombatConfig.TUNING).shield
-		s.shield = stats.max * stats.breakRefill
-	end
+	s.shieldUp = 0
 	s.shieldStun = 0
 	s.shieldDrop = 0
 	s.shieldBreak = 0
@@ -1930,9 +2032,12 @@ end
 
 -- Cette méthode permet de faire encaisser à un combattant un coup bloqué par son bouclier lorsque le serveur l'a
 -- résolu : il est figé le temps de l'arrêt sur image, puis poussé et figé (shield stun) ; si la réserve est tombée
--- à zéro, le bouclier casse et il reste étourdi sur place. La réserve devient celle calculée par le serveur. Le reste d'une
--- éjection n'est pas effacé : il finit de s'user.
-function Fighter.applyBlock(state: State, block: Types.Block): State
+-- à zéro, le bouclier casse et le projette en l'air. La réserve devient celle calculée par le serveur. Le reste d'une
+-- éjection n'est pas effacé : il finit de s'user. Déjà cassé ici (le serveur l'a vu se vider aussi) : rien de plus.
+function Fighter.applyBlock(state: State, block: Types.Block, tuning: Types.Tuning?): State
+	if block.broken and state.shieldBreak > 0 then
+		return state
+	end
 	local s = table.clone(state)
 	endMove(s)
 	interrupt(s)
@@ -1944,19 +2049,15 @@ function Fighter.applyBlock(state: State, block: Types.Block): State
 	s.shieldDrop = 0
 	s.shield = block.shield
 	s.hitlag = block.hitlag
-	local body = table.clone(s.body)
 	if block.broken then
-		s.shieldStun = 0
-		s.shieldBreak = block.stun
-		body.vx = 0
-		s.name = States.ShieldBreak
+		s.name = shatter(s, block.stun, (tuning or CombatConfig.TUNING).shield)
 	else
 		s.shieldStun = block.stun
-		s.shieldBreak = 0
-		body.vx = block.vx
+		s.shieldUp = math.max(s.shieldUp, 1)
+		s.body = table.clone(s.body)
+		s.body.vx = block.vx
 		s.name = States.ShieldStun
 	end
-	s.body = body
 	s.ticksInState = 0
 	return s
 end
@@ -2006,6 +2107,7 @@ function Fighter.applyCounter(
 	s.attackTap = nil
 	s.grabBuffer = 0
 	s.specialBuffer = 0
+	s.shieldUp = 0
 	s.shieldStun = 0
 	s.shieldDrop = 0
 	s.helpless = false
@@ -2021,10 +2123,21 @@ function Fighter.applyCounter(
 	return s
 end
 
--- Cette méthode permet de savoir si un combattant a son bouclier levé lorsqu'on l'annonce ou qu'on le dessine
--- (figé par un coup bloqué compris).
+-- Cette méthode permet de savoir si la bulle d'un combattant le protège lorsqu'on l'annonce, qu'on le vise ou qu'on le dessine : figé
+-- par un coup bloqué compris, et début d'une baisse commencée trop tôt.
 function Fighter.isShielding(state: State): boolean
-	return state.name == States.Shield or state.name == States.ShieldStun
+	return state.name == States.Shield
+		or state.name == States.ShieldStun
+		or (state.name == States.ShieldDrop and state.shieldUp > 0)
+end
+
+-- Cette méthode permet de placer la bulle d'un combattant simulé ici lorsqu'on le vise ou qu'on le dessine ; nil sans bouclier levé.
+function Fighter.bubble(state: State, tuning: Types.Tuning?): Hitboxes.Shape?
+	if not Fighter.isShielding(state) then
+		return nil
+	end
+	local body = state.body
+	return Shield.bubble(body.x, body.y, body.facing, state.shield, (tuning or CombatConfig.TUNING).shield)
 end
 
 -- Cette méthode permet de lister les zones du coup en cours placées dans le plan lorsqu'on cherche des cibles ou
@@ -2055,8 +2168,8 @@ end
 
 -- Cette méthode permet de trouver les cibles que touche le coup en cours à ce tick : pour chaque cible, la première
 -- zone active (ordre de priorité) qui recouvre sa boîte et dont le groupe ne l'a pas encore touchée (un coup ne
--- touche qu'une fois chaque cible par groupe). Rien pour un coup qui ne frappe pas (roulade, saisie, projection,
--- objet lancé).
+-- touche qu'une fois chaque cible par groupe). Derrière un bouclier, celles qui touchent sa bulle passent d'abord : bloqué
+-- (Shield.judge). Rien pour un coup qui ne frappe pas (roulade, saisie, projection, objet lancé).
 function Fighter.detectHits(state: State, character: Character, targets: { Target }): { Strike }
 	local strikes = {}
 	local move = Fighter.currentMove(state, character)
@@ -2069,22 +2182,27 @@ function Fighter.detectHits(state: State, character: Character, targets: { Targe
 	end
 	for _, target in targets do
 		local struck = state.struck[target.id]
-		local rects = Hitboxes.hurtRects(target.x, target.y, target.hurtbox)
+		local fresh, indexes = {}, {}
 		for _, entry in shapes do
-			local hitbox = move.hitboxes[entry.index]
-			local group = Moves.groupOf(hitbox)
-			if not (struck and struck[group]) and Hitboxes.struck(entry.shape, rects) then
-				local hit = Moves.hitOf(move, hitbox)
-				table.insert(strikes, {
-					id = target.id,
-					hitbox = entry.index,
-					hit = if state.riposte
-						then Counter.riposteHit(hit, state.riposte)
-						else Moves.chargedHit(hit, state.charge),
-					group = group,
-				})
-				break
+			if not (struck and struck[Moves.groupOf(move.hitboxes[entry.index])]) then
+				table.insert(fresh, entry.shape)
+				table.insert(indexes, entry.index)
 			end
+		end
+		local rects = Hitboxes.hurtRects(target.x, target.y, target.hurtbox)
+		local outcome, rank = Shield.judge(fresh, rects, target.bubble)
+		if outcome and rank then
+			local hitbox = move.hitboxes[indexes[rank]]
+			local hit = Moves.hitOf(move, hitbox)
+			table.insert(strikes, {
+				id = target.id,
+				hitbox = indexes[rank],
+				hit = if state.riposte
+					then Counter.riposteHit(hit, state.riposte)
+					else Moves.chargedHit(hit, state.charge),
+				group = Moves.groupOf(hitbox),
+				blocked = outcome == Shield.Outcomes.Blocked,
+			})
 		end
 	end
 	return strikes
@@ -2276,6 +2394,7 @@ function Fighter.applyHeld(state: State, x: number, y: number, facing: number, l
 	s.hitstun = 0
 	s.hitlag = 0
 	s.pending = nil
+	s.shieldUp = 0
 	s.shieldStun = 0
 	s.shieldDrop = 0
 	s.shieldBreak = 0
@@ -2309,12 +2428,12 @@ function Fighter.applyRelease(state: State, vx: number, lag: number): State
 end
 
 -- Cette méthode permet de savoir si un combattant est intangible lorsqu'un coup ou une saisie le vise : accroche au
--- rebord ou façon de le quitter, relevé ou rattrapage, fenêtre active de sa roulade, début d'une projection, fenêtre intangible de son
+-- rebord ou façon de le quitter, relevé ou rattrapage, casse du bouclier jusqu'à ce qu'il soit relevé, fenêtre active de sa roulade, début d'une projection, fenêtre intangible de son
 -- esquive aérienne, ou riposte
 -- jusqu'à la fin de sa fenêtre active (`tuning` : réglages en vigueur).
 function Fighter.isIntangible(state: State, character: Character, tuning: Types.Tuning?): boolean
 	local stats = (tuning or CombatConfig.TUNING).dodge
-	if state.ledgeIntangible > 0 or state.downIntangible > 0 or state.rebirthTick then
+	if state.ledgeIntangible > 0 or state.downIntangible > 0 or state.rebirthTick or Downed.isBreak(state.downKind) then
 		return true
 	elseif state.riposte then
 		local riposte = Fighter.currentMove(state, character)
@@ -2349,7 +2468,10 @@ function Fighter.hurtbox(state: State, character: Character): Types.Hurtbox
 			flags = { air = not state.body.grounded, prone = state.prone },
 		}
 		else nil
-	return Hurtbox.of(character, Downed.posture(state.downKind, state.prone), state.body.facing, moment)
+	local posture = if Fighter.isShielding(state)
+		then Hitboxes.Postures.Guarding
+		else Downed.posture(state.downKind, state.prone)
+	return Hurtbox.of(character, posture, state.body.facing, moment)
 end
 
 -- Cette méthode permet de savoir si le petit coup du maintien porte à ce tick lorsque le client suit sa simulation

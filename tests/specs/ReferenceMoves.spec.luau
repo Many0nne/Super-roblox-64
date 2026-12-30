@@ -218,10 +218,10 @@ return function(T, Loader)
 					local hit = NOVICE.moves[slot].hit
 					local extra = if slot == "DashAttack" or slot == "GetUpAttack" then 1 else 0
 					local block = Shield.block(hit, 50, 1, tuning)
-					T.expectNear(50 - block.shield, (hit.damage + extra) * tuning.shield.damageScale, 1e-9, slot)
+					T.expectNear(50 - block.shield, hit.damage + extra, 1e-9, slot)
 				end
 				local swung = NOVICE.moves.ThrowBack.hitboxes[1].hit
-				T.expectNear(50 - Shield.block(swung, 50, 1, tuning).shield, 11 * tuning.shield.damageScale, 1e-9)
+				T.expectNear(50 - Shield.block(swung, 50, 1, tuning).shield, 11, 1e-9)
 			end
 		)
 

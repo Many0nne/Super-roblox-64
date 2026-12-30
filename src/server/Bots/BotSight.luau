@@ -10,6 +10,7 @@ local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local Types = require(ReplicatedStorage.Shared.Bots.Types)
 
@@ -30,7 +31,7 @@ local function see(model: Model): Types.Sight?
 	end
 	local moveValue = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
 	local seq, move = string.match(if typeof(moveValue) == "string" then moveValue else "", "^(%d+):(%a+)")
-	local shield = model:GetAttribute(ShieldConfig.ATTRIBUTE)
+	local shield = Shield.parseAnnouncement(model:GetAttribute(ShieldConfig.ATTRIBUTE))
 	local ledge = model:GetAttribute(LedgeConfig.ATTRIBUTE)
 	local downKind = Downed.parse(model:GetAttribute(DownConfig.ATTRIBUTE))
 	return {
@@ -41,8 +42,10 @@ local function see(model: Model): Types.Sight?
 		character = CharacterRegistry.of(model),
 		moveSeq = tonumber(seq) or 0,
 		move = move,
-		shielding = typeof(shield) == "string" and string.find(shield, ":" .. ShieldConfig.KIND_UP, 1, true) ~= nil,
-		invulnerable = model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) ~= nil,
+		shielding = shield == ShieldConfig.KIND_UP,
+		-- Son bouclier vient de casser : rien ne le touche avant qu'il soit relevé
+		invulnerable = model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) ~= nil or Downed.isBreak(downKind),
+		dizzy = shield == ShieldConfig.KIND_BREAK and not Downed.isBreak(downKind),
 		down = downKind == DownConfig.Kinds.Crash,
 		hanging = typeof(ledge) == "string" and string.find(ledge, HANGING, 1, true) ~= nil,
 		percent = MatchService.percent(id),

@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -101,8 +102,11 @@ function Projectile.touches(p: State, rect: Rect): boolean
 end
 
 -- Cette méthode permet de savoir si un objet finit au contact d'un combattant lorsqu'un de ses rectangles, corps ou membre lancé
--- (Hitboxes.hurtRects), est sur son trajet.
-function Projectile.meets(p: State, rects: { Rect }): boolean
+-- (Hitboxes.hurtRects), est sur son trajet, ou sa bulle (`bubble`).
+function Projectile.meets(p: State, rects: { Rect }, bubble: Hitboxes.Shape?): boolean
+	if bubble and p.def.contact and not p.ended and Hitboxes.overlaps(bubble, Projectile.rect(p)) then
+		return true
+	end
 	for _, rect in rects do
 		if Projectile.touches(p, rect) then
 			return true

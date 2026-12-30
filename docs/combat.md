@@ -39,7 +39,7 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Shared.Combat.Ejection`, `Shared.EjectionConfig` | Pur : règles de l'éjection (force, étourdissement, angle, usure de la poussée ; issue #112) ; leurs valeurs, dans les unités de la référence |
 | `Shared.Combat.Fighter` | Pur : machine à états du combattant, au-dessus de `Shared.Movement` ; coups portés et reçus |
 | `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client (coup, charge d'un smash, coup porté, bouclier, saisie, petit coup du maintien, esquive aérienne, intangibilité) |
-| `Shared.Combat.Shield`, `Shared.ShieldConfig` | Pur : coup bloqué, casse, taille de la bulle, réserve vue par le serveur ; réglages du bouclier |
+| `Shared.Combat.Shield`, `Shared.ShieldConfig` | Pur : coup bloqué, usure, bulle et ce qu'elle arrête, casse, garde vue par le serveur ; réglages du bouclier |
 | `Shared.Combat.Defense`, `Shared.DefenseConfig` | Pur : portée de saisie, durée du maintien, place de la cible tenue, projection, fenêtres intangibles, maintien tenu par le serveur (matraquage compté) ; réglages des prises et des esquives |
 | `Shared.Combat.Ledge`, `Shared.LedgeConfig` | Pur : rebords d'un stage, détection de l'accroche, trajets pour quitter le rebord, intangibilité dégressive, contrôles du serveur ; réglages du rebord |
 | `Shared.Combat.Downed`, `Shared.DownConfig` | Pur : culbute, écrasement, relevé, rattrapage (rotation, durées, mise à plat, contrôles du serveur) ; leurs réglages |
@@ -156,7 +156,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 - Une zone peut porter `from` et `to` (ticks du coup pendant lesquels elle touche, par défaut toute la fenêtre active ;
   comptés sans la charge, qui les décale) et son propre `hit` (zone plus forte ou plus faible). La première zone de la
   liste qui recouvre la cible décide.
-- `shieldDamage` : points retirés à la réserve d'un bouclier en plus des dégâts, avant le facteur du bouclier (règle de la référence : 1 pour la
+- `shieldDamage` : points retirés à la réserve d'un bouclier en plus des dégâts (règle de la référence : 1 pour la
   Ruée et l'attaque de relevé).
 - **Coups multiples** (issue #29) : une zone porte un `group` (1 par défaut) ; un coup touche chaque cible une fois
   **par groupe** (`Fighter.State.struck` et le serveur retiennent les groupes). `push.fixed` donne une force
@@ -209,7 +209,7 @@ Prises (valeurs de la référence depuis l'issue #128) et roulade (issue #30, va
 **Dégâts (issue #36, décision de l'utilisateur du 2026-12-07)** : alignés sur les ordres de grandeur du genre, sans
 copier de kit. Les coups au sol et aériens, les smashes et les projections ont depuis ceux de la référence (issue #128). **Conséquence voulue, validée par l'utilisateur ce jour-là : les échanges sont plus courts.**
 L'éjection, elle, vient depuis de la référence (issue #112) et les raccourcit encore.
-**Le bouclier s'use aussi plus vite** depuis (réserve retirée = dégâts × 1,2, voir « Bouclier ») : 3 Coups d'élan ou 10 Directs cassent un bouclier plein.
+Un bouclier plein casse en 5 Coups d'élan ou 22 Directs (« Mesures », « Bouclier »).
 
 ## Kit du Chud (`Characters.Chud`)
 
@@ -441,11 +441,11 @@ Un tick (`Fighter.step`), dans l'ordre :
 3. **Étourdissement** (`hitstun`) : vol d'éjection, ou glisse au sol.
 4. **Tenu**, puis **libéré** (`releaseLag`), puis **il tient** (petit coup, projection).
    Puis **mis à terre** : culbute, écrasé, allongé, relevé (après le rebord).
-5. **Recul** après une attaque annulée, puis **étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
+5. **Recul** après une attaque annulée, puis **figement** derrière le bouclier. La **casse** du bouclier passe juste avant la mise à terre.
 6. **Récupération d'atterrissage** (`landingLag`, après un coup aérien ou une esquive).
 7. **Esquive aérienne** en cours, puis **chute impuissante** (redescente flottante après le coil).
 8. **Baisse du bouclier** (relâché sans saut).
-9. **Coup** en cours, sinon **bouclier** tenu (saut excepté ; roulade ou saisie depuis le bouclier), sinon esquive
+9. **Coup** en cours, sinon **bouclier** tenu (saut excepté ; roulade, saisie ou descente d'une plateforme depuis le bouclier), sinon esquive
    aérienne (bouclier pressé en l'air), sinon saisie, sinon spécial, sinon départ d'un coup si le tampon est ouvert.
    Un coup au sol s'arrête si l'élan emporte le combattant hors du bord ; un coup aérien s'arrête à l'atterrissage ;
    un spécial continue (sauf le coil, qui s'arrête à l'atterrissage).
@@ -668,7 +668,7 @@ meilleure hauteur, de 0 à 7 studs au-dessus de la cible, comme dans le relevé.
 - **Les huit coups touchent une cible à 2,5 studs au plus** au départ (4,0 avant l'issue #144) : elle s'écarte de 4 studs pendant le coup, et le corps ne se
   jette plus vers elle. Sept à 3 studs, quatre à 4.
 - **Usure** : une seule entrée dans la file par exécution. Ses 3 points n'en perdent aucun : l'arrondi les rend, comme au Direct.
-- **Bouclier** : 3,6 de réserve par coup, 28,8 pour les huit. Le défenseur reste figé d'un coup au suivant.
+- **Bouclier** : 3 de réserve par coup, 24 pour les huit. Le défenseur reste figé d'un coup au suivant.
 - **Contre du Chud** : il ne rend que le premier coup, soit le minimum (8). La riposte est intangible jusqu'à la fin de sa frappe ; le
   martèlement peut ensuite toucher sa récupération. Elle porte à 5,3 studs, le Talon à 6,4 : au loin, elle ne l'atteint pas.
 - **Coup refusé par le serveur** (cible intangible, invulnérable ou hors de portée) : le client l'a vu toucher et s'est figé 6 ticks. Le serveur compte
@@ -855,7 +855,7 @@ l'écran, taille du modèle comprise : `ReferenceScale.length`, pas `animated`. 
 | `Supine`, sur le dos | 151 / 264 | 233 | 1,8 / 3,1 ; 2,7 | tout le corps, tête derrière |
 
 Avant : 0,9 de chaque côté et 5,2 de haut, dans toutes les postures. Le corps du déplacement (`bodyHalfWidth`, `bodyHeight`) est à part et n'a pas
-changé ; la bulle du bouclier le suit, elle a donc gardé son rendu.
+changé.
 
 **Une seule règle**, `Hurtbox.of(personnage, posture, regard, coup en cours)`, lue par celui qui vise, le serveur, les objets, les prises, l'éclat des
 coups et l'affichage (`H`). Hors d'un coup, c'est la boîte de la posture (`Hitboxes.hurtbox`) ; pendant un coup, voir plus bas. La posture vient de `Downed.posture` : couché pendant l'écrasement et l'allongé, debout sinon. Pour l'accroupi (#107) : une
@@ -1699,57 +1699,94 @@ n'y gagne ni intangibilité, ni refus d'éjection. Un attaquant modifié qui sau
 
 ## Bouclier
 
-Issue #18. Une action défensive commune à tous les personnages, pas un coup du kit : l'emplacement `Shield` du
-moveset reste vide, le moteur (`Shared.Combat.Fighter`) la donne à tout le monde avec les réglages de
-`Shared.ShieldConfig` (`Types.ShieldStats`, portés par `Types.Tuning.shield` pour qu'un préréglage de debug puisse
-les faire varier). Si un personnage doit un jour avoir son bouclier propre, ses réglages iront dans sa table.
+Issue #18, puis #146. Une action défensive commune à tous les personnages, pas un coup du kit : l'emplacement `Shield` du moveset reste
+vide, le moteur (`Shared.Combat.Fighter`) la donne à tout le monde avec les réglages de `Shared.ShieldConfig` (`Types.ShieldStats`,
+portés par `Types.Tuning.shield`). Touche `L`, boutons `L1`/`R1`, **tenus**.
 
-Touche `L`, boutons `L1`/`R1`, **tenus**. Règles retenues avec l'utilisateur le 2026-12-06 (d'après les épisodes
-modernes du genre ; seul le tout premier interdisait de sauter depuis le bouclier) :
+**Décision du 2026-12-30** (l'utilisateur : « tu essayes de te rapprocher le plus possible du moteur de Smash 64 ») : règles et valeurs de Super
+Smash Bros. (Nintendo 64, version américaine), relevées dans la décompilation publique (`VetriTheRetri/ssb-decomp-re` :
+`ftcommonguard1.c`, `ftcommonguard2.c`, `ftcommonshieldbreak*.c`, `ftcommonfurafura.c`, `ftmain.c`), aucun code repris. Elles remplacent le
+préréglage « équilibré » du 2026-12-06.
 
-- **Au sol seulement.** Pressé en l'air, le bouton lance une esquive (section « Esquives ») ou, pendant une attaque
-  aérienne, évite sa récupération au sol (issue #96). Le bouclier se lève hors d'un coup, d'un étourdissement, d'une récupération d'atterrissage et de la
-  préparation d'un saut. Le combattant s'arrête en glissant sur son élan ; glissé (ou poussé) hors du bord, le
-  bouclier tombe.
-- **Saut autorisé depuis le bouclier**, sans délai : le bouclier tombe et le saut part. **Rien d'autre** : ni
-  marcher ni attaquer avant d'avoir baissé le bouclier. Relâché, il se baisse en `dropLag` ticks (`ShieldDrop`), sans
-  protection ni action ; un appui sur attaque fait pendant la baisse est perdu.
-- **Protection totale** tant qu'il est levé : la bulle protège tout le corps, sa taille ne sert qu'à montrer la
-  réserve (pas de coup qui passe à côté d'une bulle réduite).
-- **Réserve** (`max` points) : s'use de `holdDrain` par tick levé (figement compris), se recharge de `regen` par tick
-  sinon. Un coup bloqué en retire ses dégâts × `damageScale`.
-- **Coup bloqué** : ni dégâts ni éjection. Arrêt sur image du coup pour les deux, puis le défenseur est poussé à
-  l'opposé de l'attaquant (`pushBase + pushPerDamage × dégâts` studs/s, freiné par le sol) et figé
-  (`stunBase + stunPerDamage × dégâts` ticks, état `ShieldStun`) ; s'il tient toujours le bouclier, il reste levé.
-- **Casse** : réserve à zéro (en le tenant ou sous un coup). Le coup qui casse ne fait ni dégâts ni éjection ; le
-  combattant reste debout sur place, étourdi `breakStun` ticks (`ShieldBreak`, pose à lui, boule jaune au-dessus de
-  la tête), puis la réserve repart à `breakRefill` (la moitié). Touché pendant cet étourdissement, il est éjecté
-  normalement et en sort aussitôt avec cette moitié.
-
-| État | Quand | Contrôle |
+| Règle | Valeur | Avant |
 |---|---|---|
-| `Shield` | Bouclier levé | Saut seulement |
-| `ShieldStun` | Figé après un coup bloqué (arrêt sur image compris) | Aucun ; glisse sur la poussée |
-| `ShieldDrop` | Baisse du bouclier relâché | Aucun |
-| `ShieldBreak` | Étourdi après une casse | Aucun |
+| Réserve | 55 points | 50 |
+| Usure en le tenant | 1 point tous les 16 ticks, compte repris à chaque levée : 14,7 s. Moins de 16 ticks à la fois ne coûtent rien | 7 s |
+| Recharge | 1 point tous les 10 ticks : 9,2 s | 10,4 s |
+| Coup bloqué | retire ses dégâts, plus `shieldDamage` | × 1,2 |
+| Figement, après la pause commune | 4 + 1,62 × dégâts, arrondi au-dessus : 26 ticks pour 13. Rien ne s'use pendant ce temps | 2 + 0,5 × dégâts : 9 |
+| Recul | parti à 2 unités par image (1,396 stud/s) par tick de figement, freiné par le sol : le recul des attaques croisées | 5 + 1,1 × dégâts |
+| Relâché aussitôt | il finit de se lever (3 ticks), et la bulle protège encore jusqu'au 8e, pendant la baisse | aucune |
+| Baisse (`ShieldDrop`) | 11 ticks sans action | 8 |
+| Attaquant | même pause, aucun recul | pareil |
 
-Rendu provisoire (`Client.ShieldDisplay`) : une bulle centrée sur le corps, de 1,3 stud de rayon (vide) à 3,3
-(pleine), bleue pleine et rouge vide, plus claire pendant le figement d'un coup bloqué. Pour un personnage dessiné, elle part du
-rayon qui le contient accroupi (2,92 pour le Chud) : il n'en dépasse jamais. Affichage seul, les règles sont les mêmes. Poses `Shield` (accroupi,
-avant-bras croisés, aussi jouée pendant `ShieldStun`) et `ShieldBreak` (sonné) dans `Characters.<id>.poses`.
+- **Au sol seulement.** Pressé en l'air, le bouton lance une esquive (section « Esquives ») ou, pendant une attaque aérienne, évite sa
+  récupération au sol (issue #96). Le combattant s'arrête en glissant ; glissé (ou poussé) hors du bord, le bouclier tombe et il est libre.
+- **Depuis le bouclier levé**, sans passer par la baisse : saut, roulade, saisie, et descente d'une plateforme traversable d'un coup sec vers le
+  bas. **L'original permet les quatre**, saut compris : cette doc disait le contraire jusqu'au 2026-12-30. Rien pendant un figement.
+- **Une saisie passe au travers.** Un appui sur attaque pendant la baisse est perdu.
 
-**Réseau et contrôle du serveur.** Le client annonce `shield` (`up`, `down` ou `break` quand sa réserve s'est vidée en
-le tenant). Le serveur tient sa propre réserve (`Shield.Guard`, avancée à chaque annonce et à chaque coup avec les
-mêmes formules) et refuse un bouclier levé (`HitValidation.checkShield`) pendant l'étourdissement d'une casse ou
-d'une éjection reçue, réserve vide, ou avant la fin possible du dernier coup annoncé (`START_TOLERANCE_TICKS` près).
-Refusé, le bouclier reste baissé pour lui : les coups touchent. Un coup annoncé baisse le bouclier. Un bouclier
-tenu sans fin par un client modifié s'use quand même côté serveur et casse au bout de la réserve. Sur un bouclier
-levé, le serveur calcule le coup bloqué (`Shield.block`) et l'envoie au client (`block`), qui l'applique
-(`Fighter.applyBlock`) avec la réserve du serveur. Pour les autres clients, il écrit `CombatShield` sur le modèle :
-`numéro:up:réserve` (levé, à l'annonce ; chaque client en déduit l'usure), `numéro:break:ticks`, vide sinon. Un bouclier
-usé jusqu'au bout en le tenant s'annonce aussi `break` : le serveur le comptait cassé sans le dire, et l'adversaire voyait
-le joueur sonné rester en garde (corrigé le 2026-12-29). Le
-mannequin, simulé par le serveur, donne directement son état (`Combatant.guard`).
+### Bulle et ce qui en dépasse
+
+Rayon = 3,39 studs × (0,35 + 0,65 × réserve / 55), centre à 2,54 studs du sol et 0,39 devant les pieds. Une seule règle, `Shield.judge`, pour
+celui qui vise, le serveur, les objets, les explosions et l'affichage : **une zone touche la bulle, tout le coup est bloqué ; aucune ne la touche,
+il atteint ce qui dépasse.** La bulle dessinée est celle qui arrête les coups.
+
+En garde, le corps a sa boîte (`hurtboxes.Guarding`) : tronc et tête, puis chaque jambe. Leur coin le plus loin du centre est à la distance
+relevée, ce qui donne les seuils de l'original :
+
+| Réserve | Rayon | Dépasse |
+|---|---|---|
+| 55 | 3,39 studs | rien |
+| sous 41 | 2,82 | la jambe arrière, puis l'autre sous 35 (Chud : 32) |
+| sous 30 | 2,39 | la tête (Chud : le visage, devant) |
+| sous 16 | 1,83 | le tronc (Chud : sous 22) |
+
+- **Le Chud a sa boîte**, tirée de son dessin : bien plus bas que le Novice, visage en avant. Avec la boîte commune, un coup touchait le vide
+  au-dessus de sa tête et pas son visage. Son visage ne se saisit pas : la portée des saisies reste la même sur les deux.
+- **Percer demande de viser** : les zones sont larges et touchent presque toujours la bulle. Colonne « Perce sous » de « Mesures », « Bouclier ».
+- **Écart :** dans l'original, la jambe avant est à 35 points pour tout le monde du même gabarit, et le stick incline la garde (issue #157). Pas ici.
+
+### Casse
+
+Réserve à zéro, sous un coup ou en le tenant. Le coup qui casse ne fait ni dégâts ni éjection.
+
+| Temps | Durée | État, geste | Touchable |
+|---|---|---|---|
+| Pause du coup, puis projeté tout droit à 48,9 studs/s, 11,5 studs de haut | 61 ticks de vol | `TumbleFall`, la culbute | non |
+| Écrasé | 26 | `Crash` | non |
+| Relevé | 30 | `GetUp` | non |
+| Sonné | 490 moins le pourcentage, 90 au moins | `ShieldBreak`, boule jaune | oui |
+
+- **607 ticks en tout à 0 %, 10,1 s.** Chaque appui (attaque, spécial, saisie, bouclier) ou nouvelle direction retire 4 ticks une fois sonné ; ni le
+  saut, ni une direction tenue ou répétée du même côté.
+- **Intouchable jusqu'à ce qu'il soit relevé, vulnérable ensuite** : c'est le script de la référence (`SetHitStatusAll(3)`, levé par `FuraFura`).
+- Ni rattrapage, ni rebord, ni attaque de relevé. Touché une fois sonné, il est éjecté et mis à terre comme un autre, et en sort.
+- La réserve repart à 30. Sous une plateforme traversable, il retombe dessus. Le reste d'une poussée est effacé : le vol est droit.
+- Sortes `BreakFly`, `BreakCrash` et `BreakStand` de `DownConfig` : mêmes gestes et mêmes annonces qu'une mise à terre, mais le client ne les
+  annonce jamais.
+
+### Réseau et contrôle du serveur
+
+Le client annonce `shield` : `up` avec sa réserve, `down`, ou `break` quand elle s'est vidée en le tenant. Le serveur tient la sienne
+(`Shield.Guard`), avec les mêmes fonctions (`Shield.drain`, `Shield.regen`).
+
+- **Même réserve des deux côtés** : à un point près (test sur 50 s de tenues, blocages et relâchements), recalée à chaque coup bloqué. Un poste
+  lent recharge la sienne moins vite (9 points d'écart vus en jeu) : à la levée, le serveur garde **la plus basse** des deux.
+- **Percé ou bloqué : qui tranche ?** Le serveur, avec sa réserve et la bulle qu'elle donne. L'attaquant ne fournit que sa place par rapport à la
+  cible et le tick de son coup (`hit`), ramenés près de ce que voit le serveur : 2,5 studs de côté, 5 en hauteur, 0,5 pour un coup au sol.
+  **Le doute profite au bouclier** : le coup ne passe que si aucune zone ne touche la bulle agrandie de 0,1 stud (deux points de réserve
+  environ) et qu'une au moins atteint ce qui dépasse. Un coup vu bloqué par le défenseur ne passe donc pas ; à l'inverse, au ras de la bulle, un
+  coup que l'attaquant a cru porter est bloqué.
+- **Un figement ne s'écourte pas** : coup, saisie, roulade et esquive sont refusés jusqu'à sa fin (6 ticks près), même bouclier annoncé baissé.
+  Exceptions : tombé du bord, ou bouclier lâché avant d'avoir pu apprendre le coup (aller-retour du joueur).
+- **Casse** : le serveur en fixe tout le déroulé au départ (vol prévu par `Shield.flightTicks`). Une casse annoncée sans raison sonne son auteur sans
+  le rendre intouchable (`BREAK_TOLERANCE`). Vidée en le tenant et non annoncée dans les 6 ticks, le serveur casse et prévient le client.
+  Appuis (`mash`) : un tous les 2 ticks en moyenne au plus.
+- Un bouclier levé est refusé pendant une casse, une éjection, un coup en cours ou réserve vide (`HitValidation.checkShield`).
+- **Aux autres clients** : `CombatShield` = `numéro:up:réserve:figement` (réserve moins la part du prochain point déjà usée) ou
+  `numéro:break:fin:sonné` ; `CombatDown` pour les temps de la casse. Un combattant simulé par le serveur annonce les siens (`ServerFighter`).
+
 
 ## Prises
 
@@ -2194,18 +2231,18 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `charge` | ticks de charge d'un smash, au tick où elle cesse (0 s'il sort aussitôt) |
 | client → serveur | `end` | coup interrompu avant son terme (atterrissage, coup reçu) : ticks de récupération dus (0 : aucun), tick du coup à ce moment |
 | client → serveur | `recovered` | rien : le bord a écourté la récupération d'une attaque aérienne, il est déjà libre |
-| client → serveur | `hit` | modèle de la cible, index de la zone, numéro du coup (renvoyé avec `pause`, issue #105) |
-| client → serveur | `shield` | `up`, `down` ou `break` (réserve vidée en le tenant) |
+| client → serveur | `hit` | modèle de la cible, index de la zone, numéro du coup (renvoyé avec `pause`, issue #105), place par rapport à la cible (x, y) et tick du coup (issue #146) |
+| client → serveur | `shield` | `up` et sa réserve, `down` ou `break` (réserve vidée en le tenant) |
 | client → serveur | `grab` | modèle de la cible attrapée, index de la zone |
 | client → serveur | `pummel` | rien : petit coup du maintien, au tick où il porte |
-| client → serveur | `mash` | rien : appui de matraquage compté par le client tenu |
+| client → serveur | `mash` | rien : appui compté par le client tenu, ou sonné après une casse |
 | client → serveur | `airdodge` | esquive aérienne lancée : dirigée (vrai) ou sur place |
 | serveur → client | `counter` | à celui dont le contre a encaissé un coup : emplacement, regard, dégâts à rendre, ticks d'arrêt sur image (issue #75) |
 | serveur → client | `rebound` | à celui dont l'attaque est annulée : modèle de l'adversaire (rien pour une fusée), pause, ticks de recul (0 : pause seule, ignorée si le coup annulé est déjà fini), vitesse, coup annulé (issue #97), et s'il remplace le coup que cette attaque vient de lui porter, le regard à reprendre (issue #135) |
 | serveur → client | `objectCancelled` | au lanceur dont la fusée est annulée : emplacement, âge en ticks (issue #97) |
 | serveur → client | `pause` | à l'attaquant, pour chaque coup porté : numéro du coup, ticks d'arrêt sur image (issue #105) |
 | serveur → client | `launch` | force, angle du coup et côté, ticks d'arrêt sur image ; le client en tire vitesse, direction et étourdissement |
-| serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |
+| serveur → client | `block` | poussée x, ticks de figement (cassé : ticks sonné), ticks d'arrêt sur image, réserve, casse |
 | serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
 | serveur → client | `held` | à la cible : position x et y des pieds, regard, durée du maintien |
 | serveur → client | `release` | à l'un ou l'autre : prise finie sans projection (poussée x, ticks sans contrôle) |
@@ -2250,7 +2287,7 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 `CombatantId` (son entrée dans `MatchState`),
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks:regard`, issue #130), `CombatFreeze` (`numéro:ticks`, issue #81 : arrêt sur image de celui qui porte
-ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés, et par le Novice quand il reçoit), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
+ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés, et par le Novice quand il reçoit), `CombatShield` (`numéro:up:réserve:figement` ou `numéro:break:fin:sonné`, issue #146) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`), `CombatLanding` (`numéro:ticks`, issue #96 : récupération due par un coup que
 l'atterrissage interrompt, écrite avant de vider `CombatMove`, 0 si le bord l'écourte) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
@@ -2280,6 +2317,7 @@ autres combattants (après les poses de coup, de rebord et de prise).
   bouclier tant que dure la casse.
 - Le serveur ne sait pas si le défenseur est au sol : il ne refuse pas un bouclier annoncé en l'air.
 - Un bouclier levé juste avant qu'un coup arrive peut, avec la latence, être annoncé après lui : le coup touche.
+- Baisse du bouclier : le serveur ne la contrôle pas (un saut en dispense, il ne sait pas lequel des deux). Un client modifié peut la sauter.
 - L'attaquant se fige avant la réponse du serveur : un coup refusé laisse quelques ticks d'arrêt sur image sans effet.
 - La détection se fait sur les positions vues par l'attaquant : avec de la latence, un coup peut toucher une cible
   qui, de son point de vue, était déjà partie.
@@ -2445,7 +2483,7 @@ sur image, puis part de là (`leave` du geste `victim`).
   sa place.
 - Le corps d'un autre joueur part une dizaine de ticks après l'annonce de son étourdissement : le geste reste sur l'impact
   jusqu'à ce départ (`CombatFreeze` dit la durée de l'arrêt sur image), sinon la culbute se jouait surtout au sol.
-- Une nouvelle réserve annoncée bouclier levé est un coup bloqué.
+- Un bouclier levé annoncé avec un figement est un coup bloqué ; son geste s'étire sur ce figement.
 - Une saisie réussie n'annonce pas la fin de son coup : l'annonce la plus récente l'emporte, sinon la fin de la saisie cachait le
   maintien pendant 28 ticks.
 - Réceptions, bouclier baissé et prise lâchée se déduisent de la fin de ce qui précédait.
@@ -2607,24 +2645,10 @@ Choix retenus, à garder en tête :
 |---|---|---|---|
 | Éjection, étourdissement, vol | règle de Super Smash Bros. sur Nintendo 64 (« Dégâts et éjection »), comparée en jeu | formule propre à ce jeu, × 0,8 (choisie le 2026-12-06, terme en dégâts du 2026-12-07) | 2026-12-30 |
 | Pause à l'impact | 5 + dégâts infligés / 3 ticks, et la cible se décale (« Pause à l'impact ») ; ressenti non confirmé | durées propres à chaque coup (× 1 du 2026-12-06, aucun, × 2) ; même règle sans décalage | 2026-12-30 |
-| Bouclier | « équilibré » (`Shared.ShieldConfig`) | « généreux », « fragile » (tableau ci-dessous) | 2026-12-06 |
+| Bouclier | règles de Super Smash Bros. sur Nintendo 64 (`Shared.ShieldConfig`, issue #146), sans comparaison | « équilibré » du 2026-12-06, « généreux », « fragile » | 2026-12-30 |
 | Prises | portée, matraquage et projections de A ; maintien de B (1,5 s à 0 %, 4,5 s à 100 %) | B forte, C faible (tableau ci-dessus) | 2026-12-07 |
 | Esquives | A (roulade intangible 14 ticks, esquive aérienne 24 ticks sur 7 studs), sans chute impuissante | B généreuses, C strictes | 2026-12-07 |
 | Rebord | A « équilibré » (`Shared.LedgeConfig`) ; rebord tenu qui ne s'attrape pas (Melee/Brawl) | B généreux, C strict ; éjection de l'occupant (Ultimate) | 2026-12-07 |
-
-Bouclier (issue #18) : les trois préréglages proposés en jeu sur la touche `N` ; « équilibré » retenu après le
-playtest, bulle et poses jugées lisibles.
-
-| Réglage | A : équilibré (retenu) | B : généreux | C : fragile |
-|---|---|---|---|
-| Réserve | 50 | 60 | 40 |
-| Usure tenu (par tick) | 0,12 | 0,08 | 0,16 |
-| Recharge baissé (par tick) | 0,08 | 0,12 | 0,06 |
-| Réserve retirée par point de dégâts | × 1,2 | × 0,9 | × 1,5 |
-| Figement (ticks) | 2 + 0,5 × dégâts | 2 + 0,4 × dégâts | 3 + 0,6 × dégâts |
-| Poussée (studs/s) | 5 + 1,1 × dégâts | 4 + 0,9 × dégâts | 6 + 1,3 × dégâts |
-| Étourdissement de casse | 150 ticks | 110 ticks | 200 ticks |
-| Baisse | 8 ticks | 6 ticks | 10 ticks |
 
 ## Mesures
 
@@ -2690,47 +2714,74 @@ invalide »). Non vérifié en jeu : la manette (stick gauche donné d'un coup, 
 
 ### Bouclier
 
-`lune run tools/measure-combat.luau`, réglage en place (préréglage « équilibré »), dégâts de l'issue #36. Cible à
-0 %, réserve pleine :
+`lune run tools/measure-shield.luau [Novice|Chud]` (15 s), avant puis après l'issue #146, bouclier plein, coup bloqué à sa première image.
+**Avance** : ticks où le défenseur peut agir et pas l'attaquant ; négative, l'attaquant est libre le premier. **Ce qui punit** : ce qui touche
+l'attaquant avant qu'il soit libre, et sur quelle part des distances où le coup touche. **Pour casser** : au plus vite, bouclier tenu tout du long.
+**Perce sous** : réserve la plus haute où le coup perce, au meilleur endroit.
 
-| Coup | Sans bouclier : % après, éloignement (studs) | Bloqué : % après, poussée (studs) | Figement (ticks) | Réserve retirée |
+| Coup (Novice) | Dégâts | Figement | Recul (studs) | Avance | Ce qui punit à temps | Pour casser | Perce sous |
+|---|---|---|---|---|---|---|---|
+| Direct | 2 | 3 → 8 | 0,05 → 0,13 | 12 → 7 | Saisie (52 %) | 10 (3,5 s) → 22 (7,7 s) | jamais |
+| Coup d'élan | 13 | 9 → 26 | 0,59 → 2,15 | 11 → −6 | rien | 3 (1,3 s) → 5 (2,5 s) | jamais |
+| Montant | 10 | 7 → 21 | 0,38 → 1,35 | 29 → 15 | Saisie (53 %), Direct (73 %) | 3 (1,8 s) → 5 (3,3 s) | 21 |
+| Balayage | 11 | 8 → 22 | 0,44 → 1,60 | 14 → 0 | rien | 3 (1,3 s) → 5 (2,5 s) | 22 |
+| Ruée | 12 | 8 → 24 | 0,52 → 1,86 | 24 → 8 | Saisie (12 %) | 3 (1,6 s) → 4 (2,5 s) | 4 |
+| Frappe lourde | 17 | 11 → 32 | 0,93 → 3,50 | 26 → 5 | rien | 2 (1,1 s) → 3 (3,0 s) | jamais |
+| Coup de bélier | 19 | 12 → 35 | 1,12 → 4,29 | 40 → 17 | Saisie (18 %), Direct (37 %) | 2 (1,2 s) → 3 (2,3 s) | 20 |
+| Grand balayage | 16 | 10 → 30 | 0,84 → 3,12 | 31 → 11 | Saisie (16 %) | 2 (1,4 s) → 4 (3,0 s) | 18 |
+| Toupie | 14 | 9 → 27 | 0,66 → 2,45 | selon la chute |  |  | 25 |
+| Fauchée | 16 | 10 → 30 | 0,84 → 3,12 | selon la chute |  |  | 27 |
+| Ruade | 16 | 10 → 30 | 0,84 → 3,12 | selon la chute |  |  | 26 |
+| Percée | 12 | 8 → 24 | 0,52 → 1,86 | selon la chute |  |  | 26 |
+| Talon plongeant | 3 | 4 → 9 | 0,07 → 0,20 | selon la chute |  |  | 33 |
+| Gravity coil | 6 | 5 → 14 | 0,18 → 0,58 | 24 → 15 | rien | 5 (2,7 s) → 8 (4,8 s) | jamais |
+| Attaque de remontée | 6 | 5 → 14 | 0,18 → 0,58 | 28 → 19 | Saisie (55 %), Direct (50 %), Coup de bélier (66 %) | 4 (2,8 s) → 8 (5,2 s) | 16 |
+| Attaque de relevé | 6 | 5 → 14 | 0,18 → 0,58 | 19 → 14 | Saisie (52 %), Direct (5 %) | 4 (2,8 s) → 6 (5,4 s) | jamais |
+
+| Coup (Chud) | Dégâts | Figement | Recul (studs) | Avance | Ce qui punit à temps | Pour casser | Perce sous |
+|---|---|---|---|---|---|---|---|
+| Coup de souris | 5 | 5 → 13 | 0,14 → 0,43 | 12 → 4 | rien | 6 (2,4 s) → 10 (4,3 s) | 20 |
+| Clavier | 18 | 11 → 34 | 1,02 → 3,88 | 13 → −10 | rien | 2 (0,8 s) → 3 (1,7 s) | 21 |
+| Écran | 7 | 6 → 16 | 0,22 → 0,74 | 23 → 13 | Canne à pêche (72 %) | 4 (2,1 s) → 7 (4,1 s) | 18 |
+| Fil de souris | 12 | 8 → 24 | 0,52 → 1,86 | 19 → 3 | rien | 3 (1,6 s) → 5 (3,2 s) | 26 |
+| Chaise à roulettes | 12 | 8 → 24 | 0,52 → 1,86 | 44 → 28 | rien | 3 (2,2 s) → 4 (3,9 s) | 13 |
+| All in | 18 | 11 → 34 | 1,02 → 3,88 | 18 → −5 | rien | 2 (0,9 s) → 3 (1,7 s) | 16 |
+| We're so back | 21 | 13 → 39 | 1,34 → 5,17 | 30 → 4 | rien | 2 (1,2 s) → 3 (2,4 s) | 11 |
+| It's over | 16 | 10 → 30 | 0,84 → 3,12 | 30 → 10 | Canne à pêche (33 %) | 2 (1,4 s) → 4 (3,0 s) | 18 |
+| Chaise tournante | 14 | 9 → 27 | 0,66 → 2,45 | selon la chute |  |  | 20 |
+| Coup de boule | 16 | 10 → 30 | 0,84 → 3,12 | selon la chute |  |  | 20 |
+| Écran cathodique | 16 | 10 → 30 | 0,84 → 3,12 | selon la chute |  |  | 21 |
+| 29 ans | 12 | 8 → 24 | 0,52 → 1,86 | selon la chute |  |  | 19 |
+| Charbon | 3 | 4 → 9 | 0,07 → 0,20 | selon la chute |  |  | 33 |
+| Chuddha | 6 | 5 → 14 | 0,18 → 0,58 | 24 → 15 | rien | 5 (2,7 s) → 8 (4,8 s) | 10 |
+| Clavier rasant | 6 | 5 → 14 | 0,18 → 0,58 | 28 → 19 | Canne à pêche (100 %), Coup de souris (100 %) | 4 (2,8 s) → 8 (5,2 s) | 12 |
+| Clavier au sol | 6 | 5 → 14 | 0,18 → 0,58 | 19 → 14 | Canne à pêche (76 %) | 4 (2,8 s) → 6 (5,4 s) | 9 |
+
+- **Avant, presque tout se punissait par un smash.** Maintenant une saisie, parfois un coup rapide ; un Coup d'élan, un Clavier ou un All in
+  rendent même la main à l'attaquant d'abord. Avec les durées de l'original (avant l'issue #144), l'avance était la sienne : 7 pour le
+  Direct, 8 pour le Coup d'élan, 5 pour la Frappe lourde, 17 pour le Coup de bélier, 4 pour le Grand balayage.
+- **Tenu** : 7,0 → 14,7 s ; **rechargé** de vide à plein : 10,4 → 9,2 s.
+
+| Casse à | Avant | Vol + écrasé + relevé + sonné | Total | Avec 8 appuis par seconde |
 |---|---|---|---|---|
-| Direct | 2 %, 1,1 | 0 %, 0,05 | 3 | 2,4 |
-| Coup d'élan | 13 %, 3,3 | 0 %, 0,59 | 9 | 15,6 |
-| Montant | 10 %, 2,0 | 0 %, 0,38 | 7 | 12,0 |
-| Balayage | 11 %, 6,4 | 0 %, 0,44 | 8 | 13,2 |
-| Ruée | 12 %, 5,0 | 0 %, 0,52 | 8 | 15,6 (un point en plus) |
-| Frappe lourde | 17 %, 12,1 | 0 %, 0,93 | 11 | 20,4 |
-| Coup de bélier | 19 %, 9,0 | 0 %, 1,12 | 12 | 22,8 |
-| Grand balayage | 16 %, 6,6 | 0 %, 0,84 | 10 | 19,2 |
-| Toupie | 14 %, 5,6 | 0 %, 0,66 | 9 | 16,8 |
-| Fauchée, Ruade | 16 %, 5,5 | 0 %, 0,84 | 10 | 19,2 |
-| Percée | 12 %, 1,6 | 0 %, 0,52 | 8 | 14,4 |
-| Talon plongeant, un seul coup | 3 %, 0,7 | 0 %, 0,07 | 4 | 3,6 |
-| Gravity coil | 6 %, 2,2 | 0 %, 0,18 | 5 | 7,2 |
-| Attaque de remontée | 6 %, 19,7 | 0 %, 0,18 | 5 | 7,2 |
-| Attaque de relevé | 6 %, 16,6 | 0 %, 0,18 | 5 | 8,4 (un point en plus) |
+| 0 % | 2,5 s | 61 + 26 + 30 + 490 | 10,1 s | 7,3 s |
+| 50 % | 2,5 s | 61 + 26 + 30 + 440 | 9,3 s | 6,8 s |
+| 150 % | 2,5 s | 61 + 26 + 30 + 340 | 7,6 s | 5,7 s |
 
-Le bouclier perd ses dégâts × 1,2 : avec les dégâts relevés par l'issue #36, la plupart des coups l'usent plus
-qu'avant (Montant 9,6 → 12, Toupie 6 → 10,8), le Coup d'élan un peu moins (16,8 → 15,6). Le tableau suivant n'a pas
-été refait depuis l'issue #128 : avec le réglage retenu, 3 Coups d'élan (1,3 s) ou 10 Directs (3,5 s) avant casse.
+**Vérifié en jeu** (Studio, 2026-12-31), entrées simulées dans `InputReader` :
 
-Coups répétés au plus vite (durée du coup + arrêt sur image) sur un bouclier plein tenu entre deux coups, pour les
-trois préréglages comparés par l'utilisateur (A retenu ; l'outil ne mesure plus que le réglage en place) :
+| Essai | Résultat |
+|---|---|
+| Seul : Coups d'élan sur le mannequin jusqu'à la casse, puis Frappe lourde | 26 ticks de figement à chaque fois ; vol, écrasement, relevé, sonné ; 0 → 17 % |
+| Seul : tenu jusqu'au bout, Novice au bord et Chud au centre | cassé en 14,6 s, retombé à la même place, libre 10,1 s après |
+| Montant sur un bouclier à 12 points | perce à 5 studs (0 → 10 %), bloqué à 4,3 |
+| Deux joueurs, 1 puis 118 ms d'aller-retour : Direct, élan, haut, bas, smashes, fusée, saisie | même verdict chez l'attaquant et le serveur, sauf un Grand balayage parti avant de voir le bouclier se lever (bloqué) et un Coup de bélier d'une fenêtre au ralenti, refusé hors de sa fenêtre |
+| Deux joueurs, 118 ms : casse à 0, 50 et 150 %, Novice puis Chud | sonné 490, 440 et 340 ticks ; mêmes gestes sur les deux écrans |
+| Deux joueurs, 118 ms : Montant, 16 puis 9 points | percé, vu et jugé pareil |
+| Bouclier sur une plateforme | coup sec vers le bas : il descend ; saut sans baisse ; appui bref : 3 ticks levé puis baisse |
+| Deux bots difficiles, 40 s | Talon plongeant et Frappes lourdes bloqués, aucune erreur |
 
-| Préréglage | Tenu jusqu'à la casse | Recharge de vide à plein | Coups d'élan avant casse | Directs avant casse | Étourdi après casse | Baisse |
-|---|---|---|---|---|---|---|
-| A | 7,0 s | 10,4 s | 3 (1,6 s) | 9 (2,8 s ; 2,4 avant l'issue #105) | 2,50 s | 8 ticks |
-| B | 12,5 s | 8,3 s | 4 (2,4 s) | 15 (4,2 s) | 1,83 s | 6 ticks |
-| C | 4,2 s | 11,1 s | 2 (0,8 s) | 6 (1,5 s) | 3,33 s | 10 ticks |
-
-En jeu (playtest Studio du 2026-12-06, clavier simulé, préréglage A) : Direct bloqué par le mannequin, réserve
-−3,6 et figé 4 ticks, pourcentage resté à 0 ; coup bloqué envoyé au joueur, poussée de 1,57 stud (comme la
-simulation) et bouclier toujours levé ; Coup d'élan qui casse le bouclier, puis Coup d'élan pendant l'étourdissement
-éjecté normalement (0 → 14 %, 7,6 studs) ; bouclier du joueur tenu jusqu'à la casse, annoncé `break` aux autres ;
-saut depuis le bouclier sans baisse (`Shield` → `JumpSquat`), baisse de 8 ticks au relâchement, `J` pendant la baisse
-sans effet ; touches `N` et `G` pressées au clavier simulé ; bouclier annoncé pendant un coup refusé par le serveur
-(« coup en cours »). Non vérifié en jeu : un coup bloqué entre deux joueurs réels, la manette (`L1`/`R1`).
+**Non vérifié :** la manette, une vraie connexion, une attaque aérienne qui perce en jeu, la bombe et la projection arrière sur un bouclier (tests seulement).
 
 | Vérification en jeu | Résultat |
 |---|---|
@@ -3027,8 +3078,8 @@ pour un autre, intangibilité vue d'un autre client).
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
 - **Mis à terre** : en finissant une roulade au sol, il se touche comme debout alors que la référence est encore ramassée. Le Chud emprunte les
   images couchées de sa culbute, posées au sol (`Drawn.Choice`, `LYING`) : provisoire, ses dessins sont à faire.
-- **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas de poussée pour l'attaquant qui frappe un
-  bouclier.
+- **Bouclier** : le stick n'incline pas la garde (issue #157). Le Chud emprunte sa culbute, ses images couchées et sa réception pour une casse : aucun
+  dessin à lui.
 - **Prises** : pas de saisie en course (dash grab) ni en l'air ; la cible d'une projection arrière part de devant le teneur (son corps
   affiché, lui, a tourné) ; pas d'esquive sur place au sol (spot dodge).
 - **`Shield` reste le seul emplacement vide du moveset** : le bouclier vient du moteur.

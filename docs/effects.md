@@ -72,7 +72,7 @@ calcul pur dans `Shared.Quake`, ajout à la caméra dans `CameraController.quake
   1,84, sorties 1,66 à 1,85, et 2,01 à 2,06 avec un cadre de 58 studs. Rien sur trois Directs, ni par le haut. Sur un petit téléphone simulé (705 × 338),
   la scène reste lisible. **Non vérifié en jeu :** la réduction des mouvements, et l'effet sur un vrai téléphone.
 - **Pas repris** : coups propres à certains personnages (tarte de Donkey Kong, vol de Fox, coup de poing de Captain Falcon), choc contre un mur (issue
-  #106), seconde secousse quand un corps au bouclier brisé retombe : ici, il reste au sol.
+  #106). Le corps au bouclier brisé qui retombe secoue l'image comme un écrasement (issue #146).
 - Dans la référence, seules les projections avant et arrière existent ; les nôtres vers le haut et le bas tremblent pareil.
 
 ## Qui voit quoi
@@ -128,7 +128,6 @@ Poussière et fumée, trois styles comparés en jeu par l'utilisateur le 2026-12
 - **Perte de vie accrochée à l'écran :** le combattant est hors champ, et la caméra se resserre sur les
   survivants 0,75 s après (aussitôt avant l'issue #114) ; un effet fixe dans le décor sort alors de l'écran en 0,1 s. Les blocs suivent le cadre
   (`EffectMotion.reframe`) et passent **devant** la face avant du stage, qui cacherait une chute par le bas.
-- **Bouclier brisé, annoncé deux fois** pour le mannequin (par le coup, puis par sa simulation) : `announceShield` ne fait trembler que si le modèle
-  n'était pas déjà marqué brisé.
+- **Bouclier brisé** : `announceShield` ne fait trembler que si le modèle n'était pas déjà marqué brisé.
 - **Ordre des ticks :** `RunStart` se lit sur le premier tick de l'état au sol (`body.groundTick`), pas sur l'entrée dans `Run` : se recevoir en
   pleine course n'est pas un départ (faux nuage corrigé à la revue).

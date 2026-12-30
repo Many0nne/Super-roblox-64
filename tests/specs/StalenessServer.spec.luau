@@ -33,7 +33,7 @@ return function(T, Loader)
 
 	-- Cette méthode permet de lire la réserve de bouclier annoncée d'un combattant.
 	local function reserve(fighter): number
-		return tonumber(string.match(fighter.model.attributes.CombatShield, ":up:([%d%.]+)$")) :: number
+		return tonumber(string.match(fighter.model.attributes.CombatShield, ":up:([%d%.]+):")) :: number
 	end
 
 	-- Cette méthode permet d'attraper la cible puis de la projeter ; rend les dégâts et l'éjection de la projection.
@@ -163,8 +163,7 @@ return function(T, Loader)
 				T.expectEqual(b.blocks, 1)
 				table.insert(lost, reserve(b))
 			end
-			local scale = newServer().CombatConfig.TUNING.shield.damageScale
-			T.expectNear(lost[2] - lost[1], 3 * scale, 0.011)
+			T.expectNear(lost[2] - lost[1], 3, 0.011)
 		end)
 
 		T.it(

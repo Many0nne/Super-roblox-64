@@ -292,14 +292,17 @@ export type PostureBox = {
 	front: number,
 	back: number,
 	height: number,
+	-- Bas du corps, s'il n'est pas aux pieds ; et ce qui se touche en plus de lui, sans pouvoir être saisi (jambes d'un corps en garde)
+	bottom: number?,
+	limbs: { { front: number, back: number, bottom: number, top: number } }?,
 }
 
 -- Boîtes d'un personnage, par posture (Shared.Combat.Hitboxes.Postures)
 export type PostureBoxes = { [string]: PostureBox }
 
 -- Boîte dans laquelle un combattant peut être touché maintenant, posture, regard et coup en cours compris (Shared.Combat.Hurtbox) :
--- bords gauche et droit par rapport à x, hauteur depuis les pieds. Pendant un coup : `bottom`, son bas s'il n'est pas aux pieds, et
--- `limbs`, les membres qui frappent, un rectangle chacun. Une saisie ne prend que le corps, sans eux
+-- bords gauche et droit par rapport à x, hauteur depuis les pieds. `bottom` : son bas s'il n'est pas aux pieds ; `limbs` : les membres
+-- qui frappent pendant un coup, ou les jambes d'un corps en garde, un rectangle chacun. Une saisie ne prend que le corps, sans eux
 export type Hurtbox = {
 	left: number,
 	right: number,
@@ -321,24 +324,27 @@ export type Launch = {
 -- Force (unités par image), angle du coup (degrés, ou automatique) et côté (1 vers +X) d'une éjection
 export type Impulse = { force: number, angle: number, direction: number }
 
--- Réglages du bouclier (Shared.ShieldConfig.STATS par défaut). Réserve en points, durées en ticks, vitesses en
--- studs/s, usure et recharge par tick.
+-- Réglages du bouclier (Shared.ShieldConfig.STATS par défaut, où chacun est expliqué). Réserve en points, durées en ticks,
+-- vitesses en studs/s.
 export type ShieldStats = {
 	max: number,
-	holdDrain: number,
-	regen: number,
-	damageScale: number,
+	drainTicks: number,
+	regenTicks: number,
 	stunBase: number,
 	stunPerDamage: number,
-	pushBase: number,
-	pushPerDamage: number,
-	breakStun: number,
-	breakRefill: number,
+	pushPerTick: number,
+	entryTicks: number,
+	coverTicks: number,
 	dropLag: number,
+	breakReserve: number,
+	breakSpeed: number,
+	dizzyBase: number,
+	dizzyMin: number,
+	mashTicks: number,
 }
 
 -- Coup bloqué par un bouclier, calculé par le serveur : poussée horizontale du défenseur (studs/s), figement
--- (ticks : shield stun, ou étourdissement de casse si `broken`), arrêt sur image, réserve restante
+-- (ticks ; si `broken`, ceux qu'il passera sonné une fois relevé), arrêt sur image, réserve restante
 export type Block = {
 	vx: number,
 	stun: number,
