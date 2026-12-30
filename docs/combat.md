@@ -455,7 +455,8 @@ milieu entre 5 et 13, accepté par l'utilisateur sur description. La poussée ne
 | Portée depuis l'appui, cible debout immobile | 1,15 à 6,1 studs | 3,35 à 11,15 studs |
 
 **Cible collée :** à moins de 3,35 studs à l'appui, elle est dépassée pendant la préparation (3,4 studs parcourus en 6 ticks) et le
-coup ne la touche pas. Les zones de frappe n'ont pas été changées : à juger en jeu.
+coup ne la touche pas. Les zones de frappe n'ont pas été changées ; distance et dépassement validés en jeu par l'utilisateur le
+2026-12-30.
 
 ## Smashes et charge
 
