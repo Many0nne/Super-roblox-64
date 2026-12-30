@@ -74,7 +74,7 @@ local Moves: Types.MoveSet = {
 		},
 		animation = MoveAnimations.TiltDown,
 	},
-	-- Ruée : la dash attack, lancée en pleine course. Épaule en avant, le combattant glisse sur son élan pendant le
+	-- Ruée : la dash attack, lancée en pleine course. Épaule en avant, le combattant fonce pendant tout le
 	-- coup ; plus faible que le Coup d'élan, longue récupération si elle est esquivée.
 	DashAttack = {
 		id = "DashAttack",
@@ -83,10 +83,14 @@ local Moves: Types.MoveSet = {
 		startup = 6,
 		active = 6,
 		recovery = 22,
+		-- Le coup pousse son auteur à la vitesse de course jusqu'à la fin de la frappe, puis il freine (issue #47)
+		motion = {
+			{ from = 1, to = 12, vx = 34.41 },
+		},
 		hit = { damage = 12, angle = 55, baseKnockback = 24.2, knockbackGrowth = 34.7, hitlag = 6 },
 		hitboxes = {
 			{ shape = "circle", x = 1.8, y = 2.8, radius = 1.6 },
-			-- Fin de la fenêtre : il ne reste que l'élan, le coup touche moins fort
+			-- Fin de la fenêtre : le coup touche moins fort
 			{
 				shape = "circle",
 				x = 1.6,

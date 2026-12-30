@@ -159,18 +159,40 @@ return function(T, Loader)
 			T.expect(state.body.x > 0, "la direction, elle, fait repartir")
 		end)
 
-		T.it("glisse sur son élan quand le coup part en pleine course", function()
+		T.it("fonce jusqu'à la fin de la frappe pendant une attaque en course, puis s'arrête (#47)", function()
+			for _, character in { Characters.Novice, Characters.Chud } do
+				local move = character.moves.DashAttack
+				-- En pleine course vers la droite, vers la gauche, et dès le départ de course
+				for _, case in { { 1, 30 }, { -1, 30 }, { 1, 6 } } do
+					local side = case[1]
+					local held = input({ moveX = side, run = true })
+					local state = Fighter.newState(-20 * side, 0, side, character, STAGE)
+					for _ = 1, case[2] do
+						state = Fighter.step(state, held, character, STAGE)
+					end
+					local startX = state.body.x
+					state = Fighter.step(state, input({ moveX = side, run = true, attack = true }), character, STAGE)
+					T.expectEqual(state.moveId, Slots.DashAttack, "en course, c'est la dash attack")
+					for tick = 1, Moves.duration(move) - 1 do
+						if tick <= move.startup + move.active then
+							T.expectNear(state.body.vx, side * character.movement.runSpeed, 1e-6, "tick " .. tick)
+						end
+						state = Fighter.step(state, NEUTRAL, character, STAGE)
+					end
+					T.expectEqual(state.body.vx, 0, "arrêté avant la fin du coup")
+					local travel = (state.body.x - startX) * side
+					T.expectNear(travel, 8.71, 0.05, string.format("avance de %.2f studs", travel))
+				end
+			end
+		end)
+
+		T.it("freine toujours un autre coup au sol lancé en pleine course", function()
 			local state = run(standing(-20, 0), RIGHT, 30)
-			T.expectNear(state.body.vx, STATS.runSpeed, 1e-6)
 			local startX = state.body.x
-			state = Fighter.step(state, input({ moveX = 1, run = true, attack = true }), NOVICE, STAGE)
-			T.expectEqual(state.moveId, Slots.DashAttack, "en pleine course, c'est la dash attack")
-			local previous = state.body.vx
-			state = run(state, RIGHT, Moves.duration(MOVES.DashAttack) - 2, function(_, after)
-				T.expect(after.body.vx <= previous, "la vitesse ne remonte pas")
-				previous = after.body.vx
-			end)
-			T.expectEqual(state.body.vx, 0, "arrêté avant la fin du coup")
+			state = Fighter.step(state, input({ moveX = 1, run = true, up = true, attack = true }), NOVICE, STAGE)
+			T.expectEqual(state.moveId, Slots.TiltUp)
+			state = run(state, RIGHT, Moves.duration(MOVES.TiltUp) - 2)
+			T.expectEqual(state.body.vx, 0)
 			local slide = state.body.x - startX
 			T.expect(slide > 1 and slide < 3, string.format("glisse de %.2f studs", slide))
 		end)

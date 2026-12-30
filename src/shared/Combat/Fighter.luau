@@ -589,7 +589,8 @@ end
 -- Cette méthode permet d'avancer d'un tick un combattant qui porte un coup : au sol il ne se déplace plus (il
 -- glisse sur son élan), en l'air il garde son élan et son regard ; l'atterrissage interrompt un coup aérien. Un
 -- smash charge tant que l'attaque est tenue, jusqu'au plafond où il part tout seul : le tick où la charge cesse est
--- le premier de la préparation. Spéciaux (issue #29) : un segment de déplacement imposé mène le corps ; un spécial
+-- le premier de la préparation. Un segment de déplacement imposé mène le corps (spécial haut, issue #29 ; au sol,
+-- poussée de la dash attack, issue #47). Spéciaux : un spécial
 -- utilisable partout suit les règles de l'endroit où il se trouve sans s'interrompre (sauf s'il a une récupération
 -- d'atterrissage) ; fini en l'air, un coup `helpless` laisse le combattant en chute impuissante.
 local function stepMove(s: State, input: Input, character: Character, stage: Stage, tuned: Types.Tuning?)
@@ -612,8 +613,13 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 	local counterAir = if airborne then takeCounterAir(s, move) else nil
 	if counterAir then
 		s.body = stepCounterAir(before, input, character, stage, counterAir)
-	elseif segment and (airborne or (vy or 0) > 0) then
+	elseif segment and (airborne or (vy or 0) > 0 or segment.vx) then
 		s.body = stepMotion(before, input, character, stage, segment, ownTick, vy)
+		-- Poussé hors du bord par un coup au sol : même règle que sur son élan, le coup est abandonné
+		if not vy and not s.body.grounded and not move.air and not move.anywhere then
+			endMove(s)
+			return
+		end
 	elseif move.air or (move.anywhere and airborne) then
 		local stats = controlStats(s, character)
 		if move.float and move.motion and ownTick > move.motion[#move.motion].to then

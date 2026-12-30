@@ -101,7 +101,7 @@ Ce que les spéciaux ont ajouté au moteur (issue #29), réutilisable par les au
 
 - **Entrées** : la touche spéciale (`K`, bouton `B`) et son tampon (`SPECIAL_BUFFER_TICKS`).
 - **Coup qui déplace son auteur** : `Types.Move.motion`, des segments de déplacement imposé (section « Attaques
-  spéciales »). La Ruée pourrait s'en servir pour une poussée propre ; elle n'a pas été touchée (ressenti validé).
+  spéciales »). La dash attack s'en sert aussi, au sol (issue #47, « Élan des coups au sol »).
 - **Au sol comme en l'air** : `air` reste réservé aux emplacements préfixés `Air` ; un spécial porte `anywhere`
   (`Moves.validate` le réserve aux spéciaux).
 
@@ -123,7 +123,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `pose` | À défaut d'animation, une seule pose provisoire : rotation de chaque articulation en degrés |
 | `travel` | Roulade seulement : distance (studs) parcourue pendant la préparation et la fenêtre active (intangible) |
 | `holdDistance`, `pummel` | Saisie seulement : écart (studs) entre les pieds du teneur et ceux de la cible tenue ; petit coup du maintien (`startup`, `active`, `recovery`, `damage`, `hitlag`, `pose`) |
-| `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
+| `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé (dash attack aussi) ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
 | `projectile`, `float` | Spéciaux : objet lancé qui explose (`Types.ProjectileDef`, le coup lui-même n'a alors ni `hit` ni zone) ; redescente flottante (`Types.Float`) |
 | `counter` | Spéciaux : la fenêtre active encaisse au lieu de frapper (`Types.CounterDef`, section « Contre ») ; ni `hit`, ni zone, ni objet, ni déplacement |
 | `prop` | Rendu seul : accessoire tenu pendant le coup (`RocketLauncher`, section « Accessoires tenus ») et sa chute impuissante (`GravityCoil`, `Client.SpecialDisplay`) |
@@ -163,7 +163,7 @@ Les 13 coups :
 | Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Lent et fort, grande portée : le tilt qui sort du stage | 14 / 4 / 22 | 13 | 38° | 24,7 + 41,7 | 8 |
 | Montant | au sol + haut | Anti-aérien, couvre le dessus de la tête, envoie à la verticale | 6 / 5 / 15 | 10 | 86° | 31,3 + 55,6 | 5 |
 | Balayage | au sol + bas | Touche au ras du sol, loin devant, soulève la cible pour la suite | 5 / 4 / 14 | 10 | 76° | 25,8 + 16,7 | 4 |
-| Ruée | en pleine course | Épaule en avant, glisse sur l'élan ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, 60°, 20,7 + 26,1) | 6 / 6 / 22 | 12 | 55° | 24,2 + 34,7 | 6 |
+| Ruée | en pleine course | Épaule en avant, fonce pendant toute la frappe (8,7 studs) ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, 60°, 20,7 + 26,1) | 6 / 6 / 22 | 12 | 55° | 24,2 + 34,7 | 6 |
 | Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 17 | 38° | 24,7 + 51,1 | 10 |
 | Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 18 | 88° | 32 + 73,4 | 8 |
 | Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | 28°, du côté de la cible | 22,5 + 44,3 | 8 |
@@ -385,7 +385,7 @@ N ticks exactement).
 
 | État | Quand | Contrôle |
 |---|---|---|
-| `Attack` | Coup au sol en cours, charge d'un smash comprise | Aucun déplacement ; le combattant glisse sur son élan (freinage du sol) |
+| `Attack` | Coup au sol en cours, charge d'un smash comprise | Aucun contrôle ; le combattant glisse sur son élan (freinage des actions), sauf la dash attack, qui le pousse |
 | `AirAttack` | Coup aérien en cours | Élan gardé, dérive et chute rapide possibles, regard fixe, pas de saut |
 | `AttackLand` | `landingLag` ticks après un coup aérien interrompu par l'atterrissage | Aucun |
 | `Tumble` | Éjecté et étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu | Influence légère de la direction |
@@ -430,6 +430,32 @@ préréglage de debug qui touche au bouclier s'applique.
 Coups portés : `Fighter.detectHits(état, personnage, cibles)` rend les cibles que recouvre une zone active ;
 `Fighter.registerHit` les marque (un coup ne touche qu'une fois chaque cible) et fige l'attaquant. Coup reçu :
 `Fighter.applyHit(état, éjection)` interrompt ce que faisait la cible.
+
+### Élan des coups au sol (issue #47)
+
+Objectif de l'utilisateur (2026-12-30) : **reproduire le moteur de Super Smash Bros. (Nintendo 64)**. Règles relevées dans
+sa décompilation publique (table des états communs), aucun code repris :
+
+| Action | Référence | Ici |
+|---|---|---|
+| Dash attack | l'animation donne seule la vitesse, sans freinage | `motion` : 34,41 studs/s (la course) jusqu'à la fin de la frappe, puis freinage |
+| Direct, smash bas, saisie, bouclier, récupération d'atterrissage | freinage | freinage des actions |
+| Tilts, smashes avant et haut | freinage, sauf si l'animation avance | freinage des actions |
+| Sorti du bord pendant un coup au sol | il tombe | il tombe, coup abandonné |
+
+La distance de la référence n'est **pas connue** (elle est dans ses animations) : 8,7 studs est notre choix, celui du
+milieu entre 5 et 13, accepté par l'utilisateur sur description. La poussée ne dépend pas de l'allure de départ.
+
+| Dash attack, simulation | Avant | Après |
+|---|---|---|
+| Avance, en pleine course / au départ de course | 1,8 / 2,8 studs | 8,7 / 8,7 studs |
+| Avance relevée en jeu (Chud, playtest du 2026-12-30) | non mesuré | 8,6 studs |
+| Vitesse au premier tick actif | 1,6 studs/s | 34,4 studs/s |
+| Arrêt | tick 8 | tick 20 |
+| Portée depuis l'appui, cible debout immobile | 1,15 à 6,1 studs | 3,35 à 11,15 studs |
+
+**Cible collée :** à moins de 3,35 studs à l'appui, elle est dépassée pendant la préparation (3,4 studs parcourus en 6 ticks) et le
+coup ne la touche pas. Les zones de frappe n'ont pas été changées : à juger en jeu.
 
 ## Smashes et charge
 
@@ -1849,8 +1875,6 @@ pour un autre, intangibilité vue d'un autre client).
   bouclier.
 - **Prises** : pas de saisie en course (dash grab) ni en l'air ; la projection arrière fait passer la cible au
   travers du teneur (pas de pivot de la cible avant le lancer) ; pas d'esquive sur place au sol (spot dodge).
-- **Ruée** : elle glisse sur l'élan de la course au freinage du sol (2 studs environ), sans poussée propre : le format
-  d'un coup ne sait pas déplacer son auteur.
 - **`Shield` reste le seul emplacement vide du moveset** : le bouclier vient du moteur.
 - **Spéciaux** : pas de limite au nombre de fusées en vol (la durée du coup, 0,60 s, et le vol d'une fusée, 1,5 s,
   en laissent au plus trois à la fois) ; les autres clients ne voient ni la pose de la chute impuissante ni le coil
