@@ -67,7 +67,8 @@ return function(Loader)
 		end
 		loader.services.ReplicatedStorage = storage
 		loader.cache["src/server/EffectsService.luau"] = {
-			strike = function(_, _, _, _, _, _, blocked)
+			strike = function(_, _, dx, dy, _, _, blocked)
+				server.strike = { dx = dx, dy = dy }
 				server.blockedEffect = blocked
 			end,
 			clash = function(x, y, damage)
@@ -102,6 +103,7 @@ return function(Loader)
 		-- Cette méthode permet de faire entrer un joueur (`x` : ses pieds, posés au sol) avec son personnage.
 		function server.join(id: string, characterId: string, x: number)
 			local attributes = {}
+			local fighter
 			local model = {
 				isInstance = true,
 				tagged = true,
@@ -116,10 +118,10 @@ return function(Loader)
 					return nil
 				end,
 				GetPivot = function()
-					return { LookVector = { X = 1 } }
+					return { LookVector = { X = fighter.facing } }
 				end,
 			}
-			local fighter = { id = id, model = model, x = x, y = 0, launches = 0, blocks = 0, rebounds = 0 }
+			fighter = { id = id, model = model, x = x, y = 0, facing = 1, launches = 0, blocks = 0, rebounds = 0 }
 			fighter.combatant = {
 				id = id,
 				name = id,

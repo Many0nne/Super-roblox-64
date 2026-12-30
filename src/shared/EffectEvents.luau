@@ -129,7 +129,7 @@ function EffectEvents.contact(
 	side: number
 ): (number, number)
 	if not shape then
-		return -side * hurtbox.halfWidth, hurtbox.height * EffectsConfig.STRIKE_DEFAULT_HEIGHT
+		return if side > 0 then hurtbox.left else hurtbox.right, hurtbox.height * EffectsConfig.STRIKE_DEFAULT_HEIGHT
 	end
 	local rect = Hitboxes.hurtRect(x, y, hurtbox)
 	local halfWidth = if shape.shape == "circle" then shape.radius else shape.halfWidth

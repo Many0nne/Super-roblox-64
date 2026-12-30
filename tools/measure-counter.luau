@@ -9,6 +9,7 @@ local Loader = require("../tests/lib/Loader")
 
 local loader = Loader.new()
 local Characters = loader:require("src/shared/Characters")
+local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 local CombatConfig = loader:require("src/shared/CombatConfig")
 local Counter = loader:require("src/shared/Combat/Counter")
 local EjectionMeter = loader:require("src/shared/Combat/EjectionMeter")
@@ -131,7 +132,7 @@ local function reach(moves, slotName: string, state): number
 	local best = 0
 	for step = 0, 800 do
 		local x = step / 100
-		local target = { id = "t", x = x, y = 0, hurtbox = ATTACKER.hurtbox }
+		local target = { id = "t", x = x, y = 0, hurtbox = Hitboxes.hurtbox(ATTACKER.hurtboxes) }
 		if #Fighter.detectHits(state, moves, { target }) > 0 then
 			best = x
 		end

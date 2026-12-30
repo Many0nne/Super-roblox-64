@@ -5,6 +5,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Counter = loader:require("src/shared/Combat/Counter")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -141,7 +142,7 @@ return function(T, Loader)
 
 		T.it("ne frappe pas de lui-même et laisse une ouverture une fois raté", function()
 			local state = idle(0)
-			local target = { id = "cible", x = 1.5, y = 0, hurtbox = NOVICE.hurtbox }
+			local target = { id = "cible", x = 1.5, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
 			state = Fighter.step(state, COUNTER, CHUD, STAGE)
 			for _ = 2, Moves.duration(MOVE) do
 				T.expectEqual(#Fighter.detectHits(state, CHUD, { target }), 0)
@@ -160,7 +161,7 @@ return function(T, Loader)
 			T.expect(not Fighter.isCountering(state, CHUD), "la riposte n'encaisse plus")
 			state = run(state, NEUTRAL, 8)
 			T.expectEqual(state.moveTick, 0, "figé pendant l'arrêt sur image")
-			local target = { id = "attaquant", x = -3, y = 0, hurtbox = NOVICE.hurtbox }
+			local target = { id = "attaquant", x = -3, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
 			for tick = 1, Moves.duration(RIPOSTE) do
 				state = Fighter.step(state, NEUTRAL, CHUD, STAGE)
 				local strikes = Fighter.detectHits(state, CHUD, { target })
@@ -179,7 +180,7 @@ return function(T, Loader)
 		T.it("ne touche que ce qui est à portée", function()
 			local state = run(Fighter.applyCounter(counterAt(idle(0), 12), CHUD, SLOT, 1, 10, 0), NEUTRAL, 5)
 			local function reaches(x: number, y: number): boolean
-				local target = { id = "t", x = x, y = y, hurtbox = NOVICE.hurtbox }
+				local target = { id = "t", x = x, y = y, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
 				return #Fighter.detectHits(state, CHUD, { target }) > 0
 			end
 			T.expect(reaches(1, 0) and reaches(4.9, 0), "de près")
@@ -218,7 +219,7 @@ return function(T, Loader)
 			grabber = Fighter.step(grabber, input({ grab = true }), CHUD, STAGE)
 			grabber = run(grabber, NEUTRAL, CHUD.moves.Grab.startup)
 			local countering = counterAt(idle(0), 12)
-			local target = { id = "c", x = countering.body.x, y = 0, hurtbox = CHUD.hurtbox }
+			local target = { id = "c", x = countering.body.x, y = 0, hurtbox = Hitboxes.hurtbox(CHUD.hurtboxes) }
 			T.expectEqual((Fighter.detectGrab(grabber, CHUD, { target })), "c")
 			local held = Fighter.applyHeld(countering, 0, 0, -1, 60)
 			T.expect(not Fighter.isCountering(held, CHUD), "tenu, il ne contre plus")
@@ -390,7 +391,7 @@ return function(T, Loader)
 			local total = Moves.duration(RIPOSTE)
 			T.expect(not HitValidation.checkStart(kit, SLOT, SLOT, total - TOLERANCE - 1), "riposte en cours")
 			T.expect(HitValidation.checkStart(kit, SLOT, SLOT, total))
-			local ok, reason = HitValidation.checkHit(MOVE, 1, 10, 1, 0, 0, 2, 0, NOVICE.hurtbox)
+			local ok, reason = HitValidation.checkHit(MOVE, 1, 10, 1, 0, 0, 2, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
 			T.expectEqual(ok, false, "un contre ne porte aucun coup")
 			T.expectEqual(reason, Reasons.UnknownHitbox)
 		end)

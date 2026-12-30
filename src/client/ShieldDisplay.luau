@@ -104,7 +104,8 @@ local function draw(model: Model, folder: Folder, kind: string?, reserve: number
 	end
 	local feet = root.Position.Y - rootHeight
 	local character = CharacterRegistry.of(model)
-	local height = character.hurtbox.height
+	-- Hauteur du corps, pas de la boîte touchée : la bulle ne dépend pas de la posture
+	local height = character.movement.bodyHeight
 	local visual = visualOf(model)
 	if kind == ShieldConfig.KIND_UP then
 		local stats = CombatTuning.current().shield

@@ -98,8 +98,13 @@ local Novice: Types.Character = {
 	-- Animations originales des déplacements (docs/animations.md)
 	animationSet = "Novice",
 
-	-- Boîte touchée par les coups : un peu plus large que le corps des collisions (bras et jambes en mouvement)
-	hurtbox = { halfWidth = 0.9, height = 5.2 },
+	-- Boîtes touchées par les coups, relevées sur la référence (docs/combat.md, « Boîte touchée ») : debout, tronc et tête ;
+	-- couché sur le ventre ou sur le dos, le corps entier, tête devant ou derrière
+	hurtboxes = {
+		Standing = { front = 1.1, back = 1.1, height = 4.8 },
+		Prone = { front = 3.1, back = 2, height = 2.6 },
+		Supine = { front = 1.8, back = 3.1, height = 2.7 },
+	},
 	moves = require(ReplicatedStorage.Shared.Characters.Novice.Moves),
 	-- Gestes des états de combat (docs/combat.md, « Gestes des états »)
 	animations = require(ReplicatedStorage.Shared.Characters.Novice.StateAnimations),

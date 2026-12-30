@@ -314,9 +314,22 @@ local function downOf(combatant: Combatant): Downed.Record?
 	return if entry and entry.model == combatant.model() then entry.record else nil
 end
 
+-- Cette méthode permet de lire le regard d'un modèle vu par le serveur lorsqu'il juge ce qui le touche : 1 vers +X, -1 sinon.
+local function facingOf(model: Model): number
+	return if model:GetPivot().LookVector.X < 0 then -1 else 1
+end
+
+-- Cette méthode permet de donner la boîte dans laquelle un combattant peut être touché maintenant (`now`, ticks) lorsque le serveur
+-- le juge : dans la posture qu'il a lui-même acceptée, pas celle qu'annonce le client.
+local function hurtboxOf(combatant: Combatant, now: number): Types.Hurtbox
+	local model = combatant.model()
+	local posture = Downed.postureOf(downOf(combatant), now)
+	return Hitboxes.hurtbox(combatant.character.hurtboxes, posture, if model then facingOf(model) else 1)
+end
+
 -- Cette méthode permet de retenir et d'annoncer la situation au sol d'un combattant lorsqu'elle change (`record` nil : il n'est
 -- plus mis à terre). Les autres clients jouent le geste.
-local function setDown(combatant: Combatant, record: Downed.Record?, prone: boolean?)
+local function setDown(combatant: Combatant, record: Downed.Record?)
 	local model = combatant.model()
 	downQueues[combatant.id] = nil
 	if record then
@@ -328,7 +341,10 @@ local function setDown(combatant: Combatant, record: Downed.Record?, prone: bool
 		return
 	elseif record then
 		stamp += 1
-		model:SetAttribute(DownConfig.ATTRIBUTE, string.format("%d:%s:%d", stamp, record.kind, if prone then 1 else 0))
+		model:SetAttribute(
+			DownConfig.ATTRIBUTE,
+			string.format("%d:%s:%d", stamp, record.kind, if record.prone then 1 else 0)
+		)
 	elseif model:GetAttribute(DownConfig.ATTRIBUTE) then
 		model:SetAttribute(DownConfig.ATTRIBUTE, "")
 	end
@@ -895,10 +911,12 @@ end
 type StrikeEffect = { predictedBy: Player?, shape: Hitboxes.Shape?, quiet: boolean? }
 
 -- Cette méthode permet d'annoncer l'éclat d'un coup aux clients lorsque le serveur vient de l'appliquer : au point
--- touché, dans le sens de l'éjection (`vx`, `vy`), d'autant plus fort qu'elle est rapide.
+-- touché, dans le sens de l'éjection (`vx`, `vy`), d'autant plus fort qu'elle est rapide. `hurtbox` : la boîte de la cible quand
+-- le coup l'a touchée (l'éjection la relève aussitôt).
 local function announceStrike(
 	target: Combatant,
 	model: Model,
+	hurtbox: Types.Hurtbox,
 	side: number,
 	vx: number,
 	vy: number,
@@ -909,7 +927,7 @@ local function announceStrike(
 		return
 	end
 	local x, y = target.position()
-	local dx, dy = EffectEvents.contact(if effect then effect.shape else nil, x, y, target.character.hurtbox, side)
+	local dx, dy = EffectEvents.contact(if effect then effect.shape else nil, x, y, hurtbox, side)
 	local angle, strength = EffectEvents.strikeAim(vx, vy, side, blocked)
 	EffectsService.strike(if effect then effect.predictedBy else nil, model, dx, dy, angle, strength, blocked)
 end
@@ -928,8 +946,7 @@ local Outcomes = table.freeze({
 local function applyCounter(target: Combatant, model: Model, slot: string, hit: Types.Hit, attackerX: number): number
 	local def = target.character.moves[slot].counter :: Types.CounterDef
 	local x = target.position()
-	local current = if model:GetPivot().LookVector.X < 0 then -1 else 1
-	local facing = Counter.facing(x, attackerX, current)
+	local facing = Counter.facing(x, attackerX, facingOf(model))
 	local hitlag = Knockback.hitlag(hit.damage, CombatTuning.current())
 	local damage = Counter.returned(hit.damage, def)
 	counters[target.id] = nil
@@ -989,6 +1006,7 @@ local function applyStrike(
 	local wear = wearText(hit.damage, factor)
 	hit = Staleness.hit(hit, factor)
 	local grounded = isGrounded(target)
+	local hurtbox = hurtboxOf(target, nowTicks())
 
 	local counterSlot = if attacker ~= target then openCounter(target, nowTicks()) else nil
 	if counterSlot then
@@ -1004,7 +1022,7 @@ local function applyStrike(
 				wear
 			)
 		)
-		announceStrike(target, model, side, averted.vx, averted.vy, true, effect)
+		announceStrike(target, model, hurtbox, side, averted.vx, averted.vy, true, effect)
 		return Outcomes.Countered, applyCounter(target, model, counterSlot, hit, attackerX)
 	end
 
@@ -1045,7 +1063,7 @@ local function applyStrike(
 		-- Force de l'éclat : l'éjection qu'aurait donnée le coup sans le bouclier
 		local percent = Knockback.percentAfter(MatchService.percent(target.id), hit)
 		local averted = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning, grounded)
-		announceStrike(target, model, side, averted.vx, averted.vy, true, effect)
+		announceStrike(target, model, hurtbox, side, averted.vx, averted.vy, true, effect)
 		target.block(block)
 		return Outcomes.Blocked, block.hitlag
 	end
@@ -1090,7 +1108,7 @@ local function applyStrike(
 	ledgeGrabs[target.id] = nil
 	pruneThrown(target.id, nowTicks(), true)
 	counters[target.id] = nil
-	announceStrike(target, model, side, launch.vx, launch.vy, false, effect)
+	announceStrike(target, model, hurtbox, side, launch.vx, launch.vy, false, effect)
 	target.launch(launch, described)
 	return Outcomes.Hit, launch.hitlag
 end
@@ -1457,7 +1475,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		attackerY,
 		targetX,
 		targetY,
-		target.character.hurtbox,
+		hurtboxOf(target, nowTicks()),
 		attack.charge
 	)
 	if not ok then
@@ -1579,7 +1597,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 	for _, target in victims do
 		local model = modelInPlay(target)
 		local x, y = target.position()
-		local rect = Hitboxes.hurtRect(x, y, target.character.hurtbox)
+		local rect = Hitboxes.hurtRect(x, y, hurtboxOf(target, now))
 		if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
 			continue
 		elseif isIntangible(target, now) then
@@ -1602,7 +1620,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 	end
 	if explosion.hurtsOwner and attackerModel and not attackerModel:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
 		local x, y = attacker.position()
-		local rect = Hitboxes.hurtRect(x, y, attacker.character.hurtbox)
+		local rect = Hitboxes.hurtRect(x, y, hurtboxOf(attacker, now))
 		if not isIntangible(attacker, now) and Explosion.touches(point.x, point.y, explosion.radius, rect) then
 			applyStrike(
 				attacker,
@@ -1672,7 +1690,7 @@ function CombatService.serverExplosion(attacker: Combatant, slot: string, object
 	for _, target in combatants do
 		local model = modelInPlay(target)
 		local x, y = target.position()
-		local rect = Hitboxes.hurtRect(x, y, target.character.hurtbox)
+		local rect = Hitboxes.hurtRect(x, y, hurtboxOf(target, now))
 		local protected = not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or isIntangible(target, now)
 		if model and not protected and (target ~= attacker or explosion.hurtsOwner) then
 			if Explosion.touches(object.x, object.y, explosion.radius, rect) then
@@ -1703,7 +1721,7 @@ function CombatService.targetsFor(
 		local model = if otherId ~= id then modelInPlay(other) else nil
 		if model and not model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) and not isIntangible(other, now) then
 			local x, y = other.position()
-			table.insert(targets, { id = otherId, x = x, y = y, hurtbox = other.character.hurtbox, grabbable = false })
+			table.insert(targets, { id = otherId, x = x, y = y, hurtbox = hurtboxOf(other, now), grabbable = false })
 		end
 	end
 	return targets
@@ -1764,7 +1782,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 		attackerY,
 		targetX,
 		targetY,
-		target.character.hurtbox,
+		hurtboxOf(target, now),
 		tuning.grab.rangeScale
 	)
 	if not ok then
@@ -1846,7 +1864,7 @@ local function onPummel(attacker: Combatant)
 		MatchService.setPercent(target.id, percent)
 		local model = target.model()
 		if model then
-			announceStrike(target, model, hold.facing, 0, 0, false, nil)
+			announceStrike(target, model, hurtboxOf(target, now), hold.facing, 0, 0, false, nil)
 		end
 		probe(
 			string.format("petit coup de %s sur %s : %.1f %% -> %.1f %%", attacker.name, target.name, before, percent)
@@ -1934,7 +1952,7 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	ledgeGrabs[target.id] = nil
 	local model = target.model()
 	if model then
-		announceStrike(target, model, side, launch.vx, launch.vy, false, nil)
+		announceStrike(target, model, hurtboxOf(target, nowTicks()), side, launch.vx, launch.vy, false, nil)
 	end
 	target.launch(launch, label)
 end
@@ -2024,7 +2042,7 @@ end
 local function judgeDown(combatant: Combatant, stage: StageTypes.Stage, kind: unknown, prone: boolean): boolean
 	local now = nowTicks()
 	local x, y = combatant.position()
-	local verdict, following, reason = Downed.judge(downOf(combatant), kind, now, stage, x, y)
+	local verdict, following, reason = Downed.judge(downOf(combatant), kind, now, stage, x, y, prone)
 	if verdict == Downed.Verdicts.Waiting then
 		return false
 	elseif verdict == Downed.Verdicts.Refused then
@@ -2039,7 +2057,7 @@ local function judgeDown(combatant: Combatant, stage: StageTypes.Stage, kind: un
 	end
 	-- La suite de la file reste valable : seule une autre cause de changement la vide (setDown)
 	local queue = downQueues[combatant.id]
-	setDown(combatant, following, prone)
+	setDown(combatant, following)
 	downQueues[combatant.id] = queue
 	local late = if following then following.at - now else 0
 	probe(

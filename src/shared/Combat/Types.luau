@@ -283,9 +283,22 @@ export type Nudge = { x: number, y: number, age: number }
 -- Kit d'un personnage : un coup par emplacement
 export type MoveSet = { [string]: Move }
 
--- Boîte dans laquelle un combattant peut être touché : demi-largeur de part et d'autre de x, hauteur depuis les pieds
+-- Boîte dans laquelle un personnage peut être touché dans une posture : étendue (studs) devant ses pieds et derrière eux, selon
+-- son regard, et hauteur
+export type PostureBox = {
+	front: number,
+	back: number,
+	height: number,
+}
+
+-- Boîtes d'un personnage, par posture (Shared.Combat.Hitboxes.Postures)
+export type PostureBoxes = { [string]: PostureBox }
+
+-- Boîte dans laquelle un combattant peut être touché maintenant, posture et regard compris (Shared.Combat.Hitboxes.hurtbox) : bords
+-- gauche (négatif) et droit par rapport à x, hauteur depuis les pieds
 export type Hurtbox = {
-	halfWidth: number,
+	left: number,
+	right: number,
 	height: number,
 }
 

@@ -161,21 +161,34 @@ local function ledgeStatus(model: Model, now: number): (string?, boolean)
 end
 
 -- Situation au sol annoncée par le serveur sur le modèle d'un autre combattant (issue #103), et heure locale de sa réception
-local downSeen: { [Model]: { stamp: unknown, kind: string?, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+type DownSeen = { stamp: unknown, kind: string?, prone: boolean, at: number }
+local downSeen: { [Model]: DownSeen } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de lire la situation au sol annoncée d'un autre combattant lorsqu'on le vise : relevée à sa réception.
+local function announcedDown(model: Model, now: number): DownSeen
+	local value = model:GetAttribute(DownConfig.ATTRIBUTE)
+	local seen = downSeen[model]
+	if not seen or seen.stamp ~= value then
+		local kind, prone = Downed.parse(value)
+		-- Annoncé avant que ce client voie le modèle : commencé on ne sait quand, il n'est plus tenu pour intangible
+		seen = { stamp = value, kind = kind, prone = prone, at = if seen then now else -math.huge }
+		downSeen[model] = seen
+	end
+	return seen
+end
+
+-- Cette méthode permet de donner la boîte touchée d'un autre combattant, vue par ce client, lorsqu'on le vise, qu'on place l'éclat
+-- d'un coup ou qu'on la dessine : posture annoncée par le serveur, regard du corps affiché.
+function CombatController.seenHurtbox(model: Model): Types.Hurtbox
+	local seen = announcedDown(model, os.clock())
+	local facing = if model:GetPivot().LookVector.X < 0 then -1 else 1
+	return Hitboxes.hurtbox(CharacterRegistry.of(model).hurtboxes, Downed.posture(seen.kind, seen.prone), facing)
+end
 
 -- Cette méthode permet de lire si un autre combattant mis à terre est intangible, et s'il est allongé, vus par ce client, lorsqu'on
 -- cherche des cibles.
 local function downStatus(model: Model, now: number): (boolean, boolean)
-	local value = model:GetAttribute(DownConfig.ATTRIBUTE)
-	local seen = downSeen[model]
-	if not seen then
-		-- Annoncé avant que ce client voie le modèle : commencé on ne sait quand, il n'est plus tenu pour intangible
-		seen = { stamp = value, kind = (Downed.parse(value)), at = -math.huge }
-		downSeen[model] = seen
-	elseif seen.stamp ~= value then
-		seen = { stamp = value, kind = (Downed.parse(value)), at = now }
-		downSeen[model] = seen
-	end
+	local seen = announcedDown(model, now)
 	local ticks = (now - seen.at) * MovementConfig.TICK_RATE
 	local _, intangible = Downed.timing(seen.kind)
 	return ticks < intangible, seen.kind == DownConfig.Kinds.Crash and ticks >= DownConfig.CRASH_TICKS
@@ -276,7 +289,7 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 				id = model,
 				x = x,
 				y = y,
-				hurtbox = CharacterRegistry.of(model).hurtbox,
+				hurtbox = CombatController.seenHurtbox(model),
 				grabbable = not (typeof(grab) == "string" and grab ~= "")
 					and ledgeKind ~= LedgeConfig.Kinds.Hang
 					and not lying,
@@ -648,7 +661,10 @@ function CombatController.start(stage: StageTypes.Stage)
 					table.remove(projectileSlots, index)
 					if Projectile.explodes(p) then
 						local candidates: { Explosion.Candidate } = {
-							{ id = model, rect = Hitboxes.hurtRect(state.body.x, state.body.y, character.hurtbox) },
+							{
+								id = model,
+								rect = Hitboxes.hurtRect(state.body.x, state.body.y, Fighter.hurtbox(state, character)),
+							},
 						}
 						for _, target in targets do
 							table.insert(

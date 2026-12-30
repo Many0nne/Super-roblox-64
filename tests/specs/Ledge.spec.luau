@@ -6,6 +6,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local CombatPresets = loader:require("src/shared/CombatPresets")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -268,7 +269,8 @@ return function(T, Loader)
 				T.expectEqual(state.moveId, Moves.Slots.LedgeAttack)
 				T.expectEqual(state.body.facing, -1, "tourné vers le stage")
 				local hits = {}
-				local victim = { id = "cible", x = state.body.x - 2.5, y = 0, hurtbox = NOVICE.hurtbox }
+				local victim =
+					{ id = "cible", x = state.body.x - 2.5, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
 				state = run(state, NEUTRAL, 1)
 				T.expectEqual(state.name, States.Attack)
 				run(state, NEUTRAL, 10, function(after)
