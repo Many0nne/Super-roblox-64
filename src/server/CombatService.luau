@@ -1479,10 +1479,10 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local move = kitOf(attacker, attack)[attack.moveId]
 	-- Le corps de la cible qu'il fait tourner frappe les autres, pas elle
 	local hold = holds[attacker.id]
-	local thrown = attack.thrown
+	local departed = attack.thrown
 	local swinging = if hold
 		then hold.throwSlot == attack.moveId and hold.targetId ~= target.id
-		else thrown ~= nil and nowTicks() <= thrown.till and thrown.targetId ~= target.id
+		else departed ~= nil and nowTicks() <= departed.till and departed.targetId ~= target.id
 	-- Une projection ne frappe que pendant la prise, au retard du réseau près ; tout autre coup, que hors d'une prise
 	local holding = not swinging and (hold ~= nil or Moves.THROWS[attack.moveId] == true)
 	if holding or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
