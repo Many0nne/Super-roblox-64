@@ -104,7 +104,7 @@ return function(T, Loader)
 						end,
 					},
 					GetAttribute = function(_, name: string)
-						return holder[name]
+						return if name == "RootHeight" then holder[name] or 3 else holder[name]
 					end,
 					GetDescendants = function()
 						return { holding.bone }
@@ -593,6 +593,61 @@ return function(T, Loader)
 					local moved = (s.pelvis().Position - before.Position).Magnitude
 					T.expect(moved < 0.3, string.format("image %d : sortie de ses mains de %.2f", tick, moved))
 				end
+			end
+		)
+
+		T.it(
+			"dessine la cible dans les mains du lanceur, même vue encore là où elle a été attrapée (issue #133)",
+			function()
+				-- Cette méthode permet de jouer une projection arrière vue par un tiers lorsque la cible est affichée `late` studs trop loin.
+				-- Rend l'avance de son bassin dans le monde à chaque image.
+				local function watch(late: number, turned: boolean): { Vector3 }
+					local s = scene(nil, nil, { CombatMove = "1:ThrowBack" })
+					s.place(0)
+					s.face(-1)
+					s.attributes.CombatGrab = "1:Held"
+					s.advance(1)
+					s.shift(late, 0)
+					if turned then
+						-- Son modèle montre encore le regard d'avant la saisie
+						s.turnHolder(-1)
+					end
+					local seen = {}
+					for tick = 2, 45 do
+						s.advance(1)
+						local at = s.pelvis().Position
+						seen[tick] = Vector3.new(late + at.Z, at.Y, 0)
+					end
+					return seen
+				end
+				local wanted = watch(0, false)
+				for name, seen in { ["en retard"] = watch(2, false), ["lanceur vu de dos"] = watch(2, true) } do
+					for tick, at in seen do
+						local gap = (at - wanted[tick]).Magnitude
+						T.expect(
+							gap < 0.05,
+							string.format("%s, image %d : %.2f studs hors de ses mains", name, tick, gap)
+						)
+					end
+				end
+			end
+		)
+
+		T.it(
+			"ne ramène pas dans les mains du lanceur une cible qui s'envole avant l'annonce de sa fin de prise",
+			function()
+				local s = scene(nil, nil, { CombatMove = "1:ThrowBack" })
+				s.place(0)
+				s.face(-1)
+				s.attributes.CombatGrab = "1:Held"
+				s.advance(45)
+				-- Le dernier pas compte : le bassin suit sa racine au lieu de rester entre les mains
+				s.drift(-0.8, 0.4, 3)
+				local before = s.pelvis().Position
+				s.drift(-0.8, 0.4, 1)
+				local moved = Vector3.new(-0.8, 0.4, 0)
+					+ Vector3.new(s.pelvis().Position.Z - before.Z, s.pelvis().Position.Y - before.Y, 0)
+				T.expect(moved.Magnitude > 0.2, "elle suit son éjection : " .. moved.Magnitude)
 			end
 		)
 

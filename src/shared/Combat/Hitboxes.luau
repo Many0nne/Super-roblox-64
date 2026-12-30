@@ -39,8 +39,8 @@ function Hitboxes.place(hitbox: Types.Hitbox, x: number, y: number, facing: numb
 	}
 end
 
--- Cette méthode permet de donner la boîte dans laquelle un combattant peut être touché lorsque sa posture et son regard (1 ou -1)
--- sont connus : la seule règle, pour celui qui vise, le serveur, les objets et l'affichage. Décalée, elle s'inverse avec le regard.
+-- Cette méthode permet de donner la boîte d'une posture lorsque son regard (1 ou -1) est connu. Décalée, elle s'inverse avec le
+-- regard. Pour viser ou juger un combattant, passer par Shared.Combat.Hurtbox : pendant un coup, sa boîte suit son corps.
 function Hitboxes.hurtbox(boxes: Types.PostureBoxes, posture: string?, facing: number?): Types.Hurtbox
 	local box = boxes[posture or Hitboxes.Postures.Standing] or boxes[Hitboxes.Postures.Standing]
 	if (facing or 1) < 0 then
@@ -49,15 +49,28 @@ function Hitboxes.hurtbox(boxes: Types.PostureBoxes, posture: string?, facing: n
 	return { left = -box.back, right = box.front, height = box.height }
 end
 
--- Cette méthode permet de donner le rectangle dans lequel un combattant peut être touché lorsque la position de
--- ses pieds et sa boîte sont connues.
+-- Cette méthode permet de donner le rectangle du corps d'un combattant lorsque la position de ses pieds et sa boîte sont connues :
+-- tout ce qui se saisit, et ce qui se touche hors d'un coup.
 function Hitboxes.hurtRect(x: number, y: number, hurtbox: Types.Hurtbox): StageTypes.Rect
 	return {
 		left = x + hurtbox.left,
 		right = x + hurtbox.right,
-		bottom = y,
+		bottom = y + (hurtbox.bottom or 0),
 		top = y + hurtbox.height,
 	}
+end
+
+-- Cette méthode permet de donner tous les rectangles où un combattant peut être frappé lorsqu'un coup, un objet ou une explosion le
+-- vise : son corps d'abord, puis les membres qu'il lance.
+function Hitboxes.hurtRects(x: number, y: number, hurtbox: Types.Hurtbox): { StageTypes.Rect }
+	local rects = { Hitboxes.hurtRect(x, y, hurtbox) }
+	for _, limb in hurtbox.limbs or {} :: { StageTypes.Rect } do
+		table.insert(
+			rects,
+			{ left = x + limb.left, right = x + limb.right, bottom = y + limb.bottom, top = y + limb.top }
+		)
+	end
+	return rects
 end
 
 -- Cette méthode permet de savoir si une zone placée recouvre un rectangle lorsqu'on cherche si un coup touche :
@@ -73,6 +86,17 @@ function Hitboxes.overlaps(shape: Shape, rect: StageTypes.Rect): boolean
 		and shape.x - shape.halfWidth <= rect.right
 		and shape.y + shape.halfHeight >= rect.bottom
 		and shape.y - shape.halfHeight <= rect.top
+end
+
+-- Cette méthode permet de donner le premier rectangle qu'une zone recouvre lorsqu'on cherche si elle touche un combattant, et où ;
+-- nil si elle les manque tous.
+function Hitboxes.struck(shape: Shape, rects: { StageTypes.Rect }): StageTypes.Rect?
+	for _, rect in rects do
+		if Hitboxes.overlaps(shape, rect) then
+			return rect
+		end
+	end
+	return nil
 end
 
 -- Cette méthode permet de donner le rectangle qui contient une zone placée lorsqu'on la compare à une autre.

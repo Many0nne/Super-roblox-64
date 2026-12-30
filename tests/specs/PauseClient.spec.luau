@@ -30,6 +30,8 @@ return function(T, Loader)
 		}
 		-- Regard de la cible, et ce que le serveur annonce d'elle au sol
 		local facing, down = 1, nil
+		-- Heure du client, et autres annonces du serveur sur la cible
+		local now, announced = 100, {}
 		local target = {
 			Name = "Cible",
 			GetPivot = function()
@@ -58,7 +60,7 @@ return function(T, Loader)
 			script = { Parent = { MovementController = "src/client/MovementController" } },
 			os = {
 				clock = function()
-					return 100
+					return now
 				end,
 			},
 		})
@@ -80,12 +82,13 @@ return function(T, Loader)
 		local rootHeight = loader:require("src/shared/MovementConfig").ROOT_HEIGHT_ATTRIBUTE
 		local downAttribute = loader:require("src/shared/DownConfig").ATTRIBUTE
 		target.GetAttribute = function(_, name: string)
-			return if name == rootHeight then 0 elseif name == downAttribute then down else nil
+			return if name == rootHeight then 0 elseif name == downAttribute then down else announced[name]
 		end
 		local Fighter = loader:require("src/shared/Combat/Fighter")
 		local novice = loader:require("src/shared/Characters").Novice
 		local stage = loader:require("src/shared/Stages").Main
-		loader:require("src/client/CombatController").start(stage)
+		local controller = loader:require("src/client/CombatController")
+		controller.start(stage)
 
 		local self = { state = Fighter.newState(0, y, 1, novice, stage), kit = novice.moves }
 		-- Cette méthode permet de faire passer un tick, avec un appui sur attaque et d'autres touches s'ils sont demandés.
@@ -126,6 +129,17 @@ return function(T, Loader)
 		function self.lay(value: string?, side: number)
 			down, facing = value, side
 		end
+		-- Cette méthode permet de faire passer `ticks` ticks (fractions comprises) à l'horloge du client.
+		function self.wait(ticks: number)
+			now += ticks / 60
+		end
+		-- Cette méthode permet d'annoncer quelque chose sur la cible, puis de lire sa boîte telle que ce client la voit.
+		function self.announce(name: string, value: any)
+			announced[name] = value
+		end
+		function self.seen()
+			return controller.seenHurtbox(target)
+		end
 		-- Cette méthode permet de donner les coups portés annoncés, dans l'ordre.
 		function self.hits()
 			local list = {}
@@ -157,6 +171,27 @@ return function(T, Loader)
 	end
 
 	T.describe("Boîte touchée : client qui vise", function()
+		T.it("suit un smash relâché après une charge qui n'est pas un nombre entier de ticks", function()
+			for _, id in { "Chud", "Novice" } do
+				for _, slot in { "SmashForward", "SmashUp", "SmashDown" } do
+					local c = client(0)
+					c.announce("CharacterId", id)
+					c.announce("CombatMove", "1:" .. slot .. ":Charge")
+					c.seen()
+					c.wait(7.4)
+					c.seen()
+					c.announce("CombatMove", "2:" .. slot)
+					local rest, moved = c.seen(), false
+					for _ = 1, 90 do
+						c.wait(0.7)
+						local box = c.seen()
+						moved = moved or math.abs(box.left - rest.left) > 0.2
+					end
+					T.expect(moved, id .. " " .. slot .. " : sa boîte suit son geste")
+				end
+			end
+		end)
+
 		T.it("vise la posture annoncée par le serveur, selon le regard affiché", function()
 			-- Coup, distance des pieds, annonce, regard de la cible, touche
 			local cases = {
@@ -254,6 +289,40 @@ return function(T, Loader)
 			T.expectEqual(c.state.hitlag, 4, "la réponse du premier Direct est ignorée")
 			c.answer(c.hits()[2], 4)
 			T.expectEqual(c.rest(), 3, "celle du second s'applique")
+		end)
+	end)
+
+	T.describe("Croisement jugé après coup : client de la cible", function()
+		-- Cette méthode permet de recevoir un coup, puis sa reprise `late` ticks plus tard ; rend le client.
+		local function undone(late: number)
+			local c = client(0)
+			for _ = 1, 3 do
+				c.step()
+			end
+			c.x = c.state.body.x
+			c.receive("launch", 80, 45, -1, 5)
+			for _ = 1, late do
+				c.step()
+			end
+			c.receive("rebound", nil, 5, 8, 10, "GroundNeutral", 1)
+			c.step()
+			return c
+		end
+
+		T.it("remplace l'éjection par le recul, reçue avant, dans la même image, ou déjà partie", function()
+			for late = 0, 10 do
+				local c = undone(late)
+				T.expectEqual(c.state.name, "Rebound", late .. " ticks après")
+				T.expectEqual(c.state.pending, nil)
+				T.expectEqual(c.state.downKind, nil)
+				T.expectNear(c.state.body.y, 0, 1e-6, late .. " ticks : au sol")
+				T.expectNear(c.state.body.x, c.x, 0.05, late .. " ticks : où il a été touché")
+				T.expectEqual(c.state.body.facing, 1)
+			end
+		end)
+
+		T.it("laisse voler celui qui est parti depuis longtemps", function()
+			T.expect(undone(16).state.name ~= "Rebound")
 		end)
 	end)
 end

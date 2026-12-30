@@ -15,6 +15,7 @@ local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
 local GroundActions = require(ReplicatedStorage.Shared.Combat.GroundActions)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
+local Hurtbox = require(ReplicatedStorage.Shared.Combat.Hurtbox)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local Movement = require(ReplicatedStorage.Shared.Movement)
@@ -183,9 +184,11 @@ export type State = {
 	downDirection: number,
 	downBuffer: number,
 	downIntangible: number,
+	-- Dernier coup reçu (issue #135) : le corps juste avant, et l'étourdissement donné, pour le reprendre s'il en croisait un autre
+	struckFrom: { body: Movement.State, hitstun: number }?,
 }
 
--- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte (Hitboxes.hurtbox). `grabbable` faux : une
+-- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte (Shared.Combat.Hurtbox). `grabbable` faux : une
 -- saisie ne la prend pas (déjà tenue, ou elle tient quelqu'un) ; absent, elle peut être saisie.
 export type Target = {
 	id: any,
@@ -1835,6 +1838,7 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 	end
 	-- La direction se décide ici, à l'impact : le serveur voit la cible en retard, elle seule sait si elle est au sol
 	s.settled = false
+	s.struckFrom = { body = state.body, hitstun = launch.hitstun }
 	local pending: Types.Launch = table.clone(launch)
 	pending.vx, pending.vy = Ejection.aim(launch.impulse, s.body.grounded)
 	if launch.hitlag > 0 then
@@ -1991,11 +1995,11 @@ function Fighter.detectHits(state: State, character: Character, targets: { Targe
 	end
 	for _, target in targets do
 		local struck = state.struck[target.id]
-		local rect = Hitboxes.hurtRect(target.x, target.y, target.hurtbox)
+		local rects = Hitboxes.hurtRects(target.x, target.y, target.hurtbox)
 		for _, entry in shapes do
 			local hitbox = move.hitboxes[entry.index]
 			local group = Moves.groupOf(hitbox)
-			if not (struck and struck[group]) and Hitboxes.overlaps(entry.shape, rect) then
+			if not (struck and struck[group]) and Hitboxes.struck(entry.shape, rects) then
 				local hit = Moves.hitOf(move, hitbox)
 				table.insert(strikes, {
 					id = target.id,
@@ -2073,8 +2077,27 @@ function Fighter.freeze(state: State, hitlag: number): State
 end
 
 -- Cette méthode permet de faire reculer un combattant lorsque le serveur juge son attaque annulée (issue #97) : pause, puis
--- glisse. Sans recul demandé, pause seule et le coup continue sans toucher `opponent`. Sans effet s'il est éjecté ou pris.
+-- glisse. Sans recul demandé, pause seule et le coup continue sans toucher `opponent`. Sans effet s'il est éjecté ou pris, sauf pour
+-- reprendre le coup reçu de cette attaque (`undo`, issue #135) tant qu'il en est figé, ou parti depuis CLASH.undoFlightTicks au plus :
+-- il revient alors où il a été touché.
 function Fighter.applyRebound(state: State, character: Character, opponent: any, rebound: Types.Rebound): State
+	local from = state.struckFrom
+	local flown = if state.pending
+		then 0
+		elseif from and state.hitstun > 0 then from.hitstun - state.hitstun
+		else math.huge
+	if rebound.undo and flown <= CombatConfig.CLASH.undoFlightTicks then
+		state = table.clone(state)
+		if not state.pending and from then
+			state.body = from.body
+		end
+		state.pending = nil
+		state.hitstun = 0
+		state.hitlag = 0
+		state.downKind = nil
+		-- Une attaque qui en croise une autre ne retourne personne, un coup reçu si
+		state.body = Movement.face(state.body, rebound.undo)
+	end
 	local busy = state.pending ~= nil or state.hitstun > 0 or state.shieldStun > 0 or state.shieldBreak > 0
 	if busy or state.held or state.holding ~= nil or state.ledgePlatform ~= nil then
 		return state
@@ -2236,9 +2259,23 @@ function Fighter.isIntangible(state: State, character: Character, tuning: Types.
 end
 
 -- Cette méthode permet de donner la boîte dans laquelle un combattant simulé ici peut être touché lorsqu'on le vise ou qu'on la
--- dessine : celle de sa posture, tournée selon son regard.
+-- dessine : celle de sa posture, tournée selon son regard, ou de son corps pendant un coup.
 function Fighter.hurtbox(state: State, character: Character): Types.Hurtbox
-	return Hitboxes.hurtbox(character.hurtboxes, Downed.posture(state.downKind, state.prone), state.body.facing)
+	local move = Fighter.currentMove(state, character)
+	local moment = if move
+		then {
+			move = move,
+			tick = state.moveTick,
+			charge = state.charge,
+			charging = state.charging,
+			riposting = state.riposte ~= nil,
+			look = if Hurtbox.hasTurned(move, state.moveTick - state.charge)
+				then -state.body.facing
+				else state.body.facing,
+			flags = { air = not state.body.grounded, prone = state.prone },
+		}
+		else nil
+	return Hurtbox.of(character, Downed.posture(state.downKind, state.prone), state.body.facing, moment)
 end
 
 -- Cette méthode permet de savoir si le petit coup du maintien porte à ce tick lorsque le client suit sa simulation

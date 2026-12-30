@@ -3,11 +3,16 @@
 -- jeu ».
 
 -- Pièce : un maillage publié. `owner` : la pièce du modèle dont elle vient (elle bouge avec) ; `center` : son centre dans le
--- repère du personnage au repos ; `tint` : elle prend la couleur du joueur ; `free` : sans corps (bombe, explosion, titre)
+-- repère du personnage au repos, `half` : sa demi-étendue ; `tint` : elle prend la couleur du joueur ; `free` : sans corps (bombe,
+-- explosion, titre). `body` : partie du corps qu'elle montre (CORE : tronc ou tête ; sinon un membre, « LeftArm »...), `tip` : le bout de
+-- ce membre ; un accessoire n'en a pas
 export type Piece = {
 	name: string,
 	owner: string,
 	center: { number },
+	half: { number },
+	body: string?,
+	tip: boolean?,
 	tint: string?,
 	free: boolean?,
 }
@@ -50,4 +55,4 @@ export type Set = {
 	meshes: { [string]: Mesh },
 }
 
-return {}
+return { CORE = "Core" }

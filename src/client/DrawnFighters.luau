@@ -286,14 +286,14 @@ end
 -- Cette méthode permet de placer un combattant dessiné qu'un corps articulé projette lorsqu'une image est rendue : son dessin suit la place et
 -- l'inclinaison que le geste de son teneur donne à sa cible (Client.PoseController), à plat dans le plan. Nil hors d'une projection.
 local function carriedFeet(model: Model, x: number, y: number, z: number, facing: number): CFrame?
-	local forward, height, axisForward, axisUp = PoseController.thrownBody(model)
+	local forward, height, axisForward, axisUp, apart = PoseController.thrownBody(model)
 	if not forward then
 		return nil
 	end
 	-- Tourné vers son teneur, qui est à la distance du maintien devant lui
 	local side = if forward > DrawnConfig.HOOK_BEYOND then -facing else facing
 	local turn = math.atan2(-axisForward * facing, axisUp)
-	local hips = CFrame.new(x + facing * forward, y + height, z) * CFrame.Angles(0, 0, turn)
+	local hips = CFrame.new(x + apart.X + facing * forward, y + apart.Y + height, z) * CFrame.Angles(0, 0, turn)
 	return hips * CFrame.new(0, -DrawnConfig.HOOK_HIP_HEIGHT, 0) * CFrame.lookAt(Vector3.zero, Vector3.new(side, 0, 0))
 end
 

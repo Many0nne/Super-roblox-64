@@ -1,6 +1,7 @@
 -- Mesure où chaque coup touche une cible selon sa posture (issue #109) : écarts entre les pieds de l'attaquant à l'appui et ceux de
 -- la cible, immobile, debout, couchée sur le ventre ou sur le dos, dans les deux sens. Négatif : dans le dos de l'attaquant.
 -- Usage : lune run tools/measure-reach.luau [Novice|Chud] [boite=<demi-largeur>x<hauteur>]
+-- Puis jusqu'où trois coups touchent un adversaire de face pendant qu'il frappe (issue #133) : il s'expose.
 -- `boite` impose la même boîte à toutes les postures, pour comparer (avant l'issue #109 : boite=0.9x5.2).
 local process = require("@lune/process")
 
@@ -11,6 +12,7 @@ local Characters = loader:require("src/shared/Characters")
 local Defense = loader:require("src/shared/Combat/Defense")
 local Fighter = loader:require("src/shared/Combat/Fighter")
 local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
+local Hurtbox = loader:require("src/shared/Combat/Hurtbox")
 local Moves = loader:require("src/shared/Combat/Moves")
 local Projectile = loader:require("src/shared/Combat/Projectile")
 
@@ -161,5 +163,50 @@ for _, slot in Moves.filledSlots(character.moves) do
 			end
 			return false
 		end)
+	end
+end
+
+-- Cette méthode permet de donner jusqu'où un coup touche un adversaire de face lorsqu'il est au repos (`slot` nil) ou pendant la fenêtre
+-- active du sien : écart entre leurs pieds à cet instant.
+local function farthest(shapes: { any }, slot: string?): number
+	local far = -math.huge
+	local move = if slot then character.moves[slot] else nil
+	for tick = 1, if move then Moves.duration(move) else 1 do
+		if move and #Moves.activeHitboxes(move, tick) == 0 then
+			continue
+		end
+		local moment = if move
+			then { move = move, tick = tick, charge = 0, charging = false, riposting = false, flags = {} }
+			else nil
+		local box = Hurtbox.of(character, nil, -1, moment)
+		for index = 0, math.ceil(SPAN / STEP) do
+			local x = index * STEP
+			for _, shape in shapes do
+				if x > far and Hitboxes.struck(shape, Hitboxes.hurtRects(x, 0, box)) then
+					far = x
+				end
+			end
+		end
+	end
+	return far
+end
+
+if not forced then
+	print("")
+	print("Jusqu'où chaque coup touche un adversaire de face, au repos puis pendant qu'il frappe")
+	local slots = { "GroundNeutral", "TiltForward", "TiltUp", "TiltDown", "DashAttack" }
+	local head = { "| Coup | au repos" }
+	for _, slot in slots do
+		table.insert(head, character.moves[slot].label)
+	end
+	print(table.concat(head, " | ") .. " |")
+	print("|---|---|---|---|---|---|---|")
+	for _, own in { "GroundNeutral", "TiltForward", "TiltDown" } do
+		local shapes = shapesOf(own, character.moves[own])
+		local cells = { "| " .. character.moves[own].label, string.format("%.1f", farthest(shapes)) }
+		for _, slot in slots do
+			table.insert(cells, string.format("%.1f", farthest(shapes, slot)))
+		end
+		print((string.gsub(table.concat(cells, " | "), "%.", ",")) .. " |")
 	end
 end

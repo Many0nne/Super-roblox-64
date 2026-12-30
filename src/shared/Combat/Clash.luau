@@ -82,6 +82,54 @@ function Clash.meet(first: { Zone }, second: { Zone }): Meeting?
 	return nil
 end
 
+-- Cette méthode permet de trouver où deux attaques se croisent lorsque leurs auteurs, au sol, sont placés : l'une frappe vraiment,
+-- l'autre à CLASH.windowTolerance près. Rien n'est donc jugé tant qu'aucune des deux ne frappe ; nil si elles ne se croisent pas.
+function Clash.between(first: Swing, firstId: any, second: Swing, secondId: any): Meeting?
+	if not Clash.isGrounded(first.move) or not Clash.isGrounded(second.move) then
+		return nil
+	end
+	local margin, tolerance = CombatConfig.CLASH.rangeTolerance, CombatConfig.CLASH.windowTolerance
+	return Clash.meet(Clash.zones(first, secondId, margin), Clash.zones(second, firstId, 0, tolerance))
+		or Clash.meet(Clash.zones(first, secondId, margin, tolerance), Clash.zones(second, firstId))
+end
+
+-- Cette méthode permet de placer un attaquant au contact de sa cible (`rects`) lorsque son coup porté est plausible : la zone
+-- annoncée y touchait, quel que soit le retard avec lequel le serveur voit son corps. `seen` : autres boîtes qu'il a pu voir d'elle ; s'il
+-- en touchait une, il était bien là. Rend l'attaque, avancée ou reculée d'autant.
+function Clash.touching(
+	swing: Swing,
+	hitboxIndex: number,
+	rects: { StageTypes.Rect },
+	seen: { StageTypes.Rect }?
+): Swing
+	local hitbox = swing.move.hitboxes[hitboxIndex]
+	local shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing)
+	if Hitboxes.struck(shape, rects) or Hitboxes.struck(shape, seen or {}) then
+		return swing
+	end
+	local bounds = Hitboxes.bounds(shape)
+	local shift = math.huge
+	for _, rect in rects do
+		local gap = if bounds.right < rect.left
+			then rect.left - bounds.right
+			elseif bounds.left > rect.right then rect.right - bounds.left
+			else 0
+		if math.abs(gap) < math.abs(shift) then
+			shift = gap
+		end
+	end
+	local moved = table.clone(swing)
+	moved.x += shift
+	return moved
+end
+
+-- Cette méthode permet de donner le tick où en était une attaque quand elle a encaissé un coup, lorsque son départ arrive `delay` ticks
+-- après lui (issue #135). `ping`, `otherPing` : allers-retours (ticks) de son auteur et de celui qui l'a frappé ; le retard propre au
+-- plus lent des deux ne compte pas, CLASH.lateCredit ticks au plus.
+function Clash.lateTick(delay: number, ping: number, otherPing: number): number
+	return 1 - delay + math.clamp((ping - otherPing) / 2, 0, CombatConfig.CLASH.lateCredit)
+end
+
 -- Cette méthode permet de trouver où une attaque croise un objet lancé (`rect` : sa boîte) lorsqu'il passe dans une de ses
 -- zones ; `damage` : dégâts de l'objet, rendus en second.
 function Clash.meetObject(zones: { Zone }, rect: StageTypes.Rect, damage: number): Meeting?
