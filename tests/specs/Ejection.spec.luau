@@ -230,8 +230,7 @@ return function(T, Loader)
 				for _, facing in { 1, -1 } do
 					for _, side in { 1, -1 } do
 						local launch = Knockback.launch(hit, 50, 100, facing, side, TUNING)
-						local behind = slot == "AirBack" or slot == "ThrowBack"
-						local expected = if hit.away then side elseif behind then -facing else facing
+						local expected = if slot == "ThrowBack" then -facing else side
 						T.expectEqual(math.sign(launch.vx), expected, slot)
 						T.expectEqual(math.sign(launch.vy), if slot == "AirDown" then -1 else 1, slot)
 					end

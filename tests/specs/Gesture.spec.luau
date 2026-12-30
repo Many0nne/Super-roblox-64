@@ -234,7 +234,7 @@ return function(T, Loader)
 			end
 			if all.Shield then
 				T.it(id .. " : le corps tient dans la bulle pleine", function()
-					local center = Vector3.new(0, character.hurtbox.height * ShieldConfig.BUBBLE_CENTER, 0)
+					local center = Vector3.new(0, character.movement.bodyHeight * ShieldConfig.BUBBLE_CENTER, 0)
 					for _, name in { "Shield", "ShieldStun" } do
 						for tick = 1, all[name].keys[#all[name].keys].at do
 							for index, frame in placed(all[name], tick) do

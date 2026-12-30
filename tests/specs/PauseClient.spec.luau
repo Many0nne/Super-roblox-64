@@ -28,8 +28,13 @@ return function(T, Loader)
 				return true
 			end,
 		}
+		-- Regard de la cible, et ce que le serveur annonce d'elle au sol
+		local facing, down = 1, nil
 		local target = {
 			Name = "Cible",
+			GetPivot = function()
+				return { LookVector = { X = facing } }
+			end,
 			FindFirstChild = function(_, name: string)
 				return if name == "HumanoidRootPart" then root else nil
 			end,
@@ -73,8 +78,9 @@ return function(T, Loader)
 			end,
 		}
 		local rootHeight = loader:require("src/shared/MovementConfig").ROOT_HEIGHT_ATTRIBUTE
+		local downAttribute = loader:require("src/shared/DownConfig").ATTRIBUTE
 		target.GetAttribute = function(_, name: string)
-			return if name == rootHeight then 0 else nil
+			return if name == rootHeight then 0 elseif name == downAttribute then down else nil
 		end
 		local Fighter = loader:require("src/shared/Combat/Fighter")
 		local novice = loader:require("src/shared/Characters").Novice
@@ -113,8 +119,12 @@ return function(T, Loader)
 			return ticks
 		end
 		-- Cette méthode permet de mettre la cible à portée de l'attaquant, ou de l'en éloigner.
-		function self.place(near: boolean)
-			root.Position = Vector3.new(if near then 2.5 else 500, self.state.body.y, 0)
+		function self.place(near: boolean, at: number?)
+			root.Position = Vector3.new(if near then at or 2.5 else 500, self.state.body.y, 0)
+		end
+		-- Cette méthode permet de montrer la cible à terre (`value` : annonce du serveur), tournée vers `side`.
+		function self.lay(value: string?, side: number)
+			down, facing = value, side
 		end
 		-- Cette méthode permet de donner les coups portés annoncés, dans l'ordre.
 		function self.hits()
@@ -145,6 +155,33 @@ return function(T, Loader)
 			c.step()
 		end
 	end
+
+	T.describe("Boîte touchée : client qui vise", function()
+		T.it("vise la posture annoncée par le serveur, selon le regard affiché", function()
+			-- Coup, distance des pieds, annonce, regard de la cible, touche
+			local cases = {
+				{ "up", 2.5, nil, 1, true },
+				{ "up", 2.5, "1:Tumble:1", 1, true },
+				{ "up", 2.5, "1:Crash:1", 1, false },
+				{ "up", 2.5, "1:Crash:0", -1, false },
+				{ "down", 6.8, nil, -1, false },
+				{ "down", 6.8, "1:Crash:1", -1, true },
+				{ "down", 6.8, "1:Crash:1", 1, false },
+				{ "down", 6.8, "1:Crash:0", 1, true },
+				{ "down", 6.8, "1:Crash:0", -1, false },
+			}
+			for index, case in cases do
+				local c = client(0)
+				c.lay(case[3], case[4])
+				c.place(true, case[2])
+				c.step(true, { [case[1]] = true })
+				for _ = 1, 30 do
+					c.step()
+				end
+				T.expectEqual(#c.hits() > 0, case[5], "cas " .. index)
+			end
+		end)
+	end)
 
 	T.describe("Pause à l'impact : client", function()
 		T.it("fige le teneur au petit coup du maintien, pas à une projection", function()

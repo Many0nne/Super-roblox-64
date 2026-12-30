@@ -25,7 +25,7 @@ local ShieldConfig = {
 		dropLag = 8,
 	},
 
-	-- Rendu provisoire : bulle centrée sur le corps (part de la hauteur de la boîte touchée), rayon de la réserve
+	-- Rendu provisoire : bulle centrée sur le corps (part de sa hauteur, `bodyHeight`), rayon de la réserve
 	-- vide à la réserve pleine (studs), transparence, couleurs de la réserve pleine et vide
 	BUBBLE_CENTER = 0.5,
 	BUBBLE_MIN_RADIUS = 1.3,
@@ -37,7 +37,7 @@ local ShieldConfig = {
 	BUBBLE_HIT_TRANSPARENCY = 0.3,
 	BUBBLE_FULL_COLOR = Color3.fromRGB(90, 170, 255),
 	BUBBLE_EMPTY_COLOR = Color3.fromRGB(255, 70, 70),
-	-- Repère d'étourdissement après une casse : boule au-dessus de la tête (studs au-dessus de la boîte touchée)
+	-- Repère d'étourdissement après une casse : boule au-dessus de la tête (studs au-dessus du corps)
 	BREAK_MARK_HEIGHT = 1.2,
 	BREAK_MARK_SIZE = 0.8,
 	BREAK_MARK_COLOR = Color3.fromRGB(255, 220, 60),

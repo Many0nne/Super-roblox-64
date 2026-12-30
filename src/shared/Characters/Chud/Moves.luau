@@ -193,7 +193,7 @@ local Moves: Types.MoveSet = {
 		startup = 8,
 		active = 8,
 		recovery = 28,
-		hit = { damage = 16, push = { angle = 361, growth = 100, base = 20 }, away = true },
+		hit = { damage = 16, push = { angle = 361, growth = 100, base = 20 } },
 		hitboxes = {
 			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
 			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
@@ -226,7 +226,7 @@ local Moves: Types.MoveSet = {
 		recovery = 12,
 		landingLag = 14,
 		landingWindow = { from = 4, to = 15 },
-		hit = { damage = 9, push = { angle = 361, growth = 100, base = 15 }, away = true },
+		hit = { damage = 9, push = { angle = 361, growth = 100, base = 15 } },
 		hitboxes = {
 			{ shape = "circle", x = 0, y = 1.9, radius = 2.5 },
 		},
@@ -270,7 +270,7 @@ local Moves: Types.MoveSet = {
 		recovery = 17,
 		landingLag = 15,
 		landingWindow = { from = 7, to = 9 },
-		hit = { damage = 14, push = { angle = 361, growth = 100, base = 10, back = true } },
+		hit = { damage = 14, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = {
 			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
 		},
@@ -354,7 +354,7 @@ local Moves: Types.MoveSet = {
 			contact = true,
 			explosion = {
 				radius = 3.5,
-				hit = { damage = 9, push = { angle = 50, growth = 125, base = 10 }, away = true },
+				hit = { damage = 9, push = { angle = 50, growth = 125, base = 10 } },
 				visual = { color = { 255, 214, 90 }, duration = 0.5, drawings = "Chud" },
 			},
 			visual = { kind = "Nuke", size = { 2.2, 1, 1 }, color = { 60, 66, 58 }, drawings = "Chud" },
@@ -573,7 +573,7 @@ local Moves: Types.MoveSet = {
 		startup = 20,
 		active = 7,
 		recovery = 23,
-		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, away = true },
+		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 } },
 		hitboxes = {
 			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 21, to = 22 },
 			{ shape = "box", x = -1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 26, to = 27 },

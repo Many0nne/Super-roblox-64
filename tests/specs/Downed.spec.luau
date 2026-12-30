@@ -7,6 +7,7 @@ return function(T, Loader)
 	local Body = loader:require("tests/lib/Body")
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local DownConfig = loader:require("src/shared/DownConfig")
 	local Downed = loader:require("src/shared/Combat/Downed")
@@ -246,7 +247,7 @@ return function(T, Loader)
 				safe += if Fighter.isIntangible(state, NOVICE) then 1 else 0
 				for _, target in { { id = "devant", x = 2 }, { id = "derrière", x = -2 } } :: { any } do
 					target.x += state.body.x
-					target.y, target.hurtbox = 0, NOVICE.hurtbox
+					target.y, target.hurtbox = 0, Hitboxes.hurtbox(NOVICE.hurtboxes)
 					for _, strike in Fighter.detectHits(state, NOVICE, { target }) do
 						hits[strike.id] = hits[strike.id] or state.moveTick
 						local force = Ejection.force(strike.hit, 0, NOVICE.movement.weight)

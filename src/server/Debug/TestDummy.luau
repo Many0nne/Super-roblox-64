@@ -502,12 +502,17 @@ function TestDummy.start(stage: Types.Stage)
 		if not move or not combatant or not use then
 			return
 		end
-		if #Fighter.activeShapes(state, character) > 0 then
+		local shapes = {}
+		for _, entry in Fighter.activeShapes(state, character) do
+			shapes[entry.index] = entry.shape
+		end
+		if next(shapes) then
 			CombatService.freezeUse(use)
 		end
 		local label = string.format("%s de %s", move.label, DISPLAY_NAME)
 		for _, hit in Fighter.detectHits(state, character, CombatService.targetsFor(COMBATANT_ID)) do
-			local hitlag = CombatService.serverHit(combatant, hit.id, hit.hit, use, state.body.facing, label)
+			local facing, shape = state.body.facing, shapes[hit.hitbox]
+			local hitlag = CombatService.serverHit(combatant, hit.id, hit.hit, use, facing, label, shape)
 			local struck = state.struck[hit.id]
 			if not state.moveId then
 				break

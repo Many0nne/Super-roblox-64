@@ -26,8 +26,9 @@ function Knockback.hitlag(damage: number, tuning: Tuning): number
 end
 
 -- Cette méthode permet de calculer l'éjection d'une cible lorsqu'un coup la touche. `percent` : pourcentage de la
--- cible après le coup ; `facing` : regard de l'attaquant ; `side` : côté où se trouve la cible (1 vers +X, -1 vers
--- -X), utilisé par les coups qui éjectent à l'opposé de l'attaquant ; `grounded` : la cible est vue au sol (en l'air par défaut).
+-- cible après le coup ; `side` : côté des pieds de la cible par rapport à ceux de l'attaquant (1 vers +X, -1 vers -X), où elle part
+-- quels que soient le regard de l'attaquant et l'endroit touché (règle de la référence) ; `facing` : regard du lanceur, pour une
+-- projection arrière ; `grounded` : la cible est vue au sol (en l'air par défaut).
 function Knockback.launch(
 	hit: Hit,
 	percent: number,
@@ -41,7 +42,7 @@ function Knockback.launch(
 	local impulse = {
 		force = Ejection.force(hit, percent, weight),
 		angle = push.angle,
-		direction = if hit.away then side elseif push.back then -facing else facing,
+		direction = if push.back then -facing else side,
 	}
 	return Ejection.launch(impulse, grounded == true, Knockback.hitlag(hit.damage, tuning))
 end

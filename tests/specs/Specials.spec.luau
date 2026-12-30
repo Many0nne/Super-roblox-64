@@ -181,7 +181,7 @@ return function(T, Loader)
 					Fighter.detectHits(
 						attacker,
 						NOVICE,
-						{ { id = "cible", x = body.x, y = body.y, hurtbox = NOVICE.hurtbox } }
+						{ { id = "cible", x = body.x, y = body.y, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) } }
 					)
 				do
 					table.insert(strikes, attacker.moveTick)
@@ -305,7 +305,7 @@ return function(T, Loader)
 			T.expect(p.x > 25 and p.x < 40, string.format("portée : %.1f studs", p.x))
 			T.expect(ROCKET.vx < STATS.runSpeed, "plus lente que la course")
 			T.expect(
-				ROCKET.y - ROCKET.halfHeight < NOVICE.hurtbox.height and ROCKET.y > 1,
+				ROCKET.y - ROCKET.halfHeight < NOVICE.hurtboxes.Standing.height and ROCKET.y > 1,
 				"à hauteur d'un adversaire debout"
 			)
 		end)
@@ -313,7 +313,7 @@ return function(T, Loader)
 		T.it("explose au contact d'un combattant ou du stage", function()
 			-- Un combattant devant : elle finit sur lui
 			local p = Projectile.spawn(ROCKET, 0, 0, 1)
-			local rect = Hitboxes.hurtRect(10, 0, NOVICE.hurtbox)
+			local rect = Hitboxes.hurtRect(10, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
 			while not p.ended and not Projectile.touches(p, rect) do
 				p = Projectile.step(p, STAGE)
 			end
@@ -364,7 +364,10 @@ return function(T, Loader)
 			T.expectNear(p.y - BOMB.halfHeight, LOW.top, 1e-6, "sur la plateforme basse")
 			T.expect(p.age < 40, "tombée vite")
 			-- Pas de contact : un combattant sur son chemin ne la déclenche pas
-			T.expect(not Projectile.touches(p, Hitboxes.hurtRect(p.x, LOW.top, NOVICE.hurtbox)), "pas de contact")
+			T.expect(
+				not Projectile.touches(p, Hitboxes.hurtRect(p.x, LOW.top, Hitboxes.hurtbox(NOVICE.hurtboxes))),
+				"pas de contact"
+			)
 		end)
 
 		T.it("une seule à la fois : le spécial bas ne repart qu'après l'explosion", function()
@@ -402,22 +405,22 @@ return function(T, Loader)
 
 	T.describe("Spéciaux : explosion de zone", function()
 		T.it("touche les boîtes qui recoupent son cercle", function()
-			local rect = Hitboxes.hurtRect(5, 0, NOVICE.hurtbox)
+			local rect = Hitboxes.hurtRect(5, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
 			local gap = rect.left
 			T.expect(Explosion.touches(0, 1, gap + 0.1, rect), "bord de la boîte dans le rayon")
 			T.expect(not Explosion.touches(0, 1, gap - 0.1, rect), "juste hors de portée")
 			T.expect(Explosion.touches(0, 1, gap - 0.1, rect, 0.2), "rattrapé par la marge")
 			-- Au-dessus de la tête : distance au coin
-			local above = Hitboxes.hurtRect(0, 0, NOVICE.hurtbox)
-			T.expect(Explosion.touches(0, NOVICE.hurtbox.height + 3, 3.1, above))
-			T.expect(not Explosion.touches(0, NOVICE.hurtbox.height + 3, 2.9, above))
+			local above = Hitboxes.hurtRect(0, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
+			T.expect(Explosion.touches(0, NOVICE.hurtboxes.Standing.height + 3, 3.1, above))
+			T.expect(not Explosion.touches(0, NOVICE.hurtboxes.Standing.height + 3, 2.9, above))
 		end)
 
 		T.it("touche son lanceur seulement si elle le doit (bombe oui, fusée non)", function()
 			local candidates = {
-				{ id = "lanceur", rect = Hitboxes.hurtRect(0, 0, NOVICE.hurtbox) },
-				{ id = "proche", rect = Hitboxes.hurtRect(3, 0, NOVICE.hurtbox) },
-				{ id = "loin", rect = Hitboxes.hurtRect(20, 0, NOVICE.hurtbox) },
+				{ id = "lanceur", rect = Hitboxes.hurtRect(0, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
+				{ id = "proche", rect = Hitboxes.hurtRect(3, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
+				{ id = "loin", rect = Hitboxes.hurtRect(20, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
 			}
 			local bomb = Explosion.targets(BOMB.explosion, 1.4, 0.8, candidates, "lanceur")
 			T.expectEqual(table.concat(bomb, ","), "lanceur,proche", "la bombe touche aussi celui qui l'a posée")
@@ -431,7 +434,6 @@ return function(T, Loader)
 			T.expectEqual(Explosion.side(0, 0, -1), -1, "pile au centre : sens de l'objet")
 			for _, def in { ROCKET, BOMB } do
 				local hit = def.explosion.hit
-				T.expect(hit.away == true, def.label .. " : éjection loin du centre")
 				local percent = Knockback.percentAfter(0, hit)
 				local left = Knockback.launch(hit, percent, STATS.weight, 1, Explosion.side(0, -3, 1), TUNING)
 				T.expect(left.vx < 0 and left.vy > 0, def.label .. " : à gauche du centre, part à gauche et en l'air")

@@ -415,7 +415,7 @@ local function export(scene: any)
 					id = other.name,
 					x = body.x,
 					y = body.y,
-					hurtbox = NOVICE.hurtbox,
+					hurtbox = Fighter.hurtbox(other.state, NOVICE),
 					grabbable = not other.state.held and other.state.holding == nil,
 				}
 				if not Fighter.isIntangible(other.state, NOVICE, TUNING) and not other.state.held then
@@ -559,7 +559,7 @@ local function export(scene: any)
 			if Fighter.isShielding(state) then
 				table.insert(bubbles, {
 					x = round(state.body.x - camera.x),
-					y = round(state.body.y - camera.y + NOVICE.hurtbox.height * ShieldConfig.BUBBLE_CENTER),
+					y = round(state.body.y - camera.y + NOVICE.movement.bodyHeight * ShieldConfig.BUBBLE_CENTER),
 					r = round(Shield.radius(state.shield, TUNING.shield)),
 				})
 			end

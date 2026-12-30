@@ -22,6 +22,7 @@ local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Characters.Types)
 
 local acceleration, animated, speed = ReferenceScale.acceleration, ReferenceScale.animated, ReferenceScale.speed
+local length = ReferenceScale.length
 
 local Novice: Types.Character = {
 	id = "Novice",
@@ -102,8 +103,14 @@ local Novice: Types.Character = {
 	-- Animations originales des déplacements (docs/animations.md)
 	animationSet = "Novice",
 
-	-- Boîte touchée par les coups : un peu plus large que le corps des collisions (bras et jambes en mouvement)
-	hurtbox = { halfWidth = 0.9, height = 5.2 },
+	-- Boîtes touchées par les coups, relevées sur la référence (docs/combat.md, « Boîte touchée ») : debout, tronc et tête ;
+	-- couché sur le ventre ou sur le dos, le corps entier, tête devant ou derrière. Unités relevées à l'écran : la taille du
+	-- modèle y est déjà (`length`, pas `animated`)
+	hurtboxes = {
+		Standing = { front = length(95), back = length(95), height = length(412) },
+		Prone = { front = length(268), back = length(168), height = length(225) },
+		Supine = { front = length(151), back = length(264), height = length(233) },
+	},
 	moves = require(ReplicatedStorage.Shared.Characters.Novice.Moves),
 	-- Gestes des états de combat (docs/combat.md, « Gestes des états »)
 	animations = require(ReplicatedStorage.Shared.Characters.Novice.StateAnimations),

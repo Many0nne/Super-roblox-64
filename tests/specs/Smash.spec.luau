@@ -5,6 +5,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Ejection = loader:require("src/shared/Combat/Ejection")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -201,7 +202,7 @@ return function(T, Loader)
 			state = run(state, NEUTRAL, move.startup)
 			T.expectEqual(Moves.phase(move, state.moveTick, state.charge), Phases.Active)
 			local strikes = Fighter.detectHits(state, NOVICE, {
-				{ id = "cible", x = state.body.x + 3, y = 0, hurtbox = NOVICE.hurtbox },
+				{ id = "cible", x = state.body.x + 3, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) },
 			})
 			T.expectEqual(#strikes, 1)
 			T.expectNear(strikes[1].hit.damage, move.hit.damage * SCALE, 1e-9)
@@ -402,7 +403,7 @@ return function(T, Loader)
 
 		T.it("ne laisse toucher un smash qu'une fois sa charge annoncée, fenêtre décalée d'autant", function()
 			local move = MOVES.SmashForward
-			local hurtbox = NOVICE.hurtbox
+			local hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes)
 			local from = Moves.window(move, move.hitboxes[1])
 			local tolerance = CombatConfig.WINDOW_TOLERANCE_TICKS
 			local ok, reason = HitValidation.checkHit(move, 1, from, 1, 0, 0, 3, 0, hurtbox, nil)

@@ -5,6 +5,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local EffectEvents = loader:require("src/shared/EffectEvents")
 	local EffectMotion = loader:require("src/shared/EffectMotion")
 	local EffectsConfig = loader:require("src/shared/EffectsConfig")
@@ -156,15 +157,15 @@ return function(T, Loader)
 	end)
 
 	T.it("l'éclat tombe dans la boîte de la cible, même si la zone est à côté", function()
-		local hurtbox = NOVICE.hurtbox
+		local hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes)
 		for _, x in { -6, -1, 0, 1, 6 } do
 			local shape = { shape = "circle", x = x, y = 3, radius = 1, halfWidth = 0, halfHeight = 0 }
 			local dx, dy = EffectEvents.contact(shape, 0, 0, hurtbox, 1)
-			T.expect(math.abs(dx) <= hurtbox.halfWidth)
+			T.expect(math.abs(dx) <= hurtbox.right)
 			T.expect(dy >= 0 and dy <= hurtbox.height)
 		end
 		local dx = EffectEvents.contact(nil, 0, 0, hurtbox, 1)
-		T.expectEqual(dx, -hurtbox.halfWidth)
+		T.expectEqual(dx, hurtbox.left)
 	end)
 
 	T.it("une perte de vie se montre au bord du cadre, vers son centre", function()
