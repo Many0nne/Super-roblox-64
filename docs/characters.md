@@ -120,6 +120,7 @@ se retouche sans rien republier.
 | `tools/blender/bake_chud.py` | Du `.blend` aux données : dessins dans `src/shared/Drawings/Chud/`, maillages à publier dans `out/` |
 | `Shared.Drawings` | Registre des jeux de dessins ; un personnage désigne le sien par `drawings` |
 | `Shared.Drawn.Choice` | Pur : ce que fait le combattant à un tick → piste, image, pièces montrées |
+| `Shared.Drawn.MoveTrack` | Pur : piste et image d'un coup, lues par l'affichage et par la boîte touchée |
 | `Shared.Drawn.Remote` | Pur : ce que fait un combattant simulé ailleurs, d'après les annonces du serveur et la piste de son `Animator` |
 | `Shared.Drawn.Placement`, `Shared.Drawn.NeonColor` | Purs : place d'une pièce, ombre, corps pendu ; couleur Neon qui s'affiche comme voulu |
 | `Shared.DrawnConfig` | Réglages d'affichage : ombre, plans, chargement, hameçon |
@@ -131,6 +132,9 @@ se retouche sans rien republier.
 
 - **Pièces :** une par pièce du modèle, ses couleurs dans les sommets, plus une à part pour ce qui prend la couleur du joueur (8).
   88 en tout au lieu de 210, une par couleur, dans l'essai local.
+- **Boîte touchée** (issue #133) : pendant un coup, elle suit le dessin. `Pieces.json` dit pour cela la demi-étendue de chaque pièce (`half`) et la partie
+  du corps qu'elle montre (`body`, `tip`) ; un accessoire n'en a pas, donc ne se touche pas. Une pièce qui remplace le corps ou la tête se déclare dans
+  `CORE` de `bake_chud.py`.
 - **Joueur local :** le dessin suit sa simulation. **Autres joueurs :** le rig, caché, joue toujours les pistes du `Novice`, que
   l'`Animator` réplique : la piste dit l'état de déplacement (`Remote.movementTracks`), donc **le jeu d'animations du
   personnage doit donner un asset distinct à chaque état**. Le reste vient des attributs du serveur (`docs/combat.md`, « Réseau »).

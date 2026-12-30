@@ -30,6 +30,7 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Shared.CombatConfig` | Réglages communs : vies, tampons d'entrée, pause, usure, réseau, noms d'attributs |
 | `Shared.Combat.Moves` | Pur : emplacements du kit, choix du coup selon les entrées, phases image par image (charge comprise), facteur de charge, contrôle des données |
 | `Shared.Combat.Hitboxes` | Pur : zone placée dans le plan, boîte d'un combattant selon sa posture et son regard, recouvrement |
+| `Shared.Combat.Hurtbox` | Pur : boîte d'un combattant maintenant, coup en cours compris. **La seule à appeler pour viser ou juger** (« Boîte touchée ») |
 | `Shared.Combat.Clash` | Pur : deux attaques qui se croisent (zones, attaque annulée, recul ; section « Attaques qui se croisent ») |
 | `Shared.Combat.Staleness` | Pur : usure des coups répétés (facteur, file, arrondi ; section « Usure des coups ») |
 | `Shared.Combat.StruckLook` | Pur : regard d'un combattant frappé, son annonce, et ce qu'un autre client en montre (« Regard d'un combattant frappé ») |
@@ -659,8 +660,8 @@ l'écran, taille du modèle comprise : `ReferenceScale.length`, pas `animated`. 
 Avant : 0,9 de chaque côté et 5,2 de haut, dans toutes les postures. Le corps du déplacement (`bodyHalfWidth`, `bodyHeight`) est à part et n'a pas
 changé ; la bulle du bouclier le suit, elle a donc gardé son rendu.
 
-**Une seule règle**, `Hitboxes.hurtbox(boîtes, posture, regard)`, lue par celui qui vise, le serveur, les objets, les prises, l'éclat des coups et
-l'affichage (`H`). La posture vient de `Downed.posture` : couché pendant l'écrasement et l'allongé, debout sinon. Pour l'accroupi (#107) : une
+**Une seule règle**, `Hurtbox.of(personnage, posture, regard, coup en cours)`, lue par celui qui vise, le serveur, les objets, les prises, l'éclat des
+coups et l'affichage (`H`). Hors d'un coup, c'est la boîte de la posture (`Hitboxes.hurtbox`) ; pendant un coup, voir plus bas. La posture vient de `Downed.posture` : couché pendant l'écrasement et l'allongé, debout sinon. Pour l'accroupi (#107) : une
 posture de plus dans `Hitboxes.Postures`, une boîte par personnage (227 / 95, haut 242), et ce qui la choisit.
 
 **Passage d'une boîte à l'autre :** debout dès qu'il quitte le sol (relevé, roulade, attaque, rattrapage). L'intangibilité couvre le
@@ -680,7 +681,52 @@ changement. Dans la référence, à la fin de cette intangibilité :
 - **En l'air** : 1,5 devant, 1,0 derrière, 5,0 de haut. Trop proche pour une boîte à part.
 - **Prises** : là-bas, tronc et tête seulement. C'est déjà la boîte debout ; écrasé, la nôtre compte aussi les jambes. Allongé, insaisissable.
 
-**Serveur :** il juge avec la posture qu'il a acceptée (`Downed.postureOf`), jamais avec une annonce en attente ou refusée, et avec le regard donné par le coup. Le ventre ou le dos se
+#### Pendant un coup (issue #133)
+
+Là-bas, les boîtes suivent les membres : l'attaquant qui plonge s'expose, membre tendu compris. Ici, **la boîte suit le corps affiché** :
+
+- **Corps** : le tronc et la tête de l'image montrée, du sol au sommet de la tête (plus bas si le corps y descend).
+- **Membre qui frappe** : un second rectangle par membre dont la main ou le pied est dans une zone active à un moment du coup ; à défaut, le plus
+  proche. Exposé pendant tout le coup, armé et retour compris. Une saisie ne le prend pas (là-bas non plus : tronc et tête seulement).
+- **Rien à écrire pour un nouveau coup.** Tout est tiré du geste en poses clés (`BodyPose.eachPiece`) ou du dessin (`Drawings`, champs `half`, `body`,
+  `tip` des pièces, écrits par `bake_chud.py`). Un geste retouché déplace sa boîte. Vaut pour tous les coups, aériens, smashes (charge comprise),
+  spéciaux, saisie et roulade.
+- **Entrée et retour** : la boîte part de la boîte debout et y revient avec le fondu du geste. Coup fini, interrompu ou refusé : debout.
+- Le corps du déplacement ne change pas.
+
+Pourquoi le geste, et pas le relevé : la boîte doit couvrir le corps qu'on voit, et nos gestes ne sont pas ceux de la référence. Ils en sont
+proches. Tronc et tête (de l'arrière à l'avant ; haut), puis bout du membre, en studs depuis les pieds, à l'image de frappe :
+
+| Coup (image) | Référence | Novice | Chud |
+|---|---|---|---|
+| Direct (3) | 0,8 à 4,3 ; 4,4 ; 5,1 | 0,8 à 3,6 ; 4,3 ; 5,5 | 1,6 à 4,3 ; 5,1 ; 4,1 |
+| Coup d'élan (10) | 0,8 à 3,9 ; 4,1 ; 5,5 | 1,9 à 4,6 ; 4,6 ; 6,7 | 2,1 à 5,3 ; 5,0 ; 5,1 |
+| Montant (9) | −0,9 à 1,8 ; 6,3 ; 6,8 de haut | −1,8 à 0,9 ; 6,3 ; 7,4 de haut | −3,1 à 0,6 ; 5,3 |
+| Balayage (5) | −1,7 à 0,9 ; 3,8 ; 3,4 | 1,2 à 3,6 ; 3,6 ; 5,8 | 1,9 à 4,8 ; 4,5 ; 4,0 |
+| Ruée (16) | −2,5 à 0,2 ; 3,8 ; 1,5 | −2,5 à 0,2 ; 3,4 ; 1,9 | −2,4 à 1,9 ; 2,3 |
+
+**Écart :** au Balayage et au Coup d'élan, notre corps plonge 1 à 3 studs plus loin que le leur, donc s'expose d'autant. C'est le geste qu'il faudrait
+retoucher, pas la boîte. L'accessoire du Chud (clavier, chaise...) n'est pas une partie du corps : il ne s'y touche pas.
+
+**Ce que cela change** : jusqu'où un coup touche un adversaire de face, au repos puis pendant qu'il frappe (studs entre les pieds à cet instant ;
+`measure-reach.luau`). Avant, c'était la colonne « au repos » partout.
+
+| Coup (Novice ; Chud) | Au repos | Direct | Coup d'élan | Montant | Balayage | Ruée |
+|---|---|---|---|---|---|---|
+| Direct | 7,0 | 11,4 ; 10,2 | 12,6 ; 11,2 | 8,1 ; 8,3 | 11,5 ; 10,7 | 7,7 ; 8,8 |
+| Coup d'élan | 9,1 | 13,5 ; 12,2 | 14,7 ; 13,3 | 10,2 ; 10,4 | 13,6 ; 12,8 | 9,8 ; 10,9 |
+| Balayage | 11,1 | 15,3 ; 14,2 | 16,2 ; 15,2 | 12,2 ; 12,4 | 15,8 ; 14,7 | 12,0 ; 12,9 |
+
+Entre deux coups au sol, le croisement passe toujours avant les corps : l'exposition compte surtout contre un coup déjà raté, un coup aérien ou un objet.
+
+Le tronc et la tête affichés sortent de la boîte de 0,15 stud au plus pour un coup au sol, 0,5 en l'air (le corps qui tombe est plus haut que sa boîte
+debout) : test à chaque image de chaque coup, Novice et Chud (`StrikeHurtbox.spec`).
+
+**Serveur :** il juge avec le coup qu'il a accepté et sa propre horloge ; un coup refusé ou fini n'y change rien. Un coup vu juste sur un corps qui
+plongeait peut arriver une fois ce corps redressé : le serveur essaie aussi la boîte de la cible 4, 8 et 12 ticks plus tôt. Un client modifié
+n'y gagne pas de portée : il touche au plus là où sa cible était vraiment il y a 0,2 s.
+
+**Serveur, postures :** il juge avec la posture qu'il a acceptée (`Downed.postureOf`), jamais avec une annonce en attente ou refusée, et avec le regard donné par le coup. Le ventre ou le dos se
 lit en touchant le sol, ensuite il ne change plus. Les tolérances n'ont pas bougé (8 studs) : un coup vu juste sur une cible qui se couche ou se
 relève entre-temps n'est pas refusé pour sa portée. En échange, un client modifié peut encore annoncer un coup haut sur une cible allongée.
 
@@ -819,6 +865,15 @@ se contrediraient. À chaque `Heartbeat`, il place les zones actives de chaque a
 qu'il voit) et cherche les paires ; sans cela, un croisement hors de portée des corps passerait inaperçu. **Le même contrôle
 passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'une explosion annoncée. Il envoie ensuite `rebound`.
 
+- **Départ arrivé après un coup déjà reçu** (issue #135) : deux Directs lancés au même instant frappent dès leur 2e image, le premier coup arrivait donc
+  avant le départ adverse. Le coup reste appliqué tout de suite. Si le départ suit, le serveur refait le contrôle de ce coup comme si le départ
+  avait été là (`judgeLateStart`) ; croisées, il **reprend le coup** (dégâts, étourdissement, mise à terre, usure) et envoie les deux reculs.
+  - Conditions : sa cible en est encore figée, et elle avait appuyé **avant d'être touchée**, à 1 tick près. Sinon le coup est acquis.
+  - La connexion la plus lente des deux est créditée de la moitié de l'écart des pings, 6 ticks au plus (`Clash.lateTick`).
+  - La cible voit l'impact, puis son recul, du regard de son attaque. Son client reprend l'éjection tant qu'elle n'est pas partie (`Rebound.undo`).
+- **Coureur vu en retard** (issue #135) : à l'appui d'une Ruée, le serveur voit le corps 5 à 9 studs en arrière. Le client joint sa place à `start` ; le
+  serveur en retient l'élan pas encore vu, au plus 18 ticks à la vitesse **qu'il lui a lui-même vue** (`HitValidation.runLead`) : immobile, rien.
+- **Un coup porté plausible dit où est son auteur** : au contact de sa cible. Pour chercher le croisement, il y est placé (`Clash.touching`).
 - **Tolérances propres** : une attaque est vraiment active, l'autre à 3 ticks près, et 0,5 stud. Rien n'est donc jugé tant
   qu'aucune des deux ne frappe, et deux Directs partis à 4 ticks d'écart se croisent encore, pas à 5. Celles de `hit` (12 ticks, 8 studs) feraient croiser
   un Direct pendant 26 ticks. Mesuré à deux joueurs simulés (2026-12-30, 32 paires de Directs, fenêtres à 10 images/s) : l'écart
@@ -837,6 +892,19 @@ passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'u
   lanceur a un aller-retour d'avance). Au-delà de 0,5 s d'aller-retour, elle resterait à l'écran sans rien toucher.
 - **Invulnérable** à la réapparition, un combattant peut déjà frapper : ses attaques se croisent aussi, et il recule.
 - **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, jugés avec la même tolérance.
+
+**Croisements bien jugés**, avant et après l'issue #135 (`lune run tools/measure-clash-network.luau 150`, vrai serveur, réseau simulé). « Vraiment
+croisées » : les zones se touchent avant que l'un des deux écrans ait vu un contact.
+
+| Rencontre | 0 ms | 100 ms | 200 ms |
+|---|---|---|---|
+| Direct contre Direct | 50 → 100 % | 89 → 100 % | 100 → 100 % |
+| Ruée contre Direct | 61 → 99 % | 73 → 100 % | 90 → 100 % |
+| Ruée contre Ruée | 0 → 98 % | 20 → 100 % | 100 → 100 % |
+
+Nettement pas croisées, jugées croisées à tort : 0 sur 334 avant, 1 sur 309 après. Peu de Directs sont vraiment simultanés (4 à 11 par case).
+
+@@STUDIO@@
 
 **Rendu :** éclat blanc (`docs/effects.md`) ; geste `Rebound` du Novice et dessin `GrabRelease` du Chud, étirés sur le recul.
 
@@ -1782,7 +1850,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 
 | Sens | Message | Contenu |
 |---|---|---|
-| client → serveur | `start` | emplacement du coup, regard (1 ou -1) |
+| client → serveur | `start` | emplacement du coup, regard (1 ou -1), place à l'appui (x, issue #135) |
 | client → serveur | `charge` | ticks de charge d'un smash, au tick où elle cesse (0 s'il sort aussitôt) |
 | client → serveur | `end` | coup interrompu avant son terme (atterrissage, coup reçu) : ticks de récupération dus (0 : aucun), tick du coup à ce moment |
 | client → serveur | `recovered` | rien : le bord a écourté la récupération d'une attaque aérienne, il est déjà libre |
@@ -1793,7 +1861,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `mash` | rien : appui de matraquage compté par le client tenu |
 | client → serveur | `airdodge` | esquive aérienne lancée : dirigée (vrai) ou sur place |
 | serveur → client | `counter` | à celui dont le contre a encaissé un coup : emplacement, regard, dégâts à rendre, ticks d'arrêt sur image (issue #75) |
-| serveur → client | `rebound` | à celui dont l'attaque est annulée : modèle de l'adversaire (rien pour une fusée), pause, ticks de recul (0 : pause seule, ignorée si le coup annulé est déjà fini), vitesse, coup annulé (issue #97) |
+| serveur → client | `rebound` | à celui dont l'attaque est annulée : modèle de l'adversaire (rien pour une fusée), pause, ticks de recul (0 : pause seule, ignorée si le coup annulé est déjà fini), vitesse, coup annulé (issue #97), et s'il remplace le coup que cette attaque vient de lui porter, le regard à reprendre (issue #135) |
 | serveur → client | `objectCancelled` | au lanceur dont la fusée est annulée : emplacement, âge en ticks (issue #97) |
 | serveur → client | `pause` | à l'attaquant, pour chaque coup porté : numéro du coup, ticks d'arrêt sur image (issue #105) |
 | serveur → client | `launch` | force, angle du coup et côté, ticks d'arrêt sur image ; le client en tire vitesse, direction et étourdissement |
@@ -1822,7 +1890,7 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
   fenêtre de la zone (décalée de la charge retenue), arrêts sur image accordés déduits, à `WINDOW_TOLERANCE_TICKS`
   (12 ticks, 0,2 s) près ; la cible est à portée : la zone,
   placée du côté du regard annoncé et agrandie de `RANGE_TOLERANCE` (8 studs), recouvre sa boîte là où le serveur
-  la voit, depuis là où il voit l'attaquant ou, plus loin, de la part de l'avance du coup qu'il n'a pas encore vue (`unseenAdvance`, issue #128) ; la cible est en jeu, a encore une vie, n'est ni invulnérable ni déjà touchée par ce coup ; la partie
+  la voit, depuis là où il voit l'attaquant ou, plus loin, de la part de son élan et de l'avance du coup qu'il n'a pas encore vue (`unseenAdvance`, issues #128 et #135) ; sa boîte d'il y a 4, 8 et 12 ticks compte aussi (issue #133) ; la cible est en jeu, a encore une vie, n'est ni invulnérable ni déjà touchée par ce coup ; la partie
   n'est pas finie.
 - `shield` levé : voir « Bouclier » (`HitValidation.checkShield`) ; sur une cible au bouclier levé, `hit` donne un coup
   bloqué au lieu de dégâts et d'éjection.
@@ -1860,13 +1928,12 @@ autres combattants (après les poses de coup, de rebord et de prise).
   place au départ du coup : rien pour un attaquant à jour, ni pour un attaquant immobile (moins de 0,5 stud vu) ou vu trop en retard pour
   18 ticks de réseau. Reste un client modifié qui bouge à peine au début d'une Ruée : il gagne ce qu'un vrai joueur en retard aurait parcouru.
 - Le serveur ne sait pas si l'attaquant court : il ne refuse pas une Ruée annoncée à l'arrêt.
-- Attaques qui se croisent, coup qui avance vite : le serveur voit la Ruée 8 à 11 studs en arrière. Il cherche ses croisements en ajoutant
-  l'avance pas encore vue, comme pour un coup porté, mais pas l'élan d'avant l'appui : lancée en pleine course, elle est encore placée quelques
-  studs trop loin et touche souvent au lieu d'être annulée (issue #135). Deux Directs partis au même instant sous 100 ms de latence se touchent aussi tous les
-  deux (essai à deux joueurs, 2026-12-30).
+- Place annoncée à l'appui (issue #135) : un client modifié qui court vraiment peut la dire plus loin qu'il n'est, jusqu'à 18 ticks de course. Il
+  gagne au plus la différence avec son vrai retard (3 à 5 studs en Studio) ; à l'arrêt, rien.
+- Départ arrivé en retard (issue #135) : un client modifié qui gonfle son ping peut faire croiser un coup qu'il vient de recevoir, dans les 7 ticks et tant
+  que dure la pause. Il lui faut une attaque prête à frapper aussitôt (Direct), et il recule comme l'autre.
 - Attaques qui se croisent : le recul arrive après un aller-retour, le coup continue de se jouer entre-temps. Si l'annonce d'une
-  attaque arrive après le coup adverse, ce coup touche ; sous 15 images/s, départ et coup d'un Direct (une image de préparation) partent dans le même paquet,
-  et c'est fréquent au contact. Un coup porté ou une explosion que le serveur refuse pour cette raison a
+  attaque arrive après le coup adverse, il est repris si elle est partie avant (issue #135) : la cible voit un bref impact, puis son recul. Un coup porté ou une explosion que le serveur refuse pour cette raison a
   déjà montré son éclat chez son auteur. Un client modifié peut ignorer son recul, pas frapper ni se protéger pendant.
 - La cible applique elle-même son éjection : un client modifié peut l'ignorer. Son pourcentage et ses vies restent
   ceux du serveur. Même chose pour un coup bloqué et l'étourdissement d'une casse ; le serveur, lui, refuse le
@@ -1959,8 +2026,7 @@ zone. En studs, avant → après (`lune run tools/preview-moves.luau`) :
 Une seule valeur pour les coups refaits à l'issue #128, dont les zones ont changé. Le bout des grandes zones reste devant le membre : un bras
 fait 1,8 stud, une jambe 2. La référence comble cet écart en grossissant le membre qui frappe et en faisant plonger le corps (1,6 stud au
 Direct, 3 au Coup d'élan). Ici, le bassin avance (`px`, jusqu'à 4 studs au Coup d'élan) et le membre s'allonge (`rax`, `lax`, `rlx`, `llx`, 0,45 stud
-au plus : au-delà, le coude s'ouvre à l'écran). La boîte touchée, elle, ne suit pas : le corps affiché en sort de 2 à 4 studs pendant la frappe
-(« Limites connues »).
+au plus : au-delà, le coude s'ouvre à l'écran). La boîte touchée suit ce corps depuis l'issue #133 (« Boîte touchée »).
 
 **Fusée** (lot 3, 2026-12-29), d'après le tir chargé de Samus et le laser de Fox : il hisse le lance-fusée (tick 4), se laisse
 tomber en fente basse en l'abattant sur l'épaule (9), vise (12 à 14), tire (15) ; le tube recule à plat pendant que la fusée en
@@ -2096,7 +2162,7 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | `B` | Fait défiler où le mannequin se décale pendant la pause d'un coup reçu (attribut `DebugNudge`, issue #105) : nulle part, `up`, `down`, `toward` (vers l'attaquant), `away` |
 | `N` | Fait défiler comment le mannequin quitte le sol une fois mis à terre (attribut `DebugRecovery`, issue #103) : rien (relevé seul après 180 ticks), `stand`, `forward`, `back`, `attack`, `tech`, `techforward`, `techback` |
 | `C` | Jouer le personnage suivant (Chud, Novice), sans les règles des boutons (« Choix du personnage ») : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
-| `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
+| `H` | Afficher ou cacher la boîte de chaque combattant, avec le membre qu'il lance pendant un coup (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield`, `DebugBehavior`, `DebugRecovery`, `DebugNudge` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console ; pour chaque coup appliqué, son usure (`usure × 0.75 (13.0 -> 10.0 points)`) |
 | Attribut `TargetProbe` de `Workspace` (issue #45) | Vrai : à chaque tick où un coup du joueur local a une zone active, le client écrit sa position, les zones placées et chaque autre combattant, là où il le voit, gardé comme cible ou écarté avec la raison (invulnérable à la réapparition, esquive ou rebord intangible, partie pas en cours), et le nombre de coups portés. Écrit côté Server, l'attribut se réplique aux clients |
@@ -2589,13 +2655,20 @@ pour un autre, intangibilité vue d'un autre client).
   refusait trois Ruées sur cinq. Tout coup rapide doit porter son déplacement dans `motion` : le serveur en ajoute la part
   pas encore vue. N'ajouter que celle-là, depuis la place au départ : ajoutée à la place vue, l'avance comptait deux fois pour un joueur à jour. Vérifié à deux joueurs sous réseau 4G simulé (2026-12-30) : 14 Ruées
   sur 14 acceptées, de 5 à 13,3 studs, élan minimal compris.
+- **Le serveur reçoit la place d'un corps par paliers** de 3 à 6 ticks (issue #135, relevé à deux joueurs) : une vitesse lue entre deux images vaut 0 ou
+  le triple. La mesurer sur 5 ticks au moins (`trails`).
+- **Vérité d'un croisement : celle du réseau, pas d'une seule simulation.** Chacun voit l'autre en retard, donc touche plus tard ; comparé à une
+  partie sans réseau, un serveur juste paraît croiser à tort.
+- **Mesurer « avant » depuis une copie figée** (`git archive` servi par Rojo) : modifier les sources pendant un essai à deux joueurs change le code testé.
+- **Une boîte par coup ne se règle pas** : pour viser, juger ou dessiner, `Hurtbox.of` (serveur : `hurtboxOf` ; client : `CombatController.seenHurtbox`) ;
+  pour frapper, `Hitboxes.hurtRects`, qui compte les membres. `Hitboxes.hurtRect` seul ne sert qu'aux saisies.
 - **Une zone calée sur le seul bout du membre rate une cible collée** : la référence balaie le trajet du membre entre deux images. Garder une zone
   de passage au début de la fenêtre (Coup d'élan, images 8 et 9).
 
 ## Limites connues
 
-- **Corps hors de sa boîte pendant une frappe** (issue #128) : la boîte touchée reste sur les pieds de la simulation alors que le corps plonge de 1,7 stud
-  (Direct) à 4 (Coup d'élan), Novice et Chud. Là-bas, les boîtes suivent les membres : l'attaquant qui plonge s'expose. Ici, on frappe à côté de lui.
+- **Boîte d'un coup** (issue #133) : un coup aérien qui descend sous les pieds est relevé à l'écran au ras du sol (0,9 stud au Talon plongeant), pas sa
+  boîte. Celle d'un Novice distant suit son geste, qui ne se fige pas à l'impact (issue #78).
 
 - **Arrêt sur image des autres combattants** : le coup d'un Novice est minuté sur l'horloge locale depuis l'annonce, il ne se fige
   pas à l'impact comme celui du joueur local (issue #78) ; celui qui reçoit, si. Un personnage dessiné se fige dans les deux cas

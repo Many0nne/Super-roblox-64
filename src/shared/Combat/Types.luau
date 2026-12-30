@@ -346,13 +346,13 @@ export type Block = {
 
 -- Recul après une attaque annulée par une autre (issue #97), calculé par le serveur : pause (ticks), puis ticks sans contrôle
 -- (0 : la pause seule) et vitesse de départ (studs/s, signée) ; `slot` : emplacement du coup annulé ; `undo` : il remplace le coup que
--- cette attaque vient de porter, jugé avant l'arrivée du départ adverse (issue #135)
+-- cette attaque vient de porter, jugé avant l'arrivée du départ adverse (issue #135) ; regard à reprendre, celui de son attaque
 export type Rebound = {
 	hitlag: number,
 	ticks: number,
 	vx: number,
 	slot: string?,
-	undo: boolean?,
+	undo: number?,
 }
 
 -- Réglages des prises (Shared.DefenseConfig.GRAB par défaut). Durées en ticks, vitesses en studs/s.

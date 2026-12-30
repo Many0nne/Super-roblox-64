@@ -59,7 +59,7 @@ return function(T, Loader)
 				T.expectEqual(server.percents.B, 40, delay .. " ticks : dégâts repris")
 				T.expectEqual(a.rebounds, 1)
 				T.expectEqual(b.rebounds, 1)
-				T.expect(b.rebound.undo and not a.rebound.undo, "seul B reprend un coup reçu")
+				T.expect(b.rebound.undo == -1 and not a.rebound.undo, "seul B reprend un coup reçu, du même regard")
 				T.expect(a.rebound.vx < 0 and b.rebound.vx > 0)
 				T.expectEqual(b.model.attributes.CombatStun, "")
 				T.expectEqual(#server.clashes, 1)
@@ -139,12 +139,14 @@ return function(T, Loader)
 		end)
 
 		T.it("chez la cible, remplace l'éjection tant que la pause dure, pas une fois partie", function()
-			local state = Fighter.step(Fighter.newState(0, 0, -1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
-			local rebound = { hitlag = 5, ticks = 8, vx = 10, slot = "GroundNeutral", undo = true }
+			local state = Fighter.step(Fighter.newState(0, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
+			local rebound = { hitlag = 5, ticks = 8, vx = 10, slot = "GroundNeutral", undo = 1 }
 			local struck = Fighter.applyHit(state, blow(30, 45, 28, 6))
 			local freed = Fighter.applyRebound(struck, NOVICE, "A", rebound)
 			T.expectEqual(freed.name, Fighter.States.Rebound)
 			T.expectEqual(freed.pending, nil)
+			T.expectEqual(struck.body.facing, -1, "le coup l'avait retourné")
+			T.expectEqual(freed.body.facing, 1, "un croisement ne retourne personne")
 			T.expectEqual(freed.downKind, nil)
 			for _ = 1, 5 do
 				freed = Fighter.step(freed, NEUTRAL, NOVICE, STAGE)
@@ -247,6 +249,22 @@ return function(T, Loader)
 			T.expect(judge(16, true), "vu 8,5 studs trop loin")
 			T.expect(not judge(16, false), "immobile, sa place annoncée ne vaut rien")
 			T.expect(not judge(30, true), "hors d'atteinte même en courant")
+		end)
+
+		T.it("ne refuse plus un coup vu juste sur une cible qui court vers lui", function()
+			for claimed, landed in { [true] = 1, [false] = 0 } do
+				local server, a, b = duel(nil, 60)
+				runUp(server, b, 15, -RUN)
+				local seen = b.x
+				b.send("start", "DashAttack", -1, if claimed then seen - 8 else nil)
+				a.send("start", "AirForward", 1, a.x)
+				server.run(9)
+				-- Vue 1 stud plus près seulement, elle a couru 8 studs et avancé de 6 : elle est à 7 studs du coup aérien, pas à 21
+				b.x = seen - 1
+				a.x = seen - 8 - Moves.advance(DASH, 10) - 7
+				a.send("hit", b.model, 1, 1)
+				T.expectEqual(b.launches, landed, if claimed then "place annoncée" else "sans elle")
+			end
 		end)
 	end)
 end

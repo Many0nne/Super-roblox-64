@@ -142,6 +142,11 @@ Choix techniques qui en découlent :
     pareil que Smash ») : durées, portées, dégâts et avance du corps de Super Smash Bros. (Nintendo 64), les mêmes pour les deux personnages. Ils
     touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. Pas de réglage à comparer. Smashes,
     prises et coups aériens suivront. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
+  - Un attaquant qui plonge s'expose (issue #133, même consigne) : pendant un coup, il se touche là où est son corps, et sur le bras ou la jambe
+    qu'il lance. Frapper de loin un adversaire qui vient de rater paie donc davantage ; on ne le saisit que par le corps. Vaut pour tous les coups.
+    Détail dans `docs/combat.md`, « Boîte touchée ».
+  - Deux attaques lancées au même instant s'annulent, connexion lente ou pas, et une Ruée lancée en pleine course aussi (issue #135). Avec du retard, on peut
+    voir un bref impact avant le recul. Détail dans `docs/combat.md`, « Attaques qui se croisent ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.

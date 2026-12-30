@@ -512,7 +512,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(fourth) == "number"
 		then
 			local slot = if typeof(fifth) == "string" then fifth else nil
-			local rebound = { hitlag = second, ticks = third, vx = fourth, slot = slot, undo = sixth == true }
+			local undo = if sixth == 1 or sixth == -1 then sixth :: number else nil
+			local rebound = { hitlag = second, ticks = third, vx = fourth, slot = slot, undo = undo }
 			if rebound.undo then
 				-- Le coup repris est le dernier reçu : arrivé dans la même image, il n'est pas encore appliqué
 				table.remove(launches)

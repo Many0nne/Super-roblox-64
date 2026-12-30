@@ -28,7 +28,13 @@ local RUN_TICKS = 15
 
 -- Rencontres : coup de chacun, écart des pieds à l'appui, et écart entre les deux appuis tiré entre deux bornes (ticks, B après A)
 local MEETINGS = {
-	{ label = "Direct contre Direct", a = "GroundNeutral", b = "GroundNeutral", gap = { 4.5, 6.5 }, late = { -10, 10 } },
+	{
+		label = "Direct contre Direct",
+		a = "GroundNeutral",
+		b = "GroundNeutral",
+		gap = { 4.5, 6.5 },
+		late = { -10, 10 },
+	},
 	{ label = "Ruée contre Direct", a = "DashAttack", b = "GroundNeutral", gap = { 10, 13 }, late = { 0, 18 } },
 	{ label = "Ruée contre Ruée", a = "DashAttack", b = "DashAttack", gap = { 12, 17 }, late = { -9, 9 } },
 }
@@ -124,8 +130,28 @@ local function played(meeting, first, second, pressA: number, pressB: number, de
 	server.service.reset("B", b)
 	local queue = {}
 	local sides = {
-		{ fighter = a, state = first, slot = meeting.a, side = 1, press = pressA, trail = {}, last = 0, seq = 0, inbox = {} },
-		{ fighter = b, state = second, slot = meeting.b, side = -1, press = pressB, trail = {}, last = 0, seq = 0, inbox = {} },
+		{
+			fighter = a,
+			state = first,
+			slot = meeting.a,
+			side = 1,
+			press = pressA,
+			trail = {},
+			last = 0,
+			seq = 0,
+			inbox = {},
+		},
+		{
+			fighter = b,
+			state = second,
+			slot = meeting.b,
+			side = -1,
+			press = pressB,
+			trail = {},
+			last = 0,
+			seq = 0,
+			inbox = {},
+		},
 	}
 	local crossed = false
 	for index, own in sides do
@@ -200,12 +226,15 @@ end
 
 local a, b = server.join("A", "Novice", 0), server.join("B", "Novice", 0)
 print("Croisements bien jugés par le serveur, " .. TRIALS .. " rencontres par ligne")
-print("rencontre, aller-retour           croisées : jugées croisées    nettement pas croisées : jugées croisées à tort")
+print(
+	"rencontre, aller-retour           croisées : jugées croisées    nettement pas croisées : jugées croisées à tort"
+)
 for _, meeting in MEETINGS do
 	for _, trip in { 0, 100, 200 } do
 		local real, right, apart, wrong = 0, 0, 0, 0
 		for _ = 1, TRIALS do
-			local gap, late = draw(meeting.gap[1], meeting.gap[2]), math.floor(draw(meeting.late[1], meeting.late[2]) + 0.5)
+			local gap, late =
+				draw(meeting.gap[1], meeting.gap[2]), math.floor(draw(meeting.late[1], meeting.late[2]) + 0.5)
 			local pressA = 24
 			local pressB = pressA + late
 			local first, second = placed(meeting.a, 1, -gap / 2), placed(meeting.b, -1, gap / 2)

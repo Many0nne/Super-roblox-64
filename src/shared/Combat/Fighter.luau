@@ -2060,6 +2060,8 @@ function Fighter.applyRebound(state: State, character: Character, opponent: any,
 		state.pending = nil
 		state.hitlag = 0
 		state.downKind = nil
+		-- Une attaque qui en croise une autre ne retourne personne, un coup reçu si
+		state.body = Movement.face(state.body, rebound.undo)
 	end
 	local busy = state.pending ~= nil or state.hitstun > 0 or state.shieldStun > 0 or state.shieldBreak > 0
 	if busy or state.held or state.holding ~= nil or state.ledgePlatform ~= nil then

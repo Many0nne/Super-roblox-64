@@ -1328,14 +1328,14 @@ end
 
 -- Cette méthode permet d'annuler l'attaque d'un combattant lorsqu'elle en croise une autre (`opponent`) ou un objet (nil), en
 -- `fromX` : au sol il recule et le coup est oublié ; en l'air ou « sans recul », pause seule, et le coup continue. `undo` : il venait
--- d'encaisser celui de l'adversaire, qui est repris (issue #135).
+-- d'encaisser celui de l'adversaire, qui est repris (issue #135) : le regard qu'il avait.
 local function cancelAttack(
 	combatant: Combatant,
 	swing: Clash.Swing,
 	opponent: Combatant?,
 	damage: number,
 	fromX: number,
-	undo: boolean?
+	undo: number?
 )
 	local rebound = Clash.rebound(damage, Clash.away(swing.x, fromX, swing.facing))
 	rebound.slot = swing.move.id
@@ -1575,7 +1575,7 @@ local function judgeLateStart(combatant: Combatant)
 		local lost = meeting.first
 		if Clash.isCancelled(meeting.second, meeting.first) then
 			lost = math.max(lost, meeting.second)
-			cancelAttack(combatant, b, attacker, meeting.second, a.x, true)
+			cancelAttack(combatant, b, attacker, meeting.second, a.x, b.facing)
 		end
 		announceClash(attacker, combatant, meeting, lost)
 	elseif Clash.isCancelled(meeting.second, meeting.first) then
