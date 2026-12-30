@@ -76,6 +76,7 @@ return function(T, Loader)
 
 	T.describe("OffscreenBubble.size", function()
 		T.it("suit le zoom et s'arrête à 3", function()
+			-- Cette méthode permet de donner la taille de la bulle lorsque la demi-hauteur du cadre est donnée en unités.
 			local function sizeAt(units: number)
 				local frame = { x = 0, y = 0, halfHeight = ReferenceScale.length(units) }
 				return OffscreenBubble.size(frame, REFERENCE, CONFIG)

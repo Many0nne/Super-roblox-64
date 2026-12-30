@@ -349,6 +349,8 @@ local function createGui(name: string, insets: Enum.ScreenInsets, parent: Instan
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = insets
 	gui.DisplayOrder = DISPLAY_ORDER
+	-- Une bulle s'empile d'un bloc : sinon deux bulles superposées mêleraient leurs disques et leurs personnages
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = parent
 	return gui
 end
@@ -363,7 +365,8 @@ function BubbleDisplay.start(stage: StageTypes.Stage)
 	local memory: OffscreenBubble.Memory = {}
 	local reserve = createStock(gui)
 
-	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 2, function()
+	-- Après Client.PoseController et Client.HookedPrey, qui finissent de poser les corps : la bulle copie l'image en cours
+	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Character.Value + 2, function()
 		local frame = CameraController.frame()
 		local screen = measure(gui, safe)
 		if not frame or not screen then
