@@ -931,7 +931,7 @@ local function applyCounter(target: Combatant, model: Model, slot: string, hit: 
 	local x = target.position()
 	local current = if model:GetPivot().LookVector.X < 0 then -1 else 1
 	local facing = Counter.facing(x, attackerX, current)
-	local hitlag = Knockback.hitlag(hit, CombatTuning.current())
+	local hitlag = Knockback.hitlag(hit.damage, CombatTuning.current())
 	local damage = Counter.returned(hit.damage, def)
 	counters[target.id] = nil
 	for player, id in playerIds do
@@ -1402,8 +1402,8 @@ end
 -- Cette méthode permet de traiter un coup porté lorsqu'un client le signale : fenêtre active, portée et état de
 -- la cible sont contrôlés, puis le serveur ajoute les dégâts, calcule l'éjection et la fait appliquer à la cible
 -- (ou le fait bloquer par son bouclier). Une cible n'est touchée qu'une fois par groupe de
--- zones du coup (coups multiples).
-local function onHit(player: Player, attacker: Combatant, targetModel: unknown, hitboxIndex: unknown)
+-- zones du coup (coups multiples). `number` : numéro que son client donne au coup, seulement renvoyé avec sa pause (issue #105).
+local function onHit(player: Player, attacker: Combatant, targetModel: unknown, hitboxIndex: unknown, number: unknown)
 	local current = attacks[player]
 	-- Un coup aérien fini au sol ne touche plus, même annoncé dans la tolérance de sa fenêtre
 	local attack = if current and not current.freeAt then current else nil
@@ -1487,6 +1487,10 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
+	-- Son client s'est figé d'après ce qu'il croit infliger : il reçoit la vraie durée, le serveur n'a pas à deviner la sienne
+	if remote and typeof(number) == "number" then
+		remote:FireClient(player, CombatConfig.ACTION_PAUSE, number, hitlag)
+	end
 end
 
 -- Cette méthode permet de retrouver l'objet d'un lanceur qui explose lorsque son client l'annonce : le plus ancien
@@ -1618,7 +1622,7 @@ end
 
 -- Cette méthode permet de frapper un combattant avec le coup d'un combattant simulé par le serveur (mannequin) lorsque
 -- sa simulation le voit toucher : la cible doit être en jeu, ni invulnérable ni intangible. `use` : son exécution (newUse),
--- pour l'usure. Retourne vrai si le coup a été appliqué (bloqué compris).
+-- pour l'usure. Retourne l'arrêt sur image à subir si le coup a été appliqué (bloqué compris), nil sinon.
 function CombatService.serverHit(
 	attacker: Combatant,
 	targetId: string,
@@ -1626,25 +1630,25 @@ function CombatService.serverHit(
 	use: Staleness.Use,
 	facing: number,
 	label: string
-): boolean
+): number?
 	local target = combatants[targetId]
 	if not target or target == attacker or not modelInPlay(attacker) or not MatchService.isPlaying() then
-		return false
+		return nil
 	end
 	local model = modelInPlay(target)
 	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or isIntangible(target, nowTicks()) then
-		return false
+		return nil
 	end
 	if holds[attacker.id] or heldBy[attacker.id] then
-		return false
+		return nil
 	end
 	if clashBeforeHit(attacker, target) then
-		return false
+		return nil
 	end
 	local attackerX = attacker.position()
 	local _, hitlag = applyStrike(attacker, target, model, hit, use, facing, attackerX, label)
 	announceFreeze(attacker.model(), hitlag)
-	return true
+	return hitlag
 end
 
 -- Cette méthode permet de faire exploser l'objet d'un combattant simulé par le serveur (mannequin) lorsque sa simulation
@@ -1911,6 +1915,8 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	local percent = Knockback.percentAfter(before, Staleness.hit(hit, factor))
 	local full = Knockback.percentAfter(before, hit)
 	local launch = Knockback.launch(hit, full, target.character.movement.weight, hold.facing, side, tuning)
+	-- Dans la référence, une projection part sans pause (issue #105)
+	launch.hitlag = 0
 	recordUse(use)
 	endHold(hold, nil, nil)
 	local entry = guards[target.id]
@@ -2423,7 +2429,7 @@ function CombatService.start(stage: StageTypes.Stage)
 		if action == CombatConfig.ACTION_START then
 			onStart(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_HIT then
-			onHit(player, attacker, first, second)
+			onHit(player, attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_CHARGE then
 			onCharge(player, attacker, first)
 		elseif action == CombatConfig.ACTION_SHIELD then

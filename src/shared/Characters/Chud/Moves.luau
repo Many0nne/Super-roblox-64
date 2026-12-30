@@ -20,7 +20,6 @@ local Moves: Types.MoveSet = {
 			angle = 68,
 			baseKnockback = 15.8,
 			knockbackGrowth = 5.9,
-			hitlag = 3,
 			push = { angle = 361, growth = 50, base = 8 },
 		},
 		hitboxes = {
@@ -45,7 +44,6 @@ local Moves: Types.MoveSet = {
 			angle = 38,
 			baseKnockback = 24.7,
 			knockbackGrowth = 41.7,
-			hitlag = 8,
 			push = { angle = 361, growth = 100, base = 10 },
 		},
 		hitboxes = {
@@ -75,7 +73,6 @@ local Moves: Types.MoveSet = {
 			angle = 86,
 			baseKnockback = 31.3,
 			knockbackGrowth = 55.6,
-			hitlag = 5,
 			push = { angle = 86, growth = 150, base = 0 },
 		},
 		hitboxes = {
@@ -101,7 +98,6 @@ local Moves: Types.MoveSet = {
 			angle = 76,
 			baseKnockback = 25.8,
 			knockbackGrowth = 16.7,
-			hitlag = 4,
 			push = { angle = 361, growth = 100, base = 0 },
 		},
 		hitboxes = {
@@ -134,7 +130,6 @@ local Moves: Types.MoveSet = {
 			angle = 55,
 			baseKnockback = 24.2,
 			knockbackGrowth = 34.7,
-			hitlag = 6,
 			push = { angle = 361, growth = 100, base = 16 },
 		},
 		hitboxes = {
@@ -151,7 +146,6 @@ local Moves: Types.MoveSet = {
 					angle = 60,
 					baseKnockback = 20.7,
 					knockbackGrowth = 26.1,
-					hitlag = 4,
 					push = { angle = 361, growth = 100, base = 10 },
 				},
 			},
@@ -179,7 +173,6 @@ local Moves: Types.MoveSet = {
 			angle = 38,
 			baseKnockback = 24.7,
 			knockbackGrowth = 51.1,
-			hitlag = 10,
 			push = { angle = 361, growth = 100, base = 30 },
 		},
 		hitboxes = {
@@ -217,7 +210,6 @@ local Moves: Types.MoveSet = {
 			angle = 88,
 			baseKnockback = 32,
 			knockbackGrowth = 73.4,
-			hitlag = 8,
 			push = { angle = 85, growth = 120, base = 26 },
 		},
 		hitboxes = {
@@ -253,7 +245,6 @@ local Moves: Types.MoveSet = {
 			angle = 28,
 			baseKnockback = 22.5,
 			knockbackGrowth = 44.3,
-			hitlag = 8,
 			away = true,
 			push = { angle = 361, growth = 100, base = 20 },
 		},
@@ -294,7 +285,6 @@ local Moves: Types.MoveSet = {
 			angle = 48,
 			baseKnockback = 14.4,
 			knockbackGrowth = 18.7,
-			hitlag = 3,
 			away = true,
 			push = { angle = 361, growth = 100, base = 15 },
 		},
@@ -323,7 +313,6 @@ local Moves: Types.MoveSet = {
 			angle = 40,
 			baseKnockback = 17.9,
 			knockbackGrowth = 32.8,
-			hitlag = 5,
 			push = { angle = 361, growth = 100, base = 10 },
 		},
 		hitboxes = {
@@ -353,7 +342,6 @@ local Moves: Types.MoveSet = {
 			angle = 142,
 			baseKnockback = 18.1,
 			knockbackGrowth = 39.6,
-			hitlag = 6,
 			push = { angle = 361, growth = 100, base = 10, back = true },
 		},
 		hitboxes = {
@@ -382,7 +370,6 @@ local Moves: Types.MoveSet = {
 			angle = 84,
 			baseKnockback = 21.8,
 			knockbackGrowth = 46,
-			hitlag = 4,
 			push = { angle = 80, growth = 120, base = 0 },
 		},
 		hitboxes = {
@@ -411,7 +398,6 @@ local Moves: Types.MoveSet = {
 			angle = 282,
 			baseKnockback = 12.5,
 			knockbackGrowth = 39.3,
-			hitlag = 7,
 			push = { angle = -70, growth = 100, base = 10 },
 		},
 		hitboxes = {
@@ -458,7 +444,6 @@ local Moves: Types.MoveSet = {
 					angle = 50,
 					baseKnockback = 20,
 					knockbackGrowth = 38,
-					hitlag = 6,
 					away = true,
 					push = { angle = 50, growth = 125, base = 10 },
 				},
@@ -498,7 +483,6 @@ local Moves: Types.MoveSet = {
 			angle = 80,
 			baseKnockback = 34,
 			knockbackGrowth = 30,
-			hitlag = 4,
 			push = { angle = 80, growth = 100, base = 20 },
 		},
 		hitboxes = {
@@ -549,7 +533,6 @@ local Moves: Types.MoveSet = {
 					angle = 32,
 					baseKnockback = 24,
 					knockbackGrowth = 42,
-					hitlag = 8,
 					push = { angle = 32, growth = 100, base = 20 },
 				},
 				-- La main géante va de 0,8 à 4,1 studs devant lui ; la zone part du corps, pour un attaquant au contact
@@ -617,7 +600,7 @@ local Moves: Types.MoveSet = {
 			active = 1,
 			recovery = 10,
 			damage = 1.5,
-			hitlag = 3,
+			hitlag = 5,
 			pose = {
 				RightHip = { 70, 0, 0 },
 				RightKnee = { -60, 0, 0 },
@@ -639,7 +622,6 @@ local Moves: Types.MoveSet = {
 			angle = 42,
 			baseKnockback = 30,
 			knockbackGrowth = 30,
-			hitlag = 4,
 			push = { angle = 45, growth = 70, base = 80 },
 		},
 		hitboxes = {},
@@ -664,7 +646,6 @@ local Moves: Types.MoveSet = {
 			angle = 140,
 			baseKnockback = 26,
 			knockbackGrowth = 38,
-			hitlag = 5,
 			push = { angle = 45, growth = 70, base = 70, back = true },
 		},
 		hitboxes = {},
@@ -689,7 +670,6 @@ local Moves: Types.MoveSet = {
 			angle = 35,
 			baseKnockback = 24,
 			knockbackGrowth = 22,
-			hitlag = 5,
 			push = { angle = 361, growth = 100, base = 0, fixed = 100 },
 		},
 		hitboxes = {
@@ -721,7 +701,6 @@ local Moves: Types.MoveSet = {
 			baseKnockback = 0,
 			knockbackGrowth = 0,
 			setKnockback = 64.4,
-			hitlag = 5,
 			away = true,
 			push = { angle = 361, growth = 100, base = 0, fixed = 90 },
 		},

@@ -7,7 +7,8 @@ local DebugConfig = {
 	-- Attribut booléen du mannequin : présent (cadré, visible) ou retiré du jeu
 	DUMMY_ENABLED_ATTRIBUTE = "Enabled",
 	-- RemoteEvent de ReplicatedStorage : le client demande "move" (x, y), "toggle", "percent" (pourcentage suivant),
-	-- "shield" (bouclier tenu ou relâché), "behavior" (comportement suivant) ou "recovery" (façon de quitter le sol suivante)
+	-- "shield" (bouclier tenu ou relâché), "behavior" (comportement suivant), "recovery" (façon de quitter le sol suivante) ou
+	-- "nudge" (décalage suivant)
 	DUMMY_REMOTE = "DebugDummy",
 	-- Attribut nombre du mannequin : l'écrire fixe son pourcentage de dégâts (il reprend la valeur à chaque écriture)
 	DUMMY_PERCENT_ATTRIBUTE = "DebugPercent",
@@ -28,6 +29,13 @@ local DebugConfig = {
 	-- "forward", "back", "attack" : après un court moment allongé, il se relève, roule ou attaque
 	DUMMY_RECOVERY_ATTRIBUTE = "DebugRecovery",
 	DUMMY_RECOVERIES = { "", "stand", "forward", "back", "attack", "tech", "techforward", "techback" },
+	-- Attribut chaîne du mannequin (issue #105) : où il se décale pendant la pause d'un coup reçu.
+	-- Vide : nulle part ; vers le haut, vers celui qui le frappe, ou à l'opposé. Il donne un coup sec au tick FIRST de la pause, puis
+	-- un tous les PERIOD ticks, comme un joueur qui tapote
+	DUMMY_NUDGE_ATTRIBUTE = "DebugNudge",
+	DUMMY_NUDGES = { "", "up", "toward", "away" },
+	DUMMY_NUDGE_FIRST_TICK = 3,
+	DUMMY_NUDGE_PERIOD_TICKS = 8,
 	-- Intervalle (ticks) entre deux actions du mannequin
 	DUMMY_ACTION_PERIOD_TICKS = 90,
 	-- Attribut booléen du mannequin : vrai, il compte dans la partie (3 vies, peut gagner ou être éliminé) ; faux,

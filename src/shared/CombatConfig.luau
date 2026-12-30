@@ -112,13 +112,23 @@ local CombatConfig = {
 		length = 5,
 	},
 
+	-- Pause à l'impact (issue #105), règle de Super Smash Bros. (Nintendo 64) : l'attaquant et la cible se figent base + perDamage ×
+	-- dégâts infligés (ticks, partie entière). Pendant la sienne, la cible se décale de nudgeDistance studs par coup sec de
+	-- direction : 168 unités stick à fond, à l'échelle de 399 unités pour 5,2 studs (à revoir avec les autres, issue #113). Retenu
+	-- le 2026-12-30 pour la fidélité au moteur de la référence ; ressenti non confirmé par l'utilisateur
+	PAUSE = {
+		base = 5,
+		perDamage = 1 / 3,
+		nudgeDistance = 2.19,
+	},
+
 	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
 	GROUND_REFLECT = 0.7,
 
 	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) peuvent en proposer des variantes.
 	-- Force d'éjection × 0,8 : choix de l'utilisateur du 2026-12-06, pour que les vies durent tant que le retour
 	-- vers le stage est court (pas encore d'accroche au rebord)
-	-- Arrêt sur image × 1 : même choix, même date. Bouclier : réglages de Shared.ShieldConfig. Prises et esquives :
+	-- Arrêt sur image × 1 : la durée de la référence (PAUSE). Bouclier : réglages de Shared.ShieldConfig. Prises et esquives :
 	-- réglages de Shared.DefenseConfig. Accroche au rebord : réglages de Shared.LedgeConfig. Spéciaux : facteurs de
 	-- Shared.SpecialConfig
 	TUNING = {
@@ -161,6 +171,9 @@ local CombatConfig = {
 	ACTION_MASH = "mash",
 	ACTION_AIR_DODGE = "airdodge",
 	ACTION_LAUNCH = "launch",
+	-- Issue #105 : le serveur envoie "pause" à l'attaquant pour chaque coup porté (numéro donné par le
+	-- client avec "hit", ticks) : lui seul connaît l'usure, la charge retenue et la moitié encaissée à terre
+	ACTION_PAUSE = "pause",
 	ACTION_BLOCK = "block",
 	ACTION_HOLD = "hold",
 	ACTION_GRAB_REFUSED = "grabRefused",

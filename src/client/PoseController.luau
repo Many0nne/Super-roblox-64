@@ -52,11 +52,14 @@ local LANDING_FRAMES = 2
 -- l'éjection l'a fait partir (studs), délai (ticks) laissé au réseau pour qu'elle se voie, et poussée donnée pour lire son sens
 local STILL_STEP = 0.03
 local DEPART_DISTANCE = 0.15
--- Distance (studs) à laquelle ce départ dit son sens, et écart de côté qu'il faut pour croire celui-ci
+-- Distance (studs) à laquelle ce départ dit son sens
 local READ_DISTANCE = 0.6
-local SIDE_DISTANCE = 0.2
 local LATE_TICKS = 12
+-- Vitesse affichée (studs/s) sous laquelle un corps qui bouge se décale pendant son arrêt sur image (issue #105) : il n'est pas parti
+local NUDGE_SPEED = 5
 local PUSH_SPEED = 10
+-- Part de côté de cette poussée qu'il faut pour croire son sens : un tiers
+local SIDE_SPEED = PUSH_SPEED / 3
 -- Temps (secondes) avant et après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs)
 -- entre la cible tenue et sa place devant son teneur
 local TURN_EARLY = 0.05
@@ -509,10 +512,14 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 	local last = rig.hurtPosition
 	rig.hurtPosition = position
 	local from = rig.stillPosition
+	local velocity = root.AssemblyLinearVelocity
 	if not from then
 		if last and (position - last).Magnitude < STILL_STEP then
 			rig.stillPosition = position
 		end
+	elseif velocity.Magnitude < NUDGE_SPEED then
+		-- Décalé sans élan : il attend là son éjection
+		rig.stillPosition = position
 	else
 		local way = position - from
 		if not rig.departAt and way.Magnitude > DEPART_DISTANCE then
@@ -522,9 +529,10 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 			-- Envoyé presque droit vers le haut, son écart de côté ne dit rien de sûr : le côté de l'attaquant reste le meilleur
 			rig.hurtRead = true
 			local behind = rig.hurt.behind
-			local push = way.Unit * PUSH_SPEED
+			-- Un décalage a pu s'ajouter à ce chemin (issue #105) : c'est la vitesse affichée qui dit le sens
+			local push = velocity.Unit * PUSH_SPEED
 			rig.hurt = Gesture.hurtFlags(rig.hurt.heavy, push.X, push.Y, rig.look)
-			if math.abs(way.X) < SIDE_DISTANCE then
+			if math.abs(push.X) < SIDE_SPEED then
 				rig.hurt.behind = behind
 			end
 		end

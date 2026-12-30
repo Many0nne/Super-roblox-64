@@ -52,9 +52,11 @@ function Knockback.hitstun(hit: Hit, speed: number): number
 end
 
 -- Cette méthode permet de calculer l'arrêt sur image (ticks) d'un coup lorsqu'il touche, pour l'attaquant comme
--- pour la cible.
-function Knockback.hitlag(hit: Hit, tuning: Tuning): number
-	return math.floor(hit.hitlag * tuning.hitlagScale + 0.5)
+-- pour la cible, d'après les dégâts `damage` vraiment infligés (issue #105).
+function Knockback.hitlag(damage: number, tuning: Tuning): number
+	local rule = CombatConfig.PAUSE
+	local ticks = math.floor(rule.base + rule.perDamage * damage + 1e-6)
+	return math.floor(ticks * tuning.hitlagScale + 0.5)
 end
 
 -- Cette méthode permet de calculer l'éjection d'une cible lorsqu'un coup la touche. `percent` : pourcentage de la
@@ -71,7 +73,7 @@ function Knockback.launch(
 	grounded: boolean?
 ): Types.Launch
 	if Ejection.isReference(tuning) then
-		local hitlag = Knockback.hitlag(hit, tuning)
+		local hitlag = Knockback.hitlag(hit.damage, tuning)
 		return Ejection.launch(hit, percent, weight, facing, side, hitlag, grounded == true)
 	end
 	local speed = Knockback.speed(hit, percent, weight, tuning)
@@ -81,7 +83,7 @@ function Knockback.launch(
 		vx = direction * math.cos(angle) * speed,
 		vy = math.sin(angle) * speed,
 		hitstun = Knockback.hitstun(hit, speed),
-		hitlag = Knockback.hitlag(hit, tuning),
+		hitlag = Knockback.hitlag(hit.damage, tuning),
 	}
 end
 

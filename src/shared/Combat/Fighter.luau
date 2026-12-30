@@ -37,7 +37,8 @@ type Stats = CharacterTypes.MovementStats
 -- (`attackPressed`) et dirige le coup sans déplacer le combattant. Voir docs/combat.md, « Entrées ».
 -- `blockedLedges` : rebords tenus par un autre combattant (Ledge.key -> vrai), où l'on ne peut pas s'accrocher.
 -- `special` et `specialPressed` : touche spéciale (issue #29), même règle d'appui que l'attaque. `shieldTapped` : bouclier
--- pressé depuis le dernier tick, même trop bref pour être vu tenu ; ne sert qu'à l'atterrissage (issue #96).
+-- pressé depuis le dernier tick, même trop bref pour être vu tenu ; ne sert qu'à l'atterrissage (issue #96). `nudge` :
+-- direction donnée d'un coup sec à ce tick, qui décale une cible pendant son arrêt sur image (issue #105).
 export type Input = Movement.Input & {
 	up: boolean?,
 	attack: boolean?,
@@ -53,6 +54,7 @@ export type Input = Movement.Input & {
 	tapDown: boolean?,
 	aim: boolean?,
 	blockedLedges: { [string]: boolean }?,
+	nudge: Types.Nudge?,
 }
 
 -- État d'un combattant. `body` : état du déplacement (position des pieds, vitesse, regard) ; `name` : état nommé
@@ -979,6 +981,16 @@ local function eject(s: State, launch: Types.Launch)
 	s.fallExcess = not s.pushed
 end
 
+-- Cette méthode permet de décaler une cible lorsqu'une direction est donnée d'un coup sec pendant son arrêt sur image. Un geste
+-- commencé avant l'impact ne compte pas. Ni son éjection ni son étourdissement ne changent.
+local function stepNudge(s: State, input: Input, character: Character, stage: Stage)
+	local nudge = input.nudge
+	if nudge and nudge.age <= s.ticksInState + 1 then
+		local distance = CombatConfig.PAUSE.nudgeDistance
+		s.body = Movement.displace(s.body, nudge.x * distance, nudge.y * distance, character.movement, stage)
+	end
+end
+
 -- Cette méthode permet de savoir si un combattant libre lève (ou garde) son bouclier à ce tick : bouclier tenu, au
 -- sol, hors de la préparation d'un saut, et réserve non vide.
 local function wantsShield(s: State, input: Input): boolean
@@ -1559,10 +1571,12 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			s.tumbleTick += 1
 		end
 		if s.pending then
-			name = stunName(s)
+			-- Il garde le nom pris à l'impact (stunName), même décalé hors du sol
 			if s.hitlag == 0 then
 				eject(s, s.pending)
 				s.pending = nil
+			else
+				stepNudge(s, input, character, stage)
 			end
 		elseif s.reboundVx and s.hitlag == 0 then
 			-- Fin de la pause d'une attaque annulée : le recul part, à la place de l'élan
@@ -2014,8 +2028,19 @@ function Fighter.registerHit(state: State, id: any, hitlag: number, group: numbe
 	return s
 end
 
--- Cette méthode permet de figer un combattant le temps d'un arrêt sur image lorsqu'il porte un coup sans zone
--- (petit coup du maintien, projection) ; retourne un nouvel état.
+-- Cette méthode permet de raccourcir l'arrêt sur image d'un attaquant lorsque le serveur dit que son coup fige moins longtemps
+-- que prévu : il lui en reste au plus `remaining` ticks. Sans effet s'il vient lui-même d'être touché.
+function Fighter.shortenHitlag(state: State, remaining: number): State
+	if state.pending or state.hitlag <= remaining then
+		return state
+	end
+	local s = table.clone(state)
+	s.hitlag = math.max(remaining, 0)
+	return s
+end
+
+-- Cette méthode permet de figer un combattant le temps d'un arrêt sur image lorsqu'il porte le petit coup
+-- du maintien, qui n'a pas de zone ; retourne un nouvel état.
 function Fighter.freeze(state: State, hitlag: number): State
 	local s = table.clone(state)
 	s.hitlag = math.max(s.hitlag, hitlag)
@@ -2228,7 +2253,7 @@ function Fighter.objectGone(state: State, slot: string): State
 	return s
 end
 
--- Cette méthode permet de savoir si une projection part à ce tick lorsque le client suit sa simulation : premier
+-- Cette méthode permet de savoir si une projection part à ce tick lorsqu'un outil suit la simulation : premier
 -- tick de sa fenêtre active, une seule fois même figé.
 function Fighter.throwLands(previous: State, current: State, character: Character): boolean
 	local slot = current.moveId

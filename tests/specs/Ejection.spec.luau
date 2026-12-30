@@ -150,7 +150,7 @@ return function(T, Loader)
 			local launch = Knockback.launch(hit, 113, 100, 1, 1, B, true)
 			T.expectNear(math.sqrt(launch.vx ^ 2 + launch.vy ^ 2), 146.65 * SPEED, 1e-9)
 			T.expectEqual(launch.hitstun, 78)
-			T.expectEqual(launch.hitlag, Knockback.hitlag(hit, B))
+			T.expectEqual(launch.hitlag, Knockback.hitlag(hit.damage, B))
 			T.expectEqual(Ejection.hitstun(0.5), 1)
 			T.expectEqual(Ejection.hitstun(60), 32)
 		end)
@@ -436,6 +436,84 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("Ejection : décalage pendant la pause", function()
+		-- Cette méthode permet de faire passer la pause d'un coup en se décalant une fois au tick `when`.
+		local function paused(x: number, y: number, launch, nudge, when: number?)
+			launch.hitlag = 8
+			local state = Fighter.applyHit(at(x, y), launch, B)
+			local names = {}
+			for tick = 1, 8 do
+				local input = table.clone(NEUTRAL)
+				if nudge and tick == (when or 3) then
+					input.nudge = { x = nudge[1], y = nudge[2], age = 1 }
+				end
+				table.insert(names, state.name)
+				state = Fighter.step(state, input, NOVICE, STAGE, B)
+			end
+			return state, names
+		end
+
+		T.it("ne change ni la force, ni la direction, ni l'étourdissement", function()
+			for _, force in { 20, 40, 100 } do
+				for _, height in { 0, 20 } do
+					local plain = paused(0, height, blow(force, 361))
+					for _, nudge in { { 0, 1 }, { 1, 0 }, { -1, 1 }, { 1, -1 } } do
+						local moved = paused(0, height, blow(force, 361), nudge)
+						local label = string.format("force %d, hauteur %d, %d ; %d", force, height, nudge[1], nudge[2])
+						T.expect(moved.body.x ~= plain.body.x or moved.body.y ~= plain.body.y, label .. " : décalé")
+						T.expectEqual(moved.body.pushX, plain.body.pushX, label)
+						T.expectEqual(moved.body.pushY, plain.body.pushY, label)
+						T.expectEqual(moved.hitstun, plain.hitstun, label)
+						T.expectEqual(moved.downKind, plain.downKind, label)
+					end
+				end
+			end
+		end)
+
+		T.it("décalée vers le haut, une cible trop peu poussée part à plat, retombe et finit de glisser", function()
+			local plain = paused(0, 0, blow(30, 361))
+			local state, names = paused(0, 0, blow(30, 361), { 0, 1 })
+			T.expect(plain.body.grounded and not state.body.grounded)
+			T.expectNear(state.body.y, CombatConfig.PAUSE.nudgeDistance)
+			-- La direction est celle de l'impact, au sol : à plat, pas les 43° d'une cible en l'air
+			T.expectNear(state.body.pushX, 30 * SPEED)
+			T.expectEqual(state.body.pushY, 0)
+			for _, name in names do
+				T.expectEqual(name, States.Stunned, "un seul nom pendant la pause")
+			end
+			local top, landed = state.body.y, false
+			for _ = 1, Ejection.hitstun(30) do
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+				top = math.max(top, state.body.y)
+				landed = landed or state.body.grounded
+			end
+			T.expectNear(top, CombatConfig.PAUSE.nudgeDistance, 1e-9, "ne monte pas plus haut")
+			T.expect(landed and state.body.x > 1, "posée, elle glisse encore")
+		end)
+
+		T.it("décalée hors du bord, elle tombe avec sa poussée", function()
+			local state = paused(39.8, 0, blow(20, 361), { 1, 0 })
+			T.expect(not state.body.grounded)
+			T.expectNear(state.body.pushX, 20 * SPEED)
+			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+			T.expectEqual(state.name, States.Tumble)
+			T.expect(state.body.y < 0)
+		end)
+
+		T.it("ne donne pas de second geste gratuit à une cible qui quitte le sol", function()
+			-- Un geste vieux de 3 ticks au 2e tick de la pause date d'avant l'impact, qu'elle soit au sol ou non
+			local launch = blow(30, 361)
+			launch.hitlag = 8
+			local state = Fighter.applyHit(at(0, 0), launch, B)
+			local up = table.clone(NEUTRAL)
+			up.nudge = { x = 0, y = 1, age = 1 }
+			state = Fighter.step(state, up, NOVICE, STAGE, B)
+			local ticks = state.ticksInState
+			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+			T.expectEqual(state.ticksInState, ticks + 1, "la pause se compte depuis l'impact")
+		end)
+	end)
+
 	T.describe("Ejection : client et serveur", function()
 		T.it("donne le même vol quelle que soit la situation vue par le serveur", function()
 			local hit = NOVICE.moves.GroundNeutral.hit
@@ -510,6 +588,61 @@ return function(T, Loader)
 			T.expectEqual(target.model.attributes[DownConfig.ATTRIBUTE], "", "libre à la fin de l'étourdissement")
 			target.send("start", "AirNeutral", 1)
 			T.expect(string.find(target.model.attributes.CombatMove or "", "AirNeutral") ~= nil, "coup accepté")
+		end)
+
+		T.it("ne refuse rien à la fin d'un étourdissement, pause usée et corrigée comprises", function()
+			for _, percent in { 0, 60, 140 } do
+				local server = Loader.new():require("tests/lib/CombatServer")(Loader)()
+				server.CombatConfig.TUNING.ejection = EjectionConfig.Rules.Reference
+				local attacker, target = server.join("a", "Novice", 0), server.join("b", "Novice", 2)
+				local move = NOVICE.moves.TiltForward
+				-- Le second coup est usé : la vraie pause est plus courte que celle prévue par l'attaquant
+				for index, pause in { 9, 8 } do
+					server.percents.b = percent
+					attacker.send("start", "TiltForward", 1)
+					server.run(Moves.strikesFrom(move) - 1)
+					attacker.send("hit", target.model, 1, index)
+					local launch = target.launch
+					T.expectEqual(target.launches, index, "coup accepté")
+					T.expectEqual(launch.hitlag, pause)
+					local answer = server.sent[#server.sent].args
+					T.expectEqual(answer[1] .. answer[2] .. ":" .. answer[3], "pause" .. index .. ":" .. pause)
+					T.expectEqual(launch.hitstun, Ejection.hitstun(launch.impulse.force))
+					-- Il rejoue dès le tick où sa simulation le libère
+					server.run(launch.hitlag + launch.hitstun)
+					target.send("down", "Free")
+					target.send("start", "AirNeutral", 1)
+					T.expect(
+						string.find(target.model.attributes.CombatMove or "", "AirNeutral") ~= nil,
+						string.format("coup %d à %d %% : refusé", index, percent)
+					)
+					-- L'attaquant enchaîne à la fin de son coup, pause corrigée comprise
+					server.run(math.max(Moves.duration(move) + pause - launch.hitlag - launch.hitstun, 0))
+				end
+			end
+		end)
+
+		T.it("projette sans pause, à la même force", function()
+			local server = Loader.new():require("tests/lib/CombatServer")(Loader)()
+			server.CombatConfig.TUNING.ejection = EjectionConfig.Rules.Reference
+			local holder, target = server.join("a", "Novice", 0), server.join("b", "Novice", 3)
+			local kit = NOVICE.moves
+			server.percents.b = 50
+			holder.send("start", "Grab", 1)
+			server.run(kit.Grab.startup)
+			holder.send("grab", target.model, 1)
+			holder.send("start", "ThrowForward", 1)
+			server.run(kit.ThrowForward.startup + 1)
+			local launch = target.launch
+			T.expectEqual(launch.hitlag, 0)
+			T.expectNear(launch.impulse.force, 124.401)
+			T.expectEqual(launch.hitstun, 66)
+			local held = Fighter.applyHeld(at(0, 0), 2, 0, -1, 60)
+			local state = Fighter.applyHit(held, launch, B)
+			T.expectEqual(state.pending, nil, "il part au tick même")
+			T.expectNear(state.body.pushX, 124.401 * SPEED * math.cos(math.rad(45)))
+			T.expectNear(state.body.pushY, 124.401 * SPEED * math.sin(math.rad(45)))
+			T.expectEqual(state.hitstun, 66)
 		end)
 
 		T.it("projette avec les dégâts pleins, un coup usé moins fort", function()

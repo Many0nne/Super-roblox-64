@@ -14,8 +14,6 @@ export type Hit = {
 	-- Vitesse d'éjection ajoutée (studs/s) par tranche de 100 % de la cible (dégâts du coup compris), avant la
 	-- majoration par les dégâts du coup (CombatConfig.KNOCKBACK_DAMAGE_GROWTH)
 	knockbackGrowth: number,
-	-- Arrêt sur image (ticks) à l'impact, pour l'attaquant comme pour la cible
-	hitlag: number,
 	-- Ticks d'étourdissement ajoutés à ceux que donne la force de l'éjection (0 par défaut)
 	stun: number?,
 	-- Vrai : la cible part du côté où elle se trouve par rapport à l'attaquant, plutôt que selon son regard
@@ -191,8 +189,8 @@ export type MoveAnimation = {
 -- Variante d'une animation : ce qu'il faut réunir pour la jouer, et elle
 export type GestureCase = { needs: { string }, animation: MoveAnimation }
 
--- Petit coup porté par le teneur d'une prise à celui qu'il tient (pummel) : dégâts sans éjection, arrêt sur image
--- pour les deux. Même déroulé qu'un coup : préparation, tick actif (les dégâts), récupération.
+-- Petit coup porté par le teneur d'une prise à celui qu'il tient (pummel) : dégâts sans éjection, et un arrêt sur image à lui
+-- (`hitlag`, ticks), pour le teneur seul : la référence n'a pas ce coup. Même déroulé qu'un coup : préparation, tick actif (les dégâts), récupération.
 export type Pummel = {
 	startup: number,
 	active: number,
@@ -290,6 +288,10 @@ export type Tap = {
 	sign: number,
 	aim: boolean,
 }
+
+-- Direction donnée d'un coup sec (issue #105) : part de chaque axe (-1 à 1 ; les deux comptent en entier dans une diagonale) et
+-- ticks depuis que la direction a quitté le centre (1 : ce tick-ci)
+export type Nudge = { x: number, y: number, age: number }
 
 -- Kit d'un personnage : un coup par emplacement
 export type MoveSet = { [string]: Move }

@@ -104,8 +104,8 @@ return function(T, Loader)
 		end)
 
 		T.it("donne à une zone sa propre fenêtre et son propre coup quand elle les précise", function()
-			local hit = { damage = 1, angle = 0, baseKnockback = 1, knockbackGrowth = 1, hitlag = 0 }
-			local strong = { damage = 9, angle = 90, baseKnockback = 5, knockbackGrowth = 5, hitlag = 2 }
+			local hit = { damage = 1, angle = 0, baseKnockback = 1, knockbackGrowth = 1 }
+			local strong = { damage = 9, angle = 90, baseKnockback = 5, knockbackGrowth = 5 }
 			local move = {
 				id = "GroundNeutral",
 				label = "essai",
@@ -168,7 +168,7 @@ return function(T, Loader)
 				{ { shape = "triangle", x = 0, y = 0 }, { shape = "circle", x = 0, y = 0, radius = 1, from = 99 } }
 			jab.animation = nil
 			jab.pose = { Tail = { 0, 0, 0 }, Neck = { 0, 0 } }
-			jab.hit = { damage = -1, angle = 400, baseKnockback = 1, knockbackGrowth = 1, hitlag = 1 }
+			jab.hit = { damage = -1, angle = 400, baseKnockback = 1, knockbackGrowth = 1 }
 			broken.GroundNeutral = jab
 			broken.Special = table.clone(broken.AirUp)
 			local problems = table.concat(Moves.validate(broken), " ; ")

@@ -51,6 +51,10 @@ local InputConfig = {
 	-- plus STICK_FLICK_TICKS lectures. Plus lent, c'est une inclinaison ordinaire (tilt, marche, course)
 	STICK_FLICK_THRESHOLD = 0.8,
 	STICK_FLICK_TICKS = 3,
+	-- Coup sec du stick gauche qui décale une cible pendant son arrêt sur image (issue #105) : longueur (0 à 1) à dépasser, et
+	-- ticks au plus depuis qu'un axe a quitté la zone morte. Valeurs de la référence : 53 sur 80, moins de 4 images
+	STICK_NUDGE_THRESHOLD = 53 / 80,
+	STICK_NUDGE_TICKS = 3,
 	-- Stick droit : sorti de la zone morte au-delà de ce seuil, il attaque ; tenu au-delà de la zone morte, il charge
 	AIM_STICK_THRESHOLD = 0.6,
 }

@@ -178,13 +178,19 @@ return function(T, Loader)
 		function self.pelvis(): CFrame
 			return joints.Root.Transform
 		end
-		-- Cette méthode permet de déplacer le corps affiché de `dx`, `dy` studs par tick lorsqu'un test le fait partir.
-		function self.drift(dx: number, dy: number, ticks: number)
+		-- Cette méthode permet de déplacer le corps affiché de `dx`, `dy` studs par tick lorsqu'un test le fait partir, vitesse
+		-- montrée comprise. `still` : décalé pendant une pause, il n'en montre pas.
+		function self.drift(dx: number, dy: number, ticks: number, still: boolean?)
 			for _ = 1, ticks do
 				local root = parts.HumanoidRootPart
+				root.AssemblyLinearVelocity = if still then Vector3.new() else Vector3.new(dx, dy, 0) / TICK
 				root.Position += Vector3.new(dx, dy, 0)
 				self.advance(1)
 			end
+		end
+		-- Cette méthode permet de déplacer le corps affiché avant la prochaine image, sans en dessiner une.
+		function self.shift(dx: number, dy: number)
+			parts.HumanoidRootPart.Position += Vector3.new(dx, dy, 0)
 		end
 		-- Cette méthode permet de faire tomber le corps affiché à `speed` studs/s pendant `ticks` ticks, vitesse montrée comprise.
 		function self.fall(speed: number, ticks: number)
@@ -415,6 +421,37 @@ return function(T, Loader)
 				s.advance(20)
 				T.expect(s.rest() < 0.5, "puis libre : " .. s.rest())
 			end
+		end)
+
+		T.it("ne prend pas pour son éjection le décalage d'une cible pendant la pause (issue #105)", function()
+			-- Frappé de face, il se décale vers l'attaquant (en quatre images affichées), puis part à l'opposé
+			local s = scene()
+			s.place(6)
+			s.advance(5)
+			s.attributes.CombatFreeze = "1:9"
+			s.attributes.CombatStun = "2:35"
+			s.advance(12)
+			s.drift(0.55, 0, 4, true)
+			s.advance(4)
+			local held = s.stateGap("Tumble", 10, { air = true })
+			T.expect(held < 0.5, "encore sur l'impact : " .. held)
+			s.drift(-0.5, 0.08, 8)
+			local gap = s.stateGap("Tumble", 17, { air = true })
+			T.expect(gap < 8, "parti en arrière, de face : " .. gap)
+		end)
+
+		T.it("lit l'éjection, pas le décalage, quand les deux s'affichent à la même image (issue #105)", function()
+			-- Décalé au dernier tick de la pause, de 2,19 studs vers l'attaquant, et déjà parti à l'opposé
+			local s = scene()
+			s.place(6)
+			s.advance(5)
+			s.attributes.CombatFreeze = "1:9"
+			s.attributes.CombatStun = "2:35"
+			s.advance(12)
+			s.shift(2.19, 0)
+			s.drift(-0.5, 0.08, 8)
+			local gap = s.stateGap("Tumble", 17, { air = true })
+			T.expect(gap < 8, "parti en arrière, de face : " .. gap)
 		end)
 
 		T.it("n'inverse pas le sens d'un coup presque vertical sur un tremblement du réseau", function()

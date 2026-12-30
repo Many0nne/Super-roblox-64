@@ -622,6 +622,24 @@ function Movement.push(state: State, x: number, y: number, lifts: boolean): Stat
 	return s
 end
 
+-- Cette méthode permet de déplacer un combattant d'un coup (studs) lorsqu'il se décale pendant un arrêt sur image : le stage
+-- l'arrête, sa vitesse et ses sauts ne changent pas. Retourne un nouvel état, en l'air s'il quitte le bloc qui le portait.
+function Movement.displace(state: State, dx: number, dy: number, stats: Stats, stage: Stage): State
+	local dt = MovementConfig.TICK_DURATION
+	local probe = table.clone(state)
+	probe.vx, probe.vy = dx / dt, dy / dt
+	moveHorizontally(probe, stats, stage, dt)
+	if not state.grounded or dy > 0 then
+		moveVertically(probe, stats, stage, dt)
+	end
+	local s = table.clone(state)
+	s.x, s.y = probe.x, probe.y
+	if s.grounded and findSupport(stage, s.x, s.y, stats.bodyHalfWidth) == nil then
+		leaveGround(s)
+	end
+	return s
+end
+
 -- Cette méthode permet de donner la vitesse réelle d'un combattant lorsqu'on l'affiche ou la mesure : la sienne et sa poussée.
 function Movement.velocity(state: State): (number, number)
 	return state.vx + state.pushX, state.vy + state.pushY

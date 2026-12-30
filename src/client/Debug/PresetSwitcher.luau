@@ -23,10 +23,9 @@ local PresetSwitcher = {}
 local MOVEMENT_KEYS = { Enum.KeyCode.P, Enum.KeyCode.ButtonSelect }
 local MOVEMENT_KEY_HINT = "P ou Select"
 -- Une touche par groupe déclaré dans Shared.CombatPresets. Choisir des lettres qui ne se lisent pas comme un chiffre et
--- qu'aucun autre outil n'utilise (voir les pièges de docs/combat.md) : V, B et N ont déjà servi (la touche B du clavier
--- n'est pas le bouton B de la manette, qui lance le spécial)
+-- qu'aucun autre outil n'utilise (voir les pièges de docs/combat.md) : B et N sont prises par le mannequin
 local COMBAT_KEYS: { [string]: Enum.KeyCode } = {
-	ejection = Enum.KeyCode.B,
+	ejection = Enum.KeyCode.V,
 }
 
 local GUI_NAME = "DebugPresets"
