@@ -179,7 +179,7 @@ local CombatConfig = {
 	-- Attributs du modèle d'un combattant, écrits par le serveur (répliqués) : personnage joué (clé de
 	-- Shared.Characters), coup en cours ("numéro:emplacement", vide sinon ; "numéro:emplacement:Charge" pendant la
 	-- charge d'un smash, réécrit sans suffixe quand le coup part ; "numéro:emplacement:Riposte:ticks" quand un contre a
-	-- pris, avec son arrêt sur image) et étourdissement en cours ("numéro:ticks"), pour
+	-- pris, avec son arrêt sur image) et étourdissement en cours ("numéro:ticks:regard", Shared.Combat.StruckLook), pour
 	-- que chaque client joue les poses des autres combattants
 	CHARACTER_ATTRIBUTE = "CharacterId",
 	-- Écrit par le serveur aussi : identifiant du combattant, nom de son entrée dans l'état de la partie
@@ -196,6 +196,15 @@ local CombatConfig = {
 	LANDING_ATTRIBUTE = "CombatLanding",
 	-- Cette annonce devance le corps affiché : sa récupération se montre à partir du sol, attendu au plus ce nombre de ticks
 	LANDING_WAIT_TICKS = 15,
+	-- Ce que le serveur annonce d'un autre combattant devance le corps que le réseau livre. Étourdissement fini, ticks laissés à son départ
+	-- (son geste reste sur l'impact d'ici là, donc peu) et à son demi-tour (rien ne se voit attendre : à 390 ms de ping, il arrive 0,6 s
+	-- après l'annonce)
+	BODY_LATE_TICKS = 12,
+	TURN_LATE_TICKS = 30,
+	-- Ce qui prouve que le corps livré est celui d'après le coup : part du regard (1 : tout à fait de profil), et vitesse (studs/s) dos
+	-- à ce regard
+	TURNED_LOOK = 0.99,
+	PUSHED_SPEED = 1,
 	-- Nom du ForceField posé sur un combattant invulnérable (réapparition)
 	SPAWN_SHIELD_NAME = "SpawnShield",
 

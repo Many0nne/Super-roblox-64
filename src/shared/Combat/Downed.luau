@@ -12,6 +12,7 @@ local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
+local StruckLook = require(ReplicatedStorage.Shared.Combat.StruckLook)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Kinds = DownConfig.Kinds
@@ -22,7 +23,7 @@ local ACTIONS: { [string]: Action } = DownConfig.ACTIONS :: any
 -- Ce que le serveur retient d'un combattant mis à terre. `kind` : dernière sorte acceptée ; `at` : heure (ticks) où elle commence
 -- (à venir pour une sortie arrivée trop tôt : il est encore écrasé d'ici là) ; `freeAt` : culbute, fin de l'étourdissement ;
 -- `landAt` : culbute, sol possible au plus tôt ; `till` : relevé ou rattrapage, sa fin ; `attack` : l'attaque de relevé est permise ;
--- `prone` : tombé sur le ventre
+-- `prone` : tombé sur le ventre ; `facing` : regard donné par le coup, qui ne change pas avant qu'il soit relevé
 export type Record = {
 	kind: string,
 	at: number,
@@ -31,6 +32,7 @@ export type Record = {
 	till: number,
 	attack: boolean,
 	prone: boolean,
+	facing: number,
 }
 
 local Downed = {}
@@ -72,17 +74,10 @@ function Downed.rotation(tick: number): number
 	return law.angle + 360 * (tick - law.at) / law.turn
 end
 
--- Cette méthode permet de savoir si un corps tombe sur le ventre lorsqu'il touche le sol au tick `tick` de sa culbute. `spin` :
--- sens de sa rotation (1 vers l'avant : frappé de dos ; -1 vers l'arrière : frappé de face).
-function Downed.isProne(tick: number, spin: number): boolean
-	local halfTurn = Downed.rotation(tick) % 360 < 180
-	return if spin > 0 then halfTurn else not halfTurn
-end
-
--- Cette méthode permet de donner le sens dans lequel un corps culbute lorsqu'il est éjecté : poussé dans le sens de son regard,
--- il part vers l'avant.
-function Downed.spinOf(vx: number, facing: number): number
-	return if vx * facing > 1 then 1 else -1
+-- Cette méthode permet de savoir si un corps tombe sur le ventre lorsqu'il touche le sol au tick `tick` de sa culbute. Il culbute
+-- toujours en arrière : frappé, il s'est tourné vers l'attaquant.
+function Downed.isProne(tick: number): boolean
+	return Downed.rotation(tick) % 360 >= 180
 end
 
 -- Cette méthode permet de donner la durée et l'intangibilité (ticks) d'une façon de quitter le sol ; 0, 0 pour une autre sorte.
@@ -163,22 +158,16 @@ local function nearest(angle: number, reference: number): number
 end
 
 -- Cette méthode permet de faire basculer un corps qui vrille debout dans la culbute commune lorsque son étourdissement finit.
--- `upright` : sa pose à ce moment-là ; `tumbling` : celle de la culbute au tick `tick` ; `since` : ticks passés depuis ;
--- `spin` : sens de la culbute. La vrille ralentit, le corps roule jusqu'à l'angle de la culbute, sans jamais s'arrêter.
-function Downed.topple(
-	upright: Types.BodyPose,
-	tumbling: Types.BodyPose,
-	tick: number,
-	since: number,
-	spin: number
-): Types.BodyPose
+-- `upright` : sa pose à ce moment-là ; `tumbling` : celle de la culbute au tick `tick` ; `since` : ticks passés depuis.
+-- La vrille ralentit, le corps roule jusqu'à l'angle de la culbute, sans jamais s'arrêter.
+function Downed.topple(upright: Types.BodyPose, tumbling: Types.BodyPose, tick: number, since: number): Types.BodyPose
 	local length = DownConfig.TOPPLE_TICKS
 	local progress = math.clamp(since / length, 0, 1)
 	-- Angle de la culbute à la fin de la bascule, ramené à moins d'un tour devant lui : il part surtout dans son sens
 	local final = Downed.rotation(tick + math.max(length - since, 0))
 	local turns = 360 * math.floor((final + 60) / 360)
 	local target = table.clone(tumbling)
-	target.roll = spin * (Downed.rotation(tick) - turns)
+	target.roll = turns - Downed.rotation(tick)
 	-- La vrille finit sur un tour entier, le plus souvent un peu plus loin
 	local whole = upright.spin or 0
 	target.spin = 360 * math.ceil((whole - 45) / 360)
@@ -241,6 +230,7 @@ function Downed.newRecord(now: number, launch: Types.Launch): Record
 		till = math.huge,
 		attack = false,
 		prone = false,
+		facing = StruckLook.facing(launch.impulse.direction),
 	}
 end
 
@@ -315,6 +305,7 @@ function Downed.judge(
 				else at + ticks,
 			attack = kind == Kinds.Attack,
 			prone = if record.kind == Kinds.Tumble then prone == true else record.prone,
+			facing = record.facing,
 		},
 		nil
 end
@@ -344,6 +335,12 @@ function Downed.postureOf(record: Record?, now: number): string
 		return Downed.posture(Kinds.Crash, record.prone)
 	end
 	return Hitboxes.Postures.Standing
+end
+
+-- Cette méthode permet de donner le regard d'un combattant lorsque le serveur juge ce qui le touche : couché, celui que lui a donné le
+-- coup, pas celui du corps que son client oriente (`shown`), qui déplacerait sa boîte.
+function Downed.facingOf(record: Record?, now: number, shown: number): number
+	return if record and isDown(record, now) then record.facing else shown
 end
 
 -- Cette méthode permet de savoir si un combattant est allongé, donc insaisissable, lorsqu'une saisie le vise.

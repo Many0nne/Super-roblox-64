@@ -739,9 +739,11 @@ function CombatController.start(stage: StageTypes.Stage)
 			local targets = collectTargets(model)
 			for index = #projectiles, 1, -1 do
 				local p = Projectile.step(projectiles[index], stage)
+				local contact: Model? = nil
 				for _, target in targets do
 					if Projectile.meets(p, Hitboxes.hurtRects(target.x, target.y, target.hurtbox)) then
 						p = Projectile.finish(p, Projectile.Ends.Hit)
+						contact = target.id
 						break
 					end
 				end
@@ -770,7 +772,7 @@ function CombatController.start(stage: StageTypes.Stage)
 						end
 						local explosion = p.def.explosion
 						local hit = Explosion.targets(explosion, p.x, p.y, candidates, model)
-						remote:FireServer(CombatConfig.ACTION_EXPLODE, slot, p.age, hit)
+						remote:FireServer(CombatConfig.ACTION_EXPLODE, slot, p.age, hit, contact)
 						table.insert(blasts, { x = p.x, y = p.y, def = explosion, at = os.clock() })
 					end
 					-- Fini (même avant sa durée de vie, sorti des limites) : le spécial qui le lance redevient disponible

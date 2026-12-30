@@ -46,6 +46,7 @@ local Special = require(ReplicatedStorage.Shared.Combat.Special)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
+local StruckLook = require(ReplicatedStorage.Shared.Combat.StruckLook)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local EffectsService = require(script.Parent.EffectsService)
@@ -374,6 +375,13 @@ local function knockDown(target: Combatant, launch: Types.Launch)
 	setDown(target, if Ejection.knocksDown(launch.impulse) then Downed.newRecord(nowTicks(), launch) else nil)
 end
 
+-- Cette méthode permet d'annoncer l'étourdissement d'un combattant lorsque le serveur lui applique une éjection : sa durée, arrêt sur
+-- image compris, et le regard qu'elle lui donne. À annoncer après l'arrêt sur image et la mise à terre.
+local function announceStun(model: Model?, launch: Types.Launch)
+	local facing = StruckLook.facing(launch.impulse.direction)
+	announce(model, CombatConfig.STUN_ATTRIBUTE, StruckLook.announcement(launch.hitlag + launch.hitstun, facing))
+end
+
 -- Cette méthode permet de retrouver le joueur qui tient un combattant et son dernier coup lorsque le serveur le juge ; nil
 -- pour un combattant simulé par le serveur.
 local function attackOf(id: string): (Player?, Attack?)
@@ -454,11 +462,15 @@ local function hurtboxOf(combatant: Combatant, now: number, ago: number?): Types
 		return combatant.hurtbox()
 	end
 	local model = combatant.model()
-	local posture = Downed.postureOf(downOf(combatant), now)
+	local down = downOf(combatant)
 	local _, attack = attackOf(combatant.id)
 	local moment = momentOf(combatant, attack, ago or 0)
-	local facing = if moment and attack then attack.facing elseif model then facingOf(model) else 1
-	return Hurtbox.of(combatant.character, posture, facing, moment)
+	-- Couché, du côté où le coup l'a tourné ; pendant son coup, du regard annoncé avec lui
+	local facing = Downed.facingOf(down, now, if model then facingOf(model) else 1)
+	if moment and attack then
+		facing = attack.facing
+	end
+	return Hurtbox.of(combatant.character, Downed.postureOf(down, now), facing, moment)
 end
 
 -- Cette méthode permet de donner l'élan que le serveur accorde à une attaque lorsqu'il place son auteur : sa place annoncée à l'appui,
@@ -1099,8 +1111,7 @@ end
 -- mannequin) lorsque le serveur le résout : contre ouvert (rien n'est encaissé, il riposte), bouclier levé (coup bloqué),
 -- sinon dégâts et éjection. `attacker` : celui qui a porté ou lancé le coup ; le contre ne prend pas sur soi-même (sa
 -- propre bombe le blesse). `facing` : regard
--- de l'attaquant (ou du lanceur) ; `fromX` : position d'où part le coup (centre d'une explosion), qui décide du côté
--- de la cible ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. `hit` : le coup frais (charge ou dégâts rendus
+-- de l'attaquant (ou du lanceur) ; `side` : côté où part la cible, qui se tourne à l'opposé ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. `hit` : le coup frais (charge ou dégâts rendus
 -- compris) ; c'est ici, et ici seulement, que l'usure de son exécution `use` s'y applique, et qu'elle entre dans la file si des
 -- dégâts sont infligés à un autre. Retourne le résultat et l'arrêt sur image subi par l'attaquant ; si le coup a touché, aussi de
 -- quoi le reprendre tant que sa cible en est figée (issue #135) : faux si autre chose l'a touchée depuis.
@@ -1111,13 +1122,11 @@ local function applyStrike(
 	hit: Types.Hit,
 	use: Staleness.Use,
 	facing: number,
-	fromX: number,
+	side: number,
 	label: string,
 	effect: StrikeEffect?
 ): (string, number, (() -> boolean)?)
 	local tuning = CombatTuning.current()
-	local targetX = target.position()
-	local side = Explosion.side(fromX, targetX, facing)
 	stopAttack(target.id, model)
 	-- Même bloqué ou contré, un coup entame la vie des deux
 	engaged[attacker.id], engaged[target.id] = true, true
@@ -1212,7 +1221,7 @@ local function applyStrike(
 	end
 	announceFreeze(model, launch.hitlag)
 	knockDown(target, launch)
-	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
+	announceStun(model, launch)
 	local described = string.format("%s sur %s à %d %%", label, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks, %s", described, before, percent, launch.hitstun, wear))
 	breakHoldOnHit(target.id)
@@ -1743,8 +1752,8 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
 	local effect = { predictedBy = player, shape = shape }
-	local _, hitlag, undo =
-		applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
+	local side = Explosion.side(attackerX, targetX, attack.facing)
+	local _, hitlag, undo = applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect)
 	rememberTaken(attacker, target, swing, attack.use, hitlag, undo)
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
@@ -1791,8 +1800,9 @@ end
 -- en jeu et son trajet, rejoué depuis son départ, doit pouvoir finir là (explosionPoint). L'explosion est annoncée aux
 -- autres clients, puis chaque combattant signalé (EXPLOSION_MAX_TARGETS au plus) la prend s'il est en jeu, ni
 -- invulnérable ni intangible, et dans la zone vue par le serveur (RANGE_TOLERANCE près) ; le lanceur, si l'explosion le
--- touche aussi, la prend dès que le serveur le voit dans la zone, signalé ou non. Le lanceur n'est pas figé.
-local function onExplode(attacker: Combatant, slot: unknown, age: unknown, listed: unknown)
+-- touche aussi, la prend dès que le serveur le voit dans la zone, signalé ou non. Le lanceur n'est pas figé. `contact` : celui que
+-- l'objet a percuté, si le serveur le voit bien contre lui (CONTACT_TOLERANCE près) ; il part dans le sens du vol.
+local function onExplode(attacker: Combatant, slot: unknown, age: unknown, listed: unknown, contact: unknown)
 	local stage = currentStage
 	if typeof(slot) ~= "string" or typeof(age) ~= "number" or age ~= age or not stage or not modelInPlay(attacker) then
 		return
@@ -1838,6 +1848,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 		end
 	end
 	local label = string.format("%s de %s", def.label, attacker.name)
+	local reach = Projectile.rect(point, SpecialConfig.CONTACT_TOLERANCE)
 	for _, target in victims do
 		local model = modelInPlay(target)
 		local x, y = target.position()
@@ -1854,6 +1865,10 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 		elseif not Explosion.reaches(point.x, point.y, explosion.radius, rects, CombatConfig.RANGE_TOLERANCE) then
 			probe(string.format("%s sur %s refusée : %s", label, target.name, HitValidation.Reasons.OutOfRange))
 		else
+			local struck = false
+			for _, rect in if model == contact then rects else {} do
+				struck = struck or Projectile.overlaps(reach, rect)
+			end
 			applyStrike(
 				attacker,
 				target,
@@ -1861,7 +1876,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 				explosion.hit,
 				object.use,
 				object.facing,
-				point.x,
+				Explosion.sideOf(point, x, struck),
 				label,
 				{ quiet = true }
 			)
@@ -1878,7 +1893,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 				explosion.hit,
 				object.use,
 				object.facing,
-				point.x,
+				Explosion.side(point.x, x, object.facing),
 				label,
 				{ quiet = true }
 			)
@@ -1914,8 +1929,10 @@ function CombatService.serverHit(
 		return nil
 	end
 	local attackerX = attacker.position()
+	local targetX = target.position()
+	local side = Explosion.side(attackerX, targetX, facing)
 	local swing = swingOf(attacker, 0)
-	local _, hitlag, undo = applyStrike(attacker, target, model, hit, use, facing, attackerX, label, { shape = shape })
+	local _, hitlag, undo = applyStrike(attacker, target, model, hit, use, facing, side, label, { shape = shape })
 	rememberTaken(attacker, target, swing, use, hitlag, undo)
 	announceFreeze(attacker.model(), hitlag)
 	return hitlag
@@ -1923,8 +1940,14 @@ end
 
 -- Cette méthode permet de faire exploser l'objet d'un combattant simulé par le serveur (mannequin) lorsque sa simulation
 -- le voit finir : annoncé aux clients, il touche chaque combattant en jeu dans sa zone, ni invulnérable ni intangible. `use` :
--- l'exécution du coup qui l'a lancé.
-function CombatService.serverExplosion(attacker: Combatant, slot: string, object: Projectile.State, use: Staleness.Use)
+-- l'exécution du coup qui l'a lancé ; `contactId` : celui que l'objet a percuté.
+function CombatService.serverExplosion(
+	attacker: Combatant,
+	slot: string,
+	object: Projectile.State,
+	use: Staleness.Use,
+	contactId: string?
+)
 	local attackerModel = modelInPlay(attacker)
 	if not attackerModel then
 		return
@@ -1954,7 +1977,7 @@ function CombatService.serverExplosion(attacker: Combatant, slot: string, object
 					explosion.hit,
 					use,
 					object.facing,
-					object.x,
+					Explosion.sideOf(object, x, target.id == contactId),
 					label,
 					{ quiet = true }
 				)
@@ -2197,7 +2220,7 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	announceFreeze(holder.model(), launch.hitlag)
 	announceFreeze(target.model(), launch.hitlag)
 	knockDown(target, launch)
-	announce(target.model(), CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
+	announceStun(target.model(), launch)
 	local label = string.format("%s de %s sur %s à %d %%", move.label, holder.name, target.name, before)
 	local wear = wearText(hit.damage, factor)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks, %s", label, before, percent, launch.hitstun, wear))
@@ -2692,7 +2715,7 @@ function CombatService.start(stage: StageTypes.Stage)
 	local event = Instance.new("RemoteEvent")
 	event.Name = CombatConfig.REMOTE
 	remote = event
-	event.OnServerEvent:Connect(function(player, action, first, second, third)
+	event.OnServerEvent:Connect(function(player, action, first, second, third, fourth)
 		local id = playerIds[player]
 		local attacker = if id then combatants[id] else nil
 		if not attacker then
@@ -2723,7 +2746,7 @@ function CombatService.start(stage: StageTypes.Stage)
 		elseif action == CombatConfig.ACTION_HELPLESS then
 			onHelpless(attacker, first)
 		elseif action == CombatConfig.ACTION_EXPLODE then
-			onExplode(attacker, first, second, third)
+			onExplode(attacker, first, second, third, fourth)
 		elseif action == CombatConfig.ACTION_END then
 			onEnd(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_RECOVERED then

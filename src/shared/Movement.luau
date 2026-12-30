@@ -746,6 +746,15 @@ function Movement.push(state: State, x: number, y: number, lifts: boolean): Stat
 	return s
 end
 
+-- Cette méthode permet de tourner un combattant en un tick lorsqu'un coup le frappe : le départ, le demi-tour ou le freinage en cours
+-- est abandonné, sinon son regard affiché pourrait encore s'inverser.
+function Movement.face(state: State, facing: number): State
+	local s = table.clone(state)
+	s.facing = facing
+	setGround(s, States.Idle)
+	return s
+end
+
 -- Cette méthode permet de déplacer un combattant d'un coup (studs) lorsqu'il se décale pendant un arrêt sur image : le stage
 -- l'arrête, sa vitesse et ses sauts ne changent pas. `lands` : arrivé sur un bloc en descendant, il s'y pose. Retourne un nouvel
 -- état, en l'air s'il quitte le bloc qui le portait.

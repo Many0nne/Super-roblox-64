@@ -35,12 +35,11 @@ local EASES: { [string]: (number) -> number } = {
 }
 MoveAnimation.EASES = table.freeze(EASES)
 
--- Circonstances qui choisissent une variante (Types.MoveAnimation.cases) : en l'air ; coup reçu fort, reçu dans le dos, reçu
--- vers le haut ; coup commencé en se retournant ; au sol, sur le ventre, et roulade vers l'arrière
+-- Circonstances qui choisissent une variante (Types.MoveAnimation.cases) : en l'air ; coup reçu fort, reçu vers le
+-- haut ; coup commencé en se retournant ; au sol, sur le ventre, et roulade vers l'arrière
 MoveAnimation.FLAGS = table.freeze({
 	air = true,
 	heavy = true,
-	behind = true,
 	upward = true,
 	turned = true,
 	prone = true,

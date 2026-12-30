@@ -32,6 +32,7 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Shared.Combat.Hitboxes` | Pur : zone placée dans le plan, boîte d'un combattant selon sa posture et son regard, recouvrement |
 | `Shared.Combat.Clash` | Pur : deux attaques qui se croisent (zones, attaque annulée, recul ; section « Attaques qui se croisent ») |
 | `Shared.Combat.Staleness` | Pur : usure des coups répétés (facteur, file, arrondi ; section « Usure des coups ») |
+| `Shared.Combat.StruckLook` | Pur : regard d'un combattant frappé, son annonce, et ce qu'un autre client en montre (« Regard d'un combattant frappé ») |
 | `Shared.Combat.Nudge`, `Shared.Combat.StrikePause` | Pur : coup sec de direction qui décale une cible pendant la pause ; pause de l'attaquant corrigée par le serveur (section « Pause à l'impact ») |
 | `Shared.Combat.Knockback` | Pur : ce qu'inflige un coup : pourcentage, arrêt sur image, éjection d'après ses données |
 | `Shared.Combat.Ejection`, `Shared.EjectionConfig` | Pur : règles de l'éjection (force, étourdissement, angle, usure de la poussée ; issue #112) ; leurs valeurs, dans les unités de la référence |
@@ -53,6 +54,7 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Client.MovementController` | Fait tourner `Fighter.step` pour le joueur local et pose son personnage |
 | `Client.CombatController` | Annonce les coups, détecte ceux qui touchent, applique les éjections reçues |
 | `Client.PoseController` | Joue les animations de coups, les gestes des états et les poses provisoires de tous les combattants |
+| `Client.StruckFacing` | Tourne aussitôt vers son attaquant tout combattant distant que le serveur dit frappé |
 | `Client.DrawnFighters`, `Client.HookedPrey` | Personnages dessinés à la place de leur rig, proie pendue à l'hameçon (`docs/characters.md`, « Du modèle au jeu ») |
 | `Client.RigJoints` | Articulations d'un personnage par nom, complétées à mesure qu'elles arrivent |
 | `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
@@ -146,7 +148,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
   vers le bas, 361 pour l'angle automatique ; `growth` : croissance, 100 pour entière ; `base` : part fixe ; `fixed` : force fixe, sans
   pourcentage ni dégâts ; `back` : projection arrière, qui part dans le dos du lanceur.
 - Aucun coup ne dit sa pause à l'impact : elle suit les dégâts infligés (« Pause à l'impact »).
-- La cible part toujours du côté de ses pieds, pas selon le regard de l'attaquant (« Dégâts et éjection »).
+- La cible part toujours du côté de ses pieds, pas selon le regard de l'attaquant (« Dégâts et éjection »), et se tourne vers lui.
 - Une zone peut porter `from` et `to` (ticks du coup pendant lesquels elle touche, par défaut toute la fenêtre active ;
   comptés sans la charge, qui les décale) et son propre `hit` (zone plus forte ou plus faible). La première zone de la
   liste qui recouvre la cible décide.
@@ -678,7 +680,7 @@ changement. Dans la référence, à la fin de cette intangibilité :
 - **En l'air** : 1,5 devant, 1,0 derrière, 5,0 de haut. Trop proche pour une boîte à part.
 - **Prises** : là-bas, tronc et tête seulement. C'est déjà la boîte debout ; écrasé, la nôtre compte aussi les jambes. Allongé, insaisissable.
 
-**Serveur :** il juge avec la posture qu'il a acceptée (`Downed.postureOf`), jamais avec une annonce en attente ou refusée. Le ventre ou le dos se
+**Serveur :** il juge avec la posture qu'il a acceptée (`Downed.postureOf`), jamais avec une annonce en attente ou refusée, et avec le regard donné par le coup. Le ventre ou le dos se
 lit en touchant le sol, ensuite il ne change plus. Les tolérances n'ont pas bougé (8 studs) : un coup vu juste sur une cible qui se couche ou se
 relève entre-temps n'est pas refusé pour sa portée. En échange, un client modifié peut encore annoncer un coup haut sur une cible allongée.
 
@@ -863,7 +865,7 @@ les vitesses en sortent, un test le vérifie.
 | Poussée au sol | Perd 1,5 unité par image (62,8 studs/s²) : adhérence 1,5 × frottement du sol 4 × 0,25. Plafonnée à 250 en touchant le sol |
 | Coup vers le bas, cible au sol | Mise à terre (F ≥ 60) : renvoyée vers le haut avec 80 % de la vitesse verticale. Sinon elle glisse au sol |
 | Sol touché étourdi, F < 60 | Pas de rebond : elle se pose et finit son étourdissement en glissant |
-| Côté | Celui des **pieds** de la cible par rapport à ceux de l'attaquant, pour tous les coups (`damage_lr`, `ftmain.c`) : ni le regard, ni l'endroit touché ne comptent. Une cible dépassée, ou couchée les pieds derrière lui et la tête devant, part donc derrière lui (issue #109 ; avant, seuls les coups qui frappent tout autour le faisaient). Une projection suit son lanceur |
+| Côté | Celui des **pieds** de la cible par rapport à ceux de l'attaquant, pour tous les coups (`damage_lr`, `ftmain.c`) : ni le regard, ni l'endroit touché ne comptent. Une cible dépassée, ou couchée les pieds derrière lui et la tête devant, part donc derrière lui (issue #109 ; avant, seuls les coups qui frappent tout autour le faisaient). Une projection suit son lanceur, un objet percuté en vol le sens de son vol. La cible se tourne à l'opposé (« Regard d'un combattant frappé ») |
 | Projections | Même formule, avec les dégâts pleins ; cible en l'air (`ftcommonthrown2.c`) |
 
 **Ce que devient la poussée** : un mur en annule la part horizontale, un plafond la part verticale (rebond : #106) ; une plateforme
@@ -999,6 +1001,64 @@ Montant (hauteur 2,2, 17,7 et 60,6 studs), projection avant (25,3 studs à 0 %, 
 78 ticks aux trois pourcentages ; 67 ticks pour un contre à 50 %), sans refus du serveur. Coup d'élan à 0 % sur une cible à 1,5 stud du
 sol : elle monte à 2,9 studs ; décalée vers le bas (touche `B`, `down`), elle se pose pendant la pause et glisse jusqu'à 5,8 studs.
 
+### Regard d'un combattant frappé
+
+Issue #130. Un combattant touché se tourne vers ce qui l'a frappé, en un tick, à l'impact : il part donc toujours dos à son éjection. Règle de
+Super Smash Bros. (Nintendo 64), relevée dans la décompilation publique (`ftCommonDamageInitDamageVars` : `this_fp->lr = damage_lr`), aucun
+code repris. Règles pures : `Shared.Combat.StruckLook`.
+
+| Cas | Référence | Ici |
+|---|---|---|
+| Coup ordinaire, au sol ou en l'air, faible ou fort | vers l'attaquant, d'après les **pieds** (`ftMainProcessHitCollisionStatsMain`) | pareil |
+| Coup reçu étourdi | pareil, à chaque coup | pareil |
+| Objet qui percute en vol (5 unités par image de côté ou plus) | face à son vol, et poussé dans le sens du vol, même les pieds derrière lui | pareil : fusée, Truth Nuke (`Explosion.sideOf`, 3,5 studs/s) |
+| Objet lent ou posé, combattant pris à côté d'une explosion | vers le centre, d'après les pieds | pareil : bombe, voisins d'une fusée |
+| Projection | face au lanceur : à l'opposé de son départ (`ftCommonThrowProcUpdate`), donc retourné par une projection arrière | pareil |
+| Saisi ; libéré sans projection | tourné vers son teneur ; garde son regard et part à reculons | pareil (déjà le cas) |
+| Coup bloqué, bouclier cassé | regard gardé, seule la poussée suit le côté (`shield_lr`) | pareil |
+| Attaques qui se croisent | regard gardé, seul le recul suit le côté (`hit_lr`) | pareil |
+| Petit coup du maintien, tant qu'il ne fait pas lâcher | regard gardé | pareil |
+| Décor qui blesse ; rebond sur un mur | regard gardé ; tourné selon le rebond (`ftCommonWallDamageSetStatus`) | sans objet ; #106 |
+
+**Ce qui en découle :**
+
+- **Un seul sens de culbute**, en arrière. Ventre ou dos ne dépend plus que du moment où il touche le sol, pas du regard d'avant.
+- **À terre**, il regarde l'attaquant : boîte touchée, roulade « avant » vers lui, « arrière » à l'opposé, relevé et attaque de relevé.
+- **Geste de coup reçu : toujours celui de face.** La référence n'en a pas d'autre. Les gestes « de dos » du Novice, devenus inatteignables, sont
+  retirés (git les garde, avant la PR #137). Les dessins du Chud n'avaient pas de sens : rien à changer.
+- **Un demi-tour ou un départ en cours s'arrête** (`Movement.face`) : son regard affiché s'inverserait encore pendant la pause.
+
+**Sans pivot, sur tous les écrans.** Le corps se retourne en une image, jamais en tournant :
+
+- **Chez lui**, le pivot affiché d'un demi-tour (`TURN_TIME`) est sauté tant qu'il est figé ou étourdi (`Fighter.isStruck`).
+- **Chez les autres**, le réseau livre ce demi-tour après un aller-retour et le moteur l'étale. Le serveur annonce donc le regard avec
+  l'étourdissement (`CombatStun` = `numéro:ticks:regard`), et `Client.StruckFacing` tourne le corps en tête d'image. Il tient ce regard jusqu'à la
+  fin de l'étourdissement, ou à l'annonce suivante, puis tant que le réseau n'a pas livré ce regard sur un corps qui part
+  en arrière (`TURN_LATE_TICKS`, 30 ticks de plus au plus : à 390 ms de ping, ce demi-tour arrive jusqu'à 0,6 s après l'annonce). Le regard seul ne
+  prouve rien : à grande latence, celui d'avant le coup peut déjà être le bon, puis changer.
+- **Projection arrière** : le geste de la cible tenue se lit en miroir au moment où elle se retourne, sinon son corps sautait de 1,3 stud.
+
+**Serveur :** il ne lit pas ce regard sur le corps que le client oriente. Couché, la boîte suit celui du coup qu'il a appliqué
+(`Downed.Record.facing`) : tourner son modèle ne la déplace pas.
+
+**Vérifié en jeu** (Studio, 2026-12-30). À deux joueurs, Novice et Chud frappés tour à tour, 15 cas (face et dos, au sol et en l'air, faible et fort,
+projections, bouclier, croisement, décalage vers le bas), sans latence puis à 125 ms de ping : regard, ventre ou dos et boîte identiques chez
+l'attaquant, la cible et le serveur, relevé et roulades du bon côté. Cible **en mouvement** avant le coup, images montrées à l'autre joueur pendant
+l'étourdissement :
+
+| Ping | Sans `StruckFacing` : à l'envers (dont en train de pivoter) | Avec |
+|---|---|---|
+| 125 ms | 5 à 7 images (1 ou 2) sur 7 à 11 | 0 |
+| 390 ms | 8 à 10 images (0 ou 1) sur 8 à 10 | 0 |
+
+Mannequin frappé et joueur frappé par le mannequin, seul au clavier : pareil. Coup d'élan, cible au sol décalée vers le bas : 0,0 stud de haut au lieu de
+1,1 ; Frappe lourde : elle part (3,0 studs).
+
+Après la revue de la PR #137, à 390 ms de ping et avec les portées de l'issue #128 : fusée à bout portant (pieds de la cible derrière son centre), Ruée de
+loin et partie assez près pour traverser la cible, bombe (cible et poseur, chacun de son côté), des deux côtés sauf la bombe. Cible qui se retourne
+juste avant un Direct, étourdie 14 ticks : 8 coups, aucune image de travers ni à l'envers, demi-tour livré jusqu'à 0,6 s après l'annonce. **Non
+vérifié en jeu :** la manette, plus de 15 images par seconde à deux fenêtres.
+
 ### Décalage et éjection
 
 La pause (« Pause à l'impact ») précède l'éjection. Un décalage n'en change ni la force, ni l'étourdissement ; la direction est fixée à
@@ -1006,14 +1066,17 @@ l'impact. La référence replace la cible à chaque image, pause comprise (`mpCo
 
 - **Cible au sol, trop peu poussée pour décoller** (F < 32) : elle y reste, la décaler vers le haut ne fait rien ; de côté, elle se décale.
   Hors du bord, elle tombe avec sa poussée, encore étourdie.
-- **Cible en l'air, décalée jusqu'au sol ou une plateforme** : si le coup ne met pas à terre (F < 60), elle s'y pose, ne garde que la part
-  horizontale de sa poussée et glisse. La décaler ensuite vers le haut ne la relève pas.
+- **Décalage vers le bas contre le sol ou une plateforme, coup qui ne met pas à terre (F < 60)** : elle s'y pose, ou y reste, frappée en l'air
+  comme au sol (issue #118). Elle ne garde que la part horizontale de sa poussée et glisse, étourdie aussi longtemps. La décaler ensuite
+  vers le haut ne la relève pas. En diagonale aussi. C'est `mpCommonUpdateFighterKinetics`, appelé à chaque image ; le contact compte dès
+  que les pieds partent exactement de la ligne du sol (`mpCollisionCheckFCSurfaceFlat`).
+- **Même décalage, coup qui met à terre (F ≥ 60)** : le sol l'arrête, mais **l'éjection part**. Pendant la pause, la référence pose le corps sur le
+  sol sans compter le contact (`mpCommonProcFighterDamage`, branche `hitlag_tics > 0`) ; ni écrasement, ni rattrapage avant la fin. L'issue #118
+  supposait l'inverse. Un coup vers le bas reçu en l'air, lui, écrase au premier tick qui suit.
 - **Le nom de l'état ne change pas pendant la pause** : l'âge d'un coup sec se compte depuis l'impact dans cet état.
 
 ### Écarts avec la référence
 
-- Se décaler vers le bas contre le sol y met à terre tout de suite si le coup est assez fort, et empêche un coup plus faible de
-  décoller, même frappé au sol. Ici l'éjection part (choix de l'issue #105, à revoir : issue #118).
 - Arrêté au bord pendant la récupération d'une attaque aérienne, il perd le reste de sa poussée : la référence la garde, et il peut
   encore en glisser. Celui qui saisit une cible la perd aussi : la prise est tenue à une place fixe.
 - Pourcentages à décimales (petit coup du maintien, dégâts réduits à terre) : la référence n'a que des entiers.
@@ -1226,9 +1289,6 @@ Au-delà, il repart en retard, jamais en avance : aucun de ses coups suivants n'
 
 - Une pause de N y fige N − 1 images, son compteur repart à la dernière ; ici N ticks. Même décompte que le recul des attaques croisées.
 - Elle arrondit au-dessus la moitié encaissée à terre ; ici non, comme les dégâts (« Usure des coups »).
-- S'y décaler vers le bas contre le sol met à terre tout de suite. Ici, un coup qui met à terre éjecte quand même : sinon le décalage
-  l'annulerait. (Lu dans le code de la référence, non vérifié dans le jeu.) Un coup plus faible, reçu en l'air, pose la cible
-  (« Décalage et éjection »).
 - Diagonale : les deux axes comptent en entier (2,8 studs au clavier). Un vrai stick de Nintendo 64 n'atteint pas le bout des deux axes.
 - Elle secoue le corps de la cible pendant la pause : non repris.
 
@@ -1539,7 +1599,8 @@ limites** (`Projectile.explodes`) ; le coup qui le lance n'a ni `hit` ni zone (`
 fusée et à la bombe et réutilisable : un cercle de rayon `radius` centré sur l'objet touche chaque combattant dont la
 boîte le recoupe (`Explosion.touches` : point de la boîte le plus proche du centre) ; le lanceur seulement si
 `hurtsOwner` (`Explosion.targets`). L'éjection (`hit`) part **loin du centre** (`Explosion.side`) ; pile au
-centre, dans le sens de l'objet.
+centre, dans le sens de l'objet. Celui que l'objet percute en vol, un seul, part dans le sens du vol (`Explosion.sideOf`, issue #130), ses voisins loin du centre : à bout portant, la
+fusée poussait sa cible derrière le tireur.
 
 | Explosion | Rayon | Touche son lanceur | Dégâts | Angle | Base + croissance |
 |---|---|---|---|---|---|
@@ -1743,7 +1804,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `down` | mis à terre (issue #103) : sorte (`Crash`, `Stand`, `RollForward`, `RollBack`, `Attack`, `Tech`, `TechForward`, `TechBack`, `Free`), vrai sur le ventre |
 | client → serveur | `ledge` | accroche (`Hang`) ou façon de quitter le rebord (`Climb`, `Roll`, `Attack`, `Jump`, `Drop`), bloc, côté |
 | serveur → client | `ledgeRefused` | à celui qui s'est accroché à un rebord déjà tenu (annonces croisées) : bloc, côté |
-| client → serveur | `explode` | l'un de ses objets explose : emplacement du coup, âge de l'objet (ticks), combattants pris dans la zone (issue #29) |
+| client → serveur | `explode` | l'un de ses objets explose : emplacement du coup, âge de l'objet (ticks), combattants pris dans la zone (issue #29), celui qu'il a percuté (rien contre le stage ; contrôlé à `CONTACT_TOLERANCE`, 2 studs, près) |
 
 Déroulé : le client de l'attaquant simule son coup, cherche à chaque tick les cibles que recouvrent ses zones (là où
 il les voit), se fige tout de suite (arrêt sur image) et envoie `hit`. Le serveur valide, ajoute les dégâts, calcule
@@ -1780,7 +1841,7 @@ Les effets visuels ont leurs propres messages (`Effects`, `MotionEffects` : `doc
 Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres clients : `CharacterId`,
 `CombatantId` (son entrée dans `MatchState`),
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
-`numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatFreeze` (`numéro:ticks`, issue #81 : arrêt sur image de celui qui porte
+`numéro:AirDodge`), `CombatStun` (`numéro:ticks:regard`, issue #130), `CombatFreeze` (`numéro:ticks`, issue #81 : arrêt sur image de celui qui porte
 ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés, et par le Novice quand il reçoit), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`), `CombatLanding` (`numéro:ticks`, issue #96 : récupération due par un coup que
 l'atterrissage interrompt, écrite avant de vider `CombatMove`, 0 si le bord l'écourte) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
@@ -1929,7 +1990,7 @@ Issue #12, lot 3. Un état de combat sans coup (coup reçu, bouclier, prise, esq
 
 | Champ | Rôle |
 |---|---|
-| `cases` | Variantes : la première dont toutes les circonstances (`needs`) sont réunies. `air` : pas au sol ; `heavy` : coup qui met à terre (`EjectionConfig.KNOCKDOWN_FORCE`) ; `prone` : couché sur le ventre ; `backward` : roulade au sol ou rattrapage vers l'arrière ; `behind` : poussé dans le sens de son regard, donc frappé de dos ; `upward` : envoyé vers le haut ; `turned` : roulade commencée en se retournant |
+| `cases` | Variantes : la première dont toutes les circonstances (`needs`) sont réunies. `air` : pas au sol ; `heavy` : coup qui met à terre (`EjectionConfig.KNOCKDOWN_FORCE`) ; `prone` : couché sur le ventre ; `backward` : roulade au sol ou rattrapage vers l'arrière ; `upward` : envoyé vers le haut ; `turned` : roulade commencée en se retournant |
 | `rise` (pose clé) | Hauteur (studs) du corps au-dessus du sol pour un geste à `contact` : le rebond de l'écrasement |
 | `fall` | Geste vers lequel il bascule une fois l'étourdissement fini (`Downed.topple`) : la vrille d'un envoi vers le haut |
 | `loop` | Geste sans fin : après la dernière pose clé, il reprend à ce tick, sur la même image (test) |
@@ -1945,8 +2006,8 @@ d'après les annonces existantes. **Un personnage sans `animations` garde ses `p
 
 | État | Geste | D'après |
 |---|---|---|
-| Petit coup | Le buste claque (−28° de face, +34° de dos), les pieds restent, retour en garde | `Damaged 1` et `3` |
-| Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière de face, en avant de dos, vrille debout vers le haut | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
+| Petit coup | Le buste claque (−28°), les pieds restent, retour en garde | `Damaged 1` et `3` |
+| Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière, vrille debout vers le haut | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
 | Écrasement, allongé | À plat, il rebondit bras et jambes à la traîne, retombe, puis immobile ; il respire. Dos : genou levé, pieds devant. Ventre : tête et bras devant | `Down Bounce`, `Stun Land U` |
 | Relevé, roulades au sol, attaque | Assis ou à quatre pattes, accroupi, debout ; boule ; ramassé bas à l'opposé de la frappe (sur le dos : assis en boule ; sur le ventre : à genoux, buste rentré), puis balaie devant et derrière | `Down Stand`, `Down Forward`, `Down Back`, `Down Attack` |
 | Rattrapages | Appui renversé sur les mains ; ou boule | `Tech`, `Tech F`, `Tech B` |
@@ -1967,8 +2028,8 @@ sur image, puis part de là (`leave` du geste `victim`).
 
 **Ce que l'autre joueur voit**, sans annonce nouvelle :
 
-- Le sens d'un coup reçu vient du combattant le plus proche pendant l'arrêt sur image, puis du vol une fois le corps à 0,6 stud
-  de sa place ; envoyé presque droit vers le haut (moins de 0,2 stud de côté), il garde le côté de l'attaquant.
+- Le côté d'un coup reçu est annoncé avec l'étourdissement (issue #130). S'il monte tout droit, le geste change une fois le corps à 0,6 stud de
+  sa place.
 - Le corps d'un autre joueur part une dizaine de ticks après l'annonce de son étourdissement : le geste reste sur l'impact
   jusqu'à ce départ (`CombatFreeze` dit la durée de l'arrêt sur image), sinon la culbute se jouait surtout au sol.
 - Une nouvelle réserve annoncée bouclier levé est un coup bloqué.
@@ -2433,6 +2494,10 @@ pour un autre, intangibilité vue d'un autre client).
 - **`x % math.huge` vaut NaN en Luau** : un « jamais » écrit ainsi dans un outil de mesure ne mesure rien, sans erreur.
 - **Essai à deux clients sur une machine saturée** : une fenêtre sous 12 images/s simule au ralenti (`MAX_TICKS_PER_FRAME`), et ses coups à
   longue préparation arrivent hors de la fenêtre du serveur. Mesuré : 15 ticks de Coup d'élan en 37 à 40 ticks réels, refusé, quelle que soit la pause.
+- **Le demi-tour d'un corps distant arrive en retard et étalé** (issue #130) : le moteur interpole la rotation entre deux envois. Pour qu'un corps se
+  retourne d'un coup, l'annoncer et tourner sa racine en tête d'image (`Client.StruckFacing`) ; ne changer que la rotation, la place reste au réseau.
+- **Contact pendant la pause, dans la référence** : chaque état a sa propre fonction de sol, et elles ne traitent pas la pause pareil. Lire celle de
+  l'état concerné (`ftcommonstatus.h`, « Proc Map ») avant d'en tirer une règle : #105 et #118 avaient généralisé celle des coups faibles.
 - **`MoveState` d'un autre joueur ne se lit pas** : son client l'écrit, un attribut ne remonte pas au serveur.
 - **Studio réduit ne dessine pas la 3D** : captures et vidéos sortent blanches, interface seule. Restaurer la fenêtre d'abord.
 - **Mannequin téléporté alors qu'il pend au rebord** : il y reste accroché pour le serveur, donc insaisissable. Le frapper une fois

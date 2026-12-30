@@ -548,9 +548,11 @@ function TestDummy.start(stage: Types.Stage)
 		for index = #projectiles, 1, -1 do
 			local entry = projectiles[index]
 			local p = Projectile.step(entry.p, stage)
+			local contactId: string? = nil
 			for _, target in targets do
 				if Projectile.meets(p, Hitboxes.hurtRects(target.x, target.y, target.hurtbox)) then
 					p = Projectile.finish(p, Projectile.Ends.Hit)
+					contactId = target.id
 					break
 				end
 			end
@@ -559,7 +561,7 @@ function TestDummy.start(stage: Types.Stage)
 				table.remove(projectiles, index)
 				state = Fighter.objectGone(state, entry.slot)
 				if combatant and Projectile.explodes(p) then
-					CombatService.serverExplosion(combatant, entry.slot, p, entry.use)
+					CombatService.serverExplosion(combatant, entry.slot, p, entry.use, contactId)
 				end
 			end
 		end
