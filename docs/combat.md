@@ -2522,7 +2522,8 @@ pour un autre, intangibilité vue d'un autre client).
   allongement sur une capture Studio.
 - **Le serveur voit un coup qui avance très en retard** : 8 à 11 studs pendant une Ruée, en Studio et sans latence ajoutée. Sa tolérance de 8 studs
   refusait trois Ruées sur cinq. Tout coup rapide doit porter son déplacement dans `motion` : le serveur en ajoute la part
-  pas encore vue. N'ajouter que celle-là, depuis la place au départ : ajoutée à la place vue, l'avance comptait deux fois pour un joueur à jour.
+  pas encore vue. N'ajouter que celle-là, depuis la place au départ : ajoutée à la place vue, l'avance comptait deux fois pour un joueur à jour. Vérifié à deux joueurs sous réseau 4G simulé (2026-12-30) : 14 Ruées
+  sur 14 acceptées, de 5 à 13,3 studs, élan minimal compris.
 - **Une zone calée sur le seul bout du membre rate une cible collée** : la référence balaie le trajet du membre entre deux images. Garder une zone
   de passage au début de la fenêtre (Coup d'élan, images 8 et 9).
 
