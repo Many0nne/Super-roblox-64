@@ -169,8 +169,16 @@ return function(Loader)
 			for _ = 1, ticks do
 				server.wait(1)
 				for _, frame in frames do
-					frame()
+					frame(TICK)
 				end
+			end
+		end
+
+		-- Cette méthode permet de faire passer `ticks` ticks en une seule image serveur, comme sur un serveur chargé.
+		function server.lag(ticks: number)
+			server.wait(ticks)
+			for _, frame in frames do
+				frame(ticks * TICK)
 			end
 		end
 		return server

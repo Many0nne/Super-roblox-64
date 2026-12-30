@@ -891,12 +891,16 @@ local function applyStrike(
 end
 
 -- Cette méthode permet de donner l'attaque en cours d'un combattant lorsqu'on cherche ce qu'elle croise : nil s'il n'en a pas,
--- si elle est interrompue, si c'est une riposte (elle ignore la règle) ou un smash dont la charge n'est pas annoncée.
-local function swingOf(combatant: Combatant): Clash.Swing?
+-- si elle est interrompue, si c'est une riposte ou un smash dont la charge n'est pas annoncée. `ago` : ticks en arrière.
+local function swingOf(combatant: Combatant, ago: number): Clash.Swing?
 	if not modelInPlay(combatant) or holds[combatant.id] or heldBy[combatant.id] then
 		return nil
 	elseif combatant.swing then
-		return combatant.swing()
+		local swing = combatant.swing()
+		if swing then
+			swing.tick -= ago
+		end
+		return swing
 	end
 	local _, attack = attackOf(combatant.id)
 	if not attack or attack.over or attack.riposte then
@@ -906,7 +910,7 @@ local function swingOf(combatant: Combatant): Clash.Swing?
 	if not Moves.strikes(move) or (move.chargeable and attack.charge == nil) then
 		return nil
 	end
-	local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE - attack.hitlag
+	local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE - attack.hitlag - ago
 	local charge = attack.charge or 0
 	local x, y = combatant.position()
 	return {
@@ -1025,9 +1029,9 @@ local function announceClash(first: Combatant, second: Combatant, meeting: Clash
 end
 
 -- Cette méthode permet de chercher si les attaques de deux combattants au sol se croisent lorsque le serveur juge leur paire :
--- rend de quoi appliquer le verdict plus tard (vrai si celle du premier est annulée), ou nil.
-local function findClash(first: Combatant, second: Combatant): (() -> boolean)?
-	local a, b = swingOf(first), swingOf(second)
+-- rend de quoi appliquer le verdict plus tard (vrai si celle du premier est annulée), ou nil. `ago` : ticks en arrière.
+local function findClash(first: Combatant, second: Combatant, ago: number): (() -> boolean)?
+	local a, b = swingOf(first, ago), swingOf(second, ago)
 	if not a or not b or not Clash.isGrounded(a.move) or not Clash.isGrounded(b.move) then
 		return nil
 	elseif not isGrounded(first) or not isGrounded(second) then
@@ -1066,7 +1070,7 @@ local function clashObjects(owner: Combatant)
 			if other == owner then
 				continue
 			end
-			local swing = swingOf(other)
+			local swing = swingOf(other, 0)
 			-- Contre un objet, les adversaires déjà touchés ne comptent pas
 			local zones = if swing then Clash.zones(swing, "", CombatConfig.CLASH.rangeTolerance) else {}
 			local meeting = Clash.meetObject(zones, rect, damage)
@@ -1104,13 +1108,13 @@ end
 -- Cette méthode permet de juger la paire d'un attaquant et de sa cible lorsqu'un coup porté arrive : le croisement passe
 -- avant les corps, même si le message arrive entre deux images serveur. Retourne vrai si le coup est annulé.
 local function clashBeforeHit(attacker: Combatant, target: Combatant): boolean
-	local apply = findClash(attacker, target)
+	local apply = findClash(attacker, target, 0)
 	return apply ~= nil and apply()
 end
 
--- Cette méthode permet de juger tous les croisements lorsqu'une image serveur passe : ils se cherchent tous avant que le
--- premier s'applique. Sans elle, deux attaques qui se croisent hors de portée des corps passeraient inaperçues.
-local function updateClashes()
+-- Cette méthode permet de juger tous les croisements lorsqu'une image serveur passe (`dt` secondes) : chaque tick écoulé depuis
+-- la précédente est cherché, une image longue sauterait sinon une fenêtre courte ; puis les verdicts s'appliquent.
+local function updateClashes(dt: number)
 	local now = nowTicks()
 	for id, till in rebounds do
 		local combatant = combatants[id]
@@ -1129,11 +1133,15 @@ local function updateClashes()
 		table.insert(list, combatant)
 	end
 	local verdicts = {}
+	local steps = math.clamp(math.ceil(dt * MovementConfig.TICK_RATE - 0.5), 1, CombatConfig.CLASH.maxStepsPerFrame)
 	for index, first in list do
 		for other = index + 1, #list do
-			local apply = findClash(first, list[other])
-			if apply then
-				table.insert(verdicts, apply)
+			for ago = steps - 1, 0, -1 do
+				local apply = findClash(first, list[other], ago)
+				if apply then
+					table.insert(verdicts, apply)
+					break
+				end
 			end
 		end
 	end

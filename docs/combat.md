@@ -560,7 +560,12 @@ se contrediraient. À chaque `Heartbeat`, il place les zones actives de chaque a
 qu'il voit) et cherche les paires ; sans cela, un croisement hors de portée des corps passerait inaperçu. **Le même contrôle
 passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'une explosion annoncée. Il envoie ensuite `rebound`.
 
-- **Tolérances propres** : 2 ticks et 0,5 stud. Celles de `hit` (12 ticks, 8 studs) feraient croiser un Direct pendant 27 ticks.
+- **Tolérances propres** : 1 tick par attaque (2 entre les deux) et 0,5 stud. Celles de `hit` (12 ticks, 8 studs) feraient croiser
+  un Direct pendant 27 ticks. Mesuré à deux joueurs simulés (2026-12-30, 32 paires de Directs, fenêtres à 10 images/s) : l'écart
+  entre deux départs vu par le serveur diffère du vrai de 0,6 tick en médiane et 2,3 au plus (une fois 5,4, pendant le chargement), avec ou
+  sans réseau irrégulier (20 ms ± 10). À 60 images/s et sur une vraie connexion : non mesuré. La marge de portée n'est pas mesurée non plus.
+- **Image serveur longue** : chaque tick écoulé depuis la précédente est cherché (12 au plus), sinon un Direct, actif 3 ticks,
+  passerait entre deux images. Les fusées ne sont cherchées qu'à l'image même.
 - **Coup porté en avance** : l'annonce du départ peut arriver plus en retard que celle du coup. Le coup porté prouve que sa zone
   est active : l'horloge de l'attaque est avancée d'autant avant de juger (`trustHit`).
 - **Interrompue, une attaque ne croise plus** : fin annoncée, coup reçu ou bloqué, saisie (`Attack.over`). Un smash dont la charge

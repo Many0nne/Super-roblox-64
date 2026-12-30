@@ -83,8 +83,10 @@ local CombatConfig = {
 		reboundBase = 4,
 		reboundPerDamage = 1.62,
 		reboundSpeedPerTick = 1.564,
-		windowTolerance = 2,
+		windowTolerance = 1,
 		rangeTolerance = 0.5,
+		-- Ticks cherchés au plus par image du serveur quand elle dure
+		maxStepsPerFrame = 12,
 		-- Âge (ticks) de l'objet qu'un client retire, comparé à celui que le serveur annule : un peu moins (irrégularité du
 		-- réseau) ou un aller-retour de plus chez son lanceur. L'intervalle ne dépasse pas les 36 ticks entre deux fusées, pour ne
 		-- jamais retirer la suivante

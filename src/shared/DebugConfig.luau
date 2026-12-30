@@ -24,7 +24,7 @@ local DebugConfig = {
 	DUMMY_BEHAVIORS = { "", "attack", "projectile", "counter", "mirror", "jab" },
 	DUMMY_COUNTER_CHARACTER = "Chud",
 	-- Avance (ticks) que prend sa réponse sur l'horloge du serveur, qui reçoit le départ d'un coup un peu en retard
-	DUMMY_ANSWER_LEAD_TICKS = 2,
+	DUMMY_ANSWER_LEAD_TICKS = 1,
 	-- Intervalle (ticks) entre deux actions du mannequin
 	DUMMY_ACTION_PERIOD_TICKS = 90,
 	-- Attribut booléen du mannequin : vrai, il compte dans la partie (3 vies, peut gagner ou être éliminé) ; faux,

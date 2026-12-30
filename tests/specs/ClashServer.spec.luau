@@ -78,6 +78,25 @@ return function(T, Loader)
 			T.expectEqual(a.rebounds + b.rebounds, 2)
 		end)
 
+		T.it("ne saute pas une fenêtre courte quand une image serveur dure", function()
+			local server, a, b = duel(5)
+			a.send("start", "GroundNeutral", 1)
+			b.send("start", "GroundNeutral", -1)
+			server.lag(11)
+			T.expectEqual(a.rebounds + b.rebounds, 2)
+		end)
+
+		T.it("croise deux Directs partis à 4 ticks d'écart, pas à 5", function()
+			for late, crossed in { [4] = 2, [5] = 0 } do
+				local server, a, b = duel(5)
+				a.send("start", "GroundNeutral", 1)
+				server.run(late)
+				b.send("start", "GroundNeutral", -1)
+				server.run(12)
+				T.expectEqual(a.rebounds + b.rebounds, crossed, late .. " ticks d'écart")
+			end
+		end)
+
 		T.it("croise hors de portée des corps, sans aucun coup porté", function()
 			local server, a, b = duel(8.9)
 			strikeTogether(server, a, "TiltForward", b, "TiltForward")
@@ -187,7 +206,7 @@ return function(T, Loader)
 			server.wait(17)
 			a.send("hit", b.model, 1)
 			a.send("hit", c.model, 1)
-			-- Dernier tick de sa fenêtre, 8 de pause et 2 de tolérance : finie quand D frappe. Comptée deux fois, elle durerait encore
+			-- Dernier tick de sa fenêtre, 8 de pause et 1 de tolérance : finie quand D frappe. Comptée deux fois, elle durerait encore
 			server.wait(10)
 			d.send("start", "TiltDown", -1)
 			server.run(12)
