@@ -1708,8 +1708,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		hurtbox,
 		attack.charge,
 		attack.startX,
-		attack.runLead,
-		otherPlaces(target, nowTicks())
+		{ lead = attack.runLead, others = otherPlaces(target, nowTicks()) }
 	)
 	-- Le croisement passe avant les corps. Plausible, le coup dit aussi où était son auteur : au contact de sa cible
 	local swing = swingOf(attacker, 0)

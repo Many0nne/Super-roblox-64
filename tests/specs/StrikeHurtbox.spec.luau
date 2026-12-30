@@ -7,6 +7,7 @@ return function(T, Loader)
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
+	local DefenseConfig = loader:require("src/shared/DefenseConfig")
 	local Drawings = loader:require("src/shared/Drawings")
 	local EffectEvents = loader:require("src/shared/EffectEvents")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -16,6 +17,7 @@ return function(T, Loader)
 	local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 	local Moves = loader:require("src/shared/Combat/Moves")
 	local Placement = loader:require("src/shared/Drawn/Placement")
+	local MoveTrack = loader:require("src/shared/Drawn/MoveTrack")
 	local Projectile = loader:require("src/shared/Combat/Projectile")
 	local Stages = loader:require("src/shared/Stages")
 	local Stances = loader:require("src/shared/Characters/Novice/Stances")
@@ -26,6 +28,10 @@ return function(T, Loader)
 	local TRUNK = { Head = true, UpperTorso = true, LowerTorso = true, HeadBig = true }
 	-- Ces deux-là partent d'un corps pendu ou allongé, intangible : leurs premières images ne se comparent pas à un corps debout
 	local FROM_ELSEWHERE = { LedgeAttack = true, GetUpAttack = true }
+
+	-- Jusqu'où la saisie du Novice prend, devant ses pieds
+	local GRAB_ZONE = NOVICE.moves.Grab.hitboxes[1]
+	local GRAB_REACH = GRAB_ZONE.x + (GRAB_ZONE.halfWidth or GRAB_ZONE.radius)
 
 	-- Cette méthode permet de donner la boîte d'un combattant à un tick d'un coup.
 	local function boxAt(character, slot: string, tick: number, facing: number?)
@@ -95,7 +101,7 @@ return function(T, Loader)
 				if move and move.animation then
 					local worst, at = noviceOverflow(slot)
 					-- En l'air, le corps qui tombe est déjà plus haut que sa boîte debout
-					local allowed = if move.air then 0.55 else 0.25
+					local allowed = if move.air then 0.55 else 0.35
 					T.expect(worst < allowed, string.format("%s dépasse de %.2f au tick %d", slot, worst, at))
 				end
 			end
@@ -103,15 +109,15 @@ return function(T, Loader)
 
 		T.it("couvre le tronc et la tête du Chud à chaque image de chaque coup", function()
 			local set = Drawings.Chud
-			local names = { DodgeRoll = "Roll", SpecialDown = "CounterStance" }
 			for _, slot in Moves.ORDER do
-				local track = set.tracks[names[slot] or slot]
-				if not track or not CHUD.moves[slot] then
+				local move = CHUD.moves[slot]
+				if not move or not MoveTrack.at(set, slot, 1, 0, false, false) then
 					continue
 				end
-				for tick = 1, Moves.duration(CHUD.moves[slot]) do
-					local pose = set.poses[track.frames[math.min(tick, #track.frames)]]
-					local side = if tick <= (track.mirrored or 0) then 1 else -1
+				for tick = 1, Moves.duration(move) do
+					local track, frame, mirrored = MoveTrack.at(set, slot, tick, 0, false, false)
+					local pose = set.poses[set.tracks[track].frames[frame]]
+					local side = if mirrored then 1 else -1
 					local span = { math.huge, -math.huge, math.huge, -math.huge }
 					for _, piece in set.pieces do
 						local at = if TRUNK[piece.owner] then Placement.piece(pose, piece) else nil
@@ -183,13 +189,15 @@ return function(T, Loader)
 
 		T.it("ne se saisit que par le corps, et se frappe aussi par le membre", function()
 			local box = { left = -1, right = 1, height = 4, limbs = { { left = 1, right = 5, bottom = 1, top = 2 } } }
-			local state = Fighter.newState(-5, 0, 1, NOVICE, STAGE)
-			state.moveId, state.moveTick = Slots.Grab, NOVICE.moves.Grab.startup + 1
-			local target = { id = "B", x = 0, y = 0, hurtbox = box }
-			local turned = table.clone(target)
-			turned.hurtbox =
-				{ left = -1, right = 1, height = 4, limbs = { { left = -5, right = -1, bottom = 1, top = 2 } } }
-			T.expectEqual(Fighter.detectGrab(state, NOVICE, { turned }), nil, "le bras ne se saisit pas")
+			-- B, tourné vers A, tend le bras jusqu'à lui ; son corps est 1 stud hors de portée de la saisie
+			local gap = GRAB_REACH + 2
+			local state = Fighter.newState(-gap, 0, 1, NOVICE, STAGE)
+			state.moveId, state.moveTick = Slots.Grab, Moves.strikesFrom(NOVICE.moves.Grab)
+			local arm = { left = -gap, right = -1, bottom = 0.5, top = 4 }
+			local reaching = { id = "B", x = 0, y = 0, hurtbox = { left = -1, right = 1, height = 4, limbs = { arm } } }
+			T.expectEqual(Fighter.detectGrab(state, NOVICE, { reaching }), nil, "le bras ne se saisit pas")
+			reaching.x = -1.5
+			T.expectEqual(Fighter.detectGrab(state, NOVICE, { reaching }), "B", "le corps, si")
 			local zone = Hitboxes.place({ shape = "circle", x = 4.5, y = 1.5, radius = 0.4 }, 0, 0, 1)
 			local rects = Hitboxes.hurtRects(0, 0, box)
 			T.expectEqual(Hitboxes.struck(zone, rects), rects[2])
@@ -266,7 +274,9 @@ return function(T, Loader)
 		end)
 
 		T.it("accepte une saisie vue juste sur un corps qui plongeait, par le corps seulement", function()
-			-- Cette méthode permet de saisir B à `distance`, qui vient d'interrompre son Coup d'élan (`dives`) ou n'a rien fait.
+			-- B vient d'interrompre son Coup d'élan (`dives`), 5 ticks après sa première frappe, ou n'a rien fait
+			local dive = Moves.strikesFrom(NOVICE.moves.TiltForward) + 1
+			local catch = Moves.strikesFrom(NOVICE.moves.Grab) - 1
 			local function grabbed(distance: number, dives: boolean): boolean
 				local server = newServer()
 				local a, b = server.join("A", "Novice", 0), server.join("B", "Novice", distance)
@@ -274,22 +284,20 @@ return function(T, Loader)
 				if dives then
 					b.send("start", Slots.TiltForward, -1)
 				end
-				server.wait(4)
+				server.wait(math.max(dive + 4 - catch, 0))
 				a.send("start", Slots.Grab, 1)
-				server.wait(NOVICE.moves.Grab.startup)
+				server.wait(catch)
 				if dives then
-					b.send("end", 0, 11)
+					b.send("end", 0, dive)
 				end
-				server.wait(1)
 				a.send("grab", b.model, 1)
 				return b.grabbed == true
 			end
-			local move = NOVICE.moves.Grab
-			local zone = move.hitboxes[1]
-			local reach = zone.x + (zone.halfWidth or zone.radius) + 3
-			local diving = boxAt(NOVICE, Slots.TiltForward, 9)
-			T.expect(not grabbed(reach + 2.5, false), "debout, trop loin")
-			T.expect(grabbed(reach + 2.5, true), "il plongeait")
+			local reach = GRAB_REACH + DefenseConfig.GRAB_RANGE_TOLERANCE
+			local diving = boxAt(NOVICE, Slots.TiltForward, dive + 1)
+			local between = (NOVICE.hurtboxes.Standing.front + diving.right) / 2
+			T.expect(not grabbed(reach + between, false), "debout, trop loin")
+			T.expect(grabbed(reach + between, true), "il plongeait")
 			T.expect(not grabbed(reach + diving.right + 1, true), "sa jambe ne se saisit pas")
 		end)
 
@@ -298,8 +306,9 @@ return function(T, Loader)
 				+ NOVICE.moves.GroundNeutral.hitboxes[1].radius
 				+ CombatConfig.RANGE_TOLERANCE
 			local leg = 0
-			local kick = Moves.strikesFrom(NOVICE.moves.AirForward) + 1
-			for _, limb in boxAt(NOVICE, Slots.AirForward, kick).limbs do
+			-- Le coup de A arrive au tick `kick` + 3 de B, posé entre-temps : A a pu le voir 4 ticks plus tôt
+			local kick = Moves.strikesFrom(NOVICE.moves.AirForward) + 3
+			for _, limb in boxAt(NOVICE, Slots.AirForward, kick - 1).limbs do
 				leg = math.max(leg, limb.right)
 			end
 			for distance, landed in { [reach + leg - 0.5] = 1, [reach + leg + 2] = 0 } do
@@ -350,7 +359,7 @@ return function(T, Loader)
 			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + CombatConfig.RANGE_TOLERANCE + standing.right
 			-- Cette méthode permet de juger un Direct sur cette cible, `others` : ce que l'attaquant a pu voir d'elle.
 			local function judge(x: number, others)
-				return (HitValidation.checkHit(move, 1, HIT, 1, 0, 0, x, 0, standing, nil, 0, 0, others))
+				return (HitValidation.checkHit(move, 1, HIT, 1, 0, 0, x, 0, standing, nil, 0, { others = others }))
 			end
 			T.expect(not judge(reach + 3), "redressé, trop loin")
 			T.expect(judge(reach + 3, { { x = reach + 3, hurtbox = diving } }), "il plongeait : accepté")

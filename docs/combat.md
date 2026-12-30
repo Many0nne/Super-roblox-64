@@ -723,7 +723,8 @@ Le tronc et la tête affichés sortent de la boîte de 0,15 stud au plus pour un
 debout) : test à chaque image de chaque coup, Novice et Chud (`StrikeHurtbox.spec`).
 
 **Serveur :** il juge avec le coup qu'il a accepté et sa propre horloge ; un coup refusé ou fini n'y change rien. Un coup vu juste sur un corps qui
-plongeait peut arriver une fois ce corps redressé : le serveur essaie aussi la boîte de la cible 4, 8 et 12 ticks plus tôt. Un client modifié
+plongeait peut arriver une fois ce corps redressé : le serveur essaie aussi la boîte de la cible 4, 8 et 12 ticks plus tôt
+(`CombatConfig.SEEN_PAST_TICKS`), pour les coups, les explosions et les saisies (celles-ci : le corps seul). Un client modifié
 n'y gagne pas de portée : il touche au plus là où sa cible était vraiment il y a 0,2 s.
 
 **Serveur, postures :** il juge avec la posture qu'il a acceptée (`Downed.postureOf`), jamais avec une annonce en attente ou refusée, et avec le regard donné par le coup. Le ventre ou le dos se
@@ -870,9 +871,11 @@ passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'u
   avait été là (`judgeLateStart`) ; croisées, il **reprend le coup** (dégâts, étourdissement, mise à terre, usure) et envoie les deux reculs.
   - Conditions : sa cible en est encore figée, et elle avait appuyé **avant d'être touchée**, à 1 tick près. Sinon le coup est acquis.
   - La connexion la plus lente des deux est créditée de la moitié de l'écart des pings, 6 ticks au plus (`Clash.lateTick`).
-  - La cible voit l'impact, puis son recul, du regard de son attaque. Son client reprend l'éjection tant qu'elle n'est pas partie (`Rebound.undo`).
+  - La cible voit l'impact, puis son recul, du regard de son attaque. Son client annule l'éjection (`Rebound.undo`),
+    même partie depuis 6 ticks au plus (`CLASH.undoFlightTicks`) : la reprise a pu voyager plus lentement. Il revient alors où il a été touché.
 - **Coureur vu en retard** (issue #135) : à l'appui d'une Ruée, le serveur voit le corps 5 à 9 studs en arrière. Le client joint sa place à `start` ; le
-  serveur en retient l'élan pas encore vu, au plus 18 ticks à la vitesse **qu'il lui a lui-même vue** (`HitValidation.runLead`) : immobile, rien.
+  serveur en retient l'élan pas encore vu, au plus 18 ticks à la vitesse **qu'il lui a vue avant l'appui** (`HitValidation.runLead`) : immobile, rien. Ce qu'il voit après est
+  le déplacement du coup : en tenir compte donnait 11 studs de plus à un client modifié immobile.
 - **Un coup porté plausible dit où est son auteur** : au contact de sa cible. Pour chercher le croisement, il y est placé (`Clash.touching`).
 - **Tolérances propres** : une attaque est vraiment active, l'autre à 3 ticks près, et 0,5 stud. Rien n'est donc jugé tant
   qu'aucune des deux ne frappe, et deux Directs partis à 4 ticks d'écart se croisent encore, pas à 5. Celles de `hit` (12 ticks, 8 studs) feraient croiser
@@ -2658,6 +2661,10 @@ pour un autre, intangibilité vue d'un autre client).
   sur 14 acceptées, de 5 à 13,3 studs, élan minimal compris.
 - **Le serveur reçoit la place d'un corps par paliers** de 3 à 6 ticks (issue #135, relevé à deux joueurs) : une vitesse lue entre deux images vaut 0 ou
   le triple. La mesurer sur 5 ticks au moins (`trails`).
+- **Un combattant distant est minuté en fractions de tick** : une charge de 7,4 ticks cherchait une image de dessin qui n'existe pas, et levait une erreur à
+  chaque tick. Arrondir avant de lire une piste.
+- **`checkHit` : ce que le serveur voit en retard passe par une table** (`Late`), pas par un nombre de plus : deux nombres au même rang se confondraient à la
+  fusion de deux branches, sans erreur.
 - **Vérité d'un croisement : celle du réseau, pas d'une seule simulation.** Chacun voit l'autre en retard, donc touche plus tard ; comparé à une
   partie sans réseau, un serveur juste paraît croiser à tort.
 - **Mesurer « avant » depuis une copie figée** (`git archive` servi par Rojo) : modifier les sources pendant un essai à deux joueurs change le code testé.

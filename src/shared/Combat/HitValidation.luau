@@ -215,12 +215,15 @@ end
 -- Place où une cible a pu être touchée, et sa boîte à ce moment-là
 export type Place = { x: number, hurtbox: Types.Hurtbox }
 
+-- Ce que le serveur n'a pas vu à temps d'un coup porté : `lead`, élan de l'attaquant avant l'appui (runLead) ; `others`, autres places et
+-- boîtes que l'attaquant a pu voir de la cible (le serveur la voit en retard, et son coup a pu finir entre-temps)
+export type Late = { lead: number?, others: { Place }? }
+
 -- Cette méthode permet de décider si un coup porté est plausible lorsque le serveur reçoit "hit". `elapsedTicks` :
 -- ticks écoulés depuis le départ du coup, arrêts sur image accordés déduits ; `attackerX`, `attackerY`, `targetX`,
 -- `targetY` : pieds vus par le serveur ; `facing` : regard annoncé par l'attaquant au départ du coup. La zone est
 -- placée de ce côté, agrandie de la marge de portée, et aussi jusqu'où l'élan et l'avance pas encore vus ont mené l'attaquant
--- (`startX`, `lead` : unseenAdvance). `others` : autres places et boîtes que l'attaquant a pu voir de la cible (le serveur la voit en
--- retard, et son coup a pu finir entre-temps). `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
+-- (`startX`, `late.lead` : unseenAdvance) ; `late` : voir Late. `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
 -- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. Retourne vrai, ou faux et
 -- le motif.
 function HitValidation.checkHit(
@@ -235,8 +238,7 @@ function HitValidation.checkHit(
 	hurtbox: Types.Hurtbox,
 	charge: number?,
 	startX: number?,
-	lead: number?,
-	others: { Place }?
+	late: Late?
 ): (boolean, string?)
 	if not move then
 		return false, Reasons.NoMove
@@ -254,13 +256,15 @@ function HitValidation.checkHit(
 		return false, Reasons.OutOfWindow
 	end
 	local rects = Hitboxes.hurtRects(targetX, targetY, hurtbox)
+	local others: { Place }? = late and late.others
 	for _, place in others or {} :: { Place } do
 		for _, rect in Hitboxes.hurtRects(place.x, targetY, place.hurtbox) do
 			table.insert(rects, rect)
 		end
 	end
 	-- De là où il voit l'attaquant à là où la suite de son chemin l'a mené
-	local unseen = HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX, lead)
+	local unseen =
+		HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX, late and late.lead)
 	for _, share in { 0, 0.5, 1 } do
 		local x = attackerX + facing * unseen * share
 		local shape = Hitboxes.place(hitbox, x, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
