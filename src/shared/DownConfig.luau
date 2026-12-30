@@ -48,9 +48,11 @@ local DownConfig = {
 	-- Derniers ticks avant le sol pendant lesquels le corps se met à plat
 	SETTLE_TICKS = 10,
 
-	-- Validation du serveur : hauteur (studs) au-dessus d'un bloc sous laquelle un corps vu par le serveur a pu toucher le sol, et
+	-- Validation du serveur : hauteur (studs) au-dessus d'un bloc sous laquelle un corps vu par le serveur a pu toucher le sol, à
+	-- cette distance de côté près ; il le voit en retard, et un corps éjecté fait jusqu'à 110 studs/s (18 studs en 0,16 s). Puis
 	-- distance (studs) au bord en deçà de laquelle il a pu en glisser
-	GROUND_TOLERANCE = 8,
+	GROUND_TOLERANCE = 18,
+	SIDE_TOLERANCE = 14,
 	EDGE_TOLERANCE = 5,
 
 	-- Attribut du modèle, écrit par le serveur pour les autres clients : « numéro:sorte:ventre » (ventre : 1 sur le ventre, 0 sur

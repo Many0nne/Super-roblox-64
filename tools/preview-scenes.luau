@@ -388,8 +388,8 @@ return function(novice: any, _fighter: any): { any }
 				spike,
 				-1,
 				40,
-				{ 70, 95, 103, 110, 115, 117, 119, 123, 135 },
-				{ press = { { 30, 30, strike } } }
+				{ 103, 112, 122, 127, 128, 130, 132, 138, 146 },
+				{ press = { { 30, 30, strike } }, ticks = 170 }
 			),
 			downed(
 				"attaque_ventre",
@@ -397,8 +397,8 @@ return function(novice: any, _fighter: any): { any }
 				spike,
 				1,
 				40,
-				{ 70, 95, 103, 110, 115, 117, 119, 123, 135 },
-				{ press = { { 30, 30, strike } } }
+				{ 103, 112, 122, 127, 128, 130, 132, 138, 146 },
+				{ press = { { 30, 30, strike } }, ticks = 170 }
 			),
 			downed(
 				"rattrapage",

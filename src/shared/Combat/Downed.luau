@@ -209,7 +209,7 @@ function Downed.judge(
 	if kind == Kinds.Crash or TECHS[kind] then
 		if record.kind ~= Kinds.Tumble or now < record.landAt - tolerance then
 			return false, nil, "ne culbute pas"
-		elseif StageGeometry.heightAbove(stage, x, y, 1) > DownConfig.GROUND_TOLERANCE then
+		elseif StageGeometry.heightAbove(stage, x, y, DownConfig.SIDE_TOLERANCE) > DownConfig.GROUND_TOLERANCE then
 			return false, nil, "loin du sol"
 		end
 	elseif EXITS[kind] then

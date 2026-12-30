@@ -126,7 +126,9 @@ Choix techniques qui en découlent :
     croisés avec le pourcentage, issue #36 : une charge pleine de smash fait sortir ~20 points plus tôt), et
     décroît avec le poids de la cible ;
     étourdissement proportionnel à la force ; pendant le vol, gravité allégée, frottement, influence légère de la
-    direction tenue. Arrivée vite au sol, la cible rebondit ; lentement, elle s'y pose et finit son étourdissement.
+    direction tenue. Un coup assez fort met à terre (issue #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis
+    se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape. Détail
+    dans `docs/combat.md`, « Mis à terre ».
   - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
   - Force d'éjection globale × 0,8 et arrêt sur image de 3 à 8 images selon le coup : choix de l'utilisateur du
     2026-12-06, après une partie de 13 minutes au réglage × 1 et sur recommandation (il n'a pas pu comparer les

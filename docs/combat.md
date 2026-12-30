@@ -14,8 +14,8 @@ Pas encore : bots, menus, autorité serveur du déplacement (issue #7). Coups, v
 conçus pour ce jeu.
 
 La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code ;
-l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu cette action parmi celles du rebord).
-21 sont remplis (tous sauf `Shield`, action du moteur). La section suivante dit lesquels.
+l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu cette action parmi celles du rebord), et
+l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, action du moteur). La section suivante dit lesquels.
 
 ## Architecture
 
@@ -35,6 +35,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Shared.Combat.Shield`, `Shared.ShieldConfig` | Pur : coup bloqué, casse, taille de la bulle, réserve vue par le serveur ; réglages du bouclier |
 | `Shared.Combat.Defense`, `Shared.DefenseConfig` | Pur : portée de saisie, durée du maintien, place de la cible tenue, projection, fenêtres intangibles, maintien tenu par le serveur (matraquage compté) ; réglages des prises et des esquives |
 | `Shared.Combat.Ledge`, `Shared.LedgeConfig` | Pur : rebords d'un stage, détection de l'accroche, trajets pour quitter le rebord, intangibilité dégressive, contrôles du serveur ; réglages du rebord |
+| `Shared.Combat.Downed`, `Shared.DownConfig` | Pur : culbute, écrasement, relevé, rattrapage (rotation, durées, mise à plat, contrôles du serveur) ; leurs réglages |
 | `Shared.Combat.Projectile` | Pur : objet lancé qui survit au coup (départ, vol, pose au sol, contact, fin et explosion, trajet rejoué par le serveur) |
 | `Shared.Combat.Explosion` | Pur : explosion de zone (combattants touchés, lanceur compris ou non, côté de l'éjection) |
 | `Shared.Combat.Special`, `Shared.SpecialConfig` | Pur : réglages en vigueur appliqués au kit (montée et redescente flottante du spécial haut, vitesse de l'objet du spécial neutre) ; réglages communs des spéciaux |
@@ -62,6 +63,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
 | `Server.CharacterService` | Personnage choisi par chaque joueur : reçoit les demandes, les juge, les publie |
 | `Server.FighterSpawner` | Vie perdue hors limites, réapparition invulnérable, spectateur une fois éliminé |
+| `Server.RigBuilder` | Rig R15 commun, habillé d'après l'apparence d'un personnage : joueurs et mannequin |
 
 `Fighter.step(état, entrées, personnage, stage)` enveloppe `Movement.step` : sans attaque ni coup reçu, un combattant se
 déplace exactement comme avant (test « se déplace exactement comme la simulation du mouvement »). La simulation du
@@ -89,6 +91,7 @@ Deux niveaux, donc : `Shared.Combat.Moves` tient la structure commune (`Slots`, 
 | Actions défensives et prises | `Shield` | action commune du moteur, pas un coup du kit (section « Bouclier ») ; l'esquive aérienne aussi, sans emplacement (section « Esquives ») |
 | | `DodgeRoll`, `Grab`, `ThrowForward`, `ThrowBack` | implémentés (issue #30) |
 | Rebord | `LedgeAttack` | implémenté (issue #22) : lancé par le moteur à la fin de la remontée, pas par `Moves.select` |
+| Au sol | `GetUpAttack` | implémenté (issue #103) : lancé par le moteur depuis la position allongée |
 
 Deux absences volontaires : **pas de spécial latéral** (trois spéciaux, neutre, haut et bas) et **pas de projection
 haute ni basse** (deux projections, avant et arrière).
@@ -393,6 +396,7 @@ N ticks exactement).
 | `AirAttack` | Coup aérien en cours | Élan gardé, dérive et chute rapide possibles, regard fixe, pas de saut |
 | `AttackLand` | `landingLag` ticks après un coup aérien posé pendant sa fenêtre, sans bouclier pressé juste avant ; aussi après la chute impuissante | Aucun |
 | `Tumble` | Éjecté et étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu | Influence légère de la direction |
+| `TumbleFall`, `Crash`, `Downed`, `GetUp`, `DownRoll`, `Tech`, `TechRoll` | Mis à terre : culbute, écrasement, allongé, relevé, roulade, rattrapages (section « Mis à terre ») | Voir cette section |
 | `Stunned` | Étourdi, posé au sol | Aucun ; glisse sur son élan |
 | `Rebound` | Attaque annulée par une autre : pause, puis recul | Aucun ; glisse, tombe du bord |
 | `Shield`, `ShieldStun`, `ShieldDrop`, `ShieldBreak` | Bouclier : voir « Bouclier » | |
@@ -415,6 +419,7 @@ Un tick (`Fighter.step`), dans l'ordre :
 2. **Arrêt sur image** (`hitlag`) : rien ne bouge, ni le coup ni le corps ; à la fin, l'éjection reçue part.
 3. **Étourdissement** (`hitstun`) : vol d'éjection, ou glisse au sol.
 4. **Tenu**, puis **libéré** (`releaseLag`), puis **il tient** (petit coup, projection).
+   Puis **mis à terre** : culbute, écrasé, allongé, relevé (après le rebord).
 5. **Recul** après une attaque annulée, puis **étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
 6. **Récupération d'atterrissage** (`landingLag`, après un coup aérien ou une esquive).
 7. **Esquive aérienne** en cours, puis **chute impuissante** (redescente flottante après le coil).
@@ -509,6 +514,77 @@ bouclier pressé juste avant, 0 partout (avant : aucun effet) :
   frappe et son arrêt sur image : répété au plus vite, il n'enchaîne pas plus qu'avant #96. Le serveur ne sait pas si le
   bouclier a été pressé : un client modifié qui annonce toujours 0 obtient ce qu'un joueur parfait obtient.
 - **Non repris :** l'atterrissage ordinaire de la référence bloque 4 images, 8 après une chute rapide. Le nôtre ne bloque pas.
+
+### Mis à terre (issue #103)
+
+Règles et durées de Super Smash Bros. (Nintendo 64), relevées le 2026-12-30 dans sa décompilation publique
+(`VetriTheRetri/ssb-decomp-re`), aucun code repris. Valeurs dans `Shared.DownConfig`, règles pures dans `Shared.Combat.Downed`,
+déroulé dans `Fighter` (`stepTumble`, `stepTumbleFall`, `landTumble`, `stepDown`).
+
+| Moment | Règle |
+|---|---|
+| Seuil d'envol | Éjection d'au moins **46,9 studs/s** au départ (`CombatConfig.KNOCKDOWN_SPEED` : 60 unités par image, converties). Le même seuil choisit le geste d'un gros coup. En dessous : étourdi, puis chute ou repos ordinaire, comme avant |
+| Culbute (`Tumble`, puis `TumbleFall`) | Dure jusqu'au sol, étourdissement fini compris. En sortent : spécial, attaque aérienne, saut en l'air, rebord. La direction seule dévie la chute, sans plus. Le bouclier n'y lance **pas** l'esquive |
+| Sol touché | Bouclier pressé moins de 20 ticks avant : rattrapage, sur place ou en roulant du côté tenu. Sinon écrasement, sur le ventre ou sur le dos selon la rotation (`Downed.isProne`). Pas de rebond |
+| Écrasé (`Crash`), allongé (`Downed`) | 26 ticks sans contrôle, puis allongé 180 au plus. Dégâts reçus × 0,5 ; allongé, insaisissable |
+| Sortie | Attaque ou spécial : attaque de relevé (retenue 60 ticks si pressée pendant l'écrasement). Côté : roulade. Haut, bouclier ou saut : relevé, qu'un saut écourte passé le tick 22 |
+
+| Façon | Durée (ticks) | Intangible | Distance | Source |
+|---|---|---|---|---|
+| Relevé | 30 | 22 | | script `DownStandD` |
+| Roulade au sol, avant ou arrière | 36 | 20 | 13,7 studs (1 050 unités) | script `DownForwardD`, piste de déplacement |
+| Attaque de relevé | 50 | 25 | | script `DownAttackD` |
+| Rattrapage sur place | 26 | 24 | | script `Tech` |
+| Rattrapage en roulant | 40 | 20 | 15,6 studs (1 200 unités) | script `TechF`, piste de déplacement |
+
+- **Seuls les coups assez forts mettent à terre, en l'air aussi.** Dans la table des états de la référence, `DamageAir1` à `3` finissent
+  par `ftCommonDamageCommonProcUpdate` (chute ordinaire) ; seuls `DamageFly*` et `DamageE2` passent par la culbute. L'issue
+  disait l'inverse.
+- **Attaque de relevé** (`GetUpAttack`, 23e emplacement) : frappe devant aux ticks 21 et 22, derrière aux ticks 26 et 27, 6
+  points, éjection fixe de 64,4 studs/s à 44° (82,4 unités, converties). Elle met donc toujours à terre. Zones : celle de
+  l'attaque de remontée, des deux côtés (choix).
+- **Choix, pas des valeurs relevées :** rotation de la culbute (`ROTATION`), profil de vitesse des roulades (vive au départ),
+  saut qui relève, freinage des actions pendant l'écrasement.
+- **Non repris :** la boîte touchée reste celle d'un combattant debout ; l'écrasement ne se voit pas rebondir aussi haut.
+
+Pourcentage de la cible (avant le coup) à partir duquel le coup met à terre, puis la sort des limites depuis le centre
+(`lune run tools/measure-knockdown.luau`), identiques pour le Chud. La sortie recule là où le rebond aidait la cible à glisser
+hors du stage ; la formule et le kit n'ont pas changé :
+
+| Coup | Met à terre | Sortie avant → après |
+|---|---|---|
+| Direct | jamais | jamais |
+| Coup d'élan | 40 % | 112 → 117 % |
+| Montant | 24 % | 202 % |
+| Balayage | 131 % | jamais |
+| Ruée (zone 2) | 55 % (103 %) | 183 → 184 % (jamais) |
+| Frappe lourde, chargée | 20 %, 3 % | 77 → 81 %, 58 → 61 % |
+| Coup de bélier, chargé | 0 % | 126 %, 106 % |
+| Grand balayage, chargé | 33 %, 15 % | **92 → 102 %, 72 → 82 %** |
+| Toupie | 178 % | jamais |
+| Fauchée | 77 % | 171 → 177 % |
+| Ruade | 55 % | 130 → 135 % |
+| Percée | 47 % | 262 % |
+| Talon plongeant | 65 % | jamais |
+| Fusée, Bombe | 70 %, 42 % | 167 → 171 %, 175 % |
+| Gravity coil | 59 % | jamais |
+| Projection avant, arrière | 60 %, 48 % | 169 → 173 %, 131 → 136 % |
+| Attaque de remontée | 110 % | 248 → 257 % |
+| Attaque de relevé | 0 % | jamais |
+
+**Serveur :** il retient chaque combattant mis à terre (`Downed.Record`) depuis le coup qu'il a lui-même appliqué. Le client annonce
+`down` ; `Downed.judge` refuse un relevé trop tôt, un écrasement sans culbute ou loin du sol, une libération impossible. Tant
+qu'il n'est pas relevé, ni coup, ni bouclier, ni esquive (`Downed.isBusy`), sauf l'attaque de relevé, une fois. Dégâts réduits,
+intangibilité et prise refusée viennent de là. **Tolérance de place large** (18 studs de haut, 14 de côté) : à 8, un corps éjecté à
+87 studs/s était refusé, vu trop haut (relevé en jeu).
+
+**Affichage :** l'attribut `CombatDown` (`numéro:sorte:ventre`) est écrit avant `CombatStun` ; il devance le corps affiché, qui finit
+d'abord de tomber. Dans ses dix derniers ticks de chute, le corps rejoint la première pose de son écrasement (`Downed.settle`) :
+il arrive à plat, jamais debout. `contact` (« Gestes des états ») le pose sur le sol.
+
+**Vérifié en jeu** (Studio, 2026-12-30) : joueur (Novice, Chud) et mannequin ; écrasement, allongé, relevé seul, rattrapage (`L`), attaque
+(`J`), roulade (`D`, 13,7 studs). Corps du mannequin allongé : point le plus bas à 0,00 stud. **Non vérifié :** deux joueurs, une
+vraie latence, la manette.
 
 ## Smashes et charge
 
@@ -680,7 +756,8 @@ plateformes traversables).
 | Influence de la direction tenue | contre l'élan : frottement + 14 studs/s² ; dans son sens : rien de plus | `TUMBLE_CONTROL` |
 | Dérive d'un combattant éjecté à la verticale | jusqu'à 8 studs/s | `TUMBLE_DRIFT_SPEED` |
 
-- **Sol touché pendant l'étourdissement** : à plus de 30 studs/s de chute, le combattant **rebondit** (55 % de la
+- **Sol touché pendant l'étourdissement** : un coup d'au moins 46,9 studs/s met à terre (section « Mis à terre »). Un coup plus
+  faible, à plus de 30 studs/s de chute, le combattant **rebondit** (55 % de la
   vitesse verticale rendue, 80 % de l'horizontale gardée) et reste éjecté ; en dessous il **se pose** et finit son
   étourdissement au sol (`Stunned`), en glissant.
 - **Coup vers le bas reçu au sol** : la cible repart vers le haut avec 70 % de la vitesse verticale
@@ -1199,6 +1276,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
 | serveur → client | `held` | à la cible : position x et y des pieds, regard, durée du maintien |
 | serveur → client | `release` | à l'un ou l'autre : prise finie sans projection (poussée x, ticks sans contrôle) |
+| client → serveur | `down` | mis à terre (issue #103) : sorte (`Crash`, `Stand`, `RollForward`, `RollBack`, `Attack`, `Tech`, `TechForward`, `TechBack`, `Free`), vrai sur le ventre |
 | client → serveur | `ledge` | accroche (`Hang`) ou façon de quitter le rebord (`Climb`, `Roll`, `Attack`, `Jump`, `Drop`), bloc, côté |
 | serveur → client | `ledgeRefused` | à celui qui s'est accroché à un rebord déjà tenu (annonces croisées) : bloc, côté |
 | client → serveur | `explode` | l'un de ses objets explose : emplacement du coup, âge de l'objet (ticks), combattants pris dans la zone (issue #29) |
@@ -1242,7 +1320,7 @@ ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les person
 l'atterrissage interrompt, écrite avant de vider `CombatMove`, 0 si le bord l'écourte) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
 explose, `CombatObjectCancelled` (`numéro:emplacement:âge`) quand une attaque l'annule. Issue #97 : `CombatRebound`
-(`numéro:pause:ticks`), vidé si un coup reçu ou une saisie l'interrompt. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
+(`numéro:pause:ticks`), vidé si un coup reçu ou une saisie l'interrompt. Issue #103 : `CombatDown` (`numéro:sorte:ventre`). Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
 (`helpless`, vrai/faux, refusée vraie accroché ou dans une prise), le serveur l'efface aussi à l'accroche d'un rebord,
 sur un coup reçu, à la réapparition et au retrait du combattant ; `Client.PoseController` pose alors `Helpless` aux
 autres combattants (après les poses de coup, de rebord et de prise).
@@ -1376,11 +1454,12 @@ Issue #12, lot 3. Un état de combat sans coup (coup reçu, bouclier, prise, esq
 
 | Champ | Rôle |
 |---|---|
-| `cases` | Variantes : la première dont toutes les circonstances (`needs`) sont réunies. `air` : pas au sol ; `heavy` : coup reçu d'au moins 32 ticks (`AnimationConfig.HEAVY_STUN_TICKS`) ; `behind` : poussé dans le sens de son regard, donc frappé de dos ; `upward` : envoyé vers le haut ; `turned` : roulade commencée en se retournant |
+| `cases` | Variantes : la première dont toutes les circonstances (`needs`) sont réunies. `air` : pas au sol ; `heavy` : coup qui met à terre (`CombatConfig.KNOCKDOWN_SPEED`) ; `prone` : couché sur le ventre ; `backward` : roulade au sol ou rattrapage vers l'arrière ; `behind` : poussé dans le sens de son regard, donc frappé de dos ; `upward` : envoyé vers le haut ; `turned` : roulade commencée en se retournant |
 | `loop` | Geste sans fin : après la dernière pose clé, il reprend à ce tick, sur la même image (test) |
 | `stretch` | S'étire sur la durée réelle de l'état (la remontée dure 30 ticks, 20 avant l'attaque) |
 | `victim` | Geste de la cible tenue pendant celui-ci, aux mêmes ticks |
 | `whole` | Tête et mains respectent aussi le sol (corps qui culbute) |
+| `contact` | Toutes les pièces du corps comptent (issue #103). `clear` : aucune n'entre dans le sol ; `laid` : en plus, la plus basse y repose |
 | `before` | Poses décrites selon le regard d'avant le demi-tour (roulade avant) |
 | `leave` | Ticks que met le corps à quitter le geste quand rien ne le remplace |
 
@@ -1391,6 +1470,9 @@ d'après les annonces existantes. **Un personnage sans `animations` garde ses `p
 |---|---|---|
 | Petit coup | Le buste claque (−28° de face, +34° de dos), les pieds restent, retour en garde | `Damaged 1` et `3` |
 | Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière de face, en avant de dos, vrille debout vers le haut | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
+| Écrasement, allongé | À plat, les membres claquent, un sursaut, puis immobile ; il respire. Dos : genou levé, pieds devant. Ventre : tête et bras devant | `Down Bounce`, `Stun Land U` |
+| Relevé, roulades au sol, attaque | Assis ou à quatre pattes, accroupi, debout ; boule ; balaie devant puis derrière | `Down Stand`, `Down Forward`, `Down Back`, `Down Attack` |
+| Rattrapages | Appui renversé sur les mains ; ou boule | `Tech`, `Tech F`, `Tech B` |
 | Bouclier | Ramassé derrière les avant-bras, il respire ; un coup bloqué le repousse | `Shield On` |
 | Recul d'une attaque annulée | Renversé sur le talon, tassé poings devant pendant la glisse, relevé ; attend sur sa première image pendant la pause | `Clang Recoil` |
 | Casse | Soulevé bras en croix, retombé, titube jusqu'à la fin | `Shield Break` |
@@ -1469,13 +1551,14 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 
 | Outil | Usage |
 |---|---|
-| Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît ; saisi, il reste tenu toute la durée du maintien (il ne matraque pas) |
+| Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées ; même corps articulé que les joueurs depuis l'issue #103 : il encaisse, est éjecté, sort des limites, réapparaît ; saisi, il reste tenu toute la durée du maintien (il ne matraque pas) |
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
 | `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien ; toutes les 1,5 s vers le joueur le plus proche, `attack` (un Coup d'élan) ou `projectile` (son spécial neutre, issue #75) ; `counter` (il joue le Chud et contre sans arrêt, blanc pendant sa fenêtre) ; en réponse à chaque coup au sol du joueur, au moment qu'il faut pour que les deux se croisent (issue #97), `mirror` (le même coup, sans charge ; Coup d'élan contre une Ruée) ou `jab` (un Direct) |
+| `N` | Fait défiler comment le mannequin quitte le sol une fois mis à terre (attribut `DebugRecovery`, issue #103) : rien (relevé seul après 180 ticks), `stand`, `forward`, `back`, `attack`, `tech`, `techforward`, `techback` |
 | `C` | Jouer le personnage suivant (Chud, Novice), sans les règles des boutons (« Choix du personnage ») : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
-| Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |
+| Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield`, `DebugBehavior`, `DebugRecovery` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
 | Attribut `TargetProbe` de `Workspace` (issue #45) | Vrai : à chaque tick où un coup du joueur local a une zone active, le client écrit sa position, les zones placées et chaque autre combattant, là où il le voit, gardé comme cible ou écarté avec la raison (invulnérable à la réapparition, esquive ou rebord intangible, partie pas en cours), et le nombre de coups portés. Écrit côté Server, l'attribut se réplique aux clients |
 
@@ -1488,8 +1571,8 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 
 ### Tester à deux joueurs, sans clic
 
-Le mannequin est fait de pièces soudées : il ne joue **aucune animation**. Pour voir un combattant distant, lancer un vrai test
-à deux clients par code, depuis `execute_luau` en mode Edit :
+Le mannequin a le corps d'un joueur et joue coups et gestes, vus comme ceux d'un combattant distant, mais sans réseau. Pour un vrai
+combattant distant, lancer un test à deux clients par code, depuis `execute_luau` en mode Edit :
 `game:GetService("StudioTestService"):ExecuteMultiplayerTestAsync(2, arguments)`, dans un `task.spawn` (l'appel rend la main à
 la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
 
@@ -1942,6 +2025,10 @@ pour un autre, intangibilité vue d'un autre client).
   pas suffi chez l'utilisateur ; elle a été retirée et la saisie est passée à `M` (et `;` en QWERTY). Règle : une
   touche qui marche au clavier simulé du MCP n'est pas pour autant libre sur un vrai clavier ; écarter d'office les
   touches de la caméra (`I`, `O`, et `,` `.` qui la tournent) et la faire presser par l'utilisateur.
+- **`px`, `py` d'une pose tournée (`roll`) se comptent dans le repère du corps :** couché, c'est `px` qui le descend, pas `py`. Un
+  geste au sol écrit avec `py` flottait à 1,4 stud.
+- **Un outil de test sans corps cache les animations :** jusqu'à l'issue #103, le mannequin était fait de blocs soudés. Frapper
+  dessus ne montrait aucune réaction, et l'utilisateur en a conclu que le jeu n'en avait pas.
 - **Une session de jeu lancée juste après une modification peut porter l'ancien code** : la synchro de Rojo vers
   Studio n'avait pas fini (relevé du 2026-12-06 : les préréglages retirés répondaient encore au premier Play). Avant
   de conclure d'un playtest qui suit une modification, lire un marqueur du nouveau code dans la `Source` du module,
@@ -2011,6 +2098,8 @@ pour un autre, intangibilité vue d'un autre client).
   plus haut datent des réglages d'avant : 22,7, 33,1 et 45,5).
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
+- **Mis à terre** : la boîte touchée reste haute, un coup à hauteur de tête touche un combattant allongé. Le Chud emprunte les
+  images couchées de sa culbute, posées au sol (`Drawn.Choice`, `LYING`) : provisoire, ses dessins sont à faire.
 - **Bouclier** : pas de coup qui passe à côté d'une bulle réduite, pas de poussée pour l'attaquant qui frappe un
   bouclier.
 - **Prises** : pas de saisie en course (dash grab) ni en l'air ; la projection arrière fait passer la cible au

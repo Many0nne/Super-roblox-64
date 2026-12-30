@@ -78,9 +78,13 @@ return function(T, Loader)
 			again.wait(40)
 			c.send("down", "Stand", false)
 			T.expectEqual(shown(c), "Tumble:0", "pas d'abord écrasé")
-			c.y = 20
+			-- Vu en retard à 15 studs du sol, un corps éjecté vite a pu s'y écraser ; à 60, non
+			c.y = 60
 			c.send("down", "Tech", false)
 			T.expectEqual(shown(c), "Tumble:0", "loin du sol")
+			c.x, c.y = -50, 15
+			c.send("down", "Crash", false)
+			T.expectEqual(shown(c), "Crash:0", "vu en retard")
 
 			local calm = newServer()
 			local d = calm.join("D", "Novice", 0)
