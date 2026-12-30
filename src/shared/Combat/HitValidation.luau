@@ -11,9 +11,11 @@ local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
+local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local HitValidation = {}
@@ -69,6 +71,13 @@ function HitValidation.landingLag(move: Types.Move, announced: unknown): number
 	return math.clamp(math.floor(announced), 0, lag)
 end
 
+-- Cette méthode permet de donner le plus court arrêt sur image possible d'un coup lorsqu'on juge ce qui le suit : au plus usé, sur
+-- une cible à terre. Sans effet quand il ne dépend pas des dégâts.
+local function shortestHitlag(hit: Types.Hit, tuning: Types.Tuning): number
+	local worn = Staleness.hit(hit, math.min(table.unpack(CombatConfig.STALING.factors)))
+	return Knockback.hitlag({ damage = worn.damage * DownConfig.DAMAGE_SCALE, hitlag = hit.hitlag }, tuning)
+end
+
 -- Cette méthode permet de donner le tick auquel un combattant est de nouveau libre lorsqu'un coup aérien s'est posé au
 -- tick `landedAt` : après sa récupération, et s'il a touché (`struck`), pas avant sa frappe et son arrêt sur image.
 function HitValidation.landingEnd(
@@ -82,7 +91,7 @@ function HitValidation.landingEnd(
 	if struck then
 		local freeze = math.huge
 		for _, hitbox in move.hitboxes do
-			freeze = math.min(freeze, Knockback.hitlag(Moves.hitOf(move, hitbox), tuning))
+			freeze = math.min(freeze, shortestHitlag(Moves.hitOf(move, hitbox), tuning))
 		end
 		earliest = move.startup + 2 + freeze
 	end

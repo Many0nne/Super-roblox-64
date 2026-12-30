@@ -1,7 +1,7 @@
 -- Mannequin de test (Studio seulement) : un deuxième combattant sans entrées, simulé par le serveur avec la même
 -- machine à états que les joueurs (Shared.Combat.Fighter). Il encaisse les coups, est éjecté, sort des limites et
 -- réapparaît ; la caméra le cadre. On le pilote par ses attributs (PlanePosition, Enabled, DebugPercent,
--- Participant, DebugShield, DebugBehavior, DebugRecovery) ou par les touches de debug du client. Il peut aussi attaquer de
+-- Participant, DebugShield, DebugBehavior, DebugRecovery, DebugNudge) ou par les touches de debug du client. Il peut aussi attaquer de
 -- lui-même (DebugBehavior, issue #29) : ses coups et ses objets sont simulés et appliqués par le serveur. Voir
 -- docs/stage-camera.md et docs/combat.md. Pour essayer le contre (issue #75), il sait aussi tirer son spécial neutre, et
 -- contrer lui-même (il joue alors le personnage qui a un contre). Pour les attaques qui se croisent (issue #97), il répond aux
@@ -142,6 +142,7 @@ function TestDummy.start(stage: Types.Stage)
 	model:SetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE, false)
 	model:SetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE, "")
 	model:SetAttribute(DebugConfig.DUMMY_RECOVERY_ATTRIBUTE, "")
+	model:SetAttribute(DebugConfig.DUMMY_NUDGE_ATTRIBUTE, "")
 	model:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, ROOT_HEIGHT)
 	model:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, character.id)
 	model:SetAttribute(CombatConfig.COMBATANT_ATTRIBUTE, COMBATANT_ID)
@@ -357,6 +358,12 @@ function TestDummy.start(stage: Types.Stage)
 			local following = recoveries[index % #recoveries + 1]
 			model:SetAttribute(DebugConfig.DUMMY_RECOVERY_ATTRIBUTE, following)
 			print(string.format("[mannequin] à terre : %s", if following == "" then "se relève seul" else following))
+		elseif action == "nudge" then
+			local nudges = DebugConfig.DUMMY_NUDGES
+			local index = table.find(nudges, model:GetAttribute(DebugConfig.DUMMY_NUDGE_ATTRIBUTE)) or 1
+			local following = nudges[index % #nudges + 1]
+			model:SetAttribute(DebugConfig.DUMMY_NUDGE_ATTRIBUTE, following)
+			print(string.format("[mannequin] décalage : %s", if following == "" then "aucun" else following))
 		end
 	end
 
@@ -454,6 +461,35 @@ function TestDummy.start(stage: Types.Stage)
 		end
 	end
 
+	-- Cette méthode permet de donner le combattant en jeu le plus proche du mannequin lorsqu'il agit vers lui ; nil s'il est seul.
+	local function nearestTarget(): Fighter.Target?
+		local nearest, best = nil, math.huge
+		for _, target in CombatService.targetsFor(COMBATANT_ID) do
+			local distance = math.abs(target.x - state.body.x)
+			if distance < best then
+				nearest, best = target, distance
+			end
+		end
+		return nearest
+	end
+
+	-- Cette méthode permet d'ajouter aux entrées du mannequin le coup sec qui le décale (attribut de debug) lorsqu'il est figé par un
+	-- coup reçu.
+	local function addNudge(input: any)
+		local kind = model:GetAttribute(DebugConfig.DUMMY_NUDGE_ATTRIBUTE)
+		local since = state.ticksInState + 1 - DebugConfig.DUMMY_NUDGE_FIRST_TICK
+		if not state.pending or since < 0 or since % DebugConfig.DUMMY_NUDGE_PERIOD_TICKS ~= 0 then
+			return
+		end
+		local attacker = nearestTarget()
+		local side = if attacker and attacker.x < state.body.x then -1 else 1
+		if kind == "up" then
+			input.nudge = { x = 0, y = 1, age = 1 }
+		elseif kind == "toward" or kind == "away" then
+			input.nudge = { x = if kind == "toward" then side else -side, y = 0, age = 1 }
+		end
+	end
+
 	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est simulé : le
 	-- serveur les applique, il se fige. Annulée par l'attaque de la cible, jugée avant, la sienne s'arrête là.
 	local function strike(tuning)
@@ -466,12 +502,12 @@ function TestDummy.start(stage: Types.Stage)
 		end
 		local label = string.format("%s de %s", move.label, DISPLAY_NAME)
 		for _, hit in Fighter.detectHits(state, character, CombatService.targetsFor(COMBATANT_ID)) do
-			CombatService.serverHit(combatant, hit.id, hit.hit, use, state.body.facing, label)
+			local hitlag = CombatService.serverHit(combatant, hit.id, hit.hit, use, state.body.facing, label)
 			local struck = state.struck[hit.id]
 			if not state.moveId then
 				break
 			elseif not (struck and struck[hit.group]) then
-				state = Fighter.registerHit(state, hit.id, Knockback.hitlag(hit.hit, tuning), hit.group)
+				state = Fighter.registerHit(state, hit.id, hitlag or Knockback.hitlag(hit.hit, tuning), hit.group)
 			end
 		end
 	end
@@ -646,6 +682,7 @@ function TestDummy.start(stage: Types.Stage)
 			input.blockedLedges = blocked
 			addBehavior(input, simulated)
 			addRecovery(input)
+			addNudge(input)
 			state = Fighter.step(state, input, character, stage, tuning)
 			if catchUp > 0 and state.moveSeq ~= previous.moveSeq then
 				state.moveTick += catchUp

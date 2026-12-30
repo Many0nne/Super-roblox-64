@@ -55,6 +55,8 @@ local DEPART_DISTANCE = 0.15
 local READ_DISTANCE = 0.6
 local SIDE_DISTANCE = 0.2
 local LATE_TICKS = 12
+-- Vitesse affichée (studs/s) sous laquelle un corps qui bouge se décale pendant son arrêt sur image (issue #105) : il n'est pas parti
+local NUDGE_SPEED = 5
 local PUSH_SPEED = 10
 -- Temps (secondes) avant et après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs)
 -- entre la cible tenue et sa place devant son teneur
@@ -512,6 +514,9 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 		if last and (position - last).Magnitude < STILL_STEP then
 			rig.stillPosition = position
 		end
+	elseif CombatTuning.current().nudgeDistance > 0 and root.AssemblyLinearVelocity.Magnitude < NUDGE_SPEED then
+		-- Décalé sans élan : il attend là son éjection
+		rig.stillPosition = position
 	else
 		local way = position - from
 		if not rig.departAt and way.Magnitude > DEPART_DISTANCE then

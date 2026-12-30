@@ -35,6 +35,7 @@ local Moves = require(Shared.Combat.Moves)
 local Projectile = require(Shared.Combat.Projectile)
 local StageGeometry = require(Shared.StageGeometry)
 local StageTypes = require(Shared.Stages.Types)
+local StrikePause = require(Shared.Combat.StrikePause)
 local Types = require(Shared.Combat.Types)
 
 local MovementController = require(script.Parent.MovementController)
@@ -340,6 +341,11 @@ function CombatController.start(stage: StageTypes.Stage)
 	-- ou un coup reçu l'emporte ; objets annulés (emplacement, âge)
 	local rebounds: { { opponent: Model?, rebound: Types.Rebound } } = {}
 	local cancelled: { { slot: string, age: number } } = {}
+	-- Pause des coups portés (issue #105) : ticks vus par ce client, coups de la pause en cours, durées plus courtes données par le
+	-- serveur (cible, groupe de zones, ticks)
+	local tick = 0
+	local pause: StrikePause.Pause = {}
+	local granted: { { id: Model, group: number, hitlag: number } } = {}
 	-- Rebords refusés par le serveur (bloc, côté) : déjà tenus, appliqués au tick suivant
 	local refusals: { { number } } = {}
 	MovementController.setLedgeBlocker(blockedLedges)
@@ -367,6 +373,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(fifth) == "boolean"
 		then
 			table.insert(blocks, { vx = first, stun = second, hitlag = third, shield = fourth, broken = fifth })
+		elseif action == CombatConfig.ACTION_PAUSE and typeof(second) == "number" and typeof(third) == "number" then
+			table.insert(granted, { id = first, group = second, hitlag = third })
 		elseif action == CombatConfig.ACTION_HOLD and typeof(first) == "number" then
 			table.insert(grabEvents, { action, first })
 		elseif action == CombatConfig.ACTION_GRAB_REFUSED then
@@ -415,6 +423,7 @@ function CombatController.start(stage: StageTypes.Stage)
 
 	MovementController.onFighterTick(function(previous: Fighter.State, current: Fighter.State, model: Model)
 		local state = current
+		tick += 1
 		local character = CharacterRegistry.of(model)
 		local probing = RunService:IsStudio() and Workspace:GetAttribute(DebugConfig.COMBAT_PROBE_ATTRIBUTE) == true
 		local targetProbing = RunService:IsStudio()
@@ -430,6 +439,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			table.clear(counters)
 			table.clear(rebounds)
 			table.clear(cancelled)
+			table.clear(pause)
+			table.clear(granted)
 			table.clear(projectiles)
 			table.clear(projectileSlots)
 			meter.record = nil
@@ -457,8 +468,19 @@ function CombatController.start(stage: StageTypes.Stage)
 		end
 		table.clear(refusals)
 
+		-- Coup usé, ou sur une cible à terre : il fige moins longtemps qu'un coup frais, seul le serveur le sait
+		for _, entry in granted do
+			local remaining = StrikePause.grant(pause, entry.id, entry.group, entry.hitlag, tick)
+			if remaining and state.moveId then
+				state = Fighter.shortenHitlag(state, remaining)
+			end
+		end
+		table.clear(granted)
+
 		-- Attaque annulée par celle d'un adversaire, ou par un objet : pause, puis recul au sol
 		for _, entry in rebounds do
+			-- Cette pause-ci n'est pas celle du coup porté : le serveur n'a plus rien à y raccourcir
+			table.clear(pause)
 			state = Fighter.applyRebound(state, character, entry.opponent, entry.rebound)
 		end
 		table.clear(rebounds)
@@ -569,7 +591,9 @@ function CombatController.start(stage: StageTypes.Stage)
 				printTargetProbe(state, shapes, report, #strikes)
 			end
 			for _, strike in strikes do
-				state = Fighter.registerHit(state, strike.id, Knockback.hitlag(strike.hit, tuning), strike.group)
+				local hitlag = Knockback.hitlag(strike.hit, tuning)
+				StrikePause.add(pause, state.hitlag > 0, strike.id, strike.group, tick, hitlag)
+				state = Fighter.registerHit(state, strike.id, hitlag, strike.group)
 				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox)
 				for _, listener in strikeListeners do
 					listener(state, character, strike)
@@ -639,11 +663,11 @@ function CombatController.start(stage: StageTypes.Stage)
 		if Fighter.pummelLands(previous, state, character) then
 			local pummel = (character.moves[Moves.Slots.Grab] :: Types.Move).pummel :: Types.Pummel
 			remote:FireServer(CombatConfig.ACTION_PUMMEL)
-			state = Fighter.freeze(state, math.floor(pummel.hitlag * tuning.hitlagScale + 0.5))
+			state = Fighter.freeze(state, Knockback.hitlag(pummel, tuning))
 		elseif Fighter.throwLands(previous, state, character) then
 			state = Fighter.freeze(
 				state,
-				Knockback.hitlag(character.moves[state.moveId :: string].hit :: Types.Hit, tuning)
+				Knockback.throwHitlag(character.moves[state.moveId :: string].hit :: Types.Hit, tuning)
 			)
 		end
 

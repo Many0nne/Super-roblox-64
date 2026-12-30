@@ -5,8 +5,8 @@ return function(Loader)
 	local TICK = 1 / 60
 
 	-- Cette méthode permet de monter un serveur de combat simulé : son horloge avance à la main, ses messages aux clients
-	-- et ses pourcentages se lisent.
-	return function()
+	-- et ses pourcentages se lisent. `pause` : lettre du préréglage de la pause à l'impact (issue #105), réglage en place sinon.
+	return function(pause: string?)
 		local server = { now = 100, sent = {}, percents = {}, active = {}, clashes = {} }
 		local frames = {}
 		local handler = nil
@@ -91,6 +91,14 @@ return function(Loader)
 				server.restart = callback
 			end,
 		}
+		if pause then
+			local tuning = loader:require("src/shared/CombatPresets").tuning({ pause = pause })
+			loader.cache["src/shared/CombatTuning.luau"] = {
+				current = function()
+					return tuning
+				end,
+			}
+		end
 		server.Characters = loader:require("src/shared/Characters")
 		server.CombatConfig = loader:require("src/shared/CombatConfig")
 		server.Moves = loader:require("src/shared/Combat/Moves")

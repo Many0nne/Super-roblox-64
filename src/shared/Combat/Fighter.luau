@@ -36,7 +36,8 @@ type Stats = CharacterTypes.MovementStats
 -- (`attackPressed`) et dirige le coup sans déplacer le combattant. Voir docs/combat.md, « Entrées ».
 -- `blockedLedges` : rebords tenus par un autre combattant (Ledge.key -> vrai), où l'on ne peut pas s'accrocher.
 -- `special` et `specialPressed` : touche spéciale (issue #29), même règle d'appui que l'attaque. `shieldTapped` : bouclier
--- pressé depuis le dernier tick, même trop bref pour être vu tenu ; ne sert qu'à l'atterrissage (issue #96).
+-- pressé depuis le dernier tick, même trop bref pour être vu tenu ; ne sert qu'à l'atterrissage (issue #96). `nudge` :
+-- direction donnée d'un coup sec à ce tick, qui décale une cible pendant son arrêt sur image (issue #105).
 export type Input = Movement.Input & {
 	up: boolean?,
 	attack: boolean?,
@@ -52,6 +53,7 @@ export type Input = Movement.Input & {
 	tapDown: boolean?,
 	aim: boolean?,
 	blockedLedges: { [string]: boolean }?,
+	nudge: Types.Nudge?,
 }
 
 -- État d'un combattant. `body` : état du déplacement (position des pieds, vitesse, regard) ; `name` : état nommé
@@ -951,6 +953,15 @@ local function stunName(s: State): string
 	return if s.pending or not s.body.grounded then States.Tumble else States.Stunned
 end
 
+-- Cette méthode permet de décaler une cible lorsqu'une direction est donnée d'un coup sec pendant son arrêt sur image. Un geste
+-- commencé avant l'impact ne compte pas. Ni son éjection ni son étourdissement ne changent.
+local function stepNudge(s: State, input: Input, character: Character, stage: Stage, distance: number)
+	local nudge = input.nudge
+	if nudge and distance > 0 and nudge.age <= s.ticksInState + 1 then
+		s.body = Movement.displace(s.body, nudge.x * distance, nudge.y * distance, character.movement, stage)
+	end
+end
+
 -- Cette méthode permet de savoir si un combattant libre lève (ou garde) son bouclier à ce tick : bouclier tenu, au
 -- sol, hors de la préparation d'un saut, et réserve non vide.
 local function wantsShield(s: State, input: Input): boolean
@@ -1537,6 +1548,8 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				s.launched = true
 				s.fallExcess = true
 				s.pending = nil
+			else
+				stepNudge(s, input, character, stage, tuned.nudgeDistance)
 			end
 		elseif s.reboundVx and s.hitlag == 0 then
 			-- Fin de la pause d'une attaque annulée : le recul part, à la place de l'élan
@@ -1985,6 +1998,17 @@ function Fighter.registerHit(state: State, id: any, hitlag: number, group: numbe
 	groups[group or 1] = true
 	s.struck[id] = groups
 	s.hitlag = math.max(s.hitlag, hitlag)
+	return s
+end
+
+-- Cette méthode permet de raccourcir l'arrêt sur image d'un attaquant lorsque le serveur dit que son coup fige moins longtemps
+-- que prévu : il lui en reste au plus `remaining` ticks. Sans effet s'il vient lui-même d'être touché.
+function Fighter.shortenHitlag(state: State, remaining: number): State
+	if state.pending or state.hitlag <= remaining then
+		return state
+	end
+	local s = table.clone(state)
+	s.hitlag = math.max(remaining, 0)
 	return s
 end
 

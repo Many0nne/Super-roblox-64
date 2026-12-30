@@ -27,7 +27,7 @@ export type Group = {
 }
 
 local CombatPresets = {
-	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig.TUNING (force d'éjection
+	-- Un groupe en place, la pause à l'impact (issue #105) ; les autres choix ont été faits et reportés dans CombatConfig.TUNING (force d'éjection
 	-- × 0,8 et arrêt sur image × 1, choix de l'utilisateur du 2026-12-06), dans Shared.ShieldConfig (bouclier
 	-- « équilibré », même date), Shared.DefenseConfig (prises et esquives, 2026-12-07), Shared.LedgeConfig (rebord,
 	-- 2026-12-07) et Shared.SpecialConfig (spéciaux du Novice, issue #29 : préréglage A des trois groupes, hauteur et
@@ -45,7 +45,31 @@ local CombatPresets = {
 	-- },
 	-- puis lui donner une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de
 	-- Types.Tuning, ou des champs d'une table (`special = { upRiseScale = 1.1 }` : les champs non donnés restent).
-	groups = {} :: { Group },
+	groups = {
+		-- Pause à l'impact (issue #105), touche V. Retrait après le choix : docs/combat.md, « Pause à l'impact »
+		{
+			id = "pause",
+			title = "Pause à l'impact",
+			attribute = "PausePreset",
+			default = "A",
+			presets = {
+				{ id = "A", label = "durées actuelles, propres à chaque coup", overrides = {} },
+				{
+					id = "B",
+					label = "plus le coup fait mal, plus la pause dure",
+					overrides = { hitlagByDamage = true },
+				},
+				{
+					id = "C",
+					label = "comme B, et celui qui est touché peut se décaler d'un coup sec de direction",
+					overrides = {
+						hitlagByDamage = true,
+						nudgeDistance = CombatConfig.PAUSE.nudgeDistance,
+					},
+				},
+			},
+		},
+	} :: { Group },
 }
 
 -- Cette méthode permet de retrouver un groupe par son identifiant lorsqu'un outil le demande ; nil s'il n'existe pas.

@@ -278,6 +278,10 @@ export type Tap = {
 	aim: boolean,
 }
 
+-- Direction donnée d'un coup sec (issue #105) : part de chaque axe (-1 à 1 ; les deux comptent en entier dans une diagonale) et
+-- ticks depuis que la direction a quitté le centre (1 : ce tick-ci)
+export type Nudge = { x: number, y: number, age: number }
+
 -- Kit d'un personnage : un coup par emplacement
 export type MoveSet = { [string]: Move }
 
@@ -408,6 +412,10 @@ export type SpecialStats = {
 export type Tuning = {
 	knockbackScale: number,
 	hitlagScale: number,
+	-- Vrai : l'arrêt sur image suit les dégâts infligés (CombatConfig.PAUSE) ; faux : celui de chaque coup (issue #105)
+	hitlagByDamage: boolean,
+	-- Décalage de la cible pendant l'arrêt sur image : distance (studs) d'un coup sec à fond sur un axe ; 0 : aucun
+	nudgeDistance: number,
 	shield: ShieldStats,
 	grab: GrabStats,
 	dodge: DodgeStats,

@@ -1486,6 +1486,10 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
+	-- Son client s'est figé d'après le coup frais : il apprend que la pause est plus courte (issue #105)
+	if remote and hitlag < Knockback.hitlag(hit, CombatTuning.current()) then
+		remote:FireClient(player, CombatConfig.ACTION_PAUSE, model, group, hitlag)
+	end
 end
 
 -- Cette méthode permet de retrouver l'objet d'un lanceur qui explose lorsque son client l'annonce : le plus ancien
@@ -1617,7 +1621,7 @@ end
 
 -- Cette méthode permet de frapper un combattant avec le coup d'un combattant simulé par le serveur (mannequin) lorsque
 -- sa simulation le voit toucher : la cible doit être en jeu, ni invulnérable ni intangible. `use` : son exécution (newUse),
--- pour l'usure. Retourne vrai si le coup a été appliqué (bloqué compris).
+-- pour l'usure. Retourne l'arrêt sur image à subir si le coup a été appliqué (bloqué compris), nil sinon.
 function CombatService.serverHit(
 	attacker: Combatant,
 	targetId: string,
@@ -1625,25 +1629,25 @@ function CombatService.serverHit(
 	use: Staleness.Use,
 	facing: number,
 	label: string
-): boolean
+): number?
 	local target = combatants[targetId]
 	if not target or target == attacker or not modelInPlay(attacker) or not MatchService.isPlaying() then
-		return false
+		return nil
 	end
 	local model = modelInPlay(target)
 	if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or isIntangible(target, nowTicks()) then
-		return false
+		return nil
 	end
 	if holds[attacker.id] or heldBy[attacker.id] then
-		return false
+		return nil
 	end
 	if clashBeforeHit(attacker, target) then
-		return false
+		return nil
 	end
 	local attackerX = attacker.position()
 	local _, hitlag = applyStrike(attacker, target, model, hit, use, facing, attackerX, label)
 	announceFreeze(attacker.model(), hitlag)
-	return true
+	return hitlag
 end
 
 -- Cette méthode permet de faire exploser l'objet d'un combattant simulé par le serveur (mannequin) lorsque sa simulation
@@ -1910,6 +1914,7 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	local percent = Knockback.percentAfter(before, Staleness.hit(hit, factor))
 	local full = Knockback.percentAfter(before, hit)
 	local launch = Knockback.launch(hit, full, target.character.movement.weight, hold.facing, side, tuning)
+	launch.hitlag = Knockback.throwHitlag(hit, tuning)
 	recordUse(use)
 	endHold(hold, nil, nil)
 	local entry = guards[target.id]

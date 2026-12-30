@@ -111,6 +111,14 @@ local CombatConfig = {
 		length = 5,
 	},
 
+	-- Pause à l'impact de Super Smash Bros. (Nintendo 64), en comparaison (issue #105, Shared.CombatPresets) : base + perDamage ×
+	-- dégâts infligés (ticks, partie entière), et décalage de la cible par coup sec : 168 unités stick à fond, converties
+	PAUSE = {
+		base = 5,
+		perDamage = 1 / 3,
+		nudgeDistance = 2.19,
+	},
+
 	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
 	GROUND_REFLECT = 0.7,
 
@@ -123,6 +131,8 @@ local CombatConfig = {
 	TUNING = {
 		knockbackScale = 0.8,
 		hitlagScale = 1,
+		hitlagByDamage = false,
+		nudgeDistance = 0,
 		shield = ShieldConfig.STATS,
 		grab = DefenseConfig.GRAB,
 		dodge = DefenseConfig.DODGE,
@@ -159,6 +169,9 @@ local CombatConfig = {
 	ACTION_MASH = "mash",
 	ACTION_AIR_DODGE = "airdodge",
 	ACTION_LAUNCH = "launch",
+	-- Issue #105 : le serveur envoie "pause" à l'attaquant dont le coup fige moins longtemps qu'il ne l'a prévu (cible, groupe de
+	-- zones, ticks) : lui seul connaît l'usure du coup et la moitié encaissée à terre
+	ACTION_PAUSE = "pause",
 	ACTION_BLOCK = "block",
 	ACTION_HOLD = "hold",
 	ACTION_GRAB_REFUSED = "grabRefused",
