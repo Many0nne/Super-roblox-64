@@ -14,6 +14,7 @@ exprimé dans le plan X/Y, en studs ; un rectangle est `{ left, right, bottom, t
 | `blastZone` | Limites d'éjection : en sortir fait perdre une vie |
 | `cameraBounds` | Zone où la caméra suit un combattant, contenue dans `blastZone` ; le cadre montre un peu au-delà |
 | `spawnPoints` | Position des **pieds** (`x`, `y`) et sens du regard (`facing` : 1 vers +X, -1 vers -X) |
+| `rebirthPoint` | Pieds d'un combattant quand son socle s'arrête (« Réapparition ») : au-dessus des plateformes, dans `cameraBounds` |
 | `visual` | Rendu seulement : profondeur des blocs en Z (`depth`), avancée de leur face avant vers la caméra (`front`), couleurs RVB |
 
 - `StageGeometry.validate(stage)` liste les incohérences (rectangle inversé, cadre hors des limites, point d'apparition
@@ -41,6 +42,7 @@ dans la décompilation (`104_StagePupupuFile2.c`, `255_GRPupupuMap.c`), écrites
 | Plateforme haute | x de −570 à 570, dessus à 1 542 | 13,3 de large, à 17,9 | 16, à 22, décalée à droite |
 | Limites d'éjection | ±9 000, haut 8 300, bas −3 500 | ±104,7 ; 96,6 ; −40,7 | ±100 ; 95 ; −55 |
 | Suivi de la caméra | ±3 900, haut 4 000, bas −2 000 | ±45,4 ; 46,5 ; −23,3 | ±70 ; 55 ; −25 |
+| Point de retour | (0 ; 2 526) | (0 ; 29,4) | aucun |
 
 - **Traversée en courant** : 1,75 s (2,3 avant). Saut haut (15,8 studs) vers les plateformes basses, saut haut et saut en l'air (28,5) vers
   la haute, avec les deux personnages (test, et vérifié en jeu). D'une plateforme basse, un seul saut haut suffit pour la haute.
@@ -69,16 +71,16 @@ défaut de Roblox. Un combattant en jeu porte le tag `Fighter` (`GameConfig.FIGH
 |---|---|---|
 | Client pas encore prêt, ou jeu pas fini de charger (`Player.Presence`, publicité de lancement comprise) | aucun : le joueur n'est pas dans la partie | rien à juger |
 | Apparu, son client ne le pilote pas encore | ancré par le serveur sur son point d'apparition ; il peut être touché | pas jugées |
-| Son client annonce qu'il pilote **ce** modèle | libéré, propriété réseau donnée au client | jugées tout de suite, sans délai |
+| Son client annonce qu'il pilote **ce** modèle | libéré, propriété réseau donnée au client | jugées tout de suite, sans délai ; sur son socle, dès qu'il l'a quitté |
 | Rien d'annoncé après `GameConfig.DRIVE_TIMEOUT` (30 s) | | une vie perdue, comme une sortie ; le délai repart à la réapparition |
 
 La même règle vaut à chaque apparition : entrée dans la partie, réapparition après une sortie, changement de personnage,
-nouvelle partie. Un client qui n'annonce rien n'y gagne ni invulnérabilité, ni place sans fin : personne ne peut éjecter un
+nouvelle partie. Un client qui n'annonce rien n'y gagne ni invulnérabilité (10 s au plus, « Réapparition »), ni place sans fin : personne ne peut éjecter un
 personnage ancré, c'est la limite de temps qui le sort. Il ne la repousse pas en changeant de personnage : tant qu'il ne pilote
 pas, sa demande attend (`FighterSpawner.situationOf`).
 
 Sortir de `blastZone` retire le tag et coûte une vie (`Server.MatchService`, cf. `docs/combat.md`) ; le combattant
-réapparaît après `GameConfig.RESPAWN_DELAY`, invulnérable un court instant, ou reste spectateur s'il n'a plus de vie.
+revient d'en haut après `GameConfig.RESPAWN_DELAY`, ou reste spectateur s'il n'a plus de vie.
 
 Pièges :
 
@@ -93,6 +95,80 @@ Pièges :
   voit donc avant que le client n'ait rien envoyé. Seule une annonce du client dit qu'il pilote.
 - Le défaut est rare quand l'apparence est en cache (chargement en moins d'une image, la position d'en haut n'est jamais
   transmise). Pour le reproduire : ralentir le chargement (0,2 s) et figer le client 2,5 s à l'image où il reçoit le personnage.
+
+## Réapparition
+
+Après une vie perdue, un combattant redescend sur un socle et le quitte quand il veut (issue #124). Règles de Super Smash Bros. (Nintendo 64),
+relevées dans `ftcommonrebirth.c`, `ftcommondead.c` et la table des états ; aucun code ni visuel repris. Valeurs dans
+`Shared.RebirthConfig`, règles pures dans `Shared.Combat.Rebirth`, déroulé dans `Fighter` (`newRebirth`, `stepRebirth`). L'entrée dans la partie,
+une nouvelle partie et le changement de personnage gardent les points d'apparition.
+
+| Moment (images depuis le début de la descente) | Règle |
+|---|---|
+| 45 images après la sortie | il part du haut des limites (96,6 studs), couché sur le ventre, tourné comme à sa sortie |
+| 0 à 90 | descente : l'écart au point de retour (29,4 studs) décroît comme le carré du temps restant |
+| 45 | la caméra commence à le suivre, à 46,2 studs de haut, marges × 0,6 jusqu'à ce qu'il parte ; jamais de bulle |
+| 75 à 105 | il se relève (30 images, le relevé d'un combattant mis à terre) |
+| après 105 | debout, il peut partir ; une direction déjà tenue le fait partir aussitôt |
+| 390 | sans rien faire, le socle disparaît sous lui |
+| après son départ | 120 images d'invulnérabilité, même s'il attaque |
+
+- **Toute action le fait tomber, et elle est perdue**, saut et attaque compris : là-bas, le socle n'est pas un sol, l'état demandé (préparation du saut,
+  coup) devient une chute à la même image. Un spécial, lui, passe à sa version aérienne et sort. Il garde son saut en l'air.
+- **Direction, bas et bouclier comptent tenus** ; saut, attaque, saisie et spécial, à l'appui.
+- **Intouchable sur le socle**, invulnérable ensuite : les deux se montrent par le même `SpawnShield`.
+- **Plusieurs à la fois** : colonnes à 0, −11,6, +11,6 et −23,3 studs, la première libre (`Rebirth.freeRank`). Le mannequin compte.
+- **Le socle** (`Client.RebirthDisplay`) : deux dalles unies à la couleur du joueur, 5,4 studs de large, posées sous les pieds affichés. Il disparaît
+  d'un coup, comme là-bas.
+
+**Serveur** (`Server.RebirthService`), qui tient seul l'heure de la protection (issue #93) :
+
+| Moment | Protection |
+|---|---|
+| Posé, son client ne le pilote pas encore | 10 s au plus (`DRIVE_GRACE`) ; ensuite plus rien, même s'il pilote plus tard |
+| Son client le pilote | tout le temps du socle depuis cette annonce, plus 0,5 s de réseau |
+| Ce temps écoulé, il y est encore (appareil lent ou figé) | le serveur lui dit de le quitter ; protégé encore 3 s au plus (`EVICTION_GRACE`), ensuite plus rien |
+| Il quitte le socle, encore protégé | 2 s depuis là |
+
+Le client annonce son départ (`DRIVEN_REMOTE`, `RebirthConfig.LEFT`) ; le serveur lui envoie le même mot pour l'en faire partir. Sans annonce, il le tient
+pour parti s'il a lancé un coup, subi un coup ou une prise (`CombatService.onStruck`), ou si son corps est vu à plus de 3 studs du trajet. Répéter une
+annonce ne prolonge rien. Un client modifié reste donc protégé 12 s au plus après sa prise en main, sans pouvoir frapper.
+
+Le retour est prévu par `RebirthService.later` : une nouvelle partie ou un départ l'oublie (`forget`), même pendant le chargement du personnage
+(`isReturning`), avec la protection en cours.
+
+L'attribut `Rebirth` du modèle (`waiting`, puis l'heure du serveur au départ de la descente) le dit aux autres clients. Qui l'a vu partir compte depuis
+l'arrivée de l'annonce, comme le corps affiché ; qui arrive en cours de route, depuis l'heure publiée. Pose, caméra et bulle passent par
+`RebirthDisplay.tickOf`.
+
+Pièges :
+
+- **La descente part du bord même des limites** : jugée comme le reste, elle coûtait une vie à un arrondi près. `SpawnGate.judge` n'y touche pas tant que
+  `RebirthService.check` le voit sur le trajet.
+- **Le serveur compte en secondes, le client en ticks simulés**, au plus `MAX_TICKS_PER_FRAME` par image : un appareil lent ou figé est encore sur son
+  socle quand le temps est écoulé. Le temps seul finit donc la protection, jamais la place : les limites ne sont jugées qu'une fois le corps hors du trajet.
+- **Une partie peut être relancée entre la sortie et le retour** : le retour non annulé remettait le joueur en haut, protégé, dans la nouvelle partie.
+- **Le stage ne connaît pas le socle** : tout ce qui mesure une hauteur au-dessus d'un bloc (pieds posés, ombre, boutons de personnage « au sol ») le voit en
+  l'air. D'où la hauteur nulle rendue par `PoseController` et l'ombre retirée.
+- **Le mannequin garde le même modèle** d'une vie à l'autre : son point de sortie n'est effacé qu'à son départ du socle, sinon la caméra le croirait
+  remplacé et tiendrait sa place 3 s.
+
+**Vérifié en jeu** (Studio, 2026-12-30) :
+
+| Mesure | Référence | Relevé |
+|---|---|---|
+| Relevé, puis libre d'agir, depuis le premier tick | 1,25 s ; 1,75 s | 1,24 s ; 1,74 à 1,76 s |
+| Départ forcé sans rien faire | 6,5 s | 6,49 s |
+| Protection après le départ | 2 s | 2,00 à 2,02 s |
+| Sortie → posé en haut | 0,75 s | mannequin 0,75 s ; joueur 1,3 à 1,4 s depuis la sortie sur son écran : trajet vers le serveur et chargement du personnage en plus |
+| Joueur et mannequin sortis en même temps | colonnes 0 et −11,6 | idem, aucune bulle tant qu'ils sont sur leur socle |
+
+- Novice sorti par le bas, la gauche, la droite et le haut ; Chud par le bas (joueur) et la gauche (mannequin) ; départ par attaque, saut, spécial haut, direction tenue et temps écoulé ;
+  changement de personnage sur le socle (2,0 s de protection restante) ; partie relancée 0,3 s après une sortie : joueur et mannequin sur leur point
+  d'apparition, sans protection.
+- **À deux joueurs**, réseau dégradé simulé (150 et 180 ms, gigue 70 et 90 ms, 0,5 % de pertes) : deux retours ensemble, vus pareil des deux côtés ; aucune vie
+  perdue à tort ; client modifié parti sans l'annoncer, repéré en 0,45 s. L'annonce d'un socle arrive chez l'autre 0,2 à 0,4 s après.
+- **Non vérifié en jeu :** appareil figé sur son socle, coup reçu sans protection, joueur qui arrive en cours de route (tests Lune seulement).
 
 ## Caméra
 
@@ -169,8 +245,8 @@ ratio de l'écran, elle garantit la largeur montrée, pas la hauteur. C'est voul
   le même retard sur un mouvement régulier (`SMOOTH_TIME` = 0,16 s, 9 à 10 images) mais part d'une vitesse nulle.
 - **Resserrement plus lent :** dans la référence l'élargissement est visé tout de suite, le resserrement perd 7,5 % de
   l'écart par image. Ici ce retard porte sur la cible (`ZOOM_IN_DELAY` = 0,21 s), avant le ressort commun.
-- **Réapparition :** le combattant qui revient sur son socle prend 0,6 fois ses marges là-bas ; nous n'avons pas de socle, il
-  prend ses marges normales dès son retour.
+- **Sortie par le haut :** là-bas, le combattant s'éloigne dans le ciel ou tombe devant la caméra pendant 3 s, sa vie tombe ensuite ; ici, comme
+  par les côtés (issue #150).
 - **Combattant hors de l'image :** montré dans une bulle au bord de l'écran, comme dans la référence (issue #121) : voir « Bulle d'un
   combattant hors de l'image ».
 - **Panneaux de vies (issue #87) :** taille fixe en points, ils couvrent 9 % d'un écran de 1080 de haut mais 34 % d'un petit
@@ -196,7 +272,7 @@ au bord de l'image, à tous les joueurs, lui compris. Règles de la référence 
 | Flèche | triangle plein de 13 à 19,7 points × taille du centre, large de 6, du côté du combattant | idem |
 | Couleurs | anneau et flèche à la couleur du joueur (blanc pour l'ordinateur) ; fond à la couleur de brume du stage, **opaque** | idem ; fond bleu ciel de la vidéo (174, 243, 253) |
 | Plusieurs dehors | une bulle chacun ; elles se recouvrent si elles tombent au même endroit | idem, celle du joueur local devant |
-| Éliminé, éjecté vers le haut (étoile), réapparition | pas de bulle | disparaît avec le tag `Fighter`, à la sortie des limites |
+| Éliminé, éjecté vers le haut (étoile), sur son socle | pas de bulle | disparaît avec le tag `Fighter`, à la sortie des limites ; aucune sur le socle |
 
 La taille mesurée sur la vidéo tombe sur la règle : 2,23 à 280,1 s et 2,00 à 247,57 s, d'après la place de la bulle comme d'après son diamètre
 (49,6 et 44,9 points).
@@ -237,22 +313,10 @@ Le script prend 0,55 ms par image avec quatre bulles. C'est le poste de dévelop
 - **Entre l'image et la bulle, un court vide :** un corps qui passe le bord à l'horizontale n'est plus visible 1 à 2 studs avant que la bulle s'ouvre
   (et après qu'elle se ferme). La référence a le même (vidéo, 247,5 s).
 
-### Tremblement (relevé, pas appliqué)
+### Tremblement
 
-Quatre forces, `nEFKindQuakeMag0` à `2` et une force 3 inutilisée par ces déclencheurs. Le point visé est déplacé, en plus du
-suivi ; au-delà de 6500 unités de distance, l'amplitude grandit avec elle, pour garder la même taille à l'écran. La valeur
-change toutes les 2 images.
-
-| Force | Durée | Premier déplacement (vertical) | Forme |
-|---|---|---|---|
-| 0 | 18 images | 27 unités (0,3 stud) | vertical, va-et-vient constant de +27 à -21 |
-| 1 | 30 images | 96 (1,1 stud) | vertical, plus un horizontal jusqu'à 49 ; s'éteint |
-| 2 | 30 images | 160 (1,9 stud) | comme la force 1, horizontal jusqu'à 84 |
-| 3 | 22 images | 210 en 7 images (2,4 studs) | une seule bosse, retour à -60 puis 0 |
-
-Déclencheurs : **un coup ordinaire ne fait pas trembler l'image**, même fort. Force 2 : éjection hors des limites, choc contre un
-mur, bouclier brisé. Force 1 : corps qui tombe au sol après un vol, projections avant et arrière, et quelques coups
-de personnages lourds (Donkey Kong). Force 0 : corps envoyé au sol par un coup vers le bas, spécial haut de Fox.
+Appliqué depuis l'issue #120 : `docs/effects.md`, « Tremblement ». Il s'ajoute à la caméra après le cadre : ni `CameraFraming`, ni le lissage, ni la bulle
+ne le voient (`CameraController.frame` rend le cadre sans lui).
 
 ### Pièges
 

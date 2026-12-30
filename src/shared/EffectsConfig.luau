@@ -89,6 +89,7 @@ local EffectsConfig = {
 	ACTION_STRIKE = "strike",
 	ACTION_KNOCK_OUT = "knockOut",
 	ACTION_CLASH = "clash",
+	ACTION_QUAKE = "quake",
 	-- Effets de déplacement acceptés par joueur : débit moyen (par seconde), réserve, et écart toléré (studs) entre le
 	-- point annoncé et le combattant vu par le serveur
 	MOTION_RATE = 12,

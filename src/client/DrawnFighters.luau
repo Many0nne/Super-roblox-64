@@ -36,6 +36,7 @@ local DrawnMeshes = require(script.Parent.DrawnMeshes)
 local HookedPrey = require(script.Parent.HookedPrey)
 local PoseController = require(script.Parent.PoseController)
 local MovementController = require(script.Parent.MovementController)
+local RebirthDisplay = require(script.Parent.RebirthDisplay)
 
 local DrawnFighters = {}
 
@@ -377,6 +378,7 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 			present[model] = true
 
 			local x, y = root.Position.X, root.Position.Y - rootHeight
+			local reborn = RebirthDisplay.tickOf(model)
 			local height = StageGeometry.heightAbove(stage, x, y, character.movement.bodyHalfWidth)
 			local facing
 			if isLocal and localState then
@@ -391,7 +393,11 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 					local signals = signalsOf(entry, height, root.AssemblyLinearVelocity.Y)
 					local tuning = CombatTuning.current()
 					for _ = 1, ticks do
+						-- Suivi même sur son socle : ce qu'il annonce en le quittant n'est pas manqué
 						local view = Remote.step(entry.remote, signals, character, tuning)
+						if reborn then
+							view = Choice.onRebirth(view, reborn)
+						end
 						entry.drawing = Choice.next(entry.memory, view, entry.set, character.movement)
 					end
 				end
@@ -428,7 +434,8 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 				table.insert(parts, entry.copy.parts[index])
 				table.insert(cframes, feet * at)
 			end
-			placeShadow(entry.copy.shadow, x, y, GameConfig.PLANE_Z, height)
+			-- Sur son socle, pas d'ombre sur le stage
+			placeShadow(entry.copy.shadow, x, y, GameConfig.PLANE_Z, if reborn then math.huge else height)
 		end
 		table.clear(localTicks)
 		Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)

@@ -7,7 +7,7 @@ return function(Loader)
 	-- Cette méthode permet de monter un serveur de combat simulé : son horloge avance à la main, ses messages aux clients
 	-- et ses pourcentages se lisent.
 	return function()
-		local server = { now = 100, sent = {}, percents = {}, active = {}, clashes = {} }
+		local server = { now = 100, sent = {}, percents = {}, active = {}, clashes = {}, quakes = {} }
 		local frames = {}
 		local handler = nil
 		local event = {
@@ -70,6 +70,9 @@ return function(Loader)
 			strike = function(_, _, dx, dy, _, _, blocked)
 				server.strike = { dx = dx, dy = dy }
 				server.blockedEffect = blocked
+			end,
+			quake = function(force, except)
+				table.insert(server.quakes, { force = force, except = except })
 			end,
 			clash = function(x, y, damage)
 				table.insert(server.clashes, { x = x, y = y, damage = damage })

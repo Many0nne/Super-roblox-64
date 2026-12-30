@@ -70,7 +70,8 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Server.CombatService` | Reçoit les annonces, les valide, calcule dégâts et éjection |
 | `Server.MatchService` | Applique les règles de la partie et publie son état (`ReplicatedStorage.MatchState`) |
 | `Server.CharacterService` | Personnage choisi par chaque joueur : reçoit les demandes, les juge, les publie |
-| `Server.FighterSpawner` | Vie perdue hors limites, réapparition invulnérable, spectateur une fois éliminé |
+| `Server.FighterSpawner` | Vie perdue hors limites, retour sur un socle, spectateur une fois éliminé |
+| `Shared.Combat.Rebirth`, `Shared.RebirthConfig`, `Server.RebirthService` | Retour sur un socle : trajet, colonnes, protection tenue par le serveur (`docs/stage-camera.md`, « Réapparition ») |
 | `Server.RigBuilder` | Rig R15 commun, habillé d'après l'apparence d'un personnage : joueurs et mannequin |
 
 `Fighter.step(état, entrées, personnage, stage)` enveloppe `Movement.step` : sans attaque ni coup reçu, un combattant se
@@ -2062,7 +2063,8 @@ deuxième bombe refusée et la recharge du coil au rebord (couvertes par les tes
 Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
 
 - 3 vies par combattant (`CombatConfig.LIVES`). Sortir des limites d'éjection en coûte une et remet le pourcentage
-  à 0 ; réapparition après `GameConfig.RESPAWN_DELAY` (1 s), invulnérable `RESPAWN_INVULNERABILITY` (2 s) : un
+  à 0 ; retour d'en haut sur un socle après `GameConfig.RESPAWN_DELAY` (0,75 s), intouchable tant qu'il y est, puis invulnérable
+  `RESPAWN_INVULNERABILITY` (2 s) **depuis qu'il l'a quitté** (`docs/stage-camera.md`, « Réapparition ») : un
   `ForceField` nommé `SpawnShield`, que le serveur comme les clients reconnaissent.
 - Sans vie, un combattant est **éliminé** : il perd son personnage et reste spectateur (la caméra cadre ceux qui
   restent) jusqu'à la partie suivante.
@@ -2100,7 +2102,8 @@ par `Server.CharacterService`).
 - **Libre** (`CombatService.occupation`) : ni prise (des deux côtés), ni rebord, ni étourdissement, ni bouclier levé, ni coup,
   contre ou esquive en cours, ni objet en vol, le sien (il disparaîtrait) ou celui d'un autre (il serait esquivé).
 - **Au sol** : vu par le serveur au ras d'un bloc depuis `GROUND_SETTLE` (0,1 s).
-- **Rien à gagner** : vies et pourcentage ne changent pas, et l'invulnérabilité de réapparition garde sa fin d'origine. Pendant un
+- **Rien à gagner** : vies et pourcentage ne changent pas, et l'invulnérabilité de réapparition garde sa fin d'origine. Sur son socle, une demande
+  attend le sol : on ne s'y remet pas à l'abri. Pendant un
   chargement on ne peut pas être touché : il faut donc `MIN_TIME_IN_PLAY` (1,5 s) en jeu entre deux changements.
 - **En attente d'un instant** (saut, coup dans le vide, objet en vol, délai de 1,5 s), une demande est rejugée à chaque image
   serveur : appliquée à la première occasion, ou retenue pour la prochaine apparition au premier coup donné ou reçu. Retenue,
@@ -2185,7 +2188,7 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
 - Chaque argument est contrôlé en type ; une annonce refusée est ignorée (et écrite dans la console par la sonde).
 
 L'apparition a le sien, `ReplicatedStorage.FighterDriven` (client → serveur : prêt à jouer, puis le modèle qu'il pilote à chaque
-apparition ; `docs/stage-camera.md`). Le choix du personnage aussi, `ReplicatedStorage.CharacterChoice` (client → serveur, l'identifiant demandé ; section « Choix du
+apparition, puis ce modèle et `left` quand il quitte son socle ; `docs/stage-camera.md`). Le choix du personnage aussi, `ReplicatedStorage.CharacterChoice` (client → serveur, l'identifiant demandé ; section « Choix du
 personnage »).
 
 Les effets visuels ont leurs propres messages (`Effects`, `MotionEffects` : `docs/effects.md`).
@@ -2905,6 +2908,8 @@ pour un autre, intangibilité vue d'un autre client).
   donc pendant un coup du joueur, et minutait la fenêtre depuis cette lecture : un mannequin accroché depuis 2 s
   paraissait encore intangible, le coup passait au travers sans rien envoyer (trouvé en jeu, issue #22 ; le défaut
   existait déjà pour les esquives). Le client relève maintenant les annonces à chaque tick (`watchAnnouncements`).
+- **Le mannequin reste sur son socle 6,5 s** après une vie perdue s'il n'a rien à faire, comme le partenaire immobile de la référence, et le téléporter l'en
+  fait partir. Il réagit à `F` et `G` comme un joueur : une attaque ou un bouclier l'en fait tomber.
 - **Un mannequin réarmé dès sa réapparition est encore invulnérable 2 s** (`SpawnShield`, `RESPAWN_INVULNERABILITY`),
   téléportation comprise. Issue #45 : au protocole « le mannequin, touché, sort des limites, réapparaît et est aussitôt
   téléporté au-dessus du rebord », un Grand balayage lancé moins de 2 s après sa réapparition ne part pas : le client
@@ -2970,7 +2975,6 @@ pour un autre, intangibilité vue d'un autre client).
 - **Retour vers le stage** : un saut en l'air, 20,9 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le
   gravity coil (issue #29, +22,5 studs contre +12,8 pour le saut en l'air). Parti au repos à hauteur du sol, on revient
   d'au plus 31,2 studs du bord au saut seul, 43,1 avec l'esquive, 57,8 avec le coil.
-- **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
 - **Mis à terre** : en finissant une roulade au sol, il se touche comme debout alors que la référence est encore ramassée. Le Chud emprunte les
   images couchées de sa culbute, posées au sol (`Drawn.Choice`, `LYING`) : provisoire, ses dessins sont à faire.

@@ -23,6 +23,7 @@ local CameraController = require(script.Parent.CameraController)
 local DrawnFighters = require(script.Parent.DrawnFighters)
 local DrawnMeshes = require(script.Parent.DrawnMeshes)
 local HudController = require(script.Parent.HudController)
+local RebirthDisplay = require(script.Parent.RebirthDisplay)
 
 local BubbleDisplay = {}
 
@@ -308,13 +309,15 @@ local function colorOf(key: any): Color3
 end
 
 -- Cette méthode permet de relever les pieds des combattants en jeu lorsqu'une image est rendue, par modèle : un personnage qui
--- réapparaît en est un autre, sa bulle et sa mémoire repartent de zéro.
+-- réapparaît en est un autre, sa bulle et sa mémoire repartent de zéro. Sur son socle, il n'a jamais de bulle.
 local function sightFighters(): { [Model]: CameraFraming.Point }
 	local feet = {}
 	for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 		local root = model:FindFirstChild("HumanoidRootPart")
 		local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
-		if root and root:IsA("BasePart") and typeof(rootHeight) == "number" and model:IsDescendantOf(Workspace) then
+		local reborn = RebirthDisplay.tickOf(model) ~= nil
+		local seen = not reborn and model:IsDescendantOf(Workspace)
+		if seen and root and root:IsA("BasePart") and typeof(rootHeight) == "number" then
 			feet[model] = { x = root.Position.X, y = root.Position.Y - rootHeight }
 		end
 	end

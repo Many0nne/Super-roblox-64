@@ -99,6 +99,15 @@ function StageGeometry.validate(stage: Types.Stage): { string }
 		)
 	end
 
+	local rebirth = stage.rebirthPoint
+	check(
+		StageGeometry.rectContains(stage.cameraBounds, rebirth.x, rebirth.y),
+		"rebirthPoint : hors de la zone de suivi de la caméra"
+	)
+	for _, platform in stage.platforms do
+		check(rebirth.y > platform.rect.top, "rebirthPoint : pas au-dessus de " .. platform.name)
+	end
+
 	check(stage.visual.depth > 0, "visual.depth doit être positif")
 	check(
 		stage.visual.front > 0 and stage.visual.front <= stage.visual.depth,

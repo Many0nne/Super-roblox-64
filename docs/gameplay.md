@@ -23,6 +23,11 @@ Décisions de l'utilisateur (2026-12-06) :
 - **Combattant hors de l'image (issue #121, 2026-12-30) :** montré dans une bulle au bord de l'écran, à la couleur du joueur, avec une
   flèche vers lui, aux règles de Super Smash Bros. (Nintendo 64) (« tu fais pareil que Smash »). On peut donc se diriger et revenir sans se
   voir à l'image. Elle disparaît à la sortie des limites. Détail dans `docs/stage-camera.md`, « Bulle d'un combattant hors de l'image ».
+- **Retour après une vie perdue (issue #124, 2026-12-30) :** d'en haut, sur un socle à la couleur du joueur, aux règles de Super Smash Bros.
+  (Nintendo 64) (« tu essayes de te rapprocher le plus possible du moteur de Smash 64 »). On le quitte quand on veut, 6,5 s au plus, et les 2 s
+  d'invulnérabilité commencent alors. L'action qui le fait quitter est perdue, sauf un spécial. Détail dans `docs/stage-camera.md`, « Réapparition ».
+- **Tremblement de l'image (issue #120, 2026-12-30) :** à la perte d'une vie, au bouclier brisé, à la mise à terre et aux projections ; jamais sur un
+  coup ordinaire. Coupé par le réglage de Roblox qui réduit les mouvements. Détail dans `docs/effects.md`, « Tremblement ».
 - **Contrôles :** clavier et manette pour la première version jouable, tactile plus tard. Clavier : Q/D (et A/D en
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
   J attaque ; L bouclier (tenu ; pressé en l'air : esquive aérienne) ; M saisie (; en QWERTY, L + J aussi) ; K spécial (haut, bas ou
@@ -159,7 +164,7 @@ Choix techniques qui en découlent :
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.
     Détail dans `docs/combat.md`, « Usure des coups ».
-  - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
+  - Vie perdue hors limites, retour sur un socle, invulnérable 2 s après l'avoir quitté ; éliminé sans vie ; fin de partie puis relance 5 s après.
   - Pause à l'impact (issue #105, règle de Super Smash Bros. sur Nintendo 64) : l'attaquant et la cible se figent 5 images plus un
     tiers des dégâts infligés (5 pour un Direct, 13 pour un Coup de bélier à charge pleine), sauf sur une projection. Pendant ce temps,
     la cible peut se décaler : chaque coup sec d'une direction la déplace de 1,95 stud. Se décaler vers l'attaquant fait survivre

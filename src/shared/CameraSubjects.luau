@@ -4,8 +4,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CameraFraming = require(ReplicatedStorage.Shared.CameraFraming)
 
--- Combattant vu à une image : centre de son corps, sens de son regard, et s'il est occupé (coup, garde, rebord, au sol…)
-export type Sighting = { x: number, y: number, facing: number, busy: boolean }
+-- Combattant vu à une image : centre de son corps, sens de son regard, s'il est occupé (coup, garde, rebord, au sol…), et ce qui
+-- multiplie ses marges (sur son socle de réapparition)
+export type Sighting = { x: number, y: number, facing: number, busy: boolean, scale: number? }
 
 -- Ce que le serveur dit d'un combattant qui n'est plus en jeu : son point de sortie (nil : pas éjecté), et s'il a quitté la partie
 export type Absence = { exit: CameraFraming.Point?, left: boolean }
@@ -43,6 +44,7 @@ local function follow(track: Track?, sighting: Sighting, now: number, config: Co
 		y = sighting.y,
 		facing = sighting.facing,
 		resting = now - restSince >= config.REST_DELAY,
+		scale = sighting.scale,
 	}
 	return { subject = subject, seenAt = now, restX = restX, restY = restY, restSince = restSince }
 end

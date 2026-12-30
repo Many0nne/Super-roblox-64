@@ -21,6 +21,8 @@ local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local Rebirth = require(ReplicatedStorage.Shared.Combat.Rebirth)
+local RebirthConfig = require(ReplicatedStorage.Shared.RebirthConfig)
 local Special = require(ReplicatedStorage.Shared.Combat.Special)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
@@ -184,6 +186,8 @@ export type State = {
 	downDirection: number,
 	downBuffer: number,
 	downIntangible: number,
+	-- Réapparition (issue #124) : ticks passés sur son socle (nil : il n'y est pas, ou l'a quitté)
+	rebirthTick: number?,
 	-- Dernier coup reçu (issue #135) : le corps juste avant, et l'étourdissement donné, pour le reprendre s'il en croisait un autre
 	struckFrom: { body: Movement.State, hitstun: number }?,
 }
@@ -244,6 +248,10 @@ states.Rebound = "Rebound"
 -- Mis à terre (issue #103) : culbute une fois l'étourdissement fini, écrasement, allongé, relevé, roulade au sol, rattrapage sur
 -- place et en roulant
 for key, name in Downed.States do
+	states[key] = name
+end
+-- Sur son socle de réapparition (issue #124) : couché, en train de se relever, debout
+for key, name in Rebirth.States do
 	states[key] = name
 end
 Fighter.States = table.freeze(states)
@@ -1497,7 +1505,68 @@ function Fighter.newState(
 		downDirection = 0,
 		downBuffer = 0,
 		downIntangible = 0,
+		rebirthTick = nil,
 	}
+end
+
+-- Cette méthode permet de créer l'état d'un combattant lorsqu'il revient après une vie perdue : couché sur son socle, en haut des
+-- limites, dans la colonne `x`.
+function Fighter.newRebirth(x: number, facing: number, character: Character, stage: Stage, tuning: Types.Tuning?): State
+	local s = Fighter.newState(x, Rebirth.height(stage, 0), facing, character, stage, tuning)
+	s.rebirthTick = 0
+	s.name = States.RebirthDown
+	return s
+end
+
+-- Cette méthode permet de savoir si une touche vient d'être pressée : ce que dit l'entrée, sinon le passage de relâché à tenu.
+local function newlyPressed(signalled: boolean?, down: boolean?, before: boolean): boolean
+	return if signalled ~= nil then signalled else down == true and not before
+end
+
+-- Cette méthode permet de faire tomber un combattant de son socle lorsqu'il le quitte, ou que le serveur y met fin : ce qu'il tenait
+-- reste tenu, son saut en l'air est intact. Retourne un nouvel état.
+function Fighter.leaveRebirth(state: State): State
+	local s = table.clone(state)
+	s.rebirthTick = nil
+	s.body = Movement.launch(state.body, 0, 0)
+	s.name = States.Fall
+	s.ticksInState = 0
+	return s
+end
+
+-- Cette méthode permet d'avancer d'un tick un combattant sur son socle : il descend, se relève, puis tombe dès qu'il agit ou à la fin
+-- du temps. L'action qui l'en fait partir est perdue, sauf un spécial, qui sort en l'air (règle de la référence).
+local function stepRebirth(state: State, input: Input, stage: Stage): State
+	local s = table.clone(state)
+	local body = Movement.readStick(state.body, input)
+	local special = newlyPressed(input.specialPressed, input.special, state.specialHeld)
+	local acts = special
+		or newlyPressed(input.attackPressed, input.attack, state.attackHeld)
+		or newlyPressed(input.grabPressed, input.grab, state.grabHeld)
+		or newlyPressed(input.jumpPressed, input.jump, state.body.jumpHeld)
+		or input.moveX ~= 0
+		or input.down == true
+		or input.shield == true
+	s.attackHeld, s.grabHeld = input.attack == true, input.grab == true
+	s.shieldHeld, s.specialHeld = input.shield == true, input.special == true
+	s.direction = math.sign(input.moveX)
+	body.jumpHeld, body.downHeld = input.jump, input.down
+	s.body = body
+
+	local tick = (state.rebirthTick :: number) + 1
+	if (acts and tick > RebirthConfig.READY_TICK) or tick >= RebirthConfig.MAX_TICKS then
+		s = Fighter.leaveRebirth(s)
+		s.specialBuffer = if special then CombatConfig.SPECIAL_BUFFER_TICKS else 0
+		return s
+	end
+	s.rebirthTick = tick
+	s.name = Rebirth.stateAt(tick)
+	-- Vitesse du socle : montrée aux autres clients, elle ne le déplace pas
+	local y = Rebirth.height(stage, tick)
+	body.vy = (y - body.y) / MovementConfig.TICK_DURATION
+	body.y = y
+	s.ticksInState = if s.name == state.name then state.ticksInState + 1 else 0
+	return s
 end
 
 -- Cette méthode permet d'avancer un combattant d'un tick lorsque ses entrées sont connues ; elle retourne un
@@ -1509,6 +1578,9 @@ end
 -- « coup » pendant N ticks exactement. Mis à terre (issue #103) : culbute, écrasé, allongé ou en train de se relever, juste après
 -- le rebord. `tuning` : réglages en vigueur (CombatConfig.TUNING par défaut).
 function Fighter.step(state: State, input: Input, character: Character, stage: Stage, tuning: Types.Tuning?): State
+	if state.rebirthTick then
+		return stepRebirth(state, input, stage)
+	end
 	local s = table.clone(state)
 	local name = state.name
 	local tuned = tuning or CombatConfig.TUNING
@@ -1808,6 +1880,8 @@ local function interrupt(s: State)
 	s.helpless = false
 	s.helplessSlot = nil
 	s.specialBuffer = 0
+	-- Touché sur son socle, protection écoulée (client resté muet) : il en tombe
+	s.rebirthTick = nil
 end
 
 -- Cette méthode permet de faire encaisser une éjection à un combattant lorsqu'un coup le touche : ce qu'il faisait
@@ -2240,7 +2314,7 @@ end
 -- jusqu'à la fin de sa fenêtre active (`tuning` : réglages en vigueur).
 function Fighter.isIntangible(state: State, character: Character, tuning: Types.Tuning?): boolean
 	local stats = (tuning or CombatConfig.TUNING).dodge
-	if state.ledgeIntangible > 0 or state.downIntangible > 0 then
+	if state.ledgeIntangible > 0 or state.downIntangible > 0 or state.rebirthTick then
 		return true
 	elseif state.riposte then
 		local riposte = Fighter.currentMove(state, character)

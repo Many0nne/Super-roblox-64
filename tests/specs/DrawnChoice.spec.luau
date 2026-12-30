@@ -251,6 +251,8 @@ return function(T, Loader)
 				-- Mis à terre (issue #103) : dessins provisoires, empruntés
 				local moving = name == States.Dash or name == States.Turn or name == States.TurnRun
 				local borrowed = name == States.Grab or name == States.Rebound or moving or Downed.States[name] ~= nil
+				-- Sur son socle (issue #124) : Choice.onRebirth donne un de ces états-là
+				borrowed = borrowed or string.find(name, "^Rebirth") ~= nil
 				if Downed.States[name] then
 					T.expect(shown.track ~= "Idle", name .. " : debout")
 				end

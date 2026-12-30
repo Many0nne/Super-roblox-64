@@ -17,10 +17,21 @@ SpawnGate.Verdicts = table.freeze({ Waiting = "Waiting", Playing = "Playing", Ou
 local Verdicts = SpawnGate.Verdicts
 
 -- Cette méthode permet de juger un combattant en jeu lorsqu'une image serveur passe. `driven` : son client a annoncé qu'il
--- pilote ce personnage ; `sinceSpawn` : secondes depuis son apparition ; `x`, `y` : position vue par le serveur.
-function SpawnGate.judge(stage: Types.Stage, x: number, y: number, sinceSpawn: number, driven: boolean): string
+-- pilote ce personnage ; `sinceSpawn` : secondes depuis son apparition ; `x`, `y` : position vue par le serveur ; `reborn` : le
+-- serveur le tient pour encore sur son socle, qui part du bord même des limites (Shared.Combat.Rebirth).
+function SpawnGate.judge(
+	stage: Types.Stage,
+	x: number,
+	y: number,
+	sinceSpawn: number,
+	driven: boolean,
+	reborn: boolean?
+): string
 	if not driven then
 		return if sinceSpawn >= GameConfig.DRIVE_TIMEOUT then Verdicts.Late else Verdicts.Waiting
+	end
+	if reborn then
+		return Verdicts.Playing
 	end
 	return if StageGeometry.isOutsideBlastZone(stage, x, y) then Verdicts.Out else Verdicts.Playing
 end
