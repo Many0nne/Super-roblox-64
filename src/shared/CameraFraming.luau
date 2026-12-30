@@ -4,6 +4,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
+-- Point du plan de combat.
+export type Point = { x: number, y: number }
+
 -- Combattant à cadrer : centre de son corps, sens de son regard (1 vers +X, -1 vers -X), et s'il ne fait rien depuis un moment
 export type Subject = { x: number, y: number, facing: number, resting: boolean }
 
@@ -33,7 +36,20 @@ export type Config = {
 	HUD_HEAD_ROOM: number,
 }
 
+-- Écran relevé en points : taille de l'image entière (marges de sécurité comprises), et hauteur que couvrent les panneaux de
+-- vies depuis le bas
+export type Screen = { width: number, height: number, covered: number }
+
 local CameraFraming = {}
+
+-- Cette méthode permet de donner le ratio de l'image et la part basse que couvrent les panneaux lorsque la caméra se cadre.
+-- Sans écran relevé (HUD pas encore là), le ratio vient de la zone sûre (`safeWidth`, `safeHeight`).
+function CameraFraming.view(screen: Screen?, safeWidth: number, safeHeight: number): (number, number)
+	if not screen or screen.width <= 0 or screen.height <= 0 then
+		return safeWidth / safeHeight, 0
+	end
+	return screen.width / screen.height, math.clamp(screen.covered / screen.height, 0, 1)
+end
 
 -- Cette méthode permet de donner la part de sa hauteur dont le centre du cadre descend lorsque l'étendue à montrer grandit.
 local function loweringShare(halfExtent: number, config: Config): number

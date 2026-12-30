@@ -86,7 +86,8 @@ Le cadre suit les règles de Super Smash Bros. (Nintendo 64) depuis l'issue #114
 « tu fais pareil que Smash »), réglages dans `Shared.CameraConfig` :
 
 1. `Client.CameraController` relève chaque modèle qui porte le tag `Fighter` : centre du corps, regard, occupation.
-2. `Shared.CameraSubjects` (pur) dit qui est au repos, et garde un instant le point de sortie d'un éjecté.
+2. `Shared.CameraSubjects` (pur) dit qui est au repos, et garde un instant le point de sortie d'un éjecté ou la place d'un
+   combattant remplacé.
 3. `Shared.CameraFraming.computeTarget` (pur) réserve une place autour de chacun ; la plus forte des deux contraintes
    (hauteur, ou largeur ramenée au ratio d'écran) fixe la hauteur de cadre.
 4. `Shared.CameraFraming.step` (pur) lisse par ressort amorti critique : pas de dépassement, départ à vitesse nulle.
@@ -110,7 +111,7 @@ personnage fait **447 unités** de haut là-bas (399 du modèle × 1,12) et 5,2 
 | Combattant hors de la zone de suivi | son point est ramené au bord ; ses marges restent montrées au-delà | idem (`cameraBounds`) |
 | Combattant éjecté | son point de sortie reste cadré 45 images, puis il ne compte plus jusqu'à son retour | idem, 0,75 s |
 | Combattant éliminé | ne compte plus | idem |
-| Personne à cadrer | cadre de 4000 unités centré sur l'origine | idem, 46,5 studs |
+| Personne à cadrer | cadre de 4000 unités centré sur l'origine | idem, 46,5 studs, au démarrage et après 3 s d'absence |
 | Projectiles | ignorés, sauf trois que l'on dirige ou rattrape (boomerang de Link, foudre de Ness, œuf de Yoshi) | aucun de nos projectiles n'est dans ce cas |
 
 `camera_zoom` vaut 1 pour tous les personnages : il n'y a pas de réglage par personnage. `camera_zoom_base` n'est pas un
@@ -150,7 +151,7 @@ ratio de l'écran, elle garantit la largeur montrée, pas la hauteur. C'est voul
 - **Panneaux de vies (issue #87) :** taille fixe en points, ils couvrent 9 % d'un écran de 1080 de haut mais 34 % d'un petit
   téléphone (Galaxy A06, marge de sécurité comprise). Le cadre descend pour que les pieds du plus bas passent au-dessus, et s'élargit un peu si la place
   manque. Sans effet à partir de 536 de haut dans les situations du tableau ; sur le petit téléphone, « un en hauteur » passe de 29,1 à
-  34,1 studs. De même, le centre abaissé ne descend jamais jusqu'à couper la tête du plus haut.
+  33,9 studs. De même, le centre abaissé ne descend jamais jusqu'à couper la tête du plus haut.
 
 ### Tremblement (relevé, pas appliqué)
 
@@ -178,11 +179,16 @@ de personnages lourds (Donkey Kong). Force 0 : corps envoyé au sol par un coup 
 - **Un dézoom et un rezoom de rythmes différents se font sur la cible**, pas par des temps de lissage différents par axe.
 - **Le repos se déduit de la position et des annonces du serveur**, pas de `MoveState` : cet attribut n'est pas répliqué, un
   autre joueur ne serait jamais au repos et chacun verrait un cadre différent.
-- Le point de sortie n'est gardé que pour un combattant vu pour la dernière fois **hors** de `cameraBounds` : un changement de
-  personnage ou un départ retire aussi le tag `Fighter`, sans être une éjection.
+- **Un combattant sans tag `Fighter` n'est pas forcément parti.** `Shared.CameraSubjects` distingue trois absences : éjecté (le serveur
+  a écrit `ExitPoint` sur le modèle avant de retirer le tag : ce point reste cadré 0,75 s), remplacé ou en chargement (sa place
+  reste cadrée jusqu'à 3 s, `ABSENCE_HOLD`), parti (son entrée a quitté `MatchState` : oublié aussitôt). Il est suivi par
+  `CombatantId`, pas par modèle, qui change à chaque apparition. Sans personne, le dernier cadre tient aussi 3 s : un
+  joueur seul ne voit pas la caméra partir vers l'origine puis revenir.
+- **Ne pas déduire la sortie de la dernière position vue** : à 250 studs/s, un client en retard de 0,2 s voit encore l'éjecté dans la
+  zone de suivi quand il sort.
 - **`Camera.ViewportSize` ne compte pas les marges de sécurité d'un téléphone, l'image si :** Galaxy A06, 338 points annoncés pour 359
-  dessinés, et le champ de vision couvre les 359. La place des panneaux se mesure donc à l'écran (`HudController.coveredShare`), jamais
-  par `hauteur du panneau / ViewportSize.Y` (premier essai : pieds encore cachés).
+  dessinés (705 pour 799 en largeur), et le champ de vision couvre l'image entière. Le ratio et la place des panneaux se mesurent donc sur un
+  `ScreenGui` plein écran (`HudController.screen`, `CameraFraming.view`), jamais sur `ViewportSize` (premier essai : pieds encore cachés).
 - Le cadre est garanti dans le plan de combat (Z = `PLANE_Z`). Avec la perspective, ce qui est plus loin que le plan
   déborde du cadre : un décor d'arrière-plan devra dépasser `cameraBounds` de plus de 18 studs de chaque côté.
 - La descente du centre se compte depuis y = 0 : un stage doit garder le dessus de son sol principal à cette hauteur.
@@ -207,7 +213,7 @@ Tablette simulée (1179 × 819, ratio 1,44), Novice et mannequin, mêmes positio
 | Un au sol, un sur la plateforme basse (12 studs plus haut) | 30,0 studs, pieds sous les panneaux | 28,1 studs (18,5 %), pieds dégagés |
 | Écartés de 33 studs, au repos | non relevé (39,9 par le calcul) | 39,2 studs (13,3 %) |
 | Double saut, au plus haut | 47,2 studs | 49,8 studs |
-| Éjection à 180 %, 0,7 s après le coup | éjecté 10 studs au-delà du bord de l'image | 1 stud au-delà |
+| Éjection à 180 % (ancienne formule, avant #112), 0,7 s après le coup | éjecté 10 studs au-delà du bord de l'image | 1 stud au-delà |
 | Après la sortie des limites | cadre resserré aussitôt | point de sortie cadré 0,75 s |
 
 Autres écrans vérifiés en jeu : 1279 × 720 (28,1 studs pour « un en hauteur »), fenêtre 1289 × 548, Galaxy A06. Quatre combattants et l'écran 15:11 : par

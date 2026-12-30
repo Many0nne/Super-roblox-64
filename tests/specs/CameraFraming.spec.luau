@@ -301,6 +301,21 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("CameraFraming.view", function()
+		T.it("compte les marges de sécurité d'un téléphone dans l'image", function()
+			-- Galaxy A06 relevé en jeu : 705 x 338 annoncés par ViewportSize, 799 x 359 dessinés
+			local aspect, hudShare = CameraFraming.view({ width = 799, height = 359, covered = 123 }, 705, 338)
+			T.expectNear(aspect, 799 / 359)
+			T.expectNear(hudShare, 123 / 359)
+		end)
+
+		T.it("se rabat sur la zone sûre tant que le HUD n'est pas là", function()
+			local aspect, hudShare = CameraFraming.view(nil, 1280, 720)
+			T.expectNear(aspect, 16 / 9)
+			T.expectEqual(hudShare, 0)
+		end)
+	end)
+
 	T.describe("CameraFraming.distance", function()
 		T.it("convertit la demi-hauteur du cadre en distance selon le champ de vision", function()
 			T.expectNear(CameraFraming.distance(15, 90), 15)

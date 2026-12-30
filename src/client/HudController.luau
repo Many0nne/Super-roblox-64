@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CameraFraming = require(Shared.CameraFraming)
 local CombatConfig = require(Shared.CombatConfig)
 local PercentFormat = require(Shared.PercentFormat)
 
@@ -47,15 +48,16 @@ type Panel = {
 local panelRow: Frame? = nil
 local fullScreen: ScreenGui? = nil
 
--- Cette méthode permet de donner la part basse de l'image que couvrent les panneaux lorsque la caméra se cadre. Mesurée à
--- l'écran : la marge de sécurité d'un téléphone les remonte, et `Camera.ViewportSize` ne la compte pas.
-function HudController.coveredShare(): number
+-- Cette méthode permet de relever l'écran lorsque la caméra se cadre : l'image entière et ce que les panneaux en couvrent. Mesuré
+-- à l'écran, car `Camera.ViewportSize` ne compte pas les marges de sécurité d'un téléphone. nil tant que le HUD n'est pas là.
+function HudController.screen(): CameraFraming.Screen?
 	local row, screen = panelRow, fullScreen
-	if not row or not screen or screen.AbsoluteSize.Y <= 0 then
-		return 0
+	if not row or not screen then
+		return nil
 	end
-	local bottom = screen.AbsolutePosition.Y + screen.AbsoluteSize.Y
-	return math.clamp((bottom - row.AbsolutePosition.Y) / screen.AbsoluteSize.Y, 0, 1)
+	local size = screen.AbsoluteSize
+	local bottom = screen.AbsolutePosition.Y + size.Y
+	return { width = size.X, height = size.Y, covered = bottom - row.AbsolutePosition.Y }
 end
 
 -- Cette méthode permet de donner la couleur d'un pourcentage lorsqu'il est affiché : interpolée entre les paliers.

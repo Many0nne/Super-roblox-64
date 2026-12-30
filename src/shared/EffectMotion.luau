@@ -227,8 +227,8 @@ function EffectMotion.sample(p: Particle, age: number): Pose?
 	}
 end
 
--- Cette méthode permet de garder un bloc au même endroit de l'écran lorsque la caméra bouge pendant l'effet (perte de
--- vie : elle se resserre aussitôt sur les survivants) : du cadre visible au départ (`from`) au cadre en cours (`to`).
+-- Cette méthode permet de garder un bloc au même endroit de l'écran lorsque la caméra bouge pendant l'effet (perte de vie :
+-- elle tient le point de sortie, puis se resserre sur les survivants) : du cadre de départ (`from`) au cadre en cours (`to`).
 function EffectMotion.reframe(pose: Pose, from: StageTypes.Rect, to: StageTypes.Rect): Pose
 	local ratio = (to.top - to.bottom) / (from.top - from.bottom)
 	return {

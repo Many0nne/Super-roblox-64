@@ -45,13 +45,15 @@ local function isBusy(model: Instance): boolean
 end
 
 -- Cette méthode permet de relever chaque combattant présent (centre du corps, regard, occupation) lorsque le cadre est
--- recalculé ; les modèles sans HumanoidRootPart (en cours de chargement ou détruits) sont ignorés.
-local function sightFighters(): { [any]: CameraSubjects.Sighting }
+-- recalculé, par identifiant : il le garde en changeant de modèle, noté dans `models`. Sans HumanoidRootPart, il est ignoré.
+local function sightFighters(models: { [any]: Instance }): { [any]: CameraSubjects.Sighting }
 	local sightings = {}
 	for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") and model:IsDescendantOf(Workspace) then
-			sightings[model] = {
+			local key = model:GetAttribute(CombatConfig.COMBATANT_ATTRIBUTE) or model
+			models[key] = model
+			sightings[key] = {
 				x = root.Position.X,
 				y = root.Position.Y,
 				facing = if root.CFrame.LookVector.X < 0 then -1 else 1,
@@ -62,11 +64,33 @@ local function sightFighters(): { [any]: CameraSubjects.Sighting }
 	return sightings
 end
 
+-- Cette méthode permet de lire ce que le serveur dit des combattants suivis qui ne sont plus en jeu lorsque le cadre est
+-- recalculé : point de sortie écrit sur leur dernier modèle, et entrée retirée de l'état de la partie.
+local function readAbsences(
+	models: { [any]: Instance },
+	sightings: { [any]: CameraSubjects.Sighting }
+): { [any]: CameraSubjects.Absence }
+	local match = ReplicatedStorage:FindFirstChild(CombatConfig.MATCH_FOLDER)
+	local absences = {}
+	for key, model in models do
+		if not sightings[key] then
+			local exit = model:GetAttribute(GameConfig.EXIT_ATTRIBUTE)
+			absences[key] = {
+				exit = if typeof(exit) == "Vector2" then { x = exit.X, y = exit.Y } else nil,
+				left = match ~= nil and typeof(key) == "string" and match:FindFirstChild(key) == nil,
+			}
+		end
+	end
+	return absences
+end
+
 -- Cette méthode permet de prendre le contrôle de la caméra pour la durée de la partie lorsque le client a reçu
 -- le stage : à chaque image, elle cadre les combattants, lisse le mouvement et place la caméra de profil.
 function CameraController.start(stage: Types.Stage)
 	local state: CameraFraming.State? = nil
-	local memory: CameraSubjects.Memory = {}
+	local memory = CameraSubjects.newMemory()
+	-- Dernier modèle vu de chaque combattant suivi
+	local models: { [any]: Instance } = {}
 
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 		local camera = Workspace.CurrentCamera
@@ -79,15 +103,18 @@ function CameraController.start(stage: Types.Stage)
 		end
 		camera.FieldOfView = CameraConfig.FIELD_OF_VIEW
 
-		local bounds, viewport = stage.cameraBounds, camera.ViewportSize
-		local subjects = CameraSubjects.update(memory, sightFighters(), bounds, os.clock(), CameraConfig)
-		local target = CameraFraming.computeTarget(
-			subjects,
-			bounds,
-			viewport.X / viewport.Y,
-			CameraConfig,
-			HudController.coveredShare()
-		)
+		local sightings = sightFighters(models)
+		local absences = readAbsences(models, sightings)
+		local subjects = CameraSubjects.update(memory, sightings, absences, os.clock(), CameraConfig)
+		for key in models do
+			if not memory.tracks[key] then
+				models[key] = nil
+			end
+		end
+
+		local viewport = camera.ViewportSize
+		local aspect, hudShare = CameraFraming.view(HudController.screen(), viewport.X, viewport.Y)
+		local target = CameraFraming.computeTarget(subjects, stage.cameraBounds, aspect, CameraConfig, hudShare)
 
 		local current = if state
 			then CameraFraming.step(state, target, dt, CameraConfig)

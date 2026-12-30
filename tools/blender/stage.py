@@ -6,8 +6,8 @@ from mathutils import Vector
 
 from lowpoly import flat_material
 
-# Caméra du jeu : champ vertical de 40 degrés, cadre de 30 studs au plus serré (src/shared/CameraConfig.luau)
-GAME_FOV, GAME_FRAME = 40, 30
+# Caméra du jeu : champ vertical de 38 degrés, cadre de 20 studs au plus serré (src/shared/CameraConfig.luau)
+GAME_FOV, GAME_FRAME = 38, 20
 GAME_DISTANCE = GAME_FRAME / 2 / math.tan(math.radians(GAME_FOV / 2))
 
 

@@ -37,6 +37,9 @@ local CameraConfig = {
 	EMPTY_FRAME_HEIGHT = 8.95 * BODY,
 	-- Durée (secondes) pendant laquelle le point de sortie d'un combattant éjecté reste cadré
 	EXIT_HOLD = 0.75,
+	-- Durée (secondes) pendant laquelle la place d'un combattant absent sans être éjecté (changement de personnage,
+	-- chargement) reste cadrée ; le dernier cadre aussi, quand il ne reste personne. Au-delà, c'est une vraie absence
+	ABSENCE_HOLD = 3,
 
 	-- Retard (secondes) du cadre sur un mouvement régulier : le même pour la position et le zoom. Un resserrement attend
 	-- en plus ZOOM_IN_DELAY, un élargissement part tout de suite
