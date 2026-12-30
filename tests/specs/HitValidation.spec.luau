@@ -35,12 +35,62 @@ return function(T, Loader)
 			T.expect(HitValidation.checkStart(MOVES, "GroundNeutral", "TiltForward", total + 30), "bien après")
 		end)
 
-		T.it("accepte un coup après un coup aérien écourté par l'atterrissage", function()
-			local landingLag = MOVES.AirDown.landingLag
-			T.expect(HitValidation.checkStart(MOVES, "GroundNeutral", "AirDown", landingLag))
-			local ok = HitValidation.checkStart(MOVES, "GroundNeutral", "AirDown", 0)
-			T.expect(not ok, "pas dans le même instant")
+		T.it(
+			"accepte un coup après un coup aérien écourté par l'atterrissage, une fois sa récupération passée",
+			function()
+				local move, tuning = MOVES.AirDown, CombatConfig.TUNING
+				local tolerance = CombatConfig.START_TOLERANCE_TICKS
+				-- Cette méthode permet de juger un coup lancé `elapsed` ticks après le départ du Talon plongeant, fini à `at`.
+				local function after(elapsed: number, at: number?, lag: number)
+					local free = if at then HitValidation.landingEnd(move, at, lag, false, tuning) else nil
+					return (HitValidation.checkStart(MOVES, "GroundNeutral", "AirDown", elapsed, nil, false, free))
+				end
+				local lag = move.landingLag
+				T.expect(after(14, 14, 0), "atterrissage ordinaire ou bouclier : aussitôt")
+				T.expect(after(14 + lag, 14, lag), "récupération passée")
+				T.expect(not after(14 + lag - tolerance - 1, 14, lag), "récupération due, pas finie")
+				T.expect(not after(14, nil, 0), "sans fin annoncée, le coup dure jusqu'au bout")
+				T.expect(after(Moves.duration(move), nil, 0))
+			end
+		)
+
+		T.it(
+			"ne croit pas une récupération annoncée plus longue que celle du coup, négative ou illisible",
+			function()
+				local move = MOVES.AirDown
+				for announced, expected in { [0] = 0, [5] = 5, [999] = move.landingLag, [-3] = 0 } do
+					T.expectEqual(HitValidation.landingLag(move, announced), expected)
+				end
+				for _, announced in { "0", {}, 0 / 0 } do
+					T.expectEqual(HitValidation.landingLag(move, announced), move.landingLag)
+				end
+				T.expectEqual(HitValidation.landingLag(move, nil), move.landingLag, "annonce absente")
+				T.expectEqual(HitValidation.landingLag(MOVES.GroundNeutral, 12), 0, "coup au sol")
+			end
+		)
+
+		T.it("compte l'atterrissage au tick annoncé, arrêts sur image compris, jamais dans le futur", function()
+			T.expectEqual(HitValidation.landedAt(14, 0, 24), 14, "message en retard")
+			T.expectEqual(HitValidation.landedAt(14, 7, 24), 21)
+			T.expectEqual(HitValidation.landedAt(99, 0, 24), 24, "dans le futur")
+			for _, tick in { "14", {}, 0 / 0 } do
+				T.expectEqual(HitValidation.landedAt(tick, 0, 24), 24, "illisible")
+			end
 		end)
+
+		T.it(
+			"n'enchaîne pas plus vite qu'avant un coup aérien qui a touché, même annoncé fini aussitôt",
+			function()
+				-- Récupérations d'avant l'issue #96 : c'était l'écart minimal accordé après chaque coup aérien
+				local before = { AirNeutral = 6, AirForward = 9, AirBack = 10, AirUp = 7, AirDown = 14 }
+				for _, character in { Characters.Novice, Characters.Chud } do
+					for slot, interval in before do
+						local free = HitValidation.landingEnd(character.moves[slot], 0, 0, true, CombatConfig.TUNING)
+						T.expect(free >= interval, slot .. " : " .. free .. " ticks")
+					end
+				end
+			end
+		)
 
 		T.it("refuse un coup porté sans coup en cours ou sur une zone inconnue", function()
 			local ok, reason = HitValidation.checkHit(nil, 1, 5, 1, 0, 0, 2, 0, HURTBOX)

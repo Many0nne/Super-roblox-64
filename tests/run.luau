@@ -20,7 +20,7 @@ table.sort(specs)
 
 for _, name in specs do
 	local path = SPECS_DIR .. "/" .. name
-	local env = { Vector3 = roblox.Vector3, CFrame = roblox.CFrame, Instance = roblox.Instance }
+	local env = { Vector3 = roblox.Vector3, CFrame = roblox.CFrame, Instance = roblox.Instance, Enum = roblox.Enum }
 	local ok, err = pcall(function()
 		local spec = luau.load(fs.readFile(path), { debugName = path, environment = env })()
 		spec(Test, Loader)

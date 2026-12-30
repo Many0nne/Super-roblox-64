@@ -191,7 +191,8 @@ return function(T, Loader)
 		T.it("borne l'enchaînement de deux coups", function()
 			local moves = Characters.Novice.moves
 			T.expectEqual(Moves.minimumInterval(moves.TiltForward), Moves.duration(moves.TiltForward))
-			T.expectEqual(Moves.minimumInterval(moves.AirDown), moves.AirDown.landingLag)
+			T.expectEqual(Moves.minimumInterval(moves.AirDown), Moves.duration(moves.AirDown))
+			T.expectEqual(Moves.minimumInterval(moves.SpecialUp), moves.SpecialUp.landingLag)
 		end)
 	end)
 end

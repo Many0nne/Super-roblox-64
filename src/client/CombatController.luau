@@ -450,15 +450,31 @@ function CombatController.start(stage: StageTypes.Stage)
 			)
 		end
 
-		-- Annonces : départ d'un coup, et fin quand il est interrompu avant son terme (atterrissage, coup reçu)
+		-- Annonces : départ d'un coup, et fin quand il est interrompu avant son terme (atterrissage, coup reçu), avec la
+		-- récupération que cet atterrissage lui coûte (0 : aucune) et le tick du coup où il a eu lieu
 		if state.moveId and state.moveSeq ~= announcedSeq then
 			announcedSeq = state.moveSeq
 			remote:FireServer(CombatConfig.ACTION_START, state.moveId, state.body.facing)
 		elseif previous.moveId and not state.moveId then
 			local move = Fighter.currentMove(previous, character)
 			if move and previous.moveTick + 1 < Moves.duration(move, previous.charge) then
-				remote:FireServer(CombatConfig.ACTION_END)
+				remote:FireServer(CombatConfig.ACTION_END, state.landingLag, previous.moveTick + 1)
+				if probing and move.air and state.body.grounded then
+					print(
+						string.format(
+							"[combat] %s : posé au tick %d, récupération %d ticks (bouclier pressé il y a %d ticks)",
+							move.label,
+							previous.moveTick + 1,
+							state.landingLag,
+							state.shieldAge
+						)
+					)
+				end
 			end
+		end
+		-- Récupération d'une attaque aérienne écourtée (arrêté au bord, ou tombé) : il est déjà libre
+		if Fighter.recoveredEarly(previous, state) then
+			remote:FireServer(CombatConfig.ACTION_RECOVERED)
 		end
 		-- Smash : sa charge, une fois, au tick où elle cesse (0 s'il est sorti aussitôt). Le serveur la compare à
 		-- la durée qu'il a mesurée depuis le départ du coup

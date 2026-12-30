@@ -277,7 +277,13 @@ local function broadcast(actor: any, previous: any)
 	-- Coup interrompu avant son terme (Client.CombatController) ; une saisie réussie n'en dit rien
 	local cut = if previous.moveId and not state.moveId then NOVICE.moves[previous.moveId] else nil
 	if cut and not state.holding and previous.moveTick + 1 < Moves.duration(cut, previous.charge) then
+		if state.landingLag > 0 then
+			announce(actor, CombatConfig.LANDING_ATTRIBUTE, tostring(state.landingLag))
+		end
 		announce(actor, CombatConfig.MOVE_ATTRIBUTE, nil)
+	end
+	if Fighter.recoveredEarly(previous, state) then
+		announce(actor, CombatConfig.LANDING_ATTRIBUTE, "0")
 	end
 	local up, was = Fighter.isShielding(state), Fighter.isShielding(previous)
 	if up and not was then

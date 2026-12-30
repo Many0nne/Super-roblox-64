@@ -116,7 +116,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `air` | Vrai : coup aérien (élan gardé, interrompu par l'atterrissage) |
 | `startup`, `active`, `recovery` | Préparation (rien ne touche), fenêtre active, récupération |
 | `chargeable`, `chargePose` | Smashes seulement : une phase de charge précède la préparation (section « Smashes et charge ») ; `chargePose` est sa pose quand le coup n'a pas d'`animation` |
-| `landingLag` | Coups aériens : ticks sans contrôle si le coup est interrompu par l'atterrissage |
+| `landingLag`, `landingWindow` | Coups aériens : ticks sans contrôle si l'atterrissage interrompt le coup, et ticks du coup (`from`, `to`) pendant lesquels ils sont dus (« Atterrir pendant une attaque aérienne ») |
 | `hit` | Ce que le coup inflige : `damage`, `angle`, `baseKnockback`, `knockbackGrowth`, `hitlag`, `stun`, `away`. Absent pour la roulade et la saisie |
 | `hitboxes` | Zones, dans l'ordre de priorité : `shape` (`circle` + `radius`, ou `box` + `halfWidth`, `halfHeight`), `x`, `y`. Saisie : la zone qui attrape ; vide pour la roulade et les projections |
 | `animation` | Poses clés calées sur les ticks du coup (section « Animations des coups ») |
@@ -174,7 +174,8 @@ Les 13 coups :
 | Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | 282° (vers le bas) | 12,5 + 39,3 | 7 |
 | Attaque de remontée | depuis le rebord, attaque | Balayage rasant après la remontée : repousse vers le bord sans sortir | 4 / 4 / 22 | 9 | 35° | 24 + 22 | 5 |
 
-Récupération à l'atterrissage des coups aériens : Toupie 6, Percée 7, Fauchée 9, Ruade 10, Talon plongeant 14 ticks.
+Récupération à l'atterrissage des coups aériens : Toupie 14, Ruade 15, Fauchée 30, Talon plongeant 35, Percée 40 ticks, seulement
+posé pendant que le coup touche, et évitée par le bouclier (« Atterrir pendant une attaque aérienne »).
 
 Prises et roulade (issue #30), valeurs retenues le 2026-12-07 :
 
@@ -337,6 +338,7 @@ Le contre demande un appui au bon moment : un clavier simulé à cadence fixe to
 - **Esquive aérienne** : bouclier **pressé** en l'air (un bouclier tenu depuis le sol ne la déclenche pas en sautant),
   dans la direction tenue au moment de l'appui (huit directions, haut = touches de saut qui sont aussi haut). Une
   seule par passage en l'air.
+- **Atterrissage d'une attaque aérienne** (issue #96) : bouclier pressé au plus 10 ticks avant le sol, pas de récupération.
 - **Spécial** (issue #29) : touche `K`, bouton `B`, au sol comme en l'air ; haut tenu le spécial haut, bas tenu le
   spécial bas, sinon le spécial neutre (une direction de côté tourne le combattant vers elle : pas de spécial latéral).
   C'est la seule façon de se retourner en l'air : le spécial neutre ou haut est une action, pas un demi-tour gratuit.
@@ -387,7 +389,7 @@ N ticks exactement).
 |---|---|---|
 | `Attack` | Coup au sol en cours, charge d'un smash comprise | Aucun contrôle ; le combattant glisse sur son élan (freinage des actions), sauf la dash attack, qui le pousse |
 | `AirAttack` | Coup aérien en cours | Élan gardé, dérive et chute rapide possibles, regard fixe, pas de saut |
-| `AttackLand` | `landingLag` ticks après un coup aérien interrompu par l'atterrissage | Aucun |
+| `AttackLand` | `landingLag` ticks après un coup aérien posé pendant sa fenêtre, sans bouclier pressé juste avant ; aussi après la chute impuissante | Aucun |
 | `Tumble` | Éjecté et étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu | Influence légère de la direction |
 | `Stunned` | Étourdi, posé au sol | Aucun ; glisse sur son élan |
 | `Shield`, `ShieldStun`, `ShieldDrop`, `ShieldBreak` | Bouclier : voir « Bouclier » | |
@@ -457,6 +459,53 @@ milieu entre 5 et 13, accepté par l'utilisateur sur description. La poussée ne
 **Cible collée :** à moins de 3,35 studs à l'appui, elle est dépassée pendant la préparation (3,4 studs parcourus en 6 ticks) et le
 coup ne la touche pas. Les zones de frappe n'ont pas été changées ; distance et dépassement validés en jeu par l'utilisateur le
 2026-12-30.
+
+### Atterrir pendant une attaque aérienne (issue #96)
+
+Règles de Super Smash Bros. (Nintendo 64), relevées le 2026-12-30 dans sa décompilation publique, aucun code repris. Se poser
+interrompt toujours le coup ; ce que cela coûte dépend du moment :
+
+| Cas | Référence | Ici |
+|---|---|---|
+| Posé pendant que le coup touche | récupération longue | `landingLag`, pendant `landingWindow` |
+| Posé avant ou après | atterrissage ordinaire | atterrissage ordinaire (`Land`) : libre au tick suivant |
+| Bouclier (Z) pressé au plus 10 images avant le sol | atterrissage ordinaire | pareil, `CombatConfig.SMOOTH_LANDING_TICKS` (10, ou au tick même) |
+| Glisse jusqu'au bord pendant la récupération | s'y arrête et reprend la main, s'il fait face au vide sans pousser la direction à fond ; sinon il tombe | pareil (`stepLanding`) |
+| Posé très lentement (moins de 20 unités par image, 15,6 studs/s) | l'atterrissage ordinaire est sauté ; la récupération longue reste due | écarté : l'atterrissage ordinaire ne bloque déjà pas |
+
+**Fenêtres.** Dans la référence, le script d'animation de chaque coup ouvre et ferme la récupération longue. Pour le
+personnage moyen, ce sont exactement les images où le coup touche, sur ses cinq coups aériens ; chez dix autres personnages, 38
+coups sur 50 suivent la même règle, 9 ont une fenêtre différente et 3 aucune (Kirby n'a pas été relevé). Choix de l'utilisateur du 2026-12-30 : la même règle ici, donc la fenêtre active.
+Écartée le même jour : une fenêtre allongée à la même part du coup que dans la référence, où les coups touchent plus longtemps.
+
+**Durées.** Celles du personnage moyen de la référence (14, 30, 15, 40 et 35 images : longueur de son animation
+d'atterrissage, divisée par sa vitesse de lecture), retenues le 2026-12-30. L'utilisateur a laissé ce choix à l'agent, sans
+comparer en jeu : **ressenti à confirmer**. Écartés : les durées d'avant (6 à 14 ticks, rater l'appui ne coûtait presque rien)
+et la moyenne des deux (10 à 25). Pour les adoucir, changer `landingLag` dans les deux kits.
+
+Ticks perdus selon le tick d'atterrissage (`lune run tools/measure-landing.luau`), identiques pour le Chud ; avec le
+bouclier pressé juste avant, 0 partout (avant : aucun effet) :
+
+| Coup (Novice / Chud) | Avant #96 | Après |
+|---|---|---|
+| Toupie / Chaise tournante | 1 à 26 : 6 | 1 à 3 : 0 · **4 à 15 : 14** · 16 à 26 : 0 |
+| Fauchée / Coup de boule | 1 à 26 : 9 | 1 à 7 : 0 · **8 à 11 : 30** · 12 à 26 : 0 |
+| Ruade / Écran cathodique | 1 à 25 : 10 | 1 à 6 : 0 · **7 à 9 : 15** · 10 à 25 : 0 |
+| Percée / 29 ans | 1 à 23 : 7 | 1 à 5 : 0 · **6 à 10 : 40** · 11 à 23 : 0 |
+| Talon plongeant / Charbon | 1 à 35 : 14 | 1 à 12 : 0 · **13 à 16 : 35** · 17 à 35 : 0 |
+
+- **Pas de conflit avec l'esquive :** pendant une attaque aérienne, le bouclier ne lance rien. Pressé une fois le coup fini en
+  l'air, il esquive comme d'habitude. Gardé enfoncé, il lève le bouclier à l'atterrissage. C'est l'appui qui compte, pas le
+  maintien, et il compte aussi pendant l'arrêt sur image.
+- **Autres joueurs :** le tick exact et l'appui ne se devinent pas de l'extérieur. Le client dit avec `end` ce qu'il doit, le
+  serveur l'écrit dans `CombatLanding` ; sans annonce, l'atterrissage se montre ordinaire. L'annonce devance le corps
+  affiché : la pose attend qu'il touche le sol (`LANDING_WAIT_TICKS` au plus). Écourtée au bord, `recovered` y met fin.
+- **Serveur :** après un coup aérien, le suivant attend sa fin annoncée plus sa récupération (`HitValidation.landingEnd`), ou
+  sa durée entière sans annonce. La fin est comptée au tick annoncé, pas à l'arrivée du message : un retard du réseau ne
+  fait pas refuser la suite. Un coup annoncé fini ne touche plus, et un coup qui a touché n'a pas pu finir avant sa
+  frappe et son arrêt sur image : répété au plus vite, il n'enchaîne pas plus qu'avant #96. Le serveur ne sait pas si le
+  bouclier a été pressé : un client modifié qui annonce toujours 0 obtient ce qu'un joueur parfait obtient.
+- **Non repris :** l'atterrissage ordinaire de la référence bloque 4 images, 8 après une chute rapide. Le nôtre ne bloque pas.
 
 ## Smashes et charge
 
@@ -598,8 +647,8 @@ les faire varier). Si un personnage doit un jour avoir son bouclier propre, ses 
 Touche `L`, boutons `L1`/`R1`, **tenus**. Règles retenues avec l'utilisateur le 2026-12-06 (d'après les épisodes
 modernes du genre ; seul le tout premier interdisait de sauter depuis le bouclier) :
 
-- **Au sol seulement.** En l'air, le bouton ne fait rien : le genre y donne une esquive aérienne, qui reste à faire
-  (issue #30). Le bouclier se lève hors d'un coup, d'un étourdissement, d'une récupération d'atterrissage et de la
+- **Au sol seulement.** Pressé en l'air, le bouton lance une esquive (section « Esquives ») ou, pendant une attaque
+  aérienne, évite sa récupération au sol (issue #96). Le bouclier se lève hors d'un coup, d'un étourdissement, d'une récupération d'atterrissage et de la
   préparation d'un saut. Le combattant s'arrête en glissant sur son élan ; glissé (ou poussé) hors du bord, le
   bouclier tombe.
 - **Saut autorisé depuis le bouclier**, sans délai : le bouclier tombe et le saut part. **Rien d'autre** : ni
@@ -1055,7 +1104,8 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 |---|---|---|
 | client → serveur | `start` | emplacement du coup, regard (1 ou -1) |
 | client → serveur | `charge` | ticks de charge d'un smash, au tick où elle cesse (0 s'il sort aussitôt) |
-| client → serveur | `end` | rien : coup interrompu avant son terme (atterrissage, coup reçu) |
+| client → serveur | `end` | coup interrompu avant son terme (atterrissage, coup reçu) : ticks de récupération dus (0 : aucun), tick du coup à ce moment |
+| client → serveur | `recovered` | rien : le bord a écourté la récupération d'une attaque aérienne, il est déjà libre |
 | client → serveur | `hit` | modèle de la cible, index de la zone |
 | client → serveur | `shield` | `up`, `down` ou `break` (réserve vidée en le tenant) |
 | client → serveur | `grab` | modèle de la cible attrapée, index de la zone |
@@ -1079,11 +1129,12 @@ touché (c'est sa simulation qui l'applique), ou directement à la simulation du
 
 Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
 
-- `start` : le coup existe dans le kit ; le coup précédent a pu se terminer (sa durée au sol, charge comprise, sa
-  récupération d'atterrissage en l'air, à `START_TOLERANCE_TICKS` près), sauf un Direct en préparation qui n'a rien
+- `start` : le coup existe dans le kit ; le coup précédent a pu se terminer (sa durée, charge comprise, ou sa fin
+  annoncée et sa récupération pour un coup aérien écourté, à `START_TOLERANCE_TICKS` près), sauf un Direct en préparation qui n'a rien
   touché, remplacé par un smash ; le regard vaut 1 ou -1 ; l'attaquant est en jeu.
 - `charge` : voir « Smashes et charge » (`HitValidation.checkCharge`).
-- `hit` : un coup est en cours ; la zone existe ; un smash a annoncé sa charge ; l'heure du serveur tombe dans la
+- `end` : la récupération annoncée est bornée à celle du coup (`HitValidation.landingLag`) ; la première annonce compte.
+- `hit` : un coup est en cours (pas un coup aérien annoncé fini) ; la zone existe ; un smash a annoncé sa charge ; l'heure du serveur tombe dans la
   fenêtre de la zone (décalée de la charge retenue), arrêts sur image accordés déduits, à `WINDOW_TOLERANCE_TICKS`
   (12 ticks, 0,2 s) près ; la cible est à portée : la zone,
   placée du côté du regard annoncé et agrandie de `RANGE_TOLERANCE` (8 studs), recouvre sa boîte là où le serveur
@@ -1106,7 +1157,8 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 `CombatMove` (`numéro:emplacement`, suffixé `:Charge` pendant la charge d'un smash ; aussi `numéro:Pummel` et
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatFreeze` (`numéro:ticks`, issue #81 : arrêt sur image de celui qui porte
 ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés, et par le Novice quand il reçoit), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
-`CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
+`CombatGrab` (`numéro:Hold` ou `numéro:Held`), `CombatLanding` (`numéro:ticks`, issue #96 : récupération due par un coup que
+l'atterrissage interrompt, écrite avant de vider `CombatMove`, 0 si le bord l'écourte) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
 explose. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
 (`helpless`, vrai/faux, refusée vraie accroché ou dans une prise), le serveur l'efface aussi à l'accroche d'un rebord,

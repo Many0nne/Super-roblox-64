@@ -171,14 +171,62 @@ return function(T, Loader)
 			T.expectEqual(fighter.run(1).moveId, "LedgeAttack")
 		end)
 
-		T.it("passe à la récupération quand un coup aérien ou une esquive touche le sol", function()
+		T.it("montre la récupération d'un coup aérien quand elle est annoncée, et seulement alors", function()
 			local fighter = watch()
 			fighter.announce("move", "AirNeutral")
 			fighter.signals.grounded = false
 			T.expectEqual(fighter.run(6).name, States.AirAttack)
 			fighter.signals.grounded = true
-			T.expectEqual(fighter.run(1).name, States.AttackLand)
-			T.expectEqual(fighter.run(40).name, States.Idle)
+			T.expectEqual(fighter.run(1).name, States.Idle, "atterrissage ordinaire")
+			fighter.announce("move", "AirNeutral")
+			fighter.signals.grounded = false
+			fighter.signals.base = States.Fall
+			fighter.run(6)
+			-- L'annonce devance le corps affiché : il finit de tomber, puis récupère
+			fighter.announce("landing", "10")
+			fighter.announce("move", nil)
+			T.expectEqual(fighter.run(2).name, States.Fall)
+			fighter.signals.grounded = true
+			fighter.signals.base = States.Idle
+			T.expectEqual(fighter.run(10).name, States.AttackLand, "comptée depuis le sol")
+			T.expectEqual(fighter.run(1).name, States.Idle, "finie")
+			fighter.announce("landing", "10")
+			T.expectEqual(fighter.run(10).name, States.AttackLand, "déjà au sol")
+			T.expectEqual(fighter.run(1).name, States.Idle)
+			fighter.announce("landing", "10")
+			T.expectEqual(fighter.run(2).name, States.AttackLand)
+			fighter.announce("landing", "0")
+			T.expectEqual(fighter.run(1).name, States.Idle, "écourtée au bord")
+			fighter.signals.grounded, fighter.signals.base = false, States.Fall
+			fighter.announce("landing", "40")
+			fighter.run(CombatConfig.LANDING_WAIT_TICKS + 1)
+			fighter.signals.grounded, fighter.signals.base = true, States.Idle
+			T.expectEqual(fighter.run(1).name, States.Idle, "sol jamais vu à temps : oubliée")
+			fighter.announce("landing", "10")
+			fighter.run(2)
+			fighter.announce("move", "GroundNeutral")
+			T.expectEqual(fighter.run(1).name, States.Attack, "un coup y met fin")
+			local signals = { landing = "9:40", base = States.Idle, grounded = true }
+			T.expectEqual(Remote.step(Remote.new(), signals, CHUD, TUNING).name, States.Idle, "pas rejouée")
+		end)
+
+		T.it("oublie la récupération d'un combattant saisi, la garde s'il monte encore à l'écran", function()
+			local prey = watch()
+			prey.announce("landing", "40")
+			T.expectEqual(prey.run(5).name, States.AttackLand)
+			prey.announce("grab", "Held")
+			T.expectEqual(prey.run(1).name, States.Held)
+			local fighter = watch()
+			fighter.signals.grounded, fighter.signals.base = false, States.Jump
+			fighter.announce("landing", "30")
+			T.expectEqual(fighter.run(4).name, States.Jump)
+			fighter.signals.grounded, fighter.signals.base = true, States.Idle
+			T.expectEqual(fighter.run(30).name, States.AttackLand)
+			T.expectEqual(fighter.run(1).name, States.Idle)
+		end)
+
+		T.it("passe à la récupération quand une esquive touche le sol", function()
+			local fighter = watch()
 			fighter.announce("move", "AirDodgeDirected")
 			-- Annonce arrivée avant que ses pieds ne quittent le sol chez ce client : ce n'est pas un atterrissage
 			T.expectEqual(fighter.run(1).name, States.AirDodge)

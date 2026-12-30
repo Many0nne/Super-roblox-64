@@ -512,8 +512,11 @@ function TestDummy.start(stage: Types.Stage)
 				moveAnnounced = true
 			elseif moveAnnounced and not state.moveId then
 				-- Fini, ou interrompu par un coup reçu ou l'atterrissage : les clients cessent de le jouer
-				CombatService.announceMoveEnd(model)
+				CombatService.announceMoveEnd(model, state.landingLag)
 				moveAnnounced = false
+			end
+			if Fighter.recoveredEarly(previous, state) then
+				CombatService.announceRecovered(model)
 			end
 			strike(tuning)
 			fly(previous, tuning)
