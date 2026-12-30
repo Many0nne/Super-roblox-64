@@ -45,7 +45,7 @@ REST = 22
 def truth_nuke(side):
     start, y, speed, x0, target = 15, 3.4, 22, -9.0, 3.6
     first = x0 + 1.8
-    hit = math.ceil((target - scene.DUMMY_HALF - 1.0 - first) / speed * 60)
+    hit = math.ceil((target - scene.HURT_HALF - 1.0 - first) / speed * 60)
     blast_x = side * (first + speed * hit / 60)
     poses = clip("Idle", REST) + clip("SpecialNeutral") + clip("Idle", 74)
 

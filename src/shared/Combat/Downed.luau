@@ -8,6 +8,7 @@ local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
+local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
@@ -20,7 +21,8 @@ local ACTIONS: { [string]: Action } = DownConfig.ACTIONS :: any
 
 -- Ce que le serveur retient d'un combattant mis à terre. `kind` : dernière sorte acceptée ; `at` : heure (ticks) où elle commence
 -- (à venir pour une sortie arrivée trop tôt : il est encore écrasé d'ici là) ; `freeAt` : culbute, fin de l'étourdissement ;
--- `landAt` : culbute, sol possible au plus tôt ; `till` : relevé ou rattrapage, sa fin ; `attack` : l'attaque de relevé est permise
+-- `landAt` : culbute, sol possible au plus tôt ; `till` : relevé ou rattrapage, sa fin ; `attack` : l'attaque de relevé est permise ;
+-- `prone` : tombé sur le ventre
 export type Record = {
 	kind: string,
 	at: number,
@@ -28,6 +30,7 @@ export type Record = {
 	landAt: number,
 	till: number,
 	attack: boolean,
+	prone: boolean,
 }
 
 local Downed = {}
@@ -89,6 +92,15 @@ function Downed.timing(kind: string?): (number, number)
 		return 0, 0
 	end
 	return action.ticks, action.intangible
+end
+
+-- Cette méthode permet de donner la posture (Hitboxes.Postures) d'un combattant d'après sa situation au sol lorsqu'on cherche sa
+-- boîte touchée : couché pendant l'écrasement et l'allongé, debout dès qu'il en sort (l'intangibilité couvre le passage).
+function Downed.posture(kind: string?, prone: boolean): string
+	if kind ~= Kinds.Crash then
+		return Hitboxes.Postures.Standing
+	end
+	return if prone then Hitboxes.Postures.Prone else Hitboxes.Postures.Supine
 end
 
 -- Cette méthode permet de donner la vitesse (studs/s, sans signe) d'une roulade à son tick `tick` : vive au départ, nulle à
@@ -228,6 +240,7 @@ function Downed.newRecord(now: number, launch: Types.Launch): Record
 		landAt = now + launch.hitlag,
 		till = math.huge,
 		attack = false,
+		prone = false,
 	}
 end
 
@@ -246,14 +259,15 @@ local Verdicts = Downed.Verdicts
 -- Cette méthode permet de juger ce qu'un client annonce au sol lorsque le serveur le reçoit, puis à chaque image tant qu'elle
 -- attend (`now` ticks ; pieds `x`, `y` vus par le serveur). Le réseau seul ne fait rien perdre : ce qui n'est que vu en retard
 -- attend, une sortie trop tôt compte depuis le premier tick permis. Retourne la réponse, ce qu'il faut retenir (nil : plus
--- rien) et le motif.
+-- rien) et le motif. `prone` : sur le ventre, lu en touchant le sol seulement ; ensuite, il ne se retourne pas.
 function Downed.judge(
 	record: Record?,
 	kind: unknown,
 	now: number,
 	stage: StageTypes.Stage,
 	x: number,
-	y: number
+	y: number,
+	prone: boolean?
 ): (string, Record?, string?)
 	local tolerance = CombatConfig.START_TOLERANCE_TICKS
 	if type(kind) ~= "string" or (Kinds :: any)[kind] == nil or kind == Kinds.Tumble then
@@ -300,6 +314,7 @@ function Downed.judge(
 				then at + DownConfig.CRASH_TICKS + DownConfig.LIE_MAX_TICKS + DownConfig.LIE_MARGIN_TICKS
 				else at + ticks,
 			attack = kind == Kinds.Attack,
+			prone = if record.kind == Kinds.Tumble then prone == true else record.prone,
 		},
 		nil
 end
@@ -320,6 +335,15 @@ end
 -- l'écrasement et allongé.
 function Downed.damageScale(record: Record?, now: number): number
 	return if record and isDown(record, now) then DownConfig.DAMAGE_SCALE else 1
+end
+
+-- Cette méthode permet de donner la posture que le serveur a lui-même acceptée lorsqu'il juge ce qui touche un combattant : ce
+-- qu'un client annonce sans que ce soit accepté n'y change rien.
+function Downed.postureOf(record: Record?, now: number): string
+	if record and isDown(record, now) then
+		return Downed.posture(Kinds.Crash, record.prone)
+	end
+	return Hitboxes.Postures.Standing
 end
 
 -- Cette méthode permet de savoir si un combattant est allongé, donc insaisissable, lorsqu'une saisie le vise.

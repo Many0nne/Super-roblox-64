@@ -96,7 +96,7 @@ return function(T, Loader)
 			T.expect(meeting ~= nil, "zones qui se touchent")
 			T.expectNear(meeting.x, 4.45, 1e-6, "entre les deux")
 			T.expectEqual(meeting.first, 13)
-			local body = Hitboxes.hurtRect(8.9, 0, NOVICE.hurtbox)
+			local body = Hitboxes.hurtRect(8.9, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
 			T.expect(not Hitboxes.overlaps(a[1].shape, body), "le corps, lui, est hors de portée")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 14, 0, 1), "B"), 0, "avant la fenêtre")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 19, 0, 1), "B"), 0, "après")
@@ -276,8 +276,8 @@ return function(T, Loader)
 				T.expectEqual(after.moveId, "LedgeAttack")
 				T.expectEqual(after.hitlag, 8)
 				local targets = {
-					{ id = "B", x = 2, y = 0, hurtbox = NOVICE.hurtbox },
-					{ id = "C", x = 2, y = 0, hurtbox = NOVICE.hurtbox },
+					{ id = "B", x = 2, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) },
+					{ id = "C", x = 2, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) },
 				}
 				local strikes = Fighter.detectHits(after, NOVICE, targets)
 				T.expectEqual(#strikes, 1)

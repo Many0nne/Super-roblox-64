@@ -132,7 +132,8 @@ Choix techniques qui en découlent :
     freine, étourdie d'autant plus longtemps, et la direction tenue n'y change rien. Un coup faible la fait glisser au sol. Une cible
     inerte sort du centre à 61 % sur un Coup d'élan, 135 % sur un Montant, 27 % sur une Frappe lourde (8 % à charge pleine), comme dans la référence.
     Remplace une formule propre à ce jeu, qui sortait bien plus tard (117, 202 et 81 %). Un coup assez fort met à terre (issue
-    #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape. Détail
+    #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape.
+    Allongée, elle ne se touche plus que par des coups bas, mais de plus loin : sa boîte est basse et longue (issue #109). Détail
     dans `docs/combat.md`, « Mis à terre ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent

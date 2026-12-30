@@ -53,7 +53,10 @@ return function(T, Loader)
 				local problems = table.concat(Moves.validate(character.moves), " ; ")
 				T.expectEqual(problems, "", "kit de " .. id)
 				T.expectEqual(table.concat(Moves.validatePoses(character.poses), " ; "), "", "poses de " .. id)
-				T.expect(character.hurtbox.halfWidth > 0 and character.hurtbox.height > 0, id .. " : boîte vide")
+				T.expect(
+					character.hurtboxes.Standing.front > 0 and character.hurtboxes.Standing.height > 0,
+					id .. " : boîte vide"
+				)
 			end
 		end)
 

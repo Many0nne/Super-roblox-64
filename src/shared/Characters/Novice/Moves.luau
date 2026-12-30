@@ -25,7 +25,7 @@ local Moves: Types.MoveSet = {
 		startup = 1,
 		active = 2,
 		recovery = 14,
-		hit = { damage = 2, push = { angle = 361, growth = 50, base = 8 }, away = true },
+		hit = { damage = 2, push = { angle = 361, growth = 50, base = 8 } },
 		hitboxes = ReferenceMoves.hitboxes("GroundNeutral"),
 		animation = MoveAnimations.GroundNeutral,
 	},
@@ -37,7 +37,7 @@ local Moves: Types.MoveSet = {
 		startup = 7,
 		active = 10,
 		recovery = 25,
-		hit = { damage = 13, push = { angle = 361, growth = 100, base = 10 }, away = true },
+		hit = { damage = 13, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = ReferenceMoves.hitboxes("TiltForward"),
 		animation = MoveAnimations.TiltForward,
 	},
@@ -50,7 +50,7 @@ local Moves: Types.MoveSet = {
 		active = 12,
 		recovery = 25,
 		motion = ReferenceMoves.motion("TiltUp"),
-		hit = { damage = 10, push = { angle = 86, growth = 150, base = 0 }, away = true },
+		hit = { damage = 10, push = { angle = 86, growth = 150, base = 0 } },
 		hitboxes = ReferenceMoves.hitboxes("TiltUp"),
 		animation = MoveAnimations.TiltUp,
 	},
@@ -63,7 +63,7 @@ local Moves: Types.MoveSet = {
 		active = 7,
 		recovery = 28,
 		motion = ReferenceMoves.motion("TiltDown"),
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 0 }, away = true },
+		hit = { damage = 12, push = { angle = 361, growth = 100, base = 0 } },
 		hitboxes = ReferenceMoves.hitboxes("TiltDown"),
 		animation = MoveAnimations.TiltDown,
 	},
@@ -77,10 +77,10 @@ local Moves: Types.MoveSet = {
 		active = 21,
 		recovery = 12,
 		motion = ReferenceMoves.motion("DashAttack"),
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 }, away = true, shieldDamage = 1 },
+		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 }, shieldDamage = 1 },
 		hitboxes = ReferenceMoves.hitboxes("DashAttack", {
 			-- Fin de la fenêtre : le coup touche moins fort
-			[2] = { damage = 10, push = { angle = 361, growth = 100, base = 10 }, away = true, shieldDamage = 1 },
+			[2] = { damage = 10, push = { angle = 361, growth = 100, base = 10 }, shieldDamage = 1 },
 		}),
 		animation = MoveAnimations.DashAttack,
 	},
@@ -127,7 +127,7 @@ local Moves: Types.MoveSet = {
 		startup = 8,
 		active = 8,
 		recovery = 28,
-		hit = { damage = 16, push = { angle = 361, growth = 100, base = 20 }, away = true },
+		hit = { damage = 16, push = { angle = 361, growth = 100, base = 20 } },
 		hitboxes = {
 			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
 			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
@@ -145,7 +145,7 @@ local Moves: Types.MoveSet = {
 		recovery = 12,
 		landingLag = 14,
 		landingWindow = { from = 4, to = 15 },
-		hit = { damage = 9, push = { angle = 361, growth = 100, base = 15 }, away = true },
+		hit = { damage = 9, push = { angle = 361, growth = 100, base = 15 } },
 		hitboxes = {
 			-- Les zones des coups aériens horizontaux descendent sous les pieds : lancés pendant un saut court
 			-- (sommet à 5,5 studs), ils atteignent encore une cible debout au sol (5,2 studs)
@@ -179,7 +179,7 @@ local Moves: Types.MoveSet = {
 		recovery = 17,
 		landingLag = 15,
 		landingWindow = { from = 7, to = 9 },
-		hit = { damage = 14, push = { angle = 361, growth = 100, base = 10, back = true } },
+		hit = { damage = 14, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = {
 			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
 		},
@@ -251,7 +251,7 @@ local Moves: Types.MoveSet = {
 			contact = true,
 			explosion = {
 				radius = 3.5,
-				hit = { damage = 9, push = { angle = 50, growth = 125, base = 10 }, away = true },
+				hit = { damage = 9, push = { angle = 50, growth = 125, base = 10 } },
 				visual = { color = { 255, 150, 40 }, duration = 0.35 },
 			},
 			-- Corps blanc de 2 studs, nez et ailerons bleus, flamme et fumée derrière
@@ -320,7 +320,7 @@ local Moves: Types.MoveSet = {
 			ignoresClash = true,
 			explosion = {
 				radius = 4.5,
-				hit = { damage = 12, push = { angle = 60, growth = 110, base = 10 }, away = true },
+				hit = { damage = 12, push = { angle = 60, growth = 110, base = 10 } },
 				hurtsOwner = true,
 				visual = { color = { 255, 120, 30 }, duration = 0.45 },
 			},
@@ -409,7 +409,7 @@ local Moves: Types.MoveSet = {
 		active = 6,
 		recovery = 28,
 		motion = ReferenceMoves.motion("LedgeAttack"),
-		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 100 }, away = true },
+		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 100 } },
 		hitboxes = ReferenceMoves.hitboxes("LedgeAttack"),
 		animation = MoveAnimations.LedgeAttack,
 	},
@@ -423,7 +423,7 @@ local Moves: Types.MoveSet = {
 		startup = 19,
 		active = 7,
 		recovery = 23,
-		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, away = true, shieldDamage = 1 },
+		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, shieldDamage = 1 },
 		hitboxes = ReferenceMoves.hitboxes("GetUpAttack"),
 		animation = GroundAnimations.GetUpAttack,
 	},

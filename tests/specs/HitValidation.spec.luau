@@ -4,12 +4,13 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local HitValidation = loader:require("src/shared/Combat/HitValidation")
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Moves = loader:require("src/shared/Combat/Moves")
 
 	local NOVICE = Characters.Novice
 	local MOVES = NOVICE.moves
-	local HURTBOX = NOVICE.hurtbox
+	local HURTBOX = Hitboxes.hurtbox(NOVICE.hurtboxes)
 	local Reasons = HitValidation.Reasons
 
 	T.describe("HitValidation", function()
@@ -126,7 +127,7 @@ return function(T, Loader)
 		T.it("refuse une cible hors de portée plausible, du côté du regard annoncé", function()
 			local move = MOVES.TiltForward
 			local tick = move.startup + 1
-			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + HURTBOX.halfWidth
+			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + HURTBOX.right
 			local margin = CombatConfig.RANGE_TOLERANCE
 			-- Cette méthode permet de valider le coup d'élan d'un attaquant posé en x = 10 sur une cible posée à
 			-- `offset` studs de lui, selon son regard.

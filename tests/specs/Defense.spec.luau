@@ -5,6 +5,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local CombatPresets = loader:require("src/shared/CombatPresets")
 	local Defense = loader:require("src/shared/Combat/Defense")
@@ -79,7 +80,7 @@ return function(T, Loader)
 	-- Cette méthode permet de placer une cible au repos devant le teneur lorsqu'un test cherche ce qu'attrape une
 	-- saisie.
 	local function target(x: number, grabbable: boolean?)
-		return { id = "cible", x = x, y = 0, hurtbox = NOVICE.hurtbox, grabbable = grabbable }
+		return { id = "cible", x = x, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes), grabbable = grabbable }
 	end
 
 	-- Cette méthode permet d'obtenir un teneur qui tient sa cible, confirmation du serveur reçue, lorsqu'un test
@@ -190,7 +191,7 @@ return function(T, Loader)
 			T.expectEqual(id, "cible")
 			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(4) }, TUNING), nil, "hors de portée")
 			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(3, false) }, TUNING), nil, "déjà prise")
-			local near = { id = "proche", x = 1.5, y = 0, hurtbox = NOVICE.hurtbox }
+			local near = { id = "proche", x = 1.5, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
 			T.expectEqual(Fighter.detectGrab(state, NOVICE, { target(3), near }, TUNING), "proche")
 			-- Portée × 1,3 : la cible à 4 studs est prise
 			local strong = tuningWith("grab", { rangeScale = 1.3 })
@@ -574,7 +575,7 @@ return function(T, Loader)
 
 	T.describe("HitValidation : prises et esquives", function()
 		local grabMove = MOVES.Grab
-		local hurtbox = NOVICE.hurtbox
+		local hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes)
 
 		T.it("accepte une saisie dans sa fenêtre et à portée, avec des marges plus serrées qu'un coup", function()
 			local window = grabMove.startup + 1

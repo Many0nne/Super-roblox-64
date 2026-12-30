@@ -13,7 +13,7 @@ import chud_anims as anims
 import chud_attacks as attacks
 import chud_objects as things
 import chud_states as states
-from chud_scene import DUMMY_H, DUMMY_HALF, FONT, FRAME, SCALE, SKY, UNDER, ZONE, join, record
+from chud_scene import FONT, FRAME, HURT_H, HURT_HALF, SCALE, SKY, UNDER, ZONE, join, record
 
 args = sys.argv[sys.argv.index("--") + 1 :]
 # `--serre` : planches de travail cadrées de près
@@ -147,8 +147,8 @@ def film(name):
             zones = [zone for zone in move["zones"] if zone["from"] <= tick - ticks <= zone["to"]]
             struck = []
             for dx, dy in dummies:
-                # Touché : une zone active recouvre le corps du mannequin
-                hit = any(abs(dx - x - z["x"]) <= DUMMY_HALF + z.get("radius", z.get("halfWidth")) and height + z["y"] + z.get("radius", z.get("halfHeight")) >= dy and height + z["y"] - z.get("radius", z.get("halfHeight")) <= dy + DUMMY_H for z in zones)
+                # Touché : une zone active recouvre la boîte touchée du mannequin
+                hit = any(abs(dx - x - z["x"]) <= HURT_HALF + z.get("radius", z.get("halfWidth")) and height + z["y"] + z.get("radius", z.get("halfHeight")) >= dy and height + z["y"] - z.get("radius", z.get("halfHeight")) <= dy + HURT_H for z in zones)
                 struck.append((dx, dy, hit))
             frames.append({"actors": [(pose, round(x, 4), height, 1)], "dummies": struck, "zones": [(zone, round(x, 4), height, 1) for zone in zones], "text": text})
     record(os.path.join(OUT, name.lower() + ".mp4"), frames)

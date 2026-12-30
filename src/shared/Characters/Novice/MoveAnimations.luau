@@ -1257,21 +1257,18 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			},
 			{
 				at = 6,
-				pose = with(
-					LEDGE,
-					{
-						px = -0.9,
-						roll = 208,
-						lel = 20,
-						rel = 20,
-						llx = 0.2,
-						rlx = 0.2,
-						lt = -40,
-						lk = 14,
-						rt = -48,
-						rk = 10,
-					}
-				),
+				pose = with(LEDGE, {
+					px = -0.9,
+					roll = 208,
+					lel = 20,
+					rel = 20,
+					llx = 0.2,
+					rlx = 0.2,
+					lt = -40,
+					lk = 14,
+					rt = -48,
+					rk = 10,
+				}),
 			},
 			{ at = 7, pose = with(LEDGE, { px = -0.3 }) },
 			{ at = 10, pose = with(LEDGE, { roll = 214, lt = -14, rt = -22 }), ease = "out" },

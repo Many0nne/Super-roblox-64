@@ -8,16 +8,14 @@ export type Hit = {
 	damage: number,
 	-- Éjection, dans les unités de la référence
 	push: Push,
-	-- Vrai : la cible part du côté où elle se trouve par rapport à l'attaquant, plutôt que selon son regard
-	-- (coup qui frappe tout autour)
-	away: boolean?,
 	-- Ce qu'il retire à la réserve d'un bouclier en plus de ses dégâts (points, avant le facteur du bouclier), règle de la référence
 	shieldDamage: number?,
 }
 
 -- Paramètres d'éjection d'un coup (issue #112, Shared.Combat.Ejection), dans les unités de la référence (Shared.EjectionConfig). `angle` : degrés, 0 devant, 90 vers le
 -- haut, négatif vers le bas, AUTO_ANGLE pour l'automatique ; `growth` : croissance (100 : entière) ; `base` : part fixe ;
--- `fixed` : force fixe, sans pourcentage ni dégâts (coups multiples, qui gardent la cible devant l'attaquant) ; `back` : la cible part dans le dos de l'attaquant
+-- `fixed` : force fixe, sans pourcentage ni dégâts (coups multiples, qui gardent la cible devant l'attaquant) ; `back` : projection qui
+-- part dans le dos du lanceur (tout autre coup envoie du côté où se trouve la cible)
 export type Push = {
 	angle: number,
 	growth: number,
@@ -285,9 +283,22 @@ export type Nudge = { x: number, y: number, age: number }
 -- Kit d'un personnage : un coup par emplacement
 export type MoveSet = { [string]: Move }
 
--- Boîte dans laquelle un combattant peut être touché : demi-largeur de part et d'autre de x, hauteur depuis les pieds
+-- Boîte dans laquelle un personnage peut être touché dans une posture : étendue (studs) devant ses pieds et derrière eux, selon
+-- son regard, et hauteur
+export type PostureBox = {
+	front: number,
+	back: number,
+	height: number,
+}
+
+-- Boîtes d'un personnage, par posture (Shared.Combat.Hitboxes.Postures)
+export type PostureBoxes = { [string]: PostureBox }
+
+-- Boîte dans laquelle un combattant peut être touché maintenant, posture et regard compris (Shared.Combat.Hitboxes.hurtbox) : bords
+-- gauche (négatif) et droit par rapport à x, hauteur depuis les pieds
 export type Hurtbox = {
-	halfWidth: number,
+	left: number,
+	right: number,
 	height: number,
 }
 
