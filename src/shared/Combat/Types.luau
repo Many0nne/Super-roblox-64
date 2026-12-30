@@ -47,9 +47,10 @@ export type Hitbox = {
 
 -- Segment de déplacement imposé à l'auteur d'un coup (spécial haut, issue #29 ; dash attack, issue #47).
 -- Pendant les ticks `from` à `to` du coup, `vy` est la vitesse verticale tenue, sans gravité (un vy positif fait
--- décoller du sol) ; sans `vy`, le segment agit au sol et n'y change que la vitesse horizontale. Horizontalement, `vx` impose une vitesse vers l'avant (le regard) ; sans `vx`, la
--- direction tenue mène la vitesse vers ±`drift` à `driftAcceleration` studs/s² (contrôle léger). Au dernier tick du
--- segment, la vitesse verticale devient `vy` × `carry` (0 par défaut : arrêt net), puis la gravité reprend.
+-- décoller du sol). Horizontalement, `vx` impose une vitesse vers l'avant (le regard), au sol comme en l'air ; sans
+-- `vx`, la direction tenue mène la vitesse vers ±`drift` à `driftAcceleration` studs/s² (contrôle léger), en l'air
+-- seulement : au sol, un segment sans `vx` qui ne fait pas décoller est ignoré. Au dernier tick du segment, la vitesse
+-- verticale devient `vy` × `carry` (0 par défaut : arrêt net), puis la gravité reprend.
 export type Motion = {
 	from: number,
 	to: number,

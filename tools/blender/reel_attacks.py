@@ -125,13 +125,13 @@ def passage(name, ticks):
     before, after = (looped("Fall", 18), looped("Fall", 18)) if air else (looped("Run", 18) if name == "DashAttack" else looped("Idle", 26), looped("Idle", 34))
     main = charging[:ticks] + [level(pose, ticks) for pose in anims.clip(name)]
     frames = [(pose, 0) for pose in before] + [(pose, i + 1) for i, pose in enumerate(main)] + [(pose, 0) for pose in after]
-    # Élan de la ruée : la course, puis la décélération au sol du jeu
+    # Élan de la ruée : la course jusqu'à la fin de la frappe, puis le freinage des actions du jeu
     x, speed, places = 0.0, STATS["runSpeed"] if name == "DashAttack" else 0.0, []
     for i in range(len(frames)):
         places.append(x)
         x += speed / 60
-        if i >= len(before):
-            speed = max(speed - STATS["groundDeceleration"] / 60, 0)
+        if i >= len(before) + attacks.MOVES[name]["startup"] + attacks.MOVES[name]["active"]:
+            speed = max(speed - STATS["actionDeceleration"] / 60, 0)
     first = len(before) + ticks + attacks.MOVES[name]["startup"]
     return [(pose, place - places[first], tick) for (pose, tick), place in zip(frames, places)]
 

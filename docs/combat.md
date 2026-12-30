@@ -163,7 +163,7 @@ Les 13 coups :
 | Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Lent et fort, grande portée : le tilt qui sort du stage | 14 / 4 / 22 | 13 | 38° | 24,7 + 41,7 | 8 |
 | Montant | au sol + haut | Anti-aérien, couvre le dessus de la tête, envoie à la verticale | 6 / 5 / 15 | 10 | 86° | 31,3 + 55,6 | 5 |
 | Balayage | au sol + bas | Touche au ras du sol, loin devant, soulève la cible pour la suite | 5 / 4 / 14 | 10 | 76° | 25,8 + 16,7 | 4 |
-| Ruée | en pleine course | Épaule en avant, fonce pendant toute la frappe (8,7 studs) ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, 60°, 20,7 + 26,1) | 6 / 6 / 22 | 12 | 55° | 24,2 + 34,7 | 6 |
+| Ruée | en pleine course | Épaule en avant, fonce pendant toute la frappe (6,9 studs, 8,7 avec l'arrêt) ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, 60°, 20,7 + 26,1) | 6 / 6 / 22 | 12 | 55° | 24,2 + 34,7 | 6 |
 | Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 17 | 38° | 24,7 + 51,1 | 10 |
 | Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 18 | 88° | 32 + 73,4 | 8 |
 | Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | 28°, du côté de la cible | 22,5 + 44,3 | 8 |
