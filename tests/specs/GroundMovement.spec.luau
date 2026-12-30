@@ -638,6 +638,29 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("ne part pas en course avec une direction déjà tenue à l'apparition (revue de #122)", function()
+			for _, side in { 1, -1 } do
+				local held = input(side)
+				-- Une réapparition ou un changement de personnage repartent d'un état neuf
+				for _, character in { Characters.Novice, Characters.Chud } do
+					local state = Fighter.newState(0, 0, 1, character, STAGE)
+					local seen = {}
+					for _ = 1, 40 do
+						state = Fighter.step(state, held, character, STAGE)
+						seen[state.name] = true
+					end
+					T.expectEqual(seen.Dash, nil, character.id)
+					T.expectEqual(state.name, States.Walk)
+					-- Relâchée puis redonnée, elle vaut un coup sec
+					state = Fighter.step(state, NEUTRAL, character, STAGE)
+					T.expectEqual(Fighter.step(state, held, character, STAGE).name, States.Dash)
+				end
+				-- Apparu en l'air, il marche en se posant
+				local state = run(Movement.newState(0, 6, 1, STATS, STAGE), held, 60)
+				T.expectEqual(state.name, States.Walk)
+			end
+		end)
+
 		T.it("ne prend pas pour un coup sec une direction tenue pendant un coup, une pause ou un bouclier", function()
 			local state = Fighter.step(fighter(), input(0, { attack = true }), NOVICE, STAGE)
 			state = play(state, RIGHT, Moves.duration(NOVICE.moves.GroundNeutral) + 3)

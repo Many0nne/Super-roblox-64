@@ -168,6 +168,7 @@ return function(T, Loader)
 					local side = case[1]
 					local held = input({ moveX = side, run = true })
 					local state = Fighter.newState(-20 * side, 0, side, character, STAGE)
+					state = Fighter.step(state, NEUTRAL, character, STAGE)
 					for _ = 1, case[2] do
 						state = Fighter.step(state, held, character, STAGE)
 					end

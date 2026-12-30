@@ -198,7 +198,7 @@ return function(T, Loader)
 					for _ = 1, move.landingLag do
 						state = Fighter.step(state, NEUTRAL, character, STAGE)
 						local moment = Gesture.ofState(state, gestures, CombatConfig.TUNING)
-						local shown = Choice.next(drawings, Choice.viewOf(state), Drawings.Chud)
+						local shown = Choice.next(drawings, Choice.viewOf(state), Drawings.Chud, character.movement)
 						gesture = gesture or moment.key == States.AttackLand
 						track = track or shown.track == "AttackLand"
 					end

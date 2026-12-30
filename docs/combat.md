@@ -314,7 +314,8 @@ Le contre demande un appui au bon moment : un clavier simulé à cadence fixe to
   direction, quelles que soient les directions tenues : de côté la Frappe lourde **vers ce côté**, haut le Coup de
   bélier, bas le Grand balayage.
 - **En départ ou en course** : toujours la Ruée, quelles que soient les directions et les impulsions (issue #117, règle de la référence). Un autre
-  coup passe par la préparation d'un saut (haut + attaque). Au tout début d'un départ, c'est le smash ; pendant un freinage ou un
+  coup passe par la préparation d'un saut : haut se presse **avant** l'attaque, d'un à trois ticks (17 à 50 ms). Au même tick, c'est encore
+  la Ruée : la référence lit l'attaque avant le saut. Au tout début d'un départ, c'est le smash ; pendant un freinage ou un
   demi-tour de course, rien. Tableau dans `docs/movement.md`, « Déplacement au sol ».
 - **Au sol, sinon** : haut, puis bas, l'emportent sur la direction ; une direction donne le Coup d'élan **vers cette direction** (le
   combattant se retourne), rien le Direct.

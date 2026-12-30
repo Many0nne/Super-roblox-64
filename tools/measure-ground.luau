@@ -21,6 +21,8 @@ type Record = { x: number, v: number, name: string, starts: boolean }
 local function ours(hold: Hold, ticks: number): { Record }
 	local state, keys = Movement.newState(0, 0, 1, STATS, STAGE), KeyDirection.new()
 	local out, held = {}, 0
+	-- Un tick au repos : une direction déjà tenue à l'apparition ne lance pas de départ
+	state = Movement.step(state, { moveX = 0, run = true, jump = false, down = false }, STATS, STAGE)
 	for tick = 0, ticks - 1 do
 		local side = hold(tick)
 		local direction, heldX = KeyDirection.read(keys, side < 0, side > 0, if side ~= held then side else 0)

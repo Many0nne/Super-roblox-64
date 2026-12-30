@@ -27,7 +27,7 @@ return function(T, Loader)
 
 	-- État d'origine et ticks passés dans l'état en cours, suivis comme Client.AnimationController le fait (pistes
 	-- d'entrée), et s'il y est entré dos à son regard (variante arrière) ; remis à zéro par `standing`
-	local scenario = { from = nil :: string?, ticks = 0, backward = false }
+	local scenario = { from = nil :: string?, ticks = 0, age = 0, backward = false }
 
 	-- Cette méthode permet de rejouer un scénario de mouvement en suivant l'animation choisie à chaque tick lorsqu'un
 	-- test vérifie un enchaînement ; `onTick` reçoit l'état du mouvement et ce que la logique demande de jouer.
@@ -36,7 +36,8 @@ return function(T, Loader)
 		for _ = 1, ticks do
 			local previousName = state.name
 			state = Movement.step(state, input, STATS, STAGE)
-			local entered = state.name ~= previousName
+			local entered = AnimationPlayback.isEntering(previousName, scenario.age, state.name, state.ticksInState)
+			scenario.age = state.ticksInState
 			if entered then
 				scenario.from = previousName
 				scenario.ticks = 0
@@ -67,6 +68,7 @@ return function(T, Loader)
 	local function standing(x: number)
 		scenario.from = nil
 		scenario.ticks = 0
+		scenario.age = 0
 		scenario.backward = false
 		return Movement.step(Movement.newState(x, 0, 1, STATS, STAGE), NEUTRAL, STATS, STAGE)
 	end
@@ -333,6 +335,32 @@ return function(T, Loader)
 				clipsOf({ { RIGHT, 30 }, { NEUTRAL, 40 } }),
 				"Dash:RunStart Run:Run Skid:Skid Idle:SkidRecover Idle:Idle"
 			)
+		end)
+
+		T.it("rejoue le départ relancé avant la fin du précédent (revue de #122)", function()
+			T.expectEqual(
+				clipsOf({ { RIGHT, 1 }, { NEUTRAL, 19 }, { RIGHT, 1 }, { NEUTRAL, 10 } }),
+				"Dash:RunStart Dash:Skid Dash:RunStart"
+			)
+			T.expectEqual(AnimationPlayback.isEntering("Dash", 0.3, "Dash", 0), true)
+			T.expectEqual(AnimationPlayback.isEntering("Dash", 0.3, "Dash", 0.3), false, "image sans nouveau tick")
+			T.expectEqual(AnimationPlayback.isEntering("Idle", 0, "Dash", 0), true)
+		end)
+
+		T.it("pivote debout d'où qu'il vienne, sauf en plein départ (revue de #122)", function()
+			for _, from in { "Idle", "Walk", "Land", "Skid", "Attack", "ShieldDrop", "AttackLand", "GetUp", "Stunned" } do
+				T.expectEqual(AnimationPlayback.next(SET, "Idle", "Turn", 0, true, from, 0).clip, "Idle", from)
+			end
+			T.expectEqual(AnimationPlayback.next(SET, "RunStart", "Turn", 0, true, "Dash", 0).clip, "Skid")
+		end)
+
+		T.it("change de piste aux ticks que donnent les stats du personnage", function()
+			local TICKS = MovementConfig.TICK_RATE
+			T.expectNear(SET.states.Dash.late.at * TICKS, STATS.dashTicks, 1e-6)
+			-- La bascule commence avec le pivot affiché, au plus tard quand le regard se retourne
+			local at, flip = SET.states.TurnRun.late.at * TICKS, STATS.turnRunFlipTick - 1
+			T.expect(at <= flip and at >= flip - MovementConfig.TURN_LEAD_TICKS, "bascule à " .. at)
+			T.expect(SET.states.Turn.leads.Dash.duration * TICKS >= STATS.turnTicks - 1)
 		end)
 
 		T.it("se retient entre deux départs inversés, pivote debout depuis le repos", function()

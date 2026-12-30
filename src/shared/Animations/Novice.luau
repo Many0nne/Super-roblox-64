@@ -9,8 +9,8 @@ local Types = require(ReplicatedStorage.Shared.Animations.Types)
 -- Redressement (6 dernières images de la remontée, sans la pose tenue) : un freinage ou un départ qui va à son terme finissent
 -- leur glisse dans leur propre état, il ne reste qu'à se relever
 local RISE: Types.Lead = { clip = "SkidRecover", offset = 11 / 60, duration = 6 / 60, fade = 0.03, release = 0.1 }
--- Demi-tour depuis le repos ou la marche : il pivote sans se retenir
-local PIVOT: Types.Lead = { clip = "Idle", duration = 12 / 60, fade = 0.05 }
+-- Demi-tour en plein départ : il se retient sur ses talons le temps que le regard se retourne
+local HOLD_BACK: Types.Lead = { clip = "Skid", duration = 12 / 60, fade = 0.03, continues = true }
 
 local Novice: Types.AnimationSet = {
 	fade = 0.1,
@@ -60,8 +60,8 @@ local Novice: Types.AnimationSet = {
 		-- Départ : le buste plonge, posé presque sans fondu, puis la poussée mène au cycle au 14e tick, où la course prend le relais.
 		-- Direction relâchée, il va à son terme : il finit en se retenant
 		Dash = { clip = "RunStart", fade = 0.025, late = { clip = "Skid", at = 14 / 60, fade = 0.05 } },
-		-- Demi-tour : il se retient sur ses talons le temps que le regard se retourne
-		Turn = { clip = "Skid", fade = 0.03, leads = { Idle = PIVOT, Walk = PIVOT, Land = PIVOT } },
+		-- Demi-tour : il pivote debout, d'où qu'il vienne (repos, marche, coup, bouclier), sauf en plein départ
+		Turn = { clip = "Idle", fade = 0.05, leads = { Dash = HOLD_BACK } },
 		-- La vitesse de lecture ne descend pas sous 0,75 (course contre un mur). Après un demi-tour, la bascule finit d'abord
 		Run = {
 			clip = "Run",

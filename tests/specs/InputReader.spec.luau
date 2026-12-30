@@ -158,6 +158,46 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it(
+			"donne le coup vers le haut en départ et en course si haut précède l'attaque d'un ou deux ticks",
+			function()
+				for _, before in { 2, 7, 14, 30 } do
+					for ahead = 0, 3 do
+						local keys = keyboard()
+						local loader = keys.loader
+						local Fighter = loader:require("src/shared/Combat/Fighter")
+						local novice = loader:require("src/shared/Characters").Novice
+						local stage = loader:require("src/shared/Stages").Test
+						local state = Fighter.newState(-20, 0, 1, novice, stage)
+						-- Cette méthode permet de simuler un tick avec les touches du moment.
+						local function tick()
+							state = Fighter.step(state, keys.reader.read(), novice, stage)
+						end
+						tick()
+						keys.press(Enum.KeyCode.D)
+						for _ = 1, before do
+							tick()
+						end
+						keys.press(Enum.KeyCode.Z)
+						for _ = 1, ahead do
+							tick()
+						end
+						keys.press(Enum.KeyCode.J)
+						tick()
+						local label = before .. " ticks de course, haut " .. ahead .. " ticks avant"
+						if ahead == 0 then
+							-- Au même tick, la référence lit l'attaque avant le saut
+							local expected = if before < 5 then "SmashForward" else "DashAttack"
+							T.expectEqual(state.moveId, expected, label)
+						else
+							T.expectEqual(state.moveId, "SmashUp", label)
+							T.expect(state.body.grounded, label)
+						end
+					end
+				end
+			end
+		)
+
 		T.it("rend l'inclinaison du stick telle quelle, rien dans la zone morte", function()
 			local x = 0
 			local loader = Loader.new({

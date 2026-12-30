@@ -221,6 +221,7 @@ local function signalsOf(entry: Shown, height: number, rise: number): Remote.Sig
 		down = model:GetAttribute(DownConfig.ATTRIBUTE),
 		base = if movement then movement.state else nil,
 		via = if movement then movement.via else nil,
+		late = movement ~= nil and movement.late == true,
 		backwards = movement ~= nil and movement.backwards,
 		grounded = height <= DrawnConfig.GROUND_TOLERANCE and rise <= DrawnConfig.GROUND_MAX_RISE,
 	}
@@ -330,7 +331,7 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 				-- Le regard de la simulation, pas la rotation du modèle : le demi-tour se fait en une image
 				facing = localState.body.facing
 				for _, state in localTicks do
-					entry.drawing = Choice.next(entry.memory, Choice.viewOf(state), entry.set)
+					entry.drawing = Choice.next(entry.memory, Choice.viewOf(state), entry.set, character.movement)
 				end
 			else
 				facing = if root.CFrame.LookVector.X < 0 then -1 else 1
@@ -339,7 +340,7 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 					local tuning = CombatTuning.current()
 					for _ = 1, ticks do
 						local view = Remote.step(entry.remote, signals, character, tuning)
-						entry.drawing = Choice.next(entry.memory, view, entry.set)
+						entry.drawing = Choice.next(entry.memory, view, entry.set, character.movement)
 					end
 				end
 			end

@@ -40,7 +40,7 @@ return function(T, Loader)
 	local function hold(memory, ticks: number, name: string, changes: { [string]: any }?)
 		local shown
 		for _ = 1, ticks do
-			shown = Choice.next(memory, view(name, changes), SET)
+			shown = Choice.next(memory, view(name, changes), SET, CHUD.movement)
 		end
 		return shown
 	end
@@ -163,6 +163,40 @@ return function(T, Loader)
 				follow({ { "Dash", 13 }, { "Run", 9 }, { "Skid", 23 }, { "Idle", 1 } }),
 				"RunStart13 Run9 Skid12 SkidRecover1"
 			)
+		end)
+
+		T.it("rejoue le départ relancé avant la fin du précédent (revue de #122)", function()
+			local stage = select(2, next(loader:require("src/shared/Stages")))
+			local neutral = { moveX = 0, run = true, jump = false, down = false }
+			local right = { moveX = 1, run = true, jump = false, down = false }
+			local state = Fighter.newState(0, stage.platforms[1].rect.top, 1, CHUD, stage)
+			local memory, shown, restarted = Choice.newMemory(), nil, false
+			for tick = 0, 30 do
+				-- Départ au tick 1, lâché ; nouvel appui au 21e tick de ce départ
+				state = Fighter.step(state, if tick == 1 or tick == 21 then right else neutral, CHUD, stage)
+				shown = Choice.next(memory, Choice.viewOf(state), SET, CHUD.movement)
+				if tick == 20 then
+					T.expectEqual(shown.track, "Skid", "fin du premier départ")
+				elseif tick >= 21 then
+					T.expectEqual(state.name, "Dash")
+					expectShown(shown, "RunStart", tick - 20)
+					restarted = true
+				end
+			end
+			T.expect(restarted)
+		end)
+
+		T.it("tire des stats le tick où un départ ou un demi-tour de course passe à son second dessin", function()
+			local stats = table.clone(CHUD.movement)
+			stats.dashTicks, stats.turnRunFlipTick = 5, 8
+			for name, split in { Dash = 5, TurnRun = 7 } do
+				local memory, tracks = Choice.newMemory(), {}
+				for tick = 1, split + 1 do
+					tracks[tick] = Choice.next(memory, view(name), SET, stats).track
+				end
+				T.expect(tracks[split] ~= tracks[split + 1], name)
+				T.expectEqual(tracks[split], tracks[1], name)
+			end
 		end)
 
 		T.it("donne un dessin à chaque état et à chaque coup du kit", function()

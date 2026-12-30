@@ -41,7 +41,7 @@ identifiants dans `src/shared/Animations/Novice.luau`.
 | `Walk` | `Walk`, boucle 0,45 s | 0,1 s | vitesse au sol / 18,77 | Buste à 13°, jambes en compas à la pose du talon (chevilles à 2,5 studs), pied qui se déroule, corps bas quand les pieds se croisent (0,26 stud) |
 | `Dash` | `RunStart` (14 ticks), puis `Skid` s'il va à son terme | 0,025 s, 0,05 s | 1 | Buste à 58° dès la 2e image, bassin au plus bas, puis poussée étirée en diagonale ; à la fin, il se retient |
 | `Run` | `Run`, boucle 0,417 s | 0,1 s ; 0,06 s depuis `Dash` | vitesse au sol / 34,41, au moins 0,75 | Buste à 32°, grand écart en l'air, appui écrasé, rebond de 0,55 stud, épaules en torsion |
-| `Turn` | `Skid` ; `Idle` depuis le repos, la marche ou une réception | 0,03 s | 1 | Se retient sur ses talons 5 ticks ; depuis le repos, pivote debout |
+| `Turn` | `Idle` ; `Skid` depuis `Dash` | 0,05 s, 0,03 s | 1 | Pivote debout ; en plein départ, se retient sur ses talons 5 ticks |
 | `TurnRun` | `Skid`, puis `TurnRun` au 16e tick | 0,02 s, 0,025 s | 1 | Freine, puis jambe tendue derrière contre la glisse, tête en retard, et bascule |
 | `Skid` | `Skid` | 0,02 s | 1 | Debout sur les talons, à 87 % de sa hauteur : buste à 30° en arrière, jambe gauche tendue en diagonale loin devant, jambe arrière pliée, bras écartés ; atteint en 2 images et tenu |
 | `JumpSquat` | `JumpSquat`, relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière (proche de l'ancienne) |
@@ -66,7 +66,11 @@ d'origine.
 glissent dans leur propre état : au repos il ne reste qu'à se relever (la pose basse tenue de `SkidRecover` n'est plus jouée, et la
 variante `brief` a été retirée). **Manque**, par rapport à la référence : une piste de demi-tour (pivot de 12 images, debout), un départ qui se
 redresse de lui-même jusqu'à sa 23e image, un vacillement au bord. Le Chud n'a pas de dessin de demi-tour non plus : `Drawn.Choice` prend son
-départ et son freinage (`GROUND_TRACKS`).
+départ et son freinage (`GROUND_TRACKS`), aux ticks que donnent les stats du personnage.
+
+Un départ relancé avant la fin du précédent garde le même état : `AnimationPlayback.isEntering` le voit à l'âge du déplacement qui repart en
+arrière, et rejoue la piste. Chez les autres, la piste `TurnRun` n'arrive qu'au moment de la bascule : `Drawn.Remote` la marque `late`, et le
+Chud passe aussitôt à sa relance.
 
 La tête de `TurnRun` est en retard par l'inclinaison, pas par le lacet : le pivot passe toujours face à la caméra, un regard en retard
 changerait de côté selon le sens du demi-tour et demanderait deux pistes.

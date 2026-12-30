@@ -52,6 +52,17 @@ function AnimationPlayback.isBackward(velocityX: number, facing: number): boolea
 	return velocityX * facing <= -AnimationConfig.BACKWARD_SPEED
 end
 
+-- Cette méthode permet de savoir si l'état affiché vient de commencer lorsqu'une image est rendue : il a changé, ou il recommence
+-- (départ relancé avant la fin du précédent), ce que dit l'âge du déplacement qui repart en arrière.
+function AnimationPlayback.isEntering(
+	previousName: string?,
+	previousAge: number,
+	stateName: string,
+	age: number
+): boolean
+	return stateName ~= previousName or age < previousAge
+end
+
 -- Cette méthode permet de décider ce que joue un combattant lorsque son état du mouvement est connu : la piste
 -- d'entrée de l'état pendant ses premiers instants s'il en a une pour l'état d'origine, sinon la piste de l'état (ou
 -- la piste en cours si l'état la laisse continuer), sa vitesse de lecture, et s'il faut changer de piste ou la

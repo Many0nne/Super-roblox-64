@@ -3,6 +3,7 @@
 -- serveur, Shared.Drawn.Remote). Voir docs/characters.md, « Du modèle au jeu ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
@@ -38,6 +39,10 @@ export type View = {
 	-- Mis à terre : sur le ventre, et tick dans la situation (issue #103)
 	prone: boolean?,
 	downTick: number?,
+	-- L'état recommence à ce tick sans avoir changé de nom (départ relancé)
+	restarted: boolean?,
+	-- Vu de loin, l'état en est déjà à sa suite : la piste qui l'annonce n'arrive qu'à ce moment
+	late: boolean?,
 }
 
 -- Dessin choisi : piste, image (à partir de 1), ticks de charge qui décident des pièces montrées (nil : toutes), et studs dont il
@@ -79,11 +84,11 @@ local JUMPS = { [States.Jump] = true, [States.AirJump] = true }
 local REBOUND_TRACK = States.GrabRelease
 
 -- Départ et demi-tours (issue #117), aucun dessin à eux : le départ de course puis le freinage s'il va à son terme ; le freinage
--- pendant un demi-tour, puis le départ une fois retourné. `after` : ticks avant la suite
-local GROUND_TRACKS: { [string]: { first: string, second: string?, after: number? } } = {
-	[States.Dash] = { first = "RunStart", second = States.Skid, after = 14 },
+-- pendant un demi-tour, puis le départ une fois retourné
+local GROUND_TRACKS: { [string]: { first: string, second: string? } } = {
+	[States.Dash] = { first = "RunStart", second = States.Skid },
 	[States.Turn] = { first = States.Skid },
-	[States.TurnRun] = { first = States.Skid, second = "RunStart", after = 16 },
+	[States.TurnRun] = { first = States.Skid, second = "RunStart" },
 }
 
 -- Mis à terre (issue #103), provisoire : aucun dessin à lui. Allongé : l'image couchée de sa culbute, posée au sol ; en roulant :
@@ -131,7 +136,14 @@ function Choice.viewOf(state: Fighter.State): View
 		rebound = state.reboundTotal,
 		prone = state.prone,
 		downTick = state.downTick,
+		restarted = state.name == state.body.name and state.body.ticksInState == 0 and state.hitlag == 0,
 	}
+end
+
+-- Cette méthode permet de donner les ticks passés dans un état au sol avant que son second dessin prenne la suite, d'après les stats
+-- du personnage : fin du départ tenu, regard retourné.
+local function groundSplit(name: string, stats: CharacterTypes.MovementStats): number
+	return if name == States.Dash then stats.dashTicks else stats.turnRunFlipTick - 1
 end
 
 -- Cette méthode permet de donner le dessin d'un combattant mis à terre lorsqu'on n'en a pas de propre ; nil s'il ne l'est pas.
@@ -186,7 +198,9 @@ local function remember(memory: Memory, view: View)
 		memory.state = name
 	end
 	if name == memory.state then
-		if not view.frozen then
+		if view.restarted then
+			memory.ticks = 0
+		elseif not view.frozen then
 			memory.ticks += 1
 		end
 		return
@@ -204,8 +218,8 @@ local function remember(memory: Memory, view: View)
 end
 
 -- Cette méthode permet de choisir le dessin d'un tick lorsque l'on sait ce que fait le combattant ; à appeler une fois par
--- tick, `memory` retient le reste.
-function Choice.next(memory: Memory, view: View, set: Types.Set): Shown
+-- tick, `memory` retient le reste. `stats` : celles du personnage, dont dépendent les durées au sol.
+function Choice.next(memory: Memory, view: View, set: Types.Set, stats: CharacterTypes.MovementStats): Shown
 	local tracks = set.tracks
 	local move = moveShown(view, set)
 	if move then
@@ -246,8 +260,11 @@ function Choice.next(memory: Memory, view: View, set: Types.Set): Shown
 		if name == States.Turn and memory.origin ~= States.Dash then
 			-- Depuis le repos ou la marche, il pivote sans se retenir
 			return at(set, States.Idle, 1)
-		elseif ground.second and ground.after and ticks >= ground.after then
-			return at(set, ground.second, ticks - ground.after + 1)
+		elseif ground.second then
+			local split = if view.late then 0 else groundSplit(name, stats)
+			if ticks >= split then
+				return at(set, ground.second, ticks - split + 1)
+			end
 		end
 		return at(set, ground.first, ticks + 1)
 	end

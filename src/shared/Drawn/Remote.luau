@@ -42,12 +42,14 @@ export type Signals = {
 	base: string?,
 	-- État d'où il vient, quand la piste le dit (piste d'entrée propre à une origine)
 	via: string?,
+	-- La piste est la suite de l'état (`late`), pas son début
+	late: boolean?,
 	backwards: boolean,
 	grounded: boolean,
 }
 
--- Ce que montre une piste de déplacement
-export type Movement = { state: string, via: string?, backwards: boolean }
+-- Ce que montre une piste de déplacement ; `late` : la suite d'un état déjà commencé
+export type Movement = { state: string, via: string?, backwards: boolean, late: boolean? }
 
 -- Suivi d'un combattant : dernières annonces lues, et compteurs en ticks. `moveTick` : tick du coup annoncé (1 : le premier ;
 -- nul ou négatif : il attend la fin d'un arrêt sur image) ; `flew` : il a quitté le sol depuis le début de ce coup ;
@@ -184,7 +186,10 @@ function Remote.movementTracks(set: AnimationTypes.AnimationSet): { [string]: Mo
 	end
 	for _, name in Movement.States do
 		local late = set.states[name].late
-		add(if late then late.clip else nil, name, false)
+		local clip = if late then set.clips[late.clip] else nil
+		if clip and not result[clip.id] then
+			result[clip.id] = { state = name, backwards = false, late = true }
+		end
 	end
 	for _, name in Movement.States do
 		for from, lead in (set.states[name].leads or {}) :: { [string]: AnimationTypes.Lead } do
@@ -565,6 +570,7 @@ function Remote.step(
 		rebound = state.reboundTotal,
 		prone = state.prone,
 		downTick = downTick,
+		late = signals.late == true and name == signals.base,
 	}
 end
 

@@ -58,8 +58,8 @@ export type State = {
 	-- Départ : lancé de l'arrêt, pas par un demi-tour. Demi-tour : commandé d'un coup sec, un départ le suit. Freinage : né de
 	-- la course, il peut encore devenir un demi-tour
 	groundFlag: boolean,
-	-- Côté où penche le stick (0 : relâché) et ticks depuis qu'il y est : un départ demande un coup sec
-	stickSide: number,
+	-- Côté où penche le stick (0 : relâché ; nil : pas encore lu) et ticks depuis qu'il y est : un départ demande un coup sec
+	stickSide: number?,
 	stickTicks: number,
 	-- Montée d'un saut du sol que relâcher la touche peut encore écourter
 	jumpCut: boolean,
@@ -525,7 +525,8 @@ end
 function Movement.readStick(state: State, input: Input): State
 	local s = table.clone(state)
 	local side = if math.abs(input.moveX) >= STICK.TURN then directionOf(input.moveX) else 0
-	if side == 0 then
+	-- Première lecture (nil) : une direction déjà tenue à l'apparition n'est pas un coup sec
+	if side == 0 or state.stickSide == nil then
 		s.stickTicks = STICK_OLD
 	else
 		s.stickTicks = if side == state.stickSide then math.min(state.stickTicks + 1, STICK_OLD) else 1
@@ -599,7 +600,7 @@ function Movement.newState(x: number, y: number, facing: number, stats: Stats, s
 		ground = States.Idle,
 		groundTick = 1,
 		groundFlag = false,
-		stickSide = 0,
+		stickSide = nil,
 		stickTicks = STICK_OLD,
 		jumpCut = false,
 		jumpStartY = y,

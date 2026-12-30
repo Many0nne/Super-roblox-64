@@ -314,6 +314,34 @@ return function(T, Loader)
 			T.expectEqual(known[set.clips.SkidRecover.id].via, nil, "plusieurs origines")
 		end)
 
+		T.it(
+			"montre chez les autres la relance d'un demi-tour de course et un départ relancé (revue de #122)",
+			function()
+				local set = Animations[CHUD.animationSet]
+				local known = Remote.movementTracks(set)
+				local fighter, memory = watch(), Choice.newMemory()
+				-- Cette méthode permet de faire jouer une piste à l'Animator de l'autre joueur, `ticks` ticks, et de rendre le dernier dessin.
+				local function plays(clip: string, ticks: number): string
+					local movement = known[set.clips[clip].id]
+					fighter.signals.base, fighter.signals.via = movement.state, movement.via
+					fighter.signals.late = movement.late
+					local shown
+					for _ = 1, ticks do
+						shown = Choice.next(memory, fighter.run(1), SET, CHUD.movement)
+					end
+					return shown.track .. shown.frame
+				end
+				plays("Run", 20)
+				T.expectEqual(plays("Skid", 15), "Skid12", "il freine")
+				T.expectEqual(plays("TurnRun", 1), "RunStart1", "il repart dès que la piste arrive")
+				T.expectEqual(plays("TurnRun", 9), "RunStart10")
+				T.expectEqual(string.sub(plays("Run", 1), 1, 3), "Run")
+				T.expectEqual(plays("RunStart", 14), "RunStart14")
+				T.expectEqual(plays("Skid", 6), "Skid6")
+				T.expectEqual(plays("RunStart", 1), "RunStart1", "départ relancé")
+			end
+		)
+
 		T.it("montre un demi-tour en course dont le freinage est passé entre deux images", function()
 			local fighter = watch()
 			fighter.signals.base = States.Run
@@ -359,8 +387,8 @@ return function(T, Loader)
 					fighter.announce("move", state.moveId)
 					released = true
 				end
-				local a = Choice.next(mine, Choice.viewOf(state), SET)
-				local b = Choice.next(theirs, fighter.run(1), SET)
+				local a = Choice.next(mine, Choice.viewOf(state), SET, CHUD.movement)
+				local b = Choice.next(theirs, fighter.run(1), SET, CHUD.movement)
 				total += 1
 				if Choice.poseOf(SET, a) ~= Choice.poseOf(SET, b) then
 					differences += 1
