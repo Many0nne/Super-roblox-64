@@ -560,8 +560,8 @@ se contrediraient. À chaque `Heartbeat`, il place les zones actives de chaque a
 qu'il voit) et cherche les paires ; sans cela, un croisement hors de portée des corps passerait inaperçu. **Le même contrôle
 passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'une explosion annoncée. Il envoie ensuite `rebound`.
 
-- **Tolérances propres** : une attaque est vraiment active, l'autre à 2 ticks près, et 0,5 stud. Rien n'est donc jugé tant
-  qu'aucune des deux ne frappe, et deux Directs partis à 4 ticks d'écart se croisent encore, pas à 5. Celles de `hit` (12 ticks, 8 studs) feraient croiser
+- **Tolérances propres** : une attaque est vraiment active, l'autre à 3 ticks près, et 0,5 stud. Rien n'est donc jugé tant
+  qu'aucune des deux ne frappe, et deux Directs partis à 5 ticks d'écart se croisent encore, pas à 6. Celles de `hit` (12 ticks, 8 studs) feraient croiser
   un Direct pendant 27 ticks. Mesuré à deux joueurs simulés (2026-12-30, 32 paires de Directs, fenêtres à 10 images/s) : l'écart
   entre deux départs vu par le serveur diffère du vrai de 0,6 tick en médiane et 2,3 au plus (une fois 5,4, pendant le chargement), avec ou
   sans réseau irrégulier (20 ms ± 10). À 60 images/s et sur une vraie connexion : non mesuré. La marge de portée n'est pas mesurée non plus.

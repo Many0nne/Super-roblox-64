@@ -84,7 +84,7 @@ local CombatConfig = {
 		reboundBase = 4,
 		reboundPerDamage = 1.62,
 		reboundSpeedPerTick = 1.564,
-		windowTolerance = 2,
+		windowTolerance = 3,
 		rangeTolerance = 0.5,
 		-- Ticks cherchés au plus par image du serveur quand elle dure
 		maxStepsPerFrame = 12,
