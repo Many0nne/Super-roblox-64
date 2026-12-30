@@ -74,8 +74,9 @@ local CombatConfig = {
 	-- Attaques qui se croisent (issue #97), valeurs de la référence converties (docs/movement.md) : une attaque est annulée
 	-- si ses dégâts moins `threshold` sont sous ceux de l'autre. Son auteur se fige hitlagBase + hitlagPerDamage × dégâts
 	-- ticks (partie entière), puis recule pendant reboundBase + reboundPerDamage × dégâts ticks (arrondi au-dessus), parti à
-	-- reboundSpeedPerTick studs/s par tick de cette durée. Serveur : marges sur l'heure (ticks) et l'écart (studs) des zones
-	-- d'un joueur, bien plus serrées que pour un coup porté, sinon un Direct croiserait pendant 27 ticks
+	-- reboundSpeedPerTick studs/s par tick de cette durée. Serveur : une attaque est active, l'autre à windowTolerance ticks
+	-- près, et leurs zones se touchent à rangeTolerance studs près ; bien plus serré que pour un coup porté, sinon un Direct
+	-- croiserait pendant 27 ticks
 	CLASH = {
 		threshold = 10,
 		hitlagBase = 5,
@@ -83,7 +84,7 @@ local CombatConfig = {
 		reboundBase = 4,
 		reboundPerDamage = 1.62,
 		reboundSpeedPerTick = 1.564,
-		windowTolerance = 1,
+		windowTolerance = 2,
 		rangeTolerance = 0.5,
 		-- Ticks cherchés au plus par image du serveur quand elle dure
 		maxStepsPerFrame = 12,

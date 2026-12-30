@@ -916,7 +916,6 @@ local function swingOf(combatant: Combatant, ago: number): Clash.Swing?
 	return {
 		move = move,
 		tick = math.max(elapsed, attack.heldTick or elapsed) - charge + 1,
-		tolerance = CombatConfig.CLASH.windowTolerance,
 		charge = charge,
 		facing = attack.facing,
 		x = x,
@@ -1037,7 +1036,10 @@ local function findClash(first: Combatant, second: Combatant, ago: number): (() 
 	elseif not isGrounded(first) or not isGrounded(second) then
 		return nil
 	end
-	local meeting = Clash.meet(Clash.zones(a, second.id, CombatConfig.CLASH.rangeTolerance), Clash.zones(b, first.id))
+	-- L'une frappe vraiment, l'autre à la tolérance près : rien n'est annulé avant d'avoir commencé à frapper
+	local margin, tolerance = CombatConfig.CLASH.rangeTolerance, CombatConfig.CLASH.windowTolerance
+	local meeting = Clash.meet(Clash.zones(a, second.id, margin), Clash.zones(b, first.id, 0, tolerance))
+		or Clash.meet(Clash.zones(a, second.id, margin, tolerance), Clash.zones(b, first.id))
 	if not meeting then
 		return nil
 	end
@@ -1072,7 +1074,8 @@ local function clashObjects(owner: Combatant)
 			end
 			local swing = swingOf(other, 0)
 			-- Contre un objet, les adversaires déjà touchés ne comptent pas
-			local zones = if swing then Clash.zones(swing, "", CombatConfig.CLASH.rangeTolerance) else {}
+			local clash = CombatConfig.CLASH
+			local zones = if swing then Clash.zones(swing, "", clash.rangeTolerance, clash.windowTolerance) else {}
 			local meeting = Clash.meetObject(zones, rect, damage)
 			if swing and meeting then
 				local lost = damage

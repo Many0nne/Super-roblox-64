@@ -560,7 +560,8 @@ se contrediraient. À chaque `Heartbeat`, il place les zones actives de chaque a
 qu'il voit) et cherche les paires ; sans cela, un croisement hors de portée des corps passerait inaperçu. **Le même contrôle
 passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'une explosion annoncée. Il envoie ensuite `rebound`.
 
-- **Tolérances propres** : 1 tick par attaque (2 entre les deux) et 0,5 stud. Celles de `hit` (12 ticks, 8 studs) feraient croiser
+- **Tolérances propres** : une attaque est vraiment active, l'autre à 2 ticks près, et 0,5 stud. Rien n'est donc annulé avant
+  d'avoir commencé à frapper, et deux Directs partis à 4 ticks d'écart se croisent encore, pas à 5. Celles de `hit` (12 ticks, 8 studs) feraient croiser
   un Direct pendant 27 ticks. Mesuré à deux joueurs simulés (2026-12-30, 32 paires de Directs, fenêtres à 10 images/s) : l'écart
   entre deux départs vu par le serveur diffère du vrai de 0,6 tick en médiane et 2,3 au plus (une fois 5,4, pendant le chargement), avec ou
   sans réseau irrégulier (20 ms ± 10). À 60 images/s et sur une vraie connexion : non mesuré. La marge de portée n'est pas mesurée non plus.
@@ -576,7 +577,7 @@ passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'u
 - **Fusée retirée par les clients** : celle dont l'âge est le plus proche de l'âge annoncé, de 6 ticks de moins à 30 de plus (le
   lanceur a un aller-retour d'avance). Au-delà de 0,5 s d'aller-retour, elle resterait à l'écran sans rien toucher.
 - **Invulnérable** à la réapparition, un combattant peut déjà frapper : ses attaques se croisent aussi, et il recule.
-- **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, avec la même tolérance.
+- **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, jugés avec la même tolérance.
 
 **Rendu :** éclat blanc (`docs/effects.md`) ; geste `Rebound` du Novice et dessin `GrabRelease` du Chud, étirés sur le recul.
 
@@ -1201,7 +1202,8 @@ autres combattants (après les poses de coup, de rebord et de prise).
   gagner 6 ticks de charge (dégâts × 1,04).
 - Le serveur ne sait pas si l'attaquant court : il ne refuse pas une Ruée annoncée à l'arrêt.
 - Attaques qui se croisent : le recul arrive après un aller-retour, le coup continue de se jouer entre-temps. Si l'annonce d'une
-  attaque arrive après le coup adverse, ce coup touche. Un coup porté ou une explosion que le serveur refuse pour cette raison a
+  attaque arrive après le coup adverse, ce coup touche ; sous 15 images/s, départ et coup d'un Direct partent dans le même paquet,
+  et c'est fréquent au contact. Un coup porté ou une explosion que le serveur refuse pour cette raison a
   déjà montré son éclat chez son auteur. Un client modifié peut ignorer son recul, pas frapper ni se protéger pendant.
 - La cible applique elle-même son éjection : un client modifié peut l'ignorer. Son pourcentage et ses vies restent
   ceux du serveur. Même chose pour un coup bloqué et l'étourdissement d'une casse ; le serveur, lui, refuse le

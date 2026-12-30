@@ -206,7 +206,7 @@ return function(T, Loader)
 			server.wait(17)
 			a.send("hit", b.model, 1)
 			a.send("hit", c.model, 1)
-			-- Dernier tick de sa fenêtre, 8 de pause et 1 de tolérance : finie quand D frappe. Comptée deux fois, elle durerait encore
+			-- Dernier tick de sa fenêtre, 8 de pause et 2 de tolérance : finie quand D frappe. Comptée deux fois, elle durerait encore
 			server.wait(10)
 			d.send("start", "TiltDown", -1)
 			server.run(12)
@@ -272,7 +272,6 @@ return function(T, Loader)
 				return {
 					move = move,
 					tick = 15,
-					tolerance = 0,
 					charge = 0,
 					facing = -1,
 					x = b.x,

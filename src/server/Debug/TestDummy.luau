@@ -279,8 +279,6 @@ function TestDummy.start(stage: Types.Stage)
 				return {
 					move = move,
 					tick = state.moveTick - state.charge,
-					-- La même que pour un joueur : l'essai seul vaut ainsi pour deux
-					tolerance = CombatConfig.CLASH.windowTolerance,
 					charge = state.charge,
 					facing = state.body.facing,
 					x = state.body.x,
@@ -377,7 +375,8 @@ function TestDummy.start(stage: Types.Stage)
 			return
 		end
 		answered = seen.key
-		catchUp = math.clamp(math.floor(late), 0, startup - 1)
+		-- Le tick où il part est déjà le premier du coup
+		catchUp = math.clamp(math.floor(late) - 1, 0, startup - 1)
 		local side = if seen.x >= state.body.x then 1 else -1
 		if state.body.grounded and not state.moveId then
 			state = table.clone(state)

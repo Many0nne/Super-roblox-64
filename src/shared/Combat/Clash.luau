@@ -13,12 +13,10 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 local Clash = {}
 
 -- Attaque en cours, vue par le serveur. `tick` : son tick sans la charge (1 : le premier, fractionnaire pour un joueur) ;
--- `tolerance` : ticks de marge autour de ses fenêtres ; `x`, `y` : pieds de son auteur ; `struck` : adversaires déjà
--- touchés ou croisés, par groupe de zones.
+-- `x`, `y` : pieds de son auteur ; `struck` : adversaires déjà touchés ou croisés, par groupe de zones.
 export type Swing = {
 	move: Types.Move,
 	tick: number,
-	tolerance: number,
 	charge: number,
 	facing: number,
 	x: number,
@@ -47,14 +45,15 @@ function Clash.isGrounded(move: Types.Move): boolean
 end
 
 -- Cette méthode permet de lister les zones actives d'une attaque lorsqu'on cherche ce qu'elle croise : pas celles d'un
--- groupe qui a déjà touché ou croisé `opponent`. `margin` les agrandit.
-function Clash.zones(swing: Swing, opponent: any, margin: number?): { Zone }
+-- groupe qui a déjà touché ou croisé `opponent`. `margin` les agrandit, `tolerance` (ticks) allonge leurs fenêtres.
+function Clash.zones(swing: Swing, opponent: any, margin: number?, tolerance: number?): { Zone }
 	local zones = {}
+	local extra = tolerance or 0
 	local move = swing.move
 	local struck = swing.struck[opponent]
 	for _, hitbox in move.hitboxes do
 		local from, to = Moves.window(move, hitbox)
-		local active = swing.tick >= from - swing.tolerance and swing.tick < to + 1 + swing.tolerance
+		local active = swing.tick >= from - extra and swing.tick < to + 1 + extra
 		if active and not (struck and struck[Moves.groupOf(hitbox)]) then
 			table.insert(zones, {
 				shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin),

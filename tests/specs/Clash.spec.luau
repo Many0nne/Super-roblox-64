@@ -20,8 +20,7 @@ return function(T, Loader)
 
 	-- Cette méthode permet de décrire une attaque en cours lorsqu'un test ne précise que son coup, son tick et sa place.
 	local function swing(slot: string, tick: number, x: number, facing: number, changes: { [string]: any }?)
-		local result =
-			{ move = KIT[slot], tick = tick, tolerance = 0, charge = 0, facing = facing, x = x, y = 0, struck = {} }
+		local result = { move = KIT[slot], tick = tick, charge = 0, facing = facing, x = x, y = 0, struck = {} }
 		for key, value in changes or {} do
 			result[key] = value
 		end
@@ -100,8 +99,8 @@ return function(T, Loader)
 			T.expect(not Hitboxes.overlaps(a[1].shape, body), "le corps, lui, est hors de portée")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 14, 0, 1), "B"), 0, "avant la fenêtre")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 19, 0, 1), "B"), 0, "après")
-			T.expectEqual(#Clash.zones(swing("TiltForward", 12, 0, 1, { tolerance = 2 }), "B"), 0)
-			T.expectEqual(#Clash.zones(swing("TiltForward", 13, 0, 1, { tolerance = 2 }), "B"), 2, "tolérance")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 12, 0, 1), "B", 0, 2), 0)
+			T.expectEqual(#Clash.zones(swing("TiltForward", 13, 0, 1), "B", 0, 2), 2, "tolérance")
 			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 15, 9.2, -1), "A")), nil, "trop loin")
 		end)
 
