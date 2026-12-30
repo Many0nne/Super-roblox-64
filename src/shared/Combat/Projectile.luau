@@ -5,6 +5,7 @@
 -- Voir docs/combat.md, « Attaques spéciales ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -77,10 +78,10 @@ function Projectile.overlaps(a: Rect, b: Rect): boolean
 end
 local overlaps = Projectile.overlaps
 
--- Cette méthode permet de retrouver un objet annulé par le serveur lorsqu'un client le retire : parmi ceux de ce coup, celui
--- dont l'âge est le plus proche (plusieurs fusées peuvent voler). Retourne son rang, ou nil.
+-- Cette méthode permet de retrouver un objet annulé par le serveur lorsqu'un client le retire : le rang de celui de ce coup dont
+-- l'âge est le plus proche ; nil s'ils en sont tous trop loin (il a déjà fini ici, une autre fusée vole encore).
 function Projectile.nearestAge(objects: { { p: State, slot: string } }, slot: string, age: number): number?
-	local best, gap = nil, math.huge
+	local best, gap = nil, CombatConfig.CLASH.objectAgeTolerance
 	for index, entry in objects do
 		local distance = math.abs(entry.p.age - age)
 		if entry.slot == slot and distance < gap then

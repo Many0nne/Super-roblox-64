@@ -87,7 +87,8 @@ export type Flying = { p: Projectile.State, slot: string }
 -- smash (nil tant qu'elle n'est pas annoncée). `riposte` : dégâts à rendre, si le coup est la riposte d'un contre (c'est
 -- le serveur qui la lance). `fromTick` : départ du coup en ticks, au plus tôt à la fin possible du précédent ; un contre
 -- annoncé en avance, dans la tolérance, compte depuis là, et le suivant aussi. `over` : interrompu, il ne croise plus aucune
--- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas.
+-- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas ; `frozenTill` :
+-- fin de cet arrêt (ticks).
 type Attack = {
 	moveId: string,
 	facing: number,
@@ -99,6 +100,7 @@ type Attack = {
 	fromTick: number,
 	over: boolean?,
 	heldTick: number?,
+	frozenTill: number?,
 }
 
 -- Objet lancé par un combattant, vu par le serveur (issue #29) : emplacement du coup qui l'a lancé, heure de son
@@ -266,6 +268,14 @@ local function isRebounding(combatant: Combatant, now: number): boolean
 	return till ~= nil and now < till - CombatConfig.CLASH.windowTolerance and isGrounded(combatant)
 end
 
+-- Cette méthode permet d'oublier le recul d'un combattant lorsqu'un coup, une prise ou le bord du stage l'interrompt.
+local function stopRebound(id: string, model: Model?)
+	if rebounds[id] and model then
+		model:SetAttribute(CombatConfig.REBOUND_ATTRIBUTE, "")
+	end
+	rebounds[id] = nil
+end
+
 -- Cette méthode permet d'oublier l'attaque et le recul d'un combattant lorsqu'un coup reçu, un blocage ou une saisie les
 -- interrompt : son attaque ne croise plus rien.
 local function stopAttack(id: string, model: Model?)
@@ -273,12 +283,7 @@ local function stopAttack(id: string, model: Model?)
 	if attack then
 		attack.over = true
 	end
-	if rebounds[id] then
-		rebounds[id] = nil
-		if model then
-			model:SetAttribute(CombatConfig.REBOUND_ATTRIBUTE, "")
-		end
-	end
+	stopRebound(id, model)
 end
 
 -- Cette méthode permet d'annoncer sur le modèle d'un combattant ce qu'il fait au rebord lorsqu'il s'y accroche ou le
@@ -891,9 +896,8 @@ local function swingOf(combatant: Combatant): Clash.Swing?
 	}
 end
 
--- Cette méthode permet d'annuler l'attaque d'un combattant lorsqu'elle en croise une autre (de `opponent`) ou un objet (nil),
--- en `fromX` : au sol il recule d'après ses propres dégâts, et le coup est oublié ; en l'air, ou si son coup est sans recul,
--- il se fige et le coup continue sans plus toucher cet adversaire.
+-- Cette méthode permet d'annuler l'attaque d'un combattant lorsqu'elle en croise une autre (`opponent`) ou un objet (nil), en
+-- `fromX` : au sol il recule et le coup est oublié ; en l'air ou « sans recul », pause seule, et le coup continue.
 local function cancelAttack(
 	combatant: Combatant,
 	swing: Clash.Swing,
@@ -917,11 +921,14 @@ local function cancelAttack(
 		end
 		announce(model, CombatConfig.REBOUND_ATTRIBUTE, string.format("%d:%d", rebound.hitlag, rebound.ticks))
 	else
-		local held = swing.tick + swing.charge - 1
-		-- Annulé par deux adversaires à la fois, il ne se fige qu'une fois
-		if attack and attack.heldTick ~= held then
-			attack.heldTick = held
-			attack.hitlag += rebound.hitlag
+		if attack then
+			-- Déjà figé, il ne l'est que plus longtemps, comme chez son client
+			local now = nowTicks()
+			local from = math.max(attack.frozenTill or now, now)
+			local till = math.max(from, now + rebound.hitlag)
+			attack.heldTick = swing.tick + swing.charge - 1
+			attack.hitlag += till - from
+			attack.frozenTill = till
 		end
 		if attack and opponent then
 			attack.struck = Clash.mark(attack.struck, swing.move, opponent.id)
@@ -942,9 +949,8 @@ local function cancelAttack(
 	combatant.rebound(opponent, rebound)
 end
 
--- Cette méthode permet de lister les objets en vol d'un combattant qui peuvent être croisés lorsqu'on cherche ce qu'ils
--- rencontrent. Celui d'un joueur part d'où le serveur voit son lanceur à ce moment-là, pas du début du coup : il a pu
--- sauter entre-temps.
+-- Cette méthode permet de lister les objets en vol d'un combattant lorsqu'on cherche ce qu'ils croisent. Celui d'un joueur
+-- part d'où le serveur voit son lanceur à ce moment-là, pas à l'appui : il a pu sauter entre-temps.
 local function flyingOf(owner: Combatant, now: number): { Flying }
 	local flying: { Flying } = {}
 	if owner.flying then
@@ -999,9 +1005,8 @@ local function announceClash(first: Combatant, second: Combatant, meeting: Clash
 	EffectsService.clash(meeting.x, meeting.y, damage)
 end
 
--- Cette méthode permet de chercher si les attaques de deux combattants au sol se croisent lorsque le serveur juge leur paire ;
--- rend de quoi appliquer le verdict (vrai si l'attaque du premier est annulée), ou nil. Chercher et appliquer sont séparés : à
--- trois, l'ordre des paires ne compte pas.
+-- Cette méthode permet de chercher si les attaques de deux combattants au sol se croisent lorsque le serveur juge leur paire :
+-- rend de quoi appliquer le verdict plus tard (vrai si celle du premier est annulée), ou nil.
 local function findClash(first: Combatant, second: Combatant): (() -> boolean)?
 	local a, b = swingOf(first), swingOf(second)
 	if not a or not b or not Clash.isGrounded(a.move) or not Clash.isGrounded(b.move) then
@@ -1029,9 +1034,8 @@ local function findClash(first: Combatant, second: Combatant): (() -> boolean)?
 	end
 end
 
--- Cette méthode permet de juger les objets en vol d'un combattant contre les attaques (au sol comme en l'air) et les objets
--- des autres lorsqu'une image serveur passe ou qu'il annonce une explosion : un objet croisé disparaît, l'attaque qui le
--- croise est annulée si elle n'est pas assez forte.
+-- Cette méthode permet de juger les objets en vol d'un combattant contre les attaques et les objets des autres lorsqu'une image
+-- serveur passe ou qu'il annonce une explosion : croisé, un objet disparaît, une attaque trop faible est annulée.
 local function clashObjects(owner: Combatant)
 	local now = nowTicks()
 	for _, entry in flyingOf(owner, now) do
@@ -1087,6 +1091,16 @@ end
 -- Cette méthode permet de juger tous les croisements lorsqu'une image serveur passe : ils se cherchent tous avant que le
 -- premier s'applique. Sans elle, deux attaques qui se croisent hors de portée des corps passeraient inaperçues.
 local function updateClashes()
+	local now = nowTicks()
+	for id, till in rebounds do
+		local combatant = combatants[id]
+		if now >= till then
+			rebounds[id] = nil
+		elseif not combatant or not isGrounded(combatant) then
+			-- Tombé du bord, il a repris la main : reposé plus bas, il reste libre
+			stopRebound(id, combatant and combatant.model())
+		end
+	end
 	if not MatchService.isPlaying() then
 		return
 	end
@@ -1196,6 +1210,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.facing, attackerX, label, effect)
 	attack.heldTick = math.max(elapsed, attack.heldTick or elapsed)
 	attack.hitlag += hitlag
+	attack.frozenTill = nowTicks() + hitlag
 	announceFreeze(attackerModel, hitlag)
 end
 

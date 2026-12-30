@@ -1722,9 +1722,8 @@ function Fighter.freeze(state: State, hitlag: number): State
 	return s
 end
 
--- Cette méthode permet de faire reculer un combattant lorsque le serveur juge son attaque annulée par une autre (issue #97) :
--- elle est abandonnée, il se fige, puis glisse sans contrôle. En l'air, ou sans recul demandé (0 tick), il se fige
--- seulement et son coup continue, sans plus toucher `opponent`. Sans effet s'il est déjà éjecté, pris ou au rebord.
+-- Cette méthode permet de faire reculer un combattant lorsque le serveur juge son attaque annulée (issue #97) : pause, puis
+-- glisse. Sans recul demandé, pause seule et le coup continue sans toucher `opponent`. Sans effet s'il est éjecté ou pris.
 function Fighter.applyRebound(state: State, character: Character, opponent: any, rebound: Types.Rebound): State
 	local busy = state.pending ~= nil or state.hitstun > 0 or state.shieldStun > 0 or state.shieldBreak > 0
 	if busy or state.held or state.holding ~= nil or state.ledgePlatform ~= nil then
@@ -1733,7 +1732,10 @@ function Fighter.applyRebound(state: State, character: Character, opponent: any,
 	local s = table.clone(state)
 	if rebound.ticks <= 0 or not s.body.grounded then
 		local move = Fighter.currentMove(s, character)
-		if move and opponent ~= nil then
+		if rebound.ticks > 0 then
+			-- Déjà sorti du bord ici : le serveur, qui le voyait encore au sol, a oublié son coup
+			endMove(s)
+		elseif move and opponent ~= nil then
 			s.struck = Clash.mark(s.struck, move, opponent)
 		end
 		s.hitlag = math.max(s.hitlag, rebound.hitlag)

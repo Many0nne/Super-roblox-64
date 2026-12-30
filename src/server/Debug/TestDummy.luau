@@ -417,9 +417,8 @@ function TestDummy.start(stage: Types.Stage)
 		end
 	end
 
-	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est
-	-- simulé : le serveur applique le coup à la cible (bouclier compris), il se fige (arrêt sur image). Pas si son attaque vient
-	-- d'être annulée par celle de la cible, jugée avant le coup.
+	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est simulé : le
+	-- serveur les applique, il se fige. Annulée par l'attaque de la cible, jugée avant, la sienne s'arrête là.
 	local function strike(tuning)
 		local move = Fighter.currentMove(state, character)
 		if not move or not combatant then
@@ -429,7 +428,9 @@ function TestDummy.start(stage: Types.Stage)
 		for _, hit in Fighter.detectHits(state, character, CombatService.targetsFor(COMBATANT_ID)) do
 			CombatService.serverHit(combatant, hit.id, hit.hit, state.body.facing, label)
 			local struck = state.struck[hit.id]
-			if state.moveId and not (struck and struck[hit.group]) then
+			if not state.moveId then
+				break
+			elseif not (struck and struck[hit.group]) then
 				state = Fighter.registerHit(state, hit.id, Knockback.hitlag(hit.hit, tuning), hit.group)
 			end
 		end

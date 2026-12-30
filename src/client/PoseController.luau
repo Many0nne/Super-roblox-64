@@ -616,6 +616,8 @@ local function reboundMoment(model: Model, rig: Rig, now: number): Gesture.Momen
 	local tick = (now - rig.reboundStart) * MovementConfig.TICK_RATE + 1 - rig.reboundLag
 	local resumed = rig.move ~= nil and rig.moveStart > rig.reboundStart
 	if tick > rig.reboundTicks or resumed or rig.clearance > AIRBORNE_HEIGHT then
+		-- Fini pour de bon : reposé ailleurs, il ne reprend pas
+		rig.reboundTicks = 0
 		return nil
 	end
 	return {
