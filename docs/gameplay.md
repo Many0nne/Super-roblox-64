@@ -91,6 +91,8 @@ Décisions de l'utilisateur (2026-12-06) :
   finie ou pas commencée). Demandé en l'air ou pendant un geste, il s'applique à l'atterrissage tant que la vie reste intacte ;
   après un coup donné ou reçu, il vaut pour la prochaine apparition et peut être annulé d'ici là. Un vrai écran de sélection
   viendra plus tard. Manette : `Select` passe au personnage suivant. Détail dans `docs/combat.md`, « Choix du personnage ».
+- **Bots d'entraînement** (issue #145, demande de l'utilisateur du 2026-12-30) : un joueur seul ajoute jusqu'à trois adversaires depuis
+  l'écran. Immobiles ou répétant un geste, ils se jouent hors partie ; « Se bat » lance une vraie partie. Détail dans `docs/bots.md`.
 
 Choix techniques qui en découlent :
 

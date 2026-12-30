@@ -1,0 +1,119 @@
+# Bots d'entraînement
+
+Issue #145, demande de l'utilisateur du 2026-12-30 : seul sur la place publiée, il ne pouvait rien tester. Un joueur seul ajoute et retire
+des adversaires depuis l'écran, dans le jeu publié comme dans Studio. Réglages d'après le mode entraînement de la référence (Super Smash
+Bros., Nintendo 64).
+
+## À l'écran
+
+Bouton **« Bots »** à gauche de la barre du haut ; il ouvre un panneau juste dessous, en haut à gauche.
+
+| Ligne | Boutons |
+|---|---|
+| Bots | `+ Novice`, `+ Chud` (trois bots au plus) ; une vignette par bot en jeu, qui le retire ; `Retirer tout` |
+| Action | `Immobile` (au départ), `Marche`, `Saute`, `Attaque`, `Se protège`, `Se bat` : la même pour tous les bots |
+| Niveau | `Facile`, `Moyen` (au départ), `Difficile` : seulement quand ils se battent |
+| Dégâts | `0 %`, `50 %`, `100 %`, `150 %` pour les bots ; `Tous à 0 %`, joueur compris |
+
+- **Commandes** : souris, doigt, touche `R` ; à la manette, `Select` **tenu** 0,4 s (bref, il change toujours de personnage), puis croix,
+  `A` pour valider, `B` pour fermer. Un clic ailleurs ferme aussi.
+- **Place** : fermé, il n'occupe que la barre du haut (`Shared.TopbarLayout` la partage avec les boutons de personnage). Ouvert, le panneau
+  s'arrête au-dessus des vies, rapetisse sur un petit écran, et passe sous les bulles des combattants hors de l'image.
+- Au clavier, le panneau ouvert n'empêche pas de se battre. À la manette, la croix et `A` y servent : le combattant ne les reçoit plus
+  tant qu'il est ouvert (`InputReader.setBlocked`).
+
+## Décisions
+
+- **Entraînement hors partie.** Avec des bots qui ne se battent pas, personne ne perd de vie et la partie ne finit pas : on répète un geste
+  sans être interrompu. Les panneaux affichent « entraînement » à la place des vies. Changer de personnage y reste immédiat.
+- **« Se bat » lance une vraie partie** : tout le monde réapparaît avec trois vies et 0 %, il y a un vainqueur, puis la partie suivante
+  commence. Un combat sans enjeu ne dirait pas si l'on gagne. Repasser à un autre comportement ramène à l'entraînement.
+- **Un seul comportement pour tous les bots** : sinon une partie serait à moitié comptée.
+- **Le pourcentage choisi est gardé** à l'entraînement : un bot éjecté réapparaît avec lui, pour essayer dix fois le même coup. En vraie partie, il
+  ne se donne qu'une fois.
+- **Réservé à un joueur seul.** Dès qu'un autre arrive (`PlayerAdded`, avant même la fin de son chargement), les bots partent, un message le dit
+  5 s, et le bouton disparaît jusqu'à ce que le joueur soit seul de nouveau.
+- **Bots l'un contre l'autre aussi** : à plusieurs, chacun vise le plus proche, comme dans une partie à quatre.
+
+## Architecture
+
+| Module | Rôle |
+|---|---|
+| `Shared.Bots.BotConfig` | Réseau, limites, textes, comportements, niveaux |
+| `Shared.Bots.BotRules` | Pur : demande sensée, permise, pas trop fréquente ; place, nom, partie qui se joue |
+| `Shared.Bots.BotMenu`, `Shared.TopbarLayout` | Pur : lignes du panneau et déplacement à la manette ; place des boutons dans la barre |
+| `Shared.Bots.Drills` | Pur : comportements simples |
+| `Shared.Bots.Brain` | Pur : le bot qui se bat |
+| `Shared.Bots.Footing` | Pur : ne pas tomber, revenir, rebord, relevé ; commun aux deux |
+| `Shared.Bots.Reach`, `Shared.Bots.Dice` | Pur : portée des coups lue dans les kits ; hasard à graine |
+| `Server.Bots.BotService` | Demandes, création et retrait, état publié (`ReplicatedStorage.TrainingBots`) |
+| `Server.Bots.BotSight` | Ce qu'un bot voit des autres |
+| `Server.ServerFighter` | Combattant simulé par le serveur, commun aux bots et au mannequin de Studio |
+| `Client.BotPanel`, `Client.SelectButton`, `Client.InterfaceKit` | Panneau ; bouton `Select` bref ou tenu ; vignettes et couleurs communes |
+
+### Combattant simulé par le serveur
+
+`Server.ServerFighter` porte tout ce que le mannequin et les bots ont en commun : corps, simulation (`Fighter.step`), coups et objets portés,
+annonces aux clients, vies, réapparition. Ce qui change est donné à la création : `think` remplit les entrées du tick ; `onLaunch`, `onTick`
+et `onPlaced` servent aux sondes. Il ne dépend pas de Studio. Le mannequin (`Server.Debug.TestDummy`) garde ses touches et ses attributs ; il
+se retire quand un bot entre en jeu et revient quand il n'y en a plus.
+
+### Réseau
+
+`RemoteEvent` `TrainingBotRequest` (client → serveur) : action et valeur (`BotConfig.Actions`). Le serveur ignore ce qui n'est pas proposé à
+l'écran, ce que demande un joueur qui n'est pas seul, un quatrième bot (ceux dont le corps se charge comptent), et tout ce qui dépasse
+12 demandes d'affilée puis 6 par seconde. État publié en attributs du dossier `TrainingBots` (`Count`, `Behavior`, `Level`, `Percent`,
+`Available`, `Evicted`), une entrée par bot. L'attribut `Training` de `MatchState` dit que les vies ne comptent pas.
+
+## Le bot qui se bat
+
+`Brain.think` remplit les mêmes entrées qu'un joueur : direction, boutons, impulsions. Il ne touche ni à la simulation ni aux dégâts.
+
+**Ce qu'il voit** (`BotSight`) : la place et le regard des corps, l'attaque annoncée, le bouclier levé, l'invulnérabilité, le corps à terre ou
+pendu, le pourcentage du HUD. Rien des entrées ni de la simulation d'un joueur. Et il le voit **en retard** de son temps de réaction : il
+avance chacun tout droit depuis, comme on anticipe.
+
+**Ce qu'il fait**, dans l'ordre :
+
+1. Au-dessus du vide : direction vers le stage, saut en l'air une fois sous le bord, puis spécial haut, puis rebord. Au rebord : remontée,
+   roulade ou attaque. À terre : relevé, roulade vers le centre, ou attaque si quelqu'un est tout près.
+2. Une attaque vue venir, ou un adversaire trop proche : bouclier, parfois ; le Chud s'y sert aussi de son contre.
+3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, à la place prévue de sa cible. Il préfère ce qui
+   fait mal, évite ses quatre derniers coups, garde ses smashes pour une cible à 70 % et plus.
+4. Sinon il s'approche, saute, tire, attend ou recule, sans jamais marcher vers le vide.
+
+Portées, durées et avances viennent du kit (`Reach.of`) : un coup modifié ou un personnage de plus ne demande rien ici.
+
+**Volontairement absents**, des règles qui vont disparaître (2026-12-30) : esquive aérienne, petit coup et matraquage pendant une prise, saut
+depuis le rebord, charge des smashes. **Pas encore faits** : saisir (le serveur ne sait saisir que pour un joueur) et poser la bombe du Novice.
+
+| | Facile | Moyen | Difficile |
+|---|---|---|---|
+| Temps de réaction | 28 ticks (0,47 s) | 18 (0,30 s) | 12 (0,20 s) |
+| Attente entre deux attaques | 45 à 90 ticks | 16 à 42 | 2 à 14 |
+| Erreur de visée | ± 2,5 studs | ± 1,2 | ± 0,3 |
+| Attaques vues qu'il bloque | 10 % | 40 % | 75 % |
+| Retours sans erreur | 55 % | 85 % | 100 % |
+| Chutes rattrapées | 0 % | 30 % | 75 % |
+
+## Mesures
+
+@@MESURES@@
+
+## Régler, vérifier
+
+- `lune run tools/measure-bots.luau [secondes] [combats]` fait jouer les niveaux entre eux sans Studio (`tests/lib/Arena.luau`), en
+  quelques secondes. À relancer quand les kits changent. L'arène n'a ni l'usure, ni les attaques qui se croisent.
+- Même graine, même partie : un comportement étrange se rejoue.
+- Attribut `BotProbe` de `Workspace` à vrai, côté serveur : temps pris par les bots, toutes les 600 images.
+
+## Pièges
+
+- **Un coup lent se voit venir de plus loin** : en prenant à chaque tick le premier coup qui toucherait, le bot ne sortait presque que le Talon
+  plongeant (12 ticks de préparation). D'où `eager` : une occasion se laisse passer, d'autant plus que le coup est peu tentant.
+- **On ne bloque pas un Direct par réflexe** : il frappe avant n'importe quel temps de réaction. Un bot qui n'aurait que ses réflexes ne se
+  protégeait jamais (0 blocage par minute) ; il lève donc aussi son bouclier d'avance quand on est tout près.
+- **L'annonce d'une attaque reste écrite après sa fin** (`CombatMove`) : seule son arrivée compte, et la première lue peut dater.
+- **Une réapparition prévue peut arriver après une autre** (partie relancée, bot retiré pendant la seconde d'attente) : `ServerFighter.life`
+  et le numéro de partie de `MatchService` l'annulent.
+- **Retirer trois bots un à un** désignait un vainqueur en route : `BotService` passe d'abord à l'entraînement.

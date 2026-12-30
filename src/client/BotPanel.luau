@@ -1,5 +1,5 @@
 -- Bots d'entraînement à l'écran (issue #145) : le bouton « Bots » à gauche de la barre du haut, et le panneau qu'il ouvre dessous, en
--- haut à gauche. Souris, doigt, touche P, et Select tenu à la manette. Il n'envoie que des demandes et montre ce que le serveur publie
+-- haut à gauche. Souris, doigt, touche R, et Select tenu à la manette. Il n'envoie que des demandes et montre ce que le serveur publie
 -- (Server.Bots.BotService) ; le contenu des lignes est dans Shared.Bots.BotMenu. Voir docs/bots.md.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
