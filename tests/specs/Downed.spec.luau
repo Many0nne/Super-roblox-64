@@ -239,7 +239,7 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("attaque en se relevant : devant, puis derrière, intangible jusqu'à la seconde frappe", function()
+		T.it("attaque en se relevant : derrière, puis devant, intangible jusqu'à la seconde frappe", function()
 			local state = run(crashed(), NEUTRAL, DownConfig.CRASH_TICKS)
 			state = Fighter.step(state, input({ attack = true, attackPressed = true }), NOVICE, STAGE)
 			local hits = {}
@@ -257,8 +257,8 @@ return function(T, Loader)
 				end
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			end
-			T.expectEqual(hits["devant"], 21)
-			T.expectEqual(hits["derrière"], 26)
+			T.expectEqual(hits["derrière"], 21, "au contact, la seconde image")
+			T.expectEqual(hits["devant"], 25)
 			T.expectEqual(safe, DownConfig.ACTIONS.Attack.intangible)
 		end)
 

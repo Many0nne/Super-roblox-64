@@ -4,10 +4,11 @@
 return function(T, Loader)
 	local newServer = Loader.new():require("tests/lib/CombatServer")(Loader)
 
-	-- Cette méthode permet de monter le cas courant : A (Novice, à gauche) face à B (Chud) à `distance` studs.
+	-- Cette méthode permet de monter le cas courant : A (Novice, à gauche) face à B (Chud) à `distance` studs (6 : à portée d'un
+	-- Direct, dont les zones commencent à 2 studs des pieds).
 	local function duel(distance: number?)
 		local server = newServer()
-		return server, server.join("A", "Novice", 0), server.join("B", "Chud", distance or 3)
+		return server, server.join("A", "Novice", 0), server.join("B", "Chud", distance or 6)
 	end
 
 	-- Cette méthode permet de lancer un coup au sol de chacun pour que leurs fenêtres s'ouvrent ensemble, puis d'attendre ce
@@ -44,12 +45,12 @@ return function(T, Loader)
 			T.expectEqual(b.rebounds, 1)
 			T.expectEqual(a.opponent, b.combatant)
 			T.expect(a.rebound.vx < 0 and b.rebound.vx > 0, "chacun à l'opposé de l'autre")
-			T.expectEqual(a.rebound.ticks, 9)
+			T.expectEqual(a.rebound.ticks, 8)
 			T.expectEqual(a.model.attributes.CombatMove, "", "les autres clients cessent de jouer le coup")
-			T.expect(string.find(a.model.attributes.CombatRebound, ":6:9$") ~= nil, a.model.attributes.CombatRebound)
+			T.expect(string.find(a.model.attributes.CombatRebound, ":5:8$") ~= nil, a.model.attributes.CombatRebound)
 			T.expectEqual(#server.clashes, 1, "un éclat")
-			T.expectEqual(server.clashes[1].damage, 3)
-			T.expectNear(server.clashes[1].x, 1.5, 0.5)
+			T.expectEqual(server.clashes[1].damage, 2)
+			T.expectNear(server.clashes[1].x, 3, 1)
 			-- Messages en retard : ils ne touchent plus
 			a.send("hit", b.model, 1)
 			b.send("hit", a.model, 1)
@@ -65,7 +66,7 @@ return function(T, Loader)
 			T.expectEqual(b.launches, 0)
 			T.expectEqual(server.percents.B, nil)
 			T.expectEqual(a.rebound.ticks, 26)
-			T.expectEqual(b.rebound.ticks, 21, "chacun selon ses propres dégâts")
+			T.expectEqual(b.rebound.ticks, 24, "chacun selon ses propres dégâts")
 		end)
 
 		T.it("croise aussi quand le coup porté arrive en avance sur l'horloge du serveur", function()
@@ -86,8 +87,8 @@ return function(T, Loader)
 			T.expectEqual(a.rebounds + b.rebounds, 2)
 		end)
 
-		T.it("croise deux Directs partis à 5 ticks d'écart, pas à 6", function()
-			for late, crossed in { [5] = 2, [6] = 0 } do
+		T.it("croise deux Directs partis à 4 ticks d'écart, pas à 5", function()
+			for late, crossed in { [4] = 2, [5] = 0 } do
 				local server, a, b = duel(5)
 				a.send("start", "GroundNeutral", 1)
 				server.run(late)
@@ -98,29 +99,46 @@ return function(T, Loader)
 		end)
 
 		T.it("finit une attaque annoncée en retard à la bonne heure, pas plus tard", function()
-			local server, a, b = duel(4)
+			local server, a, b = duel()
 			local c = server.join("C", "Novice", 2)
 			a.send("start", "TiltForward", 1)
-			-- Coup porté 8 ticks en avance sur l'horloge : 8 ticks de pause, puis 4 de fenêtre
-			server.wait(6)
+			-- Coup porté 8 ticks en avance sur l'horloge : 9 ticks de pause, puis 8 de fenêtre et 3 de tolérance. L'autre frappe au 21e
+			server.wait(1)
 			a.send("hit", c.model, 1)
 			T.expectEqual(c.launches, 1)
-			server.run(11)
+			server.run(17)
 			b.send("start", "TiltDown", -1)
 			server.run(12)
 			T.expectEqual(a.rebounds + b.rebounds, 0)
 		end)
 
 		T.it("croise hors de portée des corps, sans aucun coup porté", function()
-			local server, a, b = duel(8.9)
+			local server, a, b = duel(15.5)
 			strikeTogether(server, a, "TiltForward", b, "TiltForward")
-			server.run(1)
+			server.run(2)
 			T.expectEqual(a.rebounds + b.rebounds, 2)
-			server, a, b = duel(9.8)
+			server, a, b = duel(17)
 			strikeTogether(server, a, "TiltForward", b, "TiltForward")
 			server.run(6)
 			T.expectEqual(a.rebounds + b.rebounds, 0, "au-delà de la tolérance de portée")
 		end)
+
+		T.it(
+			"cherche ce que croise une Ruée là où son avance l'a menée, pas où le serveur la voit encore",
+			function()
+				-- Vue après 1 stud de son avance, elle en a fait 5,6 : sa zone touche celle du Direct, à 7 studs de là. Immobile, non
+				for seen, crossed in { [1] = 1, [0] = 0 } do
+					local server, a, b = duel(12.2)
+					a.send("start", "DashAttack", 1)
+					server.wait(7)
+					a.x = seen
+					b.send("start", "GroundNeutral", -1)
+					server.wait(1)
+					server.run(1)
+					T.expectEqual(b.rebounds, crossed, "vue à " .. seen)
+				end
+			end
+		)
 
 		T.it(
 			"laisse passer la plus forte à 10 points d'écart : elle touche aussitôt, l'éjection l'emporte",
@@ -132,7 +150,7 @@ return function(T, Loader)
 				T.expectEqual(b.rebounds, 1)
 				T.expectEqual(b.launches, 1)
 				T.expectEqual(b.model.attributes.CombatRebound, "", "son recul est oublié")
-				T.expectEqual(server.clashes[1].damage, 3, "l'éclat de l'attaque annulée")
+				T.expectEqual(server.clashes[1].damage, 2, "l'éclat de l'attaque annulée")
 				b.send("hit", a.model, 1)
 				T.expectEqual(a.launches, 0)
 			end
@@ -153,7 +171,7 @@ return function(T, Loader)
 		end)
 
 		T.it("compte la charge retenue d'un smash, et attend qu'elle soit annoncée", function()
-			for _, case in { { 26, 1 }, { 27, 0 } } do
+			for _, case in { { 44, 1 }, { 45, 0 } } do
 				local server, a, b = duel()
 				strikeTogether(server, a, "SmashForward", b, "TiltDown", case[1])
 				server.run(1)
@@ -319,8 +337,8 @@ return function(T, Loader)
 			strikeTogether(server, a, "TiltDown", b, "TiltDown")
 			server.run(1)
 			T.expectEqual(a.rebound.ticks, 0)
-			T.expectEqual(a.rebound.hitlag, 8)
-			T.expectEqual(b.rebound.ticks, 21)
+			T.expectEqual(a.rebound.hitlag, 9)
+			T.expectEqual(b.rebound.ticks, 24)
 			a.send("hit", b.model, 1)
 			T.expectEqual(b.launches, 0)
 			server.run(12)
@@ -337,8 +355,8 @@ return function(T, Loader)
 
 		T.it("annule une fusée frappée au sol : elle disparaît sans explosion, le frappeur recule", function()
 			local server, a, b = duel(15)
-			-- Partie de x 1,8 à 22 studs/s, elle passe devant B (x 12 à 13) vers son 26e tick
-			rocket(server, a, 18)
+			-- Partie de x 1,8 à 22 studs/s, elle passe au-dessus du pied de B (x 8,5) vers son 18e tick
+			rocket(server, a, 8)
 			b.send("start", "TiltForward", -1)
 			server.run(16)
 			T.expectEqual(a.cancelled.slot, "SpecialNeutral")
@@ -452,7 +470,7 @@ return function(T, Loader)
 			a.send("start", "GroundNeutral", 1)
 			server.run(5)
 			T.expectEqual(b.cancelled.slot, "SpecialNeutral")
-			T.expectEqual(a.rebound.ticks, 9)
+			T.expectEqual(a.rebound.ticks, 8)
 		end)
 	end)
 end

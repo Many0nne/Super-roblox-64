@@ -45,9 +45,9 @@ export type View = {
 	late: boolean?,
 }
 
--- Dessin choisi : piste, image (à partir de 1), ticks de charge qui décident des pièces montrées (nil : toutes), et studs dont il
--- est descendu (un dessin fait pour le vol, posé au sol)
-export type Shown = { track: string, frame: number, charge: number?, drop: number? }
+-- Dessin choisi : piste, image (à partir de 1), ticks de charge qui décident des pièces montrées (nil : toutes), studs dont il
+-- est descendu (un dessin fait pour le vol, posé au sol), et vrai s'il se montre en miroir (coup qui frappe derrière lui)
+export type Shown = { track: string, frame: number, charge: number?, drop: number?, mirrored: boolean? }
 
 -- Ce qu'il faut retenir d'un tick à l'autre : état affiché, état d'où il venait, ticks passés dedans, sens du saut, piste du
 -- coup reçu, et dernier dessin du coup en cours
@@ -92,7 +92,7 @@ local GROUND_TRACKS: { [string]: { first: string, second: string? } } = {
 }
 
 -- Mis à terre (issue #103), provisoire : aucun dessin à lui. Allongé : l'image couchée de sa culbute, posée au sol ; en roulant :
--- la roulade ; relevé et rattrapage : la réception d'un coup aérien ; attaque : celle de la remontée, dont la frappe est au tick 5
+-- la roulade ; relevé et rattrapage : la réception d'un coup aérien
 local LYING = {
 	[false] = { track = States.Tumble, frame = 5, drop = 0.95 },
 	[true] = { track = States.Tumble, frame = 17, drop = 1.5 },
@@ -111,7 +111,6 @@ local DOWN_LENGTHS = {
 }
 -- Part du relevé pendant laquelle il est encore couché
 local STAND_LYING_TICKS = 8
-local GET_UP_ATTACK, GET_UP_TRACK, GET_UP_STARTUP = "GetUpAttack", "LedgeAttack", 4
 
 -- Cette méthode permet de créer la mémoire d'un combattant lorsqu'il apparaît.
 function Choice.newMemory(): Memory
@@ -171,20 +170,14 @@ local function moveShown(view: View, set: Types.Set): Shown?
 	local moveId = view.moveId
 	if not moveId then
 		return nil
-	elseif moveId == GET_UP_ATTACK and not set.tracks[moveId] then
-		-- Même frappe, préparation plus longue
-		local tick = view.moveTick
-		local startup = DownConfig.ACTIONS.Attack.intangible - 5
-		local frame = if tick <= startup
-			then math.ceil(tick * GET_UP_STARTUP / startup)
-			else tick - startup + GET_UP_STARTUP
-		return at(set, GET_UP_TRACK, frame)
 	end
 	local track = if view.riposting then RIPOSTE_TRACK else ALIASES[moveId] or moveId
 	if view.charging and set.tracks[track .. CHARGE_SUFFIX] then
 		return at(set, track .. CHARGE_SUFFIX, view.charge)
 	elseif set.tracks[track] then
-		return at(set, track, view.moveTick, math.max(view.charge - 1, 0))
+		local shown = at(set, track, view.moveTick, math.max(view.charge - 1, 0))
+		shown.mirrored = view.moveTick <= (set.tracks[track].mirrored or 0)
+		return shown
 	end
 	return nil
 end

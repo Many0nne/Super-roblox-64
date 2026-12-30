@@ -1,16 +1,22 @@
 # Les coups du Chud (issue #72, lot 1) : chaque coup sort un accessoire gros et reconnaissable, en 3 ou 4 dessins tenus. La
 # préparation, l'impact au premier tick actif, figé après la fenêtre active, puis le retour. Règles : docs/characters.md.
 # Conventions des poses : rigid_rig.py et chud_rig.py. Les durées viennent du kit, lues dans les sources du jeu.
+import json
 import os
 import re
 
-from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, STANCE, but, grip, hands, show, spun
+from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, STANCE, but, engine_setting, grip, hands, show, spun
 
 
 # Cette méthode permet de lire le kit du premier personnage, dont le Chud se sert pour l'instant : durées et zones de frappe de
 # chaque coup, sans copie à tenir à jour. Zone : forme, avance, hauteur, côtés, et ticks où elle touche (à partir de 1).
+# Les coups au sol ont leurs zones dans GroundMoves.json, en unités de la référence (Shared.Characters.ReferenceMoves).
 def game_moves():
-    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared", "Characters", "Novice", "Moves.luau")
+    characters = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared", "Characters")
+    source = os.path.join(characters, "Novice", "Moves.luau")
+    with open(os.path.join(characters, "GroundMoves.json"), encoding="utf-8") as file:
+        reference = json.load(file)
+    unit = engine_setting("ReferenceScale", "BODY_STUDS") / engine_setting("ReferenceScale", "BODY_UNITS")
     with open(source, encoding="utf-8") as file:
         blocks = re.split(r"^\t(\w+) = \{$", file.read(), flags=re.M)
     moves = {}
@@ -25,7 +31,10 @@ def game_moves():
         for shape, rest in re.findall(r'shape = "(\w+)",(.*?)(?=shape = |\Z)', listed.group(1) if listed else "", re.S):
             values = {key: float(value) for key, value in re.findall(r"\b(x|y|radius|halfWidth|halfHeight|from|to) = (-?[\d.]+)", rest)}
             zones.append({"shape": shape, "from": startup + 1, "to": startup + active, **values})
-        moves[name] = {"startup": startup, "active": active, "recovery": number("recovery"), "air": "\t\tair = true" in block, "zones": zones}
+        followed = f'ReferenceMoves.hitboxes("{name}"' in block
+        if followed:
+            zones = [{"shape": "circle", "from": zone["from"], "to": zone["to"], **{key: zone[key] * unit for key in ("x", "y", "radius")}, "body": zone.get("body", False)} for zone in reference[name]["zones"]]
+        moves[name] = {"startup": startup, "active": active, "recovery": number("recovery"), "air": "\t\tair = true" in block, "zones": zones, "reference": followed}
     return moves
 
 
@@ -43,6 +52,14 @@ def strike(name, windup, impact, hold, *returns):
     return [(move["startup"], windup), (move["active"] + hold, impact), *returns]
 
 
+# Cette méthode permet de déplacer un dessin entier lorsque le coup porte plus loin que lui : il plonge de `forward` studs, monte de
+# `up`, et bascule de `turn` degrés vers l'avant autour de ses pieds. Le dessin reste le même.
+def moved(pose, forward, up=0.0, turn=0):
+    return {**pose, "go_f": forward, "go_h": up, "go_r": -turn}
+
+
+# Les coups au sol portent aussi loin que ceux de la référence (issue #128) : bien au-delà des accessoires. Le dessin de l'impact plonge
+# donc vers sa zone, et recule d'un cran quand elle recule.
 # --- Au sol ---------------------------------------------------------------------------------------------------------------
 
 # Souris : petit coup sec, bras tendu ; la tête recule pour laisser passer
@@ -50,10 +67,10 @@ JAB_WIND = grip(hands({
     **FEET, "pf": -0.16, "pz": 1.24, "plean": -4, "clean": -8, "hnod": 2, "rf_f": -0.56, "lf_f": 0.40, "la_sw": 40, "la_el": 50,
 }, ra=(-1.24, 2.70), back=("ra",)), Mouse=(142, (0.10, 0.0), RIGHT), MouseCord=(-24, (0, 0), RIGHT))
 JAB_HIT = grip(hands({
-    **FEET, "pf": 0.12, "pz": 1.24, "plean": 2, "clean": 2, "hnod": -22, "rf_f": -0.60, "rf_p": -18, "lf_f": 0.70, "la_sw": -58, "la_el": 30,
-}, ra=(1.34, 3.18)), Mouse=(16, (0.10, 0.0), RIGHT), MouseCord=(6, (0, 0), RIGHT))
+    **FEET, "pf": 0.30, "pz": 0.94, "plean": 18, "clean": 26, "hnod": -14, "rf_f": -0.80, "rf_p": -34, "lf_f": 0.92, "la_sw": -58, "la_el": 30,
+}, ra=(1.72, 1.86)), Mouse=(4, (0.10, 0.0), RIGHT), MouseCord=(6, (0, 0), RIGHT))
 JAB_BACK = grip(hands(but(STANCE, pz=1.34, clean=20, hnod=14, rf_f=-0.44, lf_f=0.46), ra=(1.04, 1.94)), Mouse=(-46, (0.10, 0.0), RIGHT), MouseCord=(-38, (0, 0), RIGHT))
-JAB = strike("GroundNeutral", JAB_WIND, JAB_HIT, 5, (4, JAB_BACK))
+JAB = strike("GroundNeutral", JAB_WIND, moved(JAB_HIT, 2.1, 0.05), 8, (6, moved(JAB_BACK, 0.7)))
 
 # Clavier : armé derrière l'épaule comme une batte, frappé à deux mains, puis trop lourd pour lui
 BAT_WIND = grip(hands({
@@ -61,12 +78,12 @@ BAT_WIND = grip(hands({
 }, ra=(-1.34, 2.92), la=(-1.20, 3.02), back=("ra", "la")), Keyboard=(128, (0.22, 0.0), BOTH))
 BAT_HIT = hands({
     **FEET, "pf": 0.46, "pz": 0.98, "plean": 26, "clean": 34, "hnod": -30, "rf_f": -0.80, "rf_p": -38, "lf_f": 1.30,
-}, ra=(1.84, 2.78), la=(1.66, 2.80))
-BAT_HIT = grip(BAT_HIT, Keyboard=(14, (0.22, -0.20), BOTH), Keys=(14, (0.22, -0.20), BOTH))
+}, ra=(1.84, 2.10), la=(1.66, 2.12))
+BAT_HIT = grip(BAT_HIT, Keyboard=(2, (0.22, -0.20), BOTH), Keys=(2, (0.22, -0.20), BOTH))
 BAT_REST = grip(hands({
     **FEET, "pf": 0.10, "pz": 0.98, "plean": 26, "clean": 50, "hnod": 34, "rf_f": -0.56, "rf_p": -16, "lf_f": 0.76,
 }, ra=(1.52, 1.20), la=(1.38, 1.22)), Keyboard=(-6, (0.22, 0.0), BOTH))
-BAT = strike("TiltForward", BAT_WIND, BAT_HIT, 10, (12, BAT_REST))
+BAT = [(7, BAT_WIND), (6, moved(BAT_HIT, 2.9)), (4 + 8, moved(BAT_HIT, 1.9)), (17, moved(BAT_REST, 0.8))]
 
 # Écran plat : ramassé, hissé d'un coup, tête renversée pour le regarder monter ; puis il l'emporte vers l'avant
 LIFT_WIND = grip(hands({
@@ -78,7 +95,8 @@ LIFT_HIT = grip(hands({
 LIFT_DROP = grip(hands({
     **FEET, "pf": -0.10, "pz": 1.22, "plean": 12, "clean": 24, "hnod": -6, "rf_f": -0.44, "lf_f": 0.42,
 }, ra=(1.62, 2.52), la=(1.48, 2.46)), Screen=(-52, (0, 0.10), BOTH))
-LIFT = strike("TiltUp", LIFT_WIND, LIFT_HIT, 8, (7, LIFT_DROP))
+# Devant lui deux images, puis au-dessus de la tête
+LIFT = [(4, LIFT_WIND), (2, moved(LIFT_HIT, 0.1, 0.35, 25)), (10 + 8, moved(LIFT_HIT, -0.3)), (17, LIFT_DROP)]
 
 # Fil de souris : fouetté au ras du sol, accroupi
 LASH_WIND = grip(hands({
@@ -90,9 +108,10 @@ LASH_HIT = grip(hands({
 LASH_END = grip(hands({
     **FEET, "pf": -0.20, "pz": 1.12, "plean": 14, "clean": 46, "hnod": 36, "rf_f": -0.46, "lf_f": 0.42, "la_sw": 0, "la_el": 14,
 }, ra=(0.98, 0.92)), WhipSlack=(0, (0, 0), RIGHT))
-LASH = strike("TiltDown", LASH_WIND, LASH_HIT, 8, (6, LASH_END))
+LASH = [(4, LASH_WIND), (3, moved(LASH_HIT, 2.5)), (4 + 10, moved(LASH_HIT, 0.4)), (18, LASH_END)]
 
-# Chaise à roulettes : il la lance, s'y jette à plat ventre, la tête en bélier, puis elle le verse par terre
+# Chaise à roulettes : il la lance, s'y jette à plat ventre, la tête en bélier, puis elle le verse par terre et il glisse sur le visage
+# jusqu'à la fin de la frappe, plus faible
 RAM_WIND = show(hands({
     **FEET, "pf": -0.56, "pz": 1.20, "plean": 34, "clean": 40, "hnod": 2, "lf_f": -1.26, "lf_p": -46, "rf_y": 0.14, "rf_z": 0.90, "rf_p": -20,
 }, ra=(1.22, 2.30), la=(1.24, 2.06)), Chair=(2.62, 1.76, 0))
@@ -107,7 +126,7 @@ RAM_FALL = show({
 RAM_RISE = {
     **FEET, "pf": -0.24, "pz": 0.88, "plean": 32, "clean": 60, "hnod": 60, "ra_sw": 20, "ra_el": 0, "la_sw": 30, "la_el": 0, "rf_f": -0.50, "rf_p": -20, "lf_f": 0.34,
 }
-RAM = strike("DashAttack", RAM_WIND, RAM_HIT, 10, (7, RAM_FALL), (5, RAM_RISE))
+RAM = [(7, RAM_WIND), (4, moved(RAM_HIT, -0.8)), (17 + 8, moved(RAM_FALL, -2.4)), (4, RAM_RISE)]
 
 # Clavier rasant après la remontée, à genoux
 SCYTHE_WIND = grip(hands({
@@ -119,7 +138,12 @@ SCYTHE_HIT = grip(hands({
 SCYTHE_END = grip(hands({
     **FEET, "pf": -0.20, "pz": 1.06, "plean": 20, "clean": 40, "hnod": 30, "rf_f": -0.46, "lf_f": 0.38,
 }, ra=(1.12, 1.56), la=(0.98, 1.52)), Keyboard=(-10, (0.22, 0.0), BOTH))
-SCYTHE = strike("LedgeAttack", SCYTHE_WIND, SCYTHE_HIT, 10, (12, SCYTHE_END))
+# Puis il le relève devant lui, plus haut que sa tête : le dessin du coup de batte, renversé en arrière
+SCYTHE = [(4, SCYTHE_WIND), (2, SCYTHE_HIT), (4 + 10, moved(BAT_HIT, -0.2, 0.7, -30)), (18, SCYTHE_END)]
+# Attaque de relevé, sans dessin à elle : à genoux, clavier armé, puis le coup de batte derrière lui et devant lui. Jusqu'au tick donné par
+# MIRRORED, la piste se lit en miroir (Shared.Drawn.Choice)
+RISE = [(19, SCYTHE_WIND), (5, moved(BAT_HIT, 1.0, 0.15, -9)), (2 + 8, moved(BAT_HIT, 0.4, 0.15, -9)), (15, SCYTHE_END)]
+MIRRORED = {"GetUpAttack": 24}
 
 
 # --- Smashes haut et bas --------------------------------------------------------------------------------------------------
@@ -284,6 +308,7 @@ TRACKS = {
     "GroundNeutral": JAB, "TiltForward": BAT, "TiltUp": LIFT, "TiltDown": LASH, "DashAttack": RAM,
     "SmashUpCharge": SOAR_CHARGE, "SmashUp": SOAR, "SmashDownCharge": SLAM_CHARGE, "SmashDown": SLAM,
     "AirNeutral": WHIRL, "AirForward": BUTT, "AirBack": TUBE, "AirUp": PARTY, "AirDown": COAL, "LedgeAttack": SCYTHE,
+    "GetUpAttack": RISE,
 }
 CHARGES = {"SmashUp": "SmashUpCharge", "SmashDown": "SmashDownCharge"}
 STRIKES = tuple(name for name in TRACKS if name in MOVES)

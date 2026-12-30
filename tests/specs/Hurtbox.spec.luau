@@ -155,24 +155,30 @@ return function(T, Loader)
 		T.it("couché, laisse passer les coups hauts et prend les coups bas plus loin", function()
 			local standing = Hitboxes.hurtbox(NOVICE.hurtboxes)
 			T.expect(lands(Slots.TiltUp, 2, standing), "Montant, debout")
-			T.expect(lands(Slots.TiltDown, 5, standing), "Balayage, debout")
-			T.expect(not lands(Slots.TiltDown, 5.6, standing), "Balayage trop loin, debout")
+			T.expect(lands(Slots.TiltDown, 8.5, standing), "Balayage, debout")
+			T.expect(not lands(Slots.TiltDown, 9.2, standing), "Balayage trop loin, debout")
 			for _, posture in { Postures.Prone, Postures.Supine } do
 				for _, facing in { 1, -1 } do
 					local box = Hitboxes.hurtbox(NOVICE.hurtboxes, posture, facing)
 					for at = -4, 4, 0.5 do
 						T.expect(not lands(Slots.TiltUp, at, box), "Montant sur une cible couchée à " .. at)
 					end
-					T.expect(lands(Slots.TiltDown, 5.6, box), "Balayage sur une cible couchée")
+					T.expect(lands(Slots.TiltDown, 9.2, box), "Balayage sur une cible couchée")
 				end
 			end
 			-- Le corps s'étend devant la cible sur le ventre, derrière elle sur le dos
 			local toward = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, -1)
 			local away = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, 1)
-			T.expect(lands(Slots.TiltDown, 7, toward) and not lands(Slots.TiltDown, 7, away), "ventre, tête en avant")
+			T.expect(
+				lands(Slots.TiltDown, 10.2, toward) and not lands(Slots.TiltDown, 10.2, away),
+				"ventre, tête en avant"
+			)
 			toward = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Supine, -1)
 			away = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Supine, 1)
-			T.expect(lands(Slots.TiltDown, 7, away) and not lands(Slots.TiltDown, 7, toward), "dos, tête en arrière")
+			T.expect(
+				lands(Slots.TiltDown, 10.2, away) and not lands(Slots.TiltDown, 10.2, toward),
+				"dos, tête en arrière"
+			)
 		end)
 
 		T.it("pose l'éclat sur le corps couché, des deux côtés", function()
@@ -307,7 +313,7 @@ return function(T, Loader)
 		T.it("pose l'éclat d'un coup du mannequin dans sa zone, jamais derrière lui", function()
 			local server, a, b = knocked(0)
 			b.send("down", Kinds.Crash, true)
-			a.x, b.x = 2, 3
+			a.x, b.x = 2, 6
 			local move = NOVICE.moves.TiltForward
 			local zone = Hitboxes.place(move.hitboxes[1], a.x, 0, 1)
 			local use = server.service.newUse("A", Slots.TiltForward)

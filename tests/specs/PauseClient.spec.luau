@@ -164,11 +164,11 @@ return function(T, Loader)
 				{ "up", 2.5, "1:Tumble:1", 1, true },
 				{ "up", 2.5, "1:Crash:1", 1, false },
 				{ "up", 2.5, "1:Crash:0", -1, false },
-				{ "down", 6.8, nil, -1, false },
-				{ "down", 6.8, "1:Crash:1", -1, true },
-				{ "down", 6.8, "1:Crash:1", 1, false },
-				{ "down", 6.8, "1:Crash:0", 1, true },
-				{ "down", 6.8, "1:Crash:0", -1, false },
+				{ "down", 12.5, nil, -1, false },
+				{ "down", 12.5, "1:Crash:1", -1, true },
+				{ "down", 12.5, "1:Crash:1", 1, false },
+				{ "down", 12.5, "1:Crash:0", 1, true },
+				{ "down", 12.5, "1:Crash:0", -1, false },
 			}
 			for index, case in cases do
 				local c = client(0)
@@ -200,11 +200,11 @@ return function(T, Loader)
 		T.it("se fige d'après un coup frais, puis suit la durée du serveur", function()
 			local c = client(0)
 			jab(c)
-			T.expectEqual(c.state.hitlag, 6)
+			T.expectEqual(c.state.hitlag, 5)
 			c.step()
 			c.step()
-			c.answer(c.hits()[1], 5)
-			T.expectEqual(c.rest(), 3, "5 ticks en tout")
+			c.answer(c.hits()[1], 4)
+			T.expectEqual(c.rest(), 2, "4 ticks en tout")
 		end)
 
 		T.it("n'écourte pas la pause d'un croisement pendant laquelle un coup touche", function()
@@ -250,9 +250,9 @@ return function(T, Loader)
 			T.expectEqual(#c.hits(), 2)
 			c.answer(c.hits()[1], 3)
 			c.step()
-			T.expectEqual(c.state.hitlag, 5, "la réponse du premier Direct est ignorée")
-			c.answer(c.hits()[2], 5)
-			T.expectEqual(c.rest(), 4, "celle du second s'applique")
+			T.expectEqual(c.state.hitlag, 4, "la réponse du premier Direct est ignorée")
+			c.answer(c.hits()[2], 4)
+			T.expectEqual(c.rest(), 3, "celle du second s'applique")
 		end)
 	end)
 end

@@ -103,6 +103,7 @@ type Attack = {
 	use: Staleness.Use,
 	facing: number,
 	startedAt: number,
+	startX: number?,
 	hitlag: number,
 	struck: { [string]: { [number]: boolean } },
 	charge: number?,
@@ -828,11 +829,13 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	end
 	-- Attaque de relevé arrivée trop tôt : elle part au premier tick permis, comme son intangibilité
 	local early = if down and moveId == Moves.Slots.GetUpAttack then math.max(down.at - nowTicks(), 0) else 0
+	local startX = attacker.position()
 	attacks[player] = {
 		moveId = moveId :: string,
 		use = use,
 		facing = facing :: number,
 		startedAt = now + early / MovementConfig.TICK_RATE,
+		startX = startX,
 		hitlag = 0,
 		struck = {},
 		charge = nil,
@@ -1142,9 +1145,12 @@ local function swingOf(combatant: Combatant, ago: number): Clash.Swing?
 	local elapsed = elapsedOf(attack) + (attack.lead or 0) - ago
 	local charge = attack.charge or 0
 	local x, y = combatant.position()
+	local tick = elapsed - charge + 1
+	-- Même règle que pour un coup porté : le corps d'un coup qui avance est vu en retard
+	x += attack.facing * HitValidation.unseenAdvance(move, tick, attack.facing, attack.startX, x)
 	return {
 		move = move,
-		tick = elapsed - charge + 1,
+		tick = tick,
 		charge = charge,
 		facing = attack.facing,
 		x = x,
@@ -1482,7 +1488,8 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		targetX,
 		targetY,
 		hurtboxOf(target, nowTicks()),
-		attack.charge
+		attack.charge,
+		attack.startX
 	)
 	if not ok then
 		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason or "?"))

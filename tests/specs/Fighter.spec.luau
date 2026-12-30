@@ -163,51 +163,72 @@ return function(T, Loader)
 			T.expect(state.body.x > 0, "la direction, elle, fait repartir")
 		end)
 
-		T.it("fonce jusqu'à la fin de la frappe pendant une attaque en course, puis s'arrête (#47)", function()
-			for _, character in { Characters.Novice, Characters.Chud } do
-				local move = character.moves.DashAttack
-				-- En pleine course vers la droite, vers la gauche, et dès le départ de course
-				for _, case in { { 1, 30 }, { -1, 30 }, { 1, 6 } } do
-					local side = case[1]
-					local held = input({ moveX = side, run = true })
-					local state = Fighter.newState(-20 * side, 0, side, character, STAGE)
-					state = Fighter.step(state, NEUTRAL, character, STAGE)
-					for _ = 1, case[2] do
-						state = Fighter.step(state, held, character, STAGE)
-					end
-					local startX = state.body.x
-					state = Fighter.step(state, input({ moveX = side, run = true, attack = true }), character, STAGE)
-					T.expectEqual(state.moveId, Slots.DashAttack, "en course, c'est la dash attack")
-					for tick = 1, Moves.duration(move) - 1 do
-						if tick <= move.startup + move.active then
-							T.expectNear(state.body.vx, side * character.movement.runSpeed, 1e-6, "tick " .. tick)
-						end
+		T.it(
+			"suit la piste de la référence pendant une attaque en course : 11,7 studs, arrêté à la fin (#125)",
+			function()
+				for _, character in { Characters.Novice, Characters.Chud } do
+					local move = character.moves.DashAttack
+					-- En pleine course vers la droite, vers la gauche, et dès le départ de course : l'allure d'avant ne compte pas
+					for _, case in { { 1, 30 }, { -1, 30 }, { 1, 6 } } do
+						local side = case[1]
+						local held = input({ moveX = side, run = true })
+						local state = Fighter.newState(-20 * side, 0, side, character, STAGE)
 						state = Fighter.step(state, NEUTRAL, character, STAGE)
+						for _ = 1, case[2] do
+							state = Fighter.step(state, held, character, STAGE)
+						end
+						local startX = state.body.x
+						state =
+							Fighter.step(state, input({ moveX = side, run = true, attack = true }), character, STAGE)
+						T.expectEqual(state.moveId, Slots.DashAttack, "en course, c'est la dash attack")
+						local before
+						for tick = 1, Moves.duration(move) - 1 do
+							if tick == move.startup then
+								before = (state.body.x - startX) * side
+							end
+							state = Fighter.step(state, NEUTRAL, character, STAGE)
+						end
+						T.expectNear(state.body.vx, 0, 1e-6, "arrêté à la fin du coup")
+						T.expectNear(before, 4.45, 0.01, "avance avant la frappe")
+						T.expectNear((state.body.x - startX) * side, 11.73, 0.01, "avance en tout")
 					end
-					T.expectEqual(state.body.vx, 0, "arrêté avant la fin du coup")
-					local travel = (state.body.x - startX) * side
-					-- 44 unités par image, la vitesse de course
-					T.expectNear(travel, 7.77, 0.05, string.format("avance de %.2f studs", travel))
+				end
+			end
+		)
+
+		T.it("avance pendant le Montant et le Balayage, puis revient, sans garder l'élan d'avant (#128)", function()
+			for _, case in
+				{ { "TiltUp", { up = true, jump = true }, 1.56, 5 }, { "TiltDown", { down = true }, 2.26, 5 } } :: { any }
+			do
+				for _, side in { 1, -1 } do
+					local state = Fighter.newState(0, 0, side, NOVICE, STAGE)
+					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+					state.body.vx = 20 * side
+					local keys = table.clone(case[2])
+					keys.attack = true
+					state = Fighter.step(state, input(keys), NOVICE, STAGE)
+					T.expectEqual(state.moveId, case[1])
+					local farthest = 0
+					while state.moveId do
+						farthest = math.max(farthest, state.body.x * side)
+						if state.moveTick == case[4] then
+							T.expectNear(state.body.x * side, case[3], 0.01, case[1] .. " : avance à la frappe")
+						end
+						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+					end
+					T.expectNear(farthest, case[3], 0.01, case[1] .. " : jamais plus loin")
+					T.expectNear(state.body.x, 0, 0.05, case[1] .. " : revenu à sa place")
 				end
 			end
 		end)
 
-		T.it("freine toujours un autre coup au sol lancé en pleine course", function()
-			local state = run(standing(-20, 0), RIGHT, 30)
-			local startX = state.body.x
-			-- En pleine course, un autre coup que la dash attack passe par la préparation d'un saut
-			state = Fighter.step(state, input({ moveX = 1, run = true, up = true, jump = true }), NOVICE, STAGE)
-			state = Fighter.step(
-				state,
-				input({ moveX = 1, run = true, up = true, jump = true, attack = true }),
-				NOVICE,
-				STAGE
-			)
-			T.expectEqual(state.moveId, Slots.TiltUp)
-			state = run(state, RIGHT, Moves.duration(MOVES.TiltUp) - 2)
-			T.expectEqual(state.body.vx, 0)
-			local slide = state.body.x - startX
-			T.expect(slide > 1 and slide < 3, string.format("glisse de %.2f studs", slide))
+		T.it("freine sur l'élan d'avant pendant un coup dont la piste n'avance pas", function()
+			local state = standing(0, 0)
+			state.body.vx = 20
+			state = Fighter.step(state, input({ attack = true }), NOVICE, STAGE)
+			T.expectEqual(state.moveId, Slots.GroundNeutral)
+			state = run(state, NEUTRAL, Moves.duration(MOVES.GroundNeutral) - 2)
+			T.expect(state.body.vx < 20 and state.body.x > 0.5, string.format("glisse de %.2f studs", state.body.x))
 		end)
 
 		T.it("choisit le coup au sol d'après les directions tenues", function()
@@ -483,10 +504,17 @@ return function(T, Loader)
 
 		T.it("chaque coup du kit touche là où son rôle l'annonce", function()
 			local cases = {
-				{ Slots.GroundNeutral, 0, target("au contact", 2.5, 0) },
-				{ Slots.TiltForward, 0, target("à distance", 4.5, 0) },
-				{ Slots.TiltUp, 0, target("au-dessus", 0.5, 6.5) },
-				{ Slots.TiltDown, 0, target("loin au ras du sol", 4.8, 0) },
+				{ Slots.GroundNeutral, 0, target("à distance", 6.8, 0) },
+				-- Collée à lui, la jambe la touche en passant ; puis elle va la chercher loin
+				{ Slots.TiltForward, 0, target("collée", 0, 0) },
+				{ Slots.TiltForward, 0, target("loin", 8.9, 0), 9 },
+				{ Slots.TiltUp, 0, target("devant", 5.5, 0) },
+				{ Slots.TiltUp, 0, target("au-dessus", 0.5, 8), 7 },
+				{ Slots.TiltUp, 0, target("dans son dos", -2.8, 0), 12 },
+				{ Slots.TiltDown, 0, target("loin au ras du sol", 8.6, 0) },
+				{ Slots.DashAttack, 0, target("sous lui", 0, 0) },
+				{ Slots.LedgeAttack, 0, target("devant", 4, 0) },
+				{ Slots.LedgeAttack, 0, target("au-dessus", 2, 6), 7 },
 				{ Slots.AirNeutral, 10, target("derrière", -2.5, 9) },
 				{ Slots.AirNeutral, 10, target("devant", 2.5, 9) },
 				{ Slots.AirForward, 10, target("devant", 4, 10) },
@@ -496,7 +524,7 @@ return function(T, Loader)
 			}
 			for _, case in cases do
 				local slot, y, victim = case[1], case[2], case[3]
-				local state = midMove(0, y, 1, slot, MOVES[slot].startup + 1)
+				local state = midMove(0, y, 1, slot, case[4] or MOVES[slot].startup + 1)
 				T.expectEqual(#Fighter.detectHits(state, NOVICE, { victim }), 1, slot .. " sur une cible " .. victim.id)
 			end
 			-- Et pas ailleurs : le coup haut ne touche pas devant au ras du sol, le balayage ne touche pas en l'air

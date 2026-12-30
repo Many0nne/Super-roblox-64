@@ -6,6 +6,7 @@ local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local EjectionConfig = require(ReplicatedStorage.Shared.EjectionConfig)
 local MoveAnimation = require(ReplicatedStorage.Shared.Combat.MoveAnimation)
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Move = Types.Move
@@ -275,7 +276,7 @@ function Moves.chargedHit(hit: Types.Hit, charge: number?): Types.Hit
 end
 
 -- Cette méthode permet de savoir si un coup déjà lancé peut être remplacé par un autre lorsqu'une impulsion de
--- direction arrive juste après l'attaque : le Direct, encore en préparation, devient le smash de cette direction ;
+-- direction arrive juste après l'attaque : le Direct, tout juste parti et qui n'a rien touché, devient le smash de cette direction ;
 -- le spécial neutre devient le spécial haut ou bas (issue #29 : au clavier, haut est aussi le saut).
 function Moves.canUpgrade(fromSlot: string, toSlot: string): boolean
 	if fromSlot == Slots.SpecialNeutral then
@@ -325,6 +326,19 @@ function Moves.motionAt(move: Move, tick: number): Types.Motion?
 		end
 	end
 	return nil
+end
+
+-- Cette méthode permet de donner où un coup a mené son auteur depuis son départ (studs, vers son regard) au tick `tick` (charge non
+-- comprise) lorsqu'on compare sa place à celle que voit le serveur.
+function Moves.advance(move: Move, tick: number): number
+	local total = 0
+	for _, segment in move.motion or {} :: { Types.Motion } do
+		local ticks = math.floor(math.min(segment.to, tick)) - segment.from + 1
+		if ticks > 0 then
+			total += (segment.vx or 0) * ticks * MovementConfig.TICK_DURATION
+		end
+	end
+	return total
 end
 
 -- Cette méthode permet de choisir le spécial et le sens du regard lorsque la touche spéciale est pressée, au sol
@@ -395,7 +409,7 @@ end
 
 -- Cette méthode permet de noter les incohérences de ce qu'inflige un coup lorsqu'un kit est contrôlé.
 local function validateHit(problems: { string }, name: string, hit: Types.Hit)
-	if hit.damage < 0 then
+	if hit.damage < 0 or (hit.shieldDamage or 0) < 0 then
 		table.insert(problems, name .. " : dégâts négatifs")
 	end
 	local push = hit.push
