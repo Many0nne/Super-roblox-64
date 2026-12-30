@@ -222,6 +222,73 @@ return function(T, Loader)
 			T.expectEqual(server.percents.B, 3, "le huitième coup, 21 images trop tôt")
 		end)
 
+		T.it("compte la pause des coups refusés : les premiers dans le vide, les suivants touchent", function()
+			-- Intangible pendant les trois premiers coups (esquive), puis hors de portée pour le serveur seulement
+			for _, case in { "intangible", "loin" } do
+				local server, a, b = duel()
+				if case == "loin" then
+					b.x = 20
+				end
+				a.send("start", "AirDown", 1)
+				server.run(4)
+				if case == "intangible" then
+					b.send("airdodge", false)
+				end
+				server.run(5)
+				for index = 1, 8 do
+					if index == 4 then
+						b.x = 3
+					end
+					a.send("hit", b.model, index * 2 - 1, index)
+					T.expectEqual(server.percents.B or 0, math.max(index - 3, 0) * 3, case .. ", coup " .. index)
+					server.run(9)
+				end
+			end
+		end)
+
+		T.it("ne laisse pas des coups refusés allonger l'attaque plus que huit pauses", function()
+			-- Cette méthode permet d'envoyer à chaque tick tous les coups refusés possibles sur B, puis de juger un vrai coup sur C au tick `at`.
+			local function flood(x: number, at: number): boolean
+				local server, a, b = duel()
+				local c = server.join("C", "Novice", 3)
+				b.x = x
+				a.send("start", "AirDown", 1)
+				for _ = 1, at do
+					server.run(1)
+					for index = 1, 16 do
+						a.send("hit", b.model, index)
+					end
+				end
+				a.send("hit", c.model, 15)
+				return server.percents.C ~= nil
+			end
+			-- Huitième coup : images 31 et 32, 12 ticks de marge, 8 pauses de 6 au plus
+			T.expect(flood(20, 32 + 48), "au plus tard d'un client honnête")
+			T.expect(not flood(20, 32 + 48 + 14), "pas au-delà")
+			-- Cible trop loin pour qu'on ait pu la croire touchée : aucune pause
+			T.expect(flood(60, 32 + 10), "dans la marge ordinaire")
+			T.expect(not flood(60, 32 + 14), "rien de gagné")
+		end)
+
+		T.it("ne compte rien pour un coup à un seul groupe : la marge ordinaire suffit au gravity coil", function()
+			for late, accepted in { [0] = true, [7] = true, [14] = false } do
+				local server, a, b = duel()
+				local c = server.join("C", "Novice", 2)
+				a.y = 0
+				b.x = 2
+				b.send("airdodge", false)
+				server.run(4)
+				a.send("start", "SpecialUp", 1)
+				server.run(4)
+				a.send("hit", b.model, 1)
+				T.expectEqual(server.percents.B, nil, "refusé : intangible")
+				-- Figé 7 ticks chez lui, il peut toucher un autre combattant jusqu'à la fin de sa fenêtre
+				server.run(4 + late)
+				a.send("hit", c.model, 1)
+				T.expectEqual(server.percents.C ~= nil, accepted, late .. " ticks après la fenêtre")
+			end
+		end)
+
 		T.it("bloqué, chaque coup retire 3,6 à la réserve", function()
 			local server, a, b = duel()
 			b.send("shield", "up")

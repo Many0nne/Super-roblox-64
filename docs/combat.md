@@ -156,8 +156,8 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
   Ruée et l'attaque de relevé).
 - **Coups multiples** (issue #29) : une zone porte un `group` (1 par défaut) ; un coup touche chaque cible une fois
   **par groupe** (`Fighter.State.struck` et le serveur retiennent les groupes). `push.fixed` donne une force
-  fixe (ni pourcentage, ni dégâts) : elle garde la cible devant l'attaquant entre deux coups. Le Talon plongeant est le seul coup du
-  kit à s'en servir (« Coups aériens de la référence »).
+  fixe (ni pourcentage, ni dégâts) : elle garde la cible devant l'attaquant entre deux coups. Le Talon plongeant est le seul coup
+  multiple du kit (« Coups aériens de la référence »). `push.fixed` sert aussi, sans coup multiple, aux attaques de remontée et de relevé.
 
 `Moves.validate(kit)` liste les incohérences ; un test valide le kit de chaque personnage du registre.
 
@@ -550,6 +550,11 @@ meilleure hauteur, de 0 à 7 studs au-dessus de la cible, comme dans le relevé.
 - **Bouclier** : 3,6 de réserve par coup, 28,8 pour les huit. Le défenseur reste figé d'un coup au suivant.
 - **Contre du Chud** : il ne rend que le premier coup, soit le minimum (8). La riposte est intangible jusqu'à la fin de sa frappe ; le
   martèlement peut ensuite toucher sa récupération. Elle porte à 5,3 studs, le Talon à 8,1 : au loin, elle ne l'atteint pas.
+- **Coup refusé par le serveur** (cible intangible, invulnérable ou hors de portée) : le client l'a vu toucher et s'est figé 6 ticks. Le serveur compte
+  la même pause (`countRefused`), sinon trois refus de suite sortaient tous les coups suivants de leur fenêtre. Annuler la pause chez le client ne
+  suffit pas : à 100 ms d'aller-retour, elle est déjà finie. Une fois par groupe, dans sa fenêtre, à 16 studs près
+  (`REFUSED_RANGE_TOLERANCE`) : un client modifié ne gagne jamais plus que huit pauses, ce qu'obtient celui qui touche huit fois. Rien pour
+  un coup à un seul groupe : sa pause (7 ticks au gravity coil) tient dans la marge ordinaire de 12.
 - **Croisements** : une fusée croisée disparaît, l'attaquant se fige 6 ticks sans reculer et continue de frapper.
 - **Sur une cible au sol**, depuis 4 studs : 3 coups, puis il se pose et doit ses 35 ticks (bouclier pressé : aucun).
 
@@ -2020,7 +2025,7 @@ zone. En studs, avant → après (`lune run tools/preview-moves.luau`) :
 | Fauchée | Il se jette pieds devant, couché en arrière, et fauche en ciseaux : la droite de haut en bas, puis la gauche | 0 | 1,61 |
 | Ruade | Genoux contre le ventre, devant lui, puis les deux pieds loin derrière, corps à plat, tenus | 0 | 1,84 |
 | Percée | Il se jette sur le dos, le pied droit part de devant lui et passe au-dessus en 10 images, le corps suit et finit son tour | 0,19 | 1,58 |
-| Talon plongeant | Couché en arrière derrière ses talons, il martèle d'une jambe puis de l'autre, un appui toutes les 3 images | 0,42 | 2,30 |
+| Talon plongeant | Couché en arrière derrière ses talons, il martèle d'une jambe tendue pendant que l'autre se replie, genou haut ; elles s'inversent à chaque appui, toutes les 3 images. Bras écartés | 0,36 | 2,14 |
 | Attaque de remontée | Mains au sol, tête en bas, les deux pieds passent par-dessus et partent devant ; un tour complet le remet debout | 0,39 | 1,02 |
 | Attaque de relevé | Appui sur les mains, dos au sol, les deux jambes tendues à hauteur de hanche, derrière puis devant | 0,37 | 1,47 |
 

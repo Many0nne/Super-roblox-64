@@ -31,9 +31,11 @@ def game_moves():
         for shape, rest in re.findall(r'shape = "(\w+)",(.*?)(?=shape = |\Z)', listed.group(1) if listed else "", re.S):
             values = {key: float(value) for key, value in re.findall(r"\b(x|y|radius|halfWidth|halfHeight|from|to) = (-?[\d.]+)", rest)}
             zones.append({"shape": shape, "from": startup + 1, "to": startup + active, **values})
-        followed = re.search(rf'ReferenceMoves\.\w+\("{name}"', block) is not None
+        followed = re.search(rf'ReferenceMoves\.(?:hitboxes|fading)\(\s*"{name}"', block) is not None
         if followed:
             zones = [{"shape": "circle", "from": zone["from"], "to": zone["to"], **{key: zone[key] * unit for key in ("x", "y", "radius")}, "body": zone.get("body", False)} for zone in reference[name]["zones"]]
+        # Un coup qui frappe sans zone lue : ses contrôles passeraient à vide
+        assert zones or not re.search(r"^\t\thit = ", block, re.M) or name.startswith("Throw"), f"{name} : aucune zone lue dans le kit"
         moves[name] = {"startup": startup, "active": active, "recovery": number("recovery"), "air": "\t\tair = true" in block, "zones": zones, "reference": followed}
     return moves
 

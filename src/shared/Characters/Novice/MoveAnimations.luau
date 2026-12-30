@@ -553,7 +553,8 @@ local PIERCE_END: Pose = {
 }
 
 -- Talon plongeant : genoux à la poitrine, puis il martèle devant lui et sous ses pieds, une jambe après l'autre, le corps couché en
--- arrière derrière ses talons. STOMP : la jambe droite tendue, la gauche ramassée ; `stomp` échange les jambes à chaque appui
+-- arrière derrière ses talons, bras écartés pour l'équilibre. STOMP : la jambe droite tendue, la gauche repliée, genou haut ; `stomp`
+-- échange les jambes à chaque appui
 local STOMP_ARMED: Pose = {
 	px = 0.1,
 	py = 0.35,
@@ -574,24 +575,24 @@ local STOMP_ARMED: Pose = {
 	rp = -10,
 }
 local STOMP: Pose = {
-	px = 2.3,
-	py = -1.2,
-	hip = -26,
-	lean = -30,
+	px = 2.65,
+	py = -1.05,
+	hip = -20,
+	lean = -34,
 	look = -30,
-	la = 60,
-	lz = 48,
-	lel = 24,
-	ra = -58,
-	rz = 48,
-	rel = 24,
+	la = 104,
+	lz = 16,
+	lel = 8,
+	ra = -104,
+	rz = 16,
+	rel = 8,
 	rlx = 0.45,
-	lt = 88,
-	lk = 92,
-	lp = 10,
-	rt = 44,
+	lt = 130,
+	lk = 84,
+	lp = 46,
+	rt = 30,
 	rk = 0,
-	rp = 52,
+	rp = 40,
 }
 
 -- Cette méthode permet de décrire un appui du martèlement lorsqu'on écrit le Talon plongeant : `left`, le pied gauche frappe ; `x`, `y`,
@@ -601,7 +602,7 @@ local function stomp(left: boolean, x: number, y: number): Pose
 	if left then
 		pose.lt, pose.lk, pose.lp, pose.llx = STOMP.rt, STOMP.rk, STOMP.rp, STOMP.rlx
 		pose.rt, pose.rk, pose.rp, pose.rlx = STOMP.lt, STOMP.lk, STOMP.lp, 0
-		pose.la, pose.ra = STOMP.ra, STOMP.la
+		pose.la, pose.ra = (STOMP.la :: number) + 18, (STOMP.ra :: number) + 18
 	end
 	return pose
 end
@@ -631,7 +632,7 @@ local function hammering(): { Types.PoseKey }
 				at = at + 2,
 				pose = with(
 					stomp(left, place[1] - 0.1, place[2] + 0.4),
-					{ lt = 98, lk = 96, rt = 98, rk = 96, llx = 0, rlx = 0 }
+					{ lt = 84, lk = 84, rt = 84, rk = 84, llx = 0, rlx = 0 }
 				),
 			})
 		end

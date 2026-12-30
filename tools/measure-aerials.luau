@@ -98,7 +98,8 @@ end
 
 local MEASURES = {}
 
--- Appuis (ticks après le décollage) qui touchent une cible debout au sol, à la distance où le coup porte le mieux
+-- Cette méthode permet de lister les appuis (ticks après le décollage) qui touchent une cible debout au sol lorsqu'on attaque depuis un saut
+-- court ou haut, à la distance où le coup porte le mieux.
 function MEASURES.sauts()
 	local GAPS = { AirNeutral = 2.5, AirForward = 5, AirBack = -4.5, AirUp = 4, AirDown = 4 }
 	print("| Coup | Cible à | Saut court : appuis qui touchent | Saut haut : appuis qui touchent |")
@@ -125,7 +126,8 @@ function MEASURES.sauts()
 	end
 end
 
--- Coup multiple, attaquant et cible en chute : la cible est devant et sous lui, sans appui
+-- Cette méthode permet de suivre le Talon plongeant de bout en bout lorsqu'il touche une cible en l'air ou au sol : coups, dégâts, durée vécue
+-- et place de chacun.
 function MEASURES.multiple()
 	local move = character.moves.AirDown
 	print(
@@ -216,7 +218,7 @@ local function advantage(slot: string, percent: number, shielded: boolean, smoot
 	return string.format("%+d", (targetFree or 220) - (attackerFree or 220))
 end
 
--- Avance de l'attaquant posé juste après avoir touché une cible debout
+-- Cette méthode permet de donner l'avance de l'attaquant lorsqu'il se pose juste après avoir touché une cible debout, ou son bouclier.
 function MEASURES.suites()
 	print(
 		"| Coup | Posé, 0 % | 30 % | 60 % | Bouclier pressé, 0 % | 30 % | 60 % | Bloqué, posé | Bloqué, bouclier pressé |"
@@ -235,7 +237,7 @@ function MEASURES.suites()
 	end
 end
 
--- Ce que coûte un coup raté, et ce qu'il use d'un bouclier
+-- Cette méthode permet de donner ce que coûte un coup lorsqu'il rate, et ce qu'il use d'un bouclier lorsqu'il est bloqué.
 function MEASURES.punition()
 	print(
 		"| Coup | Raté en l'air, après sa dernière image de frappe | Raté, posé pendant la frappe | Réserve retirée d'un bouclier plein (50) |"

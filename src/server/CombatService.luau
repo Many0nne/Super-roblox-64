@@ -97,7 +97,7 @@ export type Flying = { p: Projectile.State, slot: string, use: Staleness.Use }
 -- `over` : interrompu, il ne croise plus aucune
 -- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas ; `frozenTill` :
 -- fin de cet arrêt (ticks) ; `lead` : retard de l'annonce de son départ (ticks), pour les croisements seulement. `use` : son
--- exécution, pour l'usure (issue #104).
+-- exécution, pour l'usure (issue #104). `refused` : groupes d'un coup multiple dont un coup refusé a déjà compté sa pause.
 type Attack = {
 	moveId: string,
 	use: Staleness.Use,
@@ -114,6 +114,7 @@ type Attack = {
 	frozenTill: number?,
 	lead: number?,
 	freeAt: number?,
+	refused: { [number]: boolean }?,
 }
 
 -- Objet lancé par un combattant, vu par le serveur (issue #29) : emplacement du coup qui l'a lancé, heure de son
@@ -1428,6 +1429,53 @@ local function updateClashes(dt: number)
 	end
 end
 
+-- Cette méthode permet de compter la pause d'un coup refusé lorsque l'attaque est un coup multiple : son client l'a vu toucher et s'est figé,
+-- les coups suivants arrivent donc plus tard d'autant. Une fois par groupe, dans sa fenêtre, sur une cible qu'il a pu croire à portée : un client modifié
+-- n'y gagne jamais plus de temps que si chaque coup avait touché.
+local function countRefused(attacker: Combatant, target: Combatant, attack: Attack, hitboxIndex: unknown)
+	local move = kitOf(attacker, attack)[attack.moveId]
+	local hitbox = if typeof(hitboxIndex) == "number" then move.hitboxes[hitboxIndex] else nil
+	if not hitbox or not Moves.isMultiple(move) then
+		return
+	end
+	local group = Moves.groupOf(hitbox)
+	local refused = attack.refused or {}
+	if refused[group] then
+		return
+	end
+	for _, groups in attack.struck do
+		if groups[group] then
+			return
+		end
+	end
+	local elapsed = elapsedOf(attack)
+	local attackerX, attackerY = attacker.position()
+	local targetX, targetY = target.position()
+	local believable = HitValidation.checkHit(
+		move,
+		hitboxIndex,
+		elapsed,
+		attack.facing,
+		attackerX,
+		attackerY,
+		targetX,
+		targetY,
+		hurtboxOf(target, nowTicks()),
+		attack.charge,
+		attack.startX,
+		CombatConfig.REFUSED_RANGE_TOLERANCE
+	)
+	if not believable then
+		return
+	end
+	refused[group] = true
+	attack.refused = refused
+	-- Le client se fige d'après un coup frais
+	local hitlag = Knockback.hitlag(Moves.hitOf(move, hitbox).damage, CombatTuning.current())
+	freezeAttack(attack, elapsed, hitlag)
+	announceFreeze(attacker.model(), hitlag)
+end
+
 -- Cette méthode permet de traiter un coup porté lorsqu'un client le signale : fenêtre active, portée et état de
 -- la cible sont contrôlés, puis le serveur ajoute les dégâts, calcule l'éjection et la fait appliquer à la cible
 -- (ou le fait bloquer par son bouclier). Une cible n'est touchée qu'une fois par groupe de
@@ -1456,6 +1504,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 				target.name
 			)
 		)
+		if model then
+			countRefused(attacker, target, attack, hitboxIndex)
+		end
 		return
 	end
 	probe(string.format("coup porté reçu de %s sur %s (zone %s)", attacker.name, target.name, tostring(hitboxIndex)))
@@ -1473,6 +1524,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 			elseif heldBy[attacker.id] then Reasons.Held
 			else Reasons.Intangible
 		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason))
+		if reason == Reasons.Intangible then
+			countRefused(attacker, target, attack, hitboxIndex)
+		end
 		return
 	end
 	local elapsed = elapsedOf(attack)
@@ -1493,6 +1547,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	)
 	if not ok then
 		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason or "?"))
+		countRefused(attacker, target, attack, hitboxIndex)
 		return
 	end
 	local hitbox = move.hitboxes[hitboxIndex :: number]

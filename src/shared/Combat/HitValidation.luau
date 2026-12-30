@@ -196,8 +196,8 @@ end
 -- `targetY` : pieds vus par le serveur ; `facing` : regard annoncé par l'attaquant au départ du coup. La zone est
 -- placée de ce côté, agrandie de la marge de portée, et aussi là où l'avance du coup pas
 -- encore vue a mené l'attaquant (`startX` : où le serveur le voyait au départ du coup). `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
--- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. Retourne vrai, ou faux et
--- le motif.
+-- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. `margin` : marge de portée
+-- (RANGE_TOLERANCE par défaut). Retourne vrai, ou faux et le motif.
 function HitValidation.checkHit(
 	move: Types.Move?,
 	hitboxIndex: unknown,
@@ -209,7 +209,8 @@ function HitValidation.checkHit(
 	targetY: number,
 	hurtbox: Types.Hurtbox,
 	charge: number?,
-	startX: number?
+	startX: number?,
+	margin: number?
 ): (boolean, string?)
 	if not move then
 		return false, Reasons.NoMove
@@ -230,7 +231,7 @@ function HitValidation.checkHit(
 	-- Là où il voit l'attaquant, ou là où la suite de son avance l'a mené
 	local unseen = HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX)
 	for _, x in { attackerX, attackerX + facing * unseen } do
-		local shape = Hitboxes.place(hitbox, x, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
+		local shape = Hitboxes.place(hitbox, x, attackerY, facing, margin or CombatConfig.RANGE_TOLERANCE)
 		if Hitboxes.overlaps(shape, rect) then
 			return true, nil
 		end

@@ -164,6 +164,9 @@ local CombatConfig = {
 	-- (studs) ajoutée aux zones pour juger la portée, et avance tolérée (ticks) pour enchaîner un coup sur le précédent
 	WINDOW_TOLERANCE_TICKS = 12,
 	RANGE_TOLERANCE = 8,
+	-- Coup multiple : jusqu'à cette marge (studs), un coup refusé a pu toucher à l'écran de son auteur, qui s'est figé ; le serveur compte
+	-- alors sa pause
+	REFUSED_RANGE_TOLERANCE = 16,
 	-- Un coup qui avance vite laisse le corps vu par le serveur loin derrière (8 à 11 studs pendant une Ruée, mesuré en Studio sans
 	-- latence ajoutée) : il ajoute la part de l'avance qu'il n'a pas encore vue (HitValidation.unseenAdvance). Retard (ticks) au-delà
 	-- duquel elle ne s'explique plus, et déplacement (studs) sous lequel il est tenu pour immobile
