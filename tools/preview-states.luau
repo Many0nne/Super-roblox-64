@@ -54,6 +54,7 @@ local Projectile = lib:require("src/shared/Combat/Projectile")
 local SET = lib:require("src/shared/Animations/Novice")
 local Shield = lib:require("src/shared/Combat/Shield")
 local ShieldConfig = lib:require("src/shared/ShieldConfig")
+local StruckLook = lib:require("src/shared/Combat/StruckLook")
 
 -- `STATES_CHARACTER=Chud` : les mêmes scènes jouées par un autre personnage
 local CHARACTER = process.env.STATES_CHARACTER or "Novice"
@@ -391,7 +392,11 @@ local function export(scene: any)
 					local knocked = Ejection.knocksDown(launch.impulse)
 					announce(target, DownConfig.ATTRIBUTE, if knocked then DownConfig.Kinds.Tumble .. ":0" else nil)
 				end
-				announce(target, CombatConfig.STUN_ATTRIBUTE, tostring(launch.hitlag + launch.hitstun))
+				announce(
+				target,
+				CombatConfig.STUN_ATTRIBUTE,
+				StruckLook.announcement(launch.hitlag + launch.hitstun, target.state.body.facing)
+			)
 				announce(target, CombatConfig.MOVE_ATTRIBUTE, nil)
 			end
 			local event = scene.events and scene.events[index] and scene.events[index][name]
@@ -467,7 +472,9 @@ local function export(scene: any)
 			local body = actor.state.body
 			local goal = if body.facing > 0 then 0 else 1
 			local delta = DT / MovementConfig.TURN_TIME
-			actor.turn = if actor.turn < goal
+			actor.turn = if Fighter.isStruck(actor.state)
+				then goal
+				elseif actor.turn < goal
 				then math.min(actor.turn + delta, goal)
 				else math.max(actor.turn - delta, goal)
 			places[name] = CFrame.new(body.x, body.y + 3, 0) * CFrame.Angles(0, -math.pi / 2 - actor.turn * math.pi, 0)

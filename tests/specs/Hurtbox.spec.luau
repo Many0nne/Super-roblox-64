@@ -34,11 +34,12 @@ return function(T, Loader)
 		T.expectNear(box.height, ReferenceScale.length(height), 1e-6, label)
 	end
 
-	-- Cette méthode permet d'écraser un combattant tourné vers `facing`, frappé de face ou de dos (`push` : sens de la poussée).
-	local function crashed(facing: number, push: number)
+	-- Cette méthode permet d'écraser un combattant tourné vers `facing`, frappé de face ou de dos (`push` : sens de la poussée), à
+	-- cette vitesse (studs/s).
+	local function crashed(facing: number, push: number, speed: number)
 		local state = Fighter.newState(0, 0, facing, NOVICE, STAGE)
 		state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-		state = Fighter.applyHit(state, blow(push * 30, 45, 28, 6))
+		state = Fighter.applyHit(state, blow(push * 30, speed, 28, 6))
 		for _ = 1, 400 do
 			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			if state.name == Fighter.States.Crash then
@@ -107,12 +108,15 @@ return function(T, Loader)
 			local seen = {}
 			for _, facing in { 1, -1 } do
 				for _, push in { 1, -1 } do
-					local state = crashed(facing, push)
-					local posture = if state.prone then Postures.Prone else Postures.Supine
-					seen[posture .. facing] = true
-					for _ = 1, DownConfig.CRASH_TICKS + 30 do
-						expectBox(Fighter.hurtbox(state, NOVICE), posture, facing)
-						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+					for _, speed in { 35, 52 } do
+						local state = crashed(facing, push, speed)
+						local posture = if state.prone then Postures.Prone else Postures.Supine
+						-- Tourné vers l'attaquant, quel qu'ait été son regard
+						seen[posture .. -push] = true
+						for _ = 1, DownConfig.CRASH_TICKS + 30 do
+							expectBox(Fighter.hurtbox(state, NOVICE), posture, -push)
+							state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+						end
 					end
 				end
 			end
@@ -140,7 +144,12 @@ return function(T, Loader)
 				expectBox(Fighter.hurtbox(out, NOVICE), Postures.Standing, 1, out.name)
 				T.expect(Fighter.isIntangible(out, NOVICE), out.name .. " : le passage est couvert")
 			end
-			expectBox(Fighter.hurtbox(Fighter.applyHit(state, blow(5, 5, 10)), NOVICE), Postures.Standing, 1, "frappé")
+			expectBox(
+				Fighter.hurtbox(Fighter.applyHit(state, blow(5, 5, 10)), NOVICE),
+				Postures.Standing,
+				-1,
+				"frappé"
+			)
 		end)
 
 		T.it("couché, laisse passer les coups hauts et prend les coups bas plus loin", function()
@@ -220,9 +229,10 @@ return function(T, Loader)
 			expectBox(boxOf(server), Postures.Standing, 1, "annonce qui attend : encore debout")
 			b.y = 0
 			server.run(1)
-			expectBox(boxOf(server), Postures.Prone, 1, "acceptée : sur le ventre")
+			-- Frappé depuis la gauche, il regarde à gauche ; ce que montre son client n'y change rien
+			expectBox(boxOf(server), Postures.Prone, -1, "acceptée : sur le ventre")
 			b.facing = -1
-			expectBox(boxOf(server), Postures.Prone, -1, "regard opposé")
+			expectBox(boxOf(server), Postures.Prone, -1, "regard montré opposé")
 			-- Une sortie refusée, ou un ventre changé en dos, n'y change rien
 			b.send("down", Kinds.Tech, false)
 			expectBox(boxOf(server), Postures.Prone, -1, "annonce refusée")
@@ -248,7 +258,7 @@ return function(T, Loader)
 		T.it("redevient debout quand le relevé est accepté", function()
 			local server, _, b = knocked(0)
 			b.send("down", Kinds.Crash, false)
-			expectBox(boxOf(server), Postures.Supine, 1)
+			expectBox(boxOf(server), Postures.Supine, -1)
 			server.run(DownConfig.CRASH_TICKS)
 			b.send("down", Kinds.Stand, false)
 			server.run(DownConfig.ACTIONS.Stand.intangible + 1)
@@ -263,7 +273,7 @@ return function(T, Loader)
 				end
 				local before = b.launches
 				local def = NOVICE.moves.SpecialNeutral.projectile
-				local object = { x = 3, y = case[2], facing = 1, def = def }
+				local object = { x = 3, y = case[2], vx = 0, vy = 0, facing = 1, def = def, ended = "lifetime" }
 				local use = server.service.newUse("A", Slots.SpecialNeutral)
 				server.service.serverExplosion(a.combatant, Slots.SpecialNeutral, object, use)
 				T.expectEqual(b.launches - before, case[3], "explosion à " .. case[2] .. " studs")
@@ -291,7 +301,7 @@ return function(T, Loader)
 				local server, a, b = knocked(0)
 				server.wait(60)
 				b.send("down", Kinds.Crash, true)
-				-- Sur le ventre, tête vers +X : le corps passe devant l'attaquant même si ses pieds sont derrière
+				-- Sur le ventre, tête vers l'attaquant qui l'a couché : le corps passe devant lui même si ses pieds sont derrière
 				b.x = x
 				a.send("start", Slots.TiltForward, 1)
 				server.wait(NOVICE.moves.TiltForward.startup + 1)
@@ -322,7 +332,7 @@ return function(T, Loader)
 			server.wait(NOVICE.moves.TiltForward.startup + 1)
 			a.send("hit", b.model, 1)
 			local zone = NOVICE.moves.TiltForward.hitboxes[1]
-			local box = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, 1)
+			local box = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, -1)
 			local dx, dy = EffectEvents.contact(Hitboxes.place(zone, 0, 0, 1), 4, 0, box, 1)
 			T.expectNear(server.strike.dx, dx)
 			T.expectNear(server.strike.dy, dy)

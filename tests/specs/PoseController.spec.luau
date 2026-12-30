@@ -6,12 +6,12 @@ return function(T, Loader)
 
 	-- Cette méthode permet de monter une scène avec un seul combattant distant lorsqu'un test veut voir ce qu'il affiche.
 	-- `hook` : mouvement du bassin d'un combattant pendu à un hameçon (Client.HookedPrey).
-	-- `rival` : place d'un autre combattant, à cette distance de lui (studs).
-	local function scene(missing: { [string]: boolean }?, hook: CFrame?, rival: number?)
+	-- `holder` : attributs d'un teneur placé devant lui, à sa distance de maintien, tourné vers +X.
+	local function scene(missing: { [string]: boolean }?, hook: CFrame?, holder: { [string]: any }?)
 		local clock = 100
 		local step, draw
 		local parts = {}
-		local neighbour
+		local holding
 		local signal = { Connect = function() end }
 		local loader
 		loader = Loader.new({
@@ -82,31 +82,40 @@ return function(T, Loader)
 			AncestryChanged = signal,
 		}
 		loader.services.CollectionService.GetTagged = function()
-			if not rival or not parts.HumanoidRootPart then
+			local root = parts.HumanoidRootPart
+			if not holder or not root then
 				return { model }
 			end
-			local at = parts.HumanoidRootPart.Position + Vector3.new(rival, 0, 0)
-			neighbour = neighbour
+			holding = holding
 				or {
-					GetAttribute = function() end,
+					root = {
+						IsA = function()
+							return true
+						end,
+						CFrame = CFrame.Angles(0, -math.pi / 2, 0),
+						Position = root.Position - Vector3.new(kit.Grab.holdDistance, 0, 0),
+						AssemblyLinearVelocity = Vector3.new(),
+					},
+					bone = {
+						Name = "Root",
+						Transform = CFrame.new(),
+						IsA = function(_, class: string)
+							return class == "AnimationConstraint"
+						end,
+					},
+					GetAttribute = function(_, name: string)
+						return holder[name]
+					end,
 					GetDescendants = function()
-						return {}
+						return { holding.bone }
 					end,
 					DescendantAdded = signal,
+					AncestryChanged = signal,
 					FindFirstChild = function(_, name: string)
-						return if name == "HumanoidRootPart" then neighbour.root else nil
+						return if name == "HumanoidRootPart" then holding.root else nil
 					end,
 				}
-			neighbour.root = neighbour.root
-				or {
-					IsA = function()
-						return true
-					end,
-					CFrame = CFrame.new(),
-					Position = at,
-					AssemblyLinearVelocity = Vector3.new(),
-				}
-			return { neighbour, model }
+			return { holding, model }
 		end
 		if hook then
 			loader:require("src/client/HookedPrey").rootOf = function()
@@ -415,21 +424,24 @@ return function(T, Loader)
 			T.expect(s.stateGap("Shield", 1) < 8, "bouclier encore levé")
 		end)
 
-		T.it("lit le sens d'un coup reçu dans l'éjection, pas dans l'élan d'avant", function()
-			-- Élan affiché à l'annonce, puis éjection (studs par tick) : tourné vers +X, poussé vers +X il est frappé de dos
-			for _, case in { { 0, 0.5, true }, { 0, -0.5, false }, { 0.4, -0.5, false }, { -0.4, 0.5, true } } do
-				local s = scene()
-				s.place(6)
-				s.advance(5)
-				s.attributes.CombatFreeze = "1:5"
-				s.attributes.CombatStun = "2:25"
-				s.drift(case[1], 0, 6)
-				s.drift(0, 0, 5)
-				s.drift(case[2], 0, 6)
-				local gap = s.stateGap("Tumble", 11, { behind = case[3], air = true })
-				T.expect(gap < 6, string.format("élan %.1f, éjection %.1f : %.1f", case[1], case[2], gap))
+		T.it(
+			"montre toujours un coup reçu de face, quels que soient son regard et son élan d'avant (issue #130)",
+			function()
+				-- Élan affiché à l'annonce, puis éjection (studs par tick) : le regard annoncé lui est opposé
+				for _, case in { { 0, 0.5 }, { 0, -0.5 }, { 0.4, -0.5 }, { -0.4, 0.5 } } do
+					local s = scene()
+					s.place(6)
+					s.advance(5)
+					s.attributes.CombatFreeze = "1:5"
+					s.attributes.CombatStun = "2:25:" .. -math.sign(case[2])
+					s.drift(case[1], 0, 6)
+					s.drift(0, 0, 5)
+					s.drift(case[2], 0, 6)
+					local gap = s.stateGap("Tumble", 11, { air = true })
+					T.expect(gap < 6, string.format("élan %.1f, éjection %.1f : %.1f", case[1], case[2], gap))
+				end
 			end
-		end)
+		)
 
 		T.it("fait partir la culbute quand le corps affiché part, même longtemps après l'annonce", function()
 			for _, late in { 0, 13 } do
@@ -486,17 +498,62 @@ return function(T, Loader)
 		end)
 
 		T.it("n'inverse pas le sens d'un coup presque vertical sur un tremblement du réseau", function()
-			-- L'attaquant est derrière lui ; l'éjection monte, son corps affiché recule d'abord d'un rien
-			local s = scene(nil, nil, -2)
+			-- L'éjection monte, son corps affiché recule d'abord d'un rien
+			local s = scene()
 			s.place(3)
 			s.advance(5)
 			s.attributes.CombatFreeze = "1:3"
-			s.attributes.CombatStun = "2:18"
+			s.attributes.CombatStun = "2:18:-1"
 			s.advance(5)
 			s.drift(-0.06, 0.15, 1)
 			s.drift(0.03, 0.25, 8)
-			local gap = s.stateGap("Tumble", 12, { behind = true, air = true })
-			T.expect(gap < 6, "frappé de dos : " .. gap)
+			local gap = s.stateGap("Tumble", 12, { air = true })
+			T.expect(gap < 6, "de face : " .. gap)
+		end)
+
+		T.it(
+			"projetée derrière, la cible tenue part de là où elle est quand son modèle se retourne (issue #130)",
+			function()
+				local holder = { CombatMove = "1:ThrowBack" }
+				local s = scene(nil, nil, holder)
+				s.place(0)
+				s.face(-1)
+				s.attributes.CombatGrab = "1:Held"
+				-- Jusqu'au bout des tours : elle est au-dessus et derrière lui
+				s.advance(45)
+				-- Avance du bassin dans le monde, vers +X : le regard décide de son sens
+				local before = s.pelvis().Position.Z
+				T.expect(before < -0.5, "tirée vers son teneur : " .. before)
+				s.face(1)
+				holder.CombatMove = ""
+				s.attributes.CombatGrab = ""
+				s.attributes.CombatFreeze = "2:0"
+				s.attributes.CombatDown = "3:Tumble:0"
+				s.attributes.CombatStun = "4:50:1"
+				s.advance(1)
+				local after = -s.pelvis().Position.Z
+				T.expect(math.abs(after - before) < 0.3, string.format("sans saut : %.2f puis %.2f", before, after))
+			end
+		)
+
+		T.it("montre l'impact d'un coup reçu pendant qu'il se redresse d'une culbute", function()
+			local s = scene()
+			s.place(0)
+			s.advance(5)
+			s.attributes.CombatFreeze = "1:4"
+			s.attributes.CombatDown = "2:Tumble:0"
+			s.attributes.CombatStun = "3:24:-1"
+			s.advance(5)
+			s.drift(0.5, 0.5, 26)
+			-- Libre : son corps met 14 ticks à quitter la culbute, un second coup arrive au quatrième
+			s.attributes.CombatDown = ""
+			s.advance(4)
+			T.expect(s.rest() > 20, "se redresse encore : " .. s.rest())
+			s.attributes.CombatFreeze = "4:8"
+			s.attributes.CombatStun = "5:30:-1"
+			s.advance(2)
+			local gap = s.stateGap("Tumble", 2, { air = true })
+			T.expect(gap < 1, "sur l'impact dès la deuxième image : " .. gap)
 		end)
 
 		T.it("ne cache pas ce qu'il fait après l'étourdissement, même si son corps affiché vole encore", function()

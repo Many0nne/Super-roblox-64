@@ -115,11 +115,12 @@ local function render(active: Session, alpha: number, dt: number)
 	local position = Vector3.new(x, y + active.rootHeight, GameConfig.PLANE_Z)
 
 	-- Demi-tour affiché : le personnage pivote en passant face à la caméra (+Z), en TURN_TIME secondes, un peu avant que le
-	-- regard de la simulation ne se retourne
+	-- regard de la simulation ne se retourne. Frappé, il est tourné d'un coup : la pause et le vol ne le montrent pas pivoter
 	local target = if Movement.shownFacing(body, activeCharacter(active.model).movement) > 0 then 0 else 1
 	local maxDelta = if MovementConfig.TURN_TIME > 0 then dt / MovementConfig.TURN_TIME else 1
-	active.turn = if active.turn < target
-		then math.min(active.turn + maxDelta, target)
+	active.turn = if Fighter.isStruck(current)
+		then target
+		elseif active.turn < target then math.min(active.turn + maxDelta, target)
 		else math.max(active.turn - maxDelta, target)
 	local angle = active.turn * math.pi
 	local look = Vector3.new(math.cos(angle), 0, math.sin(angle))

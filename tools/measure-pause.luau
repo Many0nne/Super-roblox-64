@@ -104,7 +104,7 @@ for _, slot in Moves.filledSlots(KIT) do
 		pauseRow(move.label .. ", charge pleine", Moves.chargedHit(move.hit, FULL))
 	end
 	for index, hitbox in move.hitboxes do
-		if hitbox.hit then
+		if hitbox.hit and not (index > 1 and move.hitboxes[index - 1].hit == hitbox.hit) then
 			pauseRow(string.format("%s, zone %d", move.label, index), hitbox.hit)
 		end
 	end

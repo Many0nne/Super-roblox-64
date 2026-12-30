@@ -574,13 +574,16 @@ return function(T, Loader)
 		T.it("ne change ni la force, ni la direction, ni l'étourdissement", function()
 			for _, force in { 20, 40, 100 } do
 				for _, height in { 0, 20 } do
+					-- Vers le bas contre le sol, un coup de force moyenne ne décolle plus (StruckLook.spec)
 					local plain = paused(0, height, blow(force, 361))
 					for _, nudge in { { 1, 0 }, { -1, 1 }, { 1, -1 } } do
 						local moved = paused(0, height, blow(force, 361), nudge)
 						local label = string.format("force %d, hauteur %d, %d ; %d", force, height, nudge[1], nudge[2])
 						T.expect(moved.body.x ~= plain.body.x or moved.body.y ~= plain.body.y, label .. " : décalé")
 						T.expectEqual(moved.body.pushX, plain.body.pushX, label)
-						T.expectEqual(moved.body.pushY, plain.body.pushY, label)
+						if not (force == 40 and height == 0 and nudge[2] < 0) then
+							T.expectEqual(moved.body.pushY, plain.body.pushY, label)
+						end
 						T.expectEqual(moved.hitstun, plain.hitstun, label)
 						T.expectEqual(moved.downKind, plain.downKind, label)
 					end
@@ -719,7 +722,7 @@ return function(T, Loader)
 							local _, vy = Movement.velocity(body)
 							local left = Downed.ticksToGround(height, vy, gravity, cap)
 							if left < DownConfig.SETTLE_TICKS then
-								guess = Downed.isProne(state.tumbleTick + left, state.tumbleSpin)
+								guess = Downed.isProne(state.tumbleTick + left)
 							end
 						end
 					until state.name == States.Crash or state.body.y < -5
@@ -745,7 +748,7 @@ return function(T, Loader)
 			T.expectEqual(launch.hitstun, 78)
 			T.expectEqual(target.model.attributes[DownConfig.ATTRIBUTE] ~= nil, true, "mis à terre")
 			local stun = launch.hitlag + launch.hitstun
-			T.expectEqual(tonumber(string.match(target.model.attributes.CombatStun, ":(%d+)$")), stun)
+			T.expectEqual(tonumber(string.match(target.model.attributes.CombatStun, "^%d+:(%d+):")), stun)
 			-- Encore étourdi : refusé ; à la fin : accepté
 			target.send("down", "Free")
 			server.run(stun - 20)

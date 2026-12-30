@@ -20,7 +20,7 @@ local States = Fighter.States
 export type Flags = { [string]: boolean }
 
 -- Moment à montrer : clé du geste (nom d'état), tick depuis son début (1 = premier), durée si elle est connue, circonstances,
--- et numéro qui change quand le même geste recommence. `spin` : il culbute jusqu'au sol, dans ce sens (il s'y mettra à plat) ; `stunned` :
+-- et numéro qui change quand le même geste recommence. `tumbles` : il culbute jusqu'au sol (il s'y mettra à plat) ; `stunned` :
 -- durée de l'étourdissement depuis l'impact, au bout de laquelle une vrille bascule en culbute
 export type Moment = {
 	key: string,
@@ -28,7 +28,7 @@ export type Moment = {
 	duration: number?,
 	flags: Flags,
 	seq: unknown,
-	spin: number?,
+	tumbles: boolean?,
 	stunned: number?,
 }
 
@@ -66,11 +66,10 @@ function Gesture.newMemory(): Memory
 end
 
 -- Cette méthode permet de décrire un coup reçu lorsqu'on choisit son geste. `heavy` : il met à terre (Ejection.knocksDown) ;
--- `vx`, `vy` : éjection (studs/s) ; `facing` : regard de la cible. Poussée dans le sens de son regard, elle est prise de dos.
-function Gesture.hurtFlags(heavy: boolean, vx: number, vy: number, facing: number): Flags
+-- `vx`, `vy` : éjection (studs/s). Toujours de face : frappé, il s'est tourné vers l'attaquant (Shared.Combat.StruckLook).
+function Gesture.hurtFlags(heavy: boolean, vx: number, vy: number): Flags
 	return {
 		heavy = heavy,
-		behind = vx * facing > 1,
 		upward = vy > math.abs(vx) * AnimationConfig.UPWARD_RATIO,
 	}
 end
@@ -90,8 +89,7 @@ local function followHurt(state: Fighter.State, memory: Memory): boolean
 		memory.hurt = Gesture.hurtFlags(
 			state.downKind == DownConfig.Kinds.Tumble,
 			if pending then pending.vx else vx,
-			if pending then pending.vy else vy,
-			body.facing
+			if pending then pending.vy else vy
 		)
 	end
 	memory.remaining = remaining
@@ -117,7 +115,7 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 	memory.facing = body.facing
 	flags.turned = memory.turned
 	flags.prone = state.prone
-	local spin: number? = nil
+	local tumbles = false
 	local pummel = memory.pummel
 	memory.pummel = state.pummelTick
 	if state.ledgeAction then
@@ -129,7 +127,7 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 		name = if body.grounded then States.Stunned else States.Tumble
 		tick = state.tumbleTick
 		-- Encore au sol pendant l'arrêt sur image, il n'a pas à s'y mettre à plat
-		spin = if body.grounded then nil else state.tumbleSpin
+		tumbles = not body.grounded
 		for flag, value in memory.hurt do
 			flags[flag] = value
 		end
@@ -170,7 +168,7 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 		duration = duration,
 		flags = flags,
 		seq = memory.seq,
-		spin = spin,
+		tumbles = tumbles,
 		stunned = memory.total,
 	}
 end
