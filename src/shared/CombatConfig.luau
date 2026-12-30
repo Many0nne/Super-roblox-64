@@ -76,6 +76,30 @@ local CombatConfig = {
 	BOUNCE_MIN_SPEED = 30,
 	BOUNCE_RESTITUTION = 0.55,
 	BOUNCE_FRICTION = 0.8,
+	-- Attaques qui se croisent (issue #97), valeurs de la référence converties (docs/movement.md) : une attaque est annulée
+	-- si ses dégâts moins `threshold` sont sous ceux de l'autre. Son auteur se fige hitlagBase + hitlagPerDamage × dégâts
+	-- ticks (partie entière), puis recule pendant reboundBase + reboundPerDamage × dégâts ticks (arrondi au-dessus), parti à
+	-- reboundSpeedPerTick studs/s par tick de cette durée. Serveur : une attaque est active, l'autre à windowTolerance ticks
+	-- près, et leurs zones se touchent à rangeTolerance studs près ; bien plus serré que pour un coup porté, sinon un Direct
+	-- croiserait pendant 27 ticks
+	CLASH = {
+		threshold = 10,
+		hitlagBase = 5,
+		hitlagPerDamage = 1 / 3,
+		reboundBase = 4,
+		reboundPerDamage = 1.62,
+		reboundSpeedPerTick = 1.564,
+		windowTolerance = 3,
+		rangeTolerance = 0.5,
+		-- Ticks cherchés au plus par image du serveur quand elle dure
+		maxStepsPerFrame = 12,
+		-- Âge (ticks) de l'objet qu'un client retire, comparé à celui que le serveur annule : un peu moins (irrégularité du
+		-- réseau) ou un aller-retour de plus chez son lanceur. L'intervalle ne dépasse pas les 36 ticks entre deux fusées, pour ne
+		-- jamais retirer la suivante
+		objectAgeBehind = 6,
+		objectAgeAhead = 30,
+	},
+
 	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
 	GROUND_REFLECT = 0.7,
 
@@ -140,6 +164,12 @@ local CombatConfig = {
 	-- dégâts à rendre, arrêt sur image). Le client n'annonce rien : c'est le serveur qui juge et qui lance la riposte
 	ACTION_COUNTER = "counter",
 	HELPLESS_ATTRIBUTE = "CombatHelpless",
+	-- Attaques qui se croisent (issue #97) : le serveur envoie "rebound" à celui dont l'attaque est annulée (modèle de
+	-- l'adversaire ou nil, pause, ticks de recul, vitesse, coup annulé ; 0 tick : la pause seule) et l'écrit sur son modèle
+	-- (« numéro:pause:ticks ») ; "objectCancelled" au lanceur dont l'objet est annulé (emplacement, âge en ticks)
+	ACTION_REBOUND = "rebound",
+	ACTION_OBJECT_CANCELLED = "objectCancelled",
+	REBOUND_ATTRIBUTE = "CombatRebound",
 	-- Ce qu'annonce "shield"
 	SHIELD_UP = "up",
 	SHIELD_DOWN = "down",

@@ -75,6 +75,24 @@ return function(T, Loader)
 		end
 	)
 
+	T.it("l'éclat de deux attaques qui se croisent grandit avec les dégâts et ne va dans aucun sens", function()
+		T.expectNear(EffectEvents.clashScale(10), 1)
+		T.expectNear(EffectEvents.clashScale(3), 0.65)
+		T.expectNear(EffectEvents.clashScale(18), 2.2)
+		local x, y, count = 0, 0, 0
+		local at = { x = 0, y = 0, z = 0, scale = 1 }
+		for _, particle in
+			EffectMotion.build(EffectsConfig.RECIPES.Clash, at, function()
+				return 0.5
+			end)
+		do
+			x, y, count = x + particle.vx, y + particle.vy, count + 1
+			local color = particle.color
+			T.expect(math.max(color.R, color.G, color.B) - math.min(color.R, color.G, color.B) < 0.06, "blanc")
+		end
+		T.expect(count > 10 and math.abs(x) < 1e-6 and math.abs(y) < 1e-6, "sans direction")
+	end)
+
 	T.it("lâcher la course donne un seul freinage, vers l'avant", function()
 		T.expectEqual(
 			summary(play({ { input = RIGHT, ticks = 30 }, { input = NEUTRAL, ticks = 40 } })),

@@ -1,6 +1,6 @@
 -- Scènes de tools/preview-states.luau : qui se trouve où, ce que chacun presse, et ce qui lui arrive. `keys` : ticks montrés
 -- sur la planche. `follow` : la caméra suit les combattants. Une scène = une table ; `events[tick][combattant]` donne un coup
--- (`hit`, venu de `from` : sens de la poussée) ou un coup bloqué (`block`).
+-- (`hit`, venu de `from` : sens de la poussée), un coup bloqué (`block`) ou son attaque annulée (`rebound` : ses dégâts).
 return function(novice: any, _fighter: any): { any }
 	local moves = novice.moves
 	local light, heavy = moves.GroundNeutral.hit, moves.SmashForward.hit
@@ -62,6 +62,14 @@ return function(novice: any, _fighter: any): { any }
 			keys = { 4, 6, 8, 14, 31, 33, 38, 63, 72 },
 			A = { x = 0, facing = 1, input = shielding },
 			events = { [30] = { A = { block = moves.TiltForward.hit, from = -1 } } },
+		},
+		{
+			name = "recul",
+			title = "Coup d'élan annulé par une autre attaque : pause, puis recul",
+			ticks = 66,
+			keys = { 18, 21, 23, 31, 33, 36, 41, 48, 56 },
+			A = { x = 1, facing = 1, input = press({ { 8, 8, { attack = true, moveX = 1, run = false } } }) },
+			events = { [22] = { A = { rebound = 13, from = -1 } } },
 		},
 		{
 			name = "casse",

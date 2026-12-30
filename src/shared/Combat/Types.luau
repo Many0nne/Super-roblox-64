@@ -101,6 +101,8 @@ export type ProjectileDef = {
 	rests: boolean?,
 	-- Vrai : au plus un objet de ce coup en jeu par combattant ; le coup ne part pas tant qu'il y est
 	single: boolean?,
+	-- Vrai : il ne croise aucune attaque ni aucun objet (bombe, issue #97)
+	ignoresClash: boolean?,
 	explosion: ExplosionDef,
 	-- Rendu provisoire : sorte d'objet (le client sait la dessiner : "Rocket", "Bomb", "Nuke"), taille (studs, x vers l'avant),
 	-- couleur principale (RVB 0-255)
@@ -255,6 +257,8 @@ export type Move = {
 	float: Float?,
 	-- Contre : la fenêtre active encaisse au lieu de frapper (le coup lui-même n'a ni `hit` ni zone)
 	counter: CounterDef?,
+	-- Vrai : annulé par une attaque qui le croise, son auteur se fige sans reculer, et le coup va à son terme (issue #97)
+	steady: boolean?,
 	-- Rendu provisoire : accessoire tenu pendant le coup et sa chute impuissante, que le client sait dessiner
 	-- ("GravityCoil" : Client.SpecialDisplay ; "RocketLauncher" : Shared.Combat.Props)
 	prop: string?,
@@ -310,6 +314,15 @@ export type Block = {
 	hitlag: number,
 	shield: number,
 	broken: boolean,
+}
+
+-- Recul après une attaque annulée par une autre (issue #97), calculé par le serveur : pause (ticks), puis ticks sans contrôle
+-- (0 : la pause seule) et vitesse de départ (studs/s, signée) ; `slot` : emplacement du coup annulé
+export type Rebound = {
+	hitlag: number,
+	ticks: number,
+	vx: number,
+	slot: string?,
 }
 
 -- Réglages des prises (Shared.DefenseConfig.GRAB par défaut). Durées en ticks, vitesses en studs/s.

@@ -108,6 +108,13 @@ function EffectEvents.strikeStrength(speed: number): number
 	return ratio(speed, EffectsConfig.STRIKE_MIN_SPEED, EffectsConfig.STRIKE_MAX_SPEED)
 end
 
+-- Cette méthode permet de donner la taille de l'éclat de deux attaques qui se croisent (issue #97) lorsque les dégâts annulés
+-- sont connus : 1 à CLASH_DAMAGE points, elle grandit plus vite au-dessus qu'elle ne rétrécit en dessous.
+function EffectEvents.clashScale(damage: number): number
+	local gap = damage - EffectsConfig.CLASH_DAMAGE
+	return 1 + gap * (if gap < 0 then EffectsConfig.CLASH_SCALE_BELOW else EffectsConfig.CLASH_SCALE_ABOVE)
+end
+
 -- Cette méthode permet d'orienter l'éclat d'un coup (angle en radians, force) lorsque l'éjection est connue : dans
 -- son sens (rebond compris si la cible est au sol), ou à l'opposé de l'attaquant s'il est bloqué ou n'éjecte pas.
 function EffectEvents.strikeAim(

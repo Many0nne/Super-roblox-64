@@ -31,6 +31,8 @@ export type View = {
 	ledgeAttack: boolean,
 	-- Il va dos à son regard
 	backwards: boolean,
+	-- Durée (ticks) du recul en cours après une attaque annulée (issue #97)
+	rebound: number?,
 }
 
 -- Dessin choisi : piste, image (à partir de 1), et ticks de charge qui décident des pièces montrées (nil : toutes)
@@ -67,6 +69,9 @@ local STAND_INS = { [States.Attack] = "Idle", [States.AirAttack] = "Fall" }
 local LIKE_LANDING = { [States.AttackLand] = States.Land, [States.DodgeLand] = States.Land }
 local JUMPS = { [States.Jump] = true, [States.AirJump] = true }
 
+-- Recul après une attaque annulée (issue #97) : le dessin d'une prise lâchée (il part à reculons, puis se rattrape), étiré
+local REBOUND_TRACK = States.GrabRelease
+
 -- Cette méthode permet de créer la mémoire d'un combattant lorsqu'il apparaît.
 function Choice.newMemory(): Memory
 	return { state = States.Idle, origin = nil, ticks = 0, backwards = false, hit = LIGHT, move = nil }
@@ -87,6 +92,7 @@ function Choice.viewOf(state: Fighter.State): View
 		hitstun = if state.pending then state.pending.hitstun else state.hitstun,
 		ledgeAttack = state.ledgeAction == LedgeConfig.Kinds.Attack,
 		backwards = state.body.vx * state.body.facing < -Choice.BACK_SPEED,
+		rebound = state.reboundTotal,
 	}
 end
 
@@ -157,6 +163,9 @@ function Choice.next(memory: Memory, view: View, set: Types.Set): Shown
 	-- Petit coup du maintien : il a son propre compteur
 	if name == States.Pummel then
 		return at(set, name, view.pummelTick)
+	elseif name == States.Rebound then
+		local length = #tracks[REBOUND_TRACK].frames
+		return at(set, REBOUND_TRACK, math.floor(memory.ticks * length / math.max(view.rebound or length, 1)) + 1)
 	end
 
 	local track = if tracks[name] then name else States.Idle

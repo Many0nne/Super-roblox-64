@@ -4,7 +4,8 @@
 -- Participant, DebugShield, DebugBehavior) ou par les touches de debug du client. Il peut aussi attaquer de
 -- lui-même (DebugBehavior, issue #29) : ses coups et ses objets sont simulés et appliqués par le serveur. Voir
 -- docs/stage-camera.md et docs/combat.md. Pour essayer le contre (issue #75), il sait aussi tirer son spécial neutre, et
--- contrer lui-même (il joue alors le personnage qui a un contre).
+-- contrer lui-même (il joue alors le personnage qui a un contre). Pour les attaques qui se croisent (issue #97), il répond aux
+-- coups au sol du joueur pour que les deux frappent en même temps.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -22,6 +23,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
@@ -46,6 +48,17 @@ local HUD_ORDER = 1000
 -- Le mannequin ne tient aucune touche, sauf le bouclier quand on le lui demande (attribut DebugShield)
 local NO_INPUT = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false, shield = false }
 local SHIELD_INPUT = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false, shield = true }
+
+-- Directions qui donnent chaque coup au sol à celui qui répond au joueur ; `side` et `tapSide` : tenue ou impulsion vers lui
+local ANSWERS: { [string]: { [string]: any } } = {
+	GroundNeutral = {},
+	TiltForward = { side = true },
+	TiltUp = { up = true },
+	TiltDown = { down = true },
+	SmashForward = { tapSide = true },
+	SmashUp = { tapUp = true },
+	SmashDown = { tapDown = true },
+}
 
 -- Blocs de la silhouette : taille et position par rapport au centre du corps, de face vers -Z comme un rig (le
 -- modèle est tourné vers son regard : la caméra le voit de profil)
@@ -132,6 +145,9 @@ function TestDummy.start(stage: Types.Stage)
 	-- Hors du jeu : en attente de réapparition, ou éliminé jusqu'à la partie suivante
 	local down = false
 	local eliminated = false
+	-- Dernier coup du joueur auquel il a répondu, et ticks de préparation à sauter pour rattraper son retard sur lui
+	local answered = 0
+	local catchUp = 0
 	-- Combattant déclaré au combat (le rebord lui est annoncé comme pour un joueur)
 	local combatant: CombatService.Combatant? = nil
 
@@ -255,6 +271,34 @@ function TestDummy.start(stage: Types.Stage)
 			countered = function(slot, facing, damage, hitlag)
 				state = Fighter.applyCounter(state, character, slot, facing, damage, hitlag)
 			end,
+			swing = function()
+				local move = Fighter.currentMove(state, character)
+				if not move or not Moves.strikes(move) or state.riposte or state.charging then
+					return nil
+				end
+				return {
+					move = move,
+					tick = state.moveTick - state.charge,
+					charge = state.charge,
+					facing = state.body.facing,
+					x = state.body.x,
+					y = state.body.y,
+					struck = state.struck,
+				}
+			end,
+			rebound = function(opponent, rebound)
+				state = Fighter.applyRebound(state, character, if opponent then opponent.id else nil, rebound)
+			end,
+			flying = function()
+				return projectiles
+			end,
+			objectCancelled = function(slot, age)
+				local index = Projectile.nearestAge(projectiles, slot, age)
+				if index then
+					table.remove(projectiles, index)
+					state = Fighter.objectGone(state, slot)
+				end
+			end,
 		}
 		CombatService.register(combatant :: CombatService.Combatant)
 		eliminated = false
@@ -307,6 +351,46 @@ function TestDummy.start(stage: Types.Stage)
 		end
 	end
 
+	-- Cette méthode permet de faire répondre le mannequin au coup au sol du joueur le plus proche (`jab` : par un Direct, sinon
+	-- par le même coup) : il part quand il faut pour que les deux fenêtres tombent ensemble, tourné vers lui.
+	local function answer(input: any, jab: boolean)
+		local seen = CombatService.attackNear(state.body.x)
+		if not seen or seen.key == answered or (seen.move.chargeable and not seen.charge) then
+			return
+		end
+		local slot = if jab then Moves.Slots.GroundNeutral else seen.move.id
+		if slot == Moves.Slots.DashAttack then
+			slot = Moves.Slots.TiltForward
+		end
+		local keys = ANSWERS[slot]
+		local tick = seen.tick - (seen.charge or 0)
+		local ground = Moves.CATEGORY_OF[seen.move.id] == Moves.Categories.Ground
+		if not keys or not ground or tick > seen.move.startup + seen.move.active then
+			answered = seen.key
+			return
+		end
+		local startup = character.moves[slot].startup
+		local late = tick - (seen.move.startup - startup)
+		if late < 0 then
+			return
+		end
+		answered = seen.key
+		-- Le tick où il part est déjà le premier du coup
+		catchUp = math.clamp(math.floor(late) - 1, 0, startup - 1)
+		local side = if seen.x >= state.body.x then 1 else -1
+		if state.body.grounded and not state.moveId then
+			state = table.clone(state)
+			state.body = table.clone(state.body)
+			state.body.facing = side
+		end
+		input.attackPressed = true
+		input.moveX = if keys.side then side else 0
+		input.tapX = if keys.tapSide then side else nil
+		for _, key in { "up", "down", "tapUp", "tapDown" } do
+			input[key] = keys[key] == true
+		end
+	end
+
 	-- Cette méthode permet d'ajouter aux entrées du mannequin l'action de son comportement de debug lorsque son
 	-- intervalle est écoulé (`tick` : ticks simulés depuis le départ) : un Coup d'élan ou un spécial neutre vers le joueur
 	-- le plus proche (direction tenue le tick de l'appui seulement). Le contre, lui, est relancé dès qu'il est fini.
@@ -316,6 +400,8 @@ function TestDummy.start(stage: Types.Stage)
 			input.down = true
 			input.special = true
 			input.specialPressed = state.moveId == nil
+		elseif behavior == "mirror" or behavior == "jab" then
+			answer(input, behavior == "jab")
 		elseif tick % DebugConfig.DUMMY_ACTION_PERIOD_TICKS ~= 0 then
 			return
 		elseif behavior == "attack" or behavior == "projectile" then
@@ -336,8 +422,8 @@ function TestDummy.start(stage: Types.Stage)
 		end
 	end
 
-	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est
-	-- simulé : il se fige (arrêt sur image), le serveur applique le coup à la cible (bouclier compris).
+	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est simulé : le
+	-- serveur les applique, il se fige. Annulée par l'attaque de la cible, jugée avant, la sienne s'arrête là.
 	local function strike(tuning)
 		local move = Fighter.currentMove(state, character)
 		if not move or not combatant then
@@ -345,8 +431,13 @@ function TestDummy.start(stage: Types.Stage)
 		end
 		local label = string.format("%s de %s", move.label, DISPLAY_NAME)
 		for _, hit in Fighter.detectHits(state, character, CombatService.targetsFor(COMBATANT_ID)) do
-			state = Fighter.registerHit(state, hit.id, Knockback.hitlag(hit.hit, tuning), hit.group)
 			CombatService.serverHit(combatant, hit.id, hit.hit, state.body.facing, label)
+			local struck = state.struck[hit.id]
+			if not state.moveId then
+				break
+			elseif not (struck and struck[hit.group]) then
+				state = Fighter.registerHit(state, hit.id, Knockback.hitlag(hit.hit, tuning), hit.group)
+			end
 		end
 	end
 
@@ -357,6 +448,9 @@ function TestDummy.start(stage: Types.Stage)
 		if slot and def then
 			local body = state.body
 			table.insert(projectiles, { p = Projectile.spawn(def, body.x, body.y, body.facing), slot = slot })
+		end
+		if combatant and #projectiles > 0 then
+			CombatService.judgeObjects(combatant)
 		end
 		if #projectiles == 0 then
 			return
@@ -506,6 +600,10 @@ function TestDummy.start(stage: Types.Stage)
 			input.blockedLedges = blocked
 			addBehavior(input, simulated)
 			state = Fighter.step(state, input, character, stage, tuning)
+			if catchUp > 0 and state.moveSeq ~= previous.moveSeq then
+				state.moveTick += catchUp
+			end
+			catchUp = 0
 			-- Coup lancé : annoncé aux clients (poses), puis ses coups portés
 			if state.moveId and state.moveSeq ~= previous.moveSeq then
 				CombatService.announceMove(model, state.moveId)

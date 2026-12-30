@@ -415,6 +415,12 @@ local function addPlayer(player: Player, stage: Types.Stage)
 			countered = function(moveId, facing, damage, hitlag)
 				CombatService.sendCounter(player, moveId, facing, damage, hitlag)
 			end,
+			rebound = function(opponent, rebound)
+				CombatService.sendRebound(player, if opponent then opponent.model() else nil, rebound)
+			end,
+			objectCancelled = function(moveId, age)
+				CombatService.sendObjectCancelled(player, moveId, age)
+			end,
 		}
 		fighters[player] = fighter
 		CombatService.register(fighter, player)

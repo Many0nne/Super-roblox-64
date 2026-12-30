@@ -41,6 +41,14 @@ function EffectsService.strike(
 	end
 end
 
+-- Cette méthode permet d'annoncer l'éclat de deux attaques qui se croisent lorsque le serveur l'a jugé : point du plan, dégâts
+-- de ce qui est annulé. Personne ne l'a prédit : tous les clients le reçoivent.
+function EffectsService.clash(x: number, y: number, damage: number)
+	if remote then
+		broadcast(remote, nil, EffectsConfig.ACTION_CLASH, x, y, damage)
+	end
+end
+
 -- Cette méthode permet d'annoncer la perte d'une vie lorsqu'un combattant sort des limites : point de sortie et
 -- couleur du combattant.
 function EffectsService.knockOut(x: number, y: number, color: Color3)

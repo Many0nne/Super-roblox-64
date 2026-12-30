@@ -336,6 +336,7 @@ local Moves: Types.MoveSet = {
 			lifetime = 120,
 			rests = true,
 			single = true,
+			ignoresClash = true,
 			explosion = {
 				radius = 4.5,
 				hit = { damage = 12, angle = 60, baseKnockback = 24, knockbackGrowth = 44, hitlag = 8, away = true },
@@ -423,6 +424,7 @@ local Moves: Types.MoveSet = {
 		id = "LedgeAttack",
 		label = "Attaque de remontée",
 		air = false,
+		steady = true,
 		startup = 4,
 		active = 4,
 		recovery = 22,

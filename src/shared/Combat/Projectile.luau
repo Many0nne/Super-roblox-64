@@ -5,6 +5,7 @@
 -- Voir docs/combat.md, « Attaques spéciales ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -70,10 +71,27 @@ function Projectile.rect(p: State, margin: number?): Rect
 	}
 end
 
--- Cette méthode permet de savoir si deux rectangles du plan se recouvrent lorsqu'un objet rencontre un bloc ou un
--- combattant.
-local function overlaps(a: Rect, b: Rect): boolean
+-- Cette méthode permet de savoir si deux rectangles du plan se recouvrent lorsqu'un objet rencontre un bloc, un
+-- combattant ou un autre objet.
+function Projectile.overlaps(a: Rect, b: Rect): boolean
 	return a.left < b.right and a.right > b.left and a.bottom < b.top and a.top > b.bottom
+end
+local overlaps = Projectile.overlaps
+
+-- Cette méthode permet de retrouver un objet annulé par le serveur lorsqu'un client le retire : le rang de celui de ce coup dont
+-- l'âge est le plus proche ; nil s'ils en sont tous trop loin (il a déjà fini ici, une autre fusée vole encore).
+function Projectile.nearestAge(objects: { { p: State, slot: string } }, slot: string, age: number): number?
+	local best, gap = nil, math.huge
+	local clash = CombatConfig.CLASH
+	for index, entry in objects do
+		local lead = entry.p.age - age
+		local distance = math.abs(lead)
+		local plausible = lead >= -clash.objectAgeBehind and lead < clash.objectAgeAhead
+		if entry.slot == slot and plausible and distance < gap then
+			best, gap = index, distance
+		end
+	end
+	return best
 end
 
 -- Cette méthode permet de savoir si un objet finit au contact d'un combattant (boîte `rect`) lorsqu'il est en jeu :

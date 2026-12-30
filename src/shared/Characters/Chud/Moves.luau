@@ -544,6 +544,7 @@ local Moves: Types.MoveSet = {
 		id = "LedgeAttack",
 		label = "Clavier rasant",
 		air = false,
+		steady = true,
 		startup = 4,
 		active = 4,
 		recovery = 22,

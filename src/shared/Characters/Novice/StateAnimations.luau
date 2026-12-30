@@ -419,7 +419,9 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 	},
 }
 
-for _, state in { "Shield", "ShieldStun", "ShieldDrop", "ShieldBreak", "AirDodge", "DodgeLand", "AttackLand" } do
+for _, state in
+	{ "Shield", "ShieldStun", "ShieldDrop", "ShieldBreak", "AirDodge", "DodgeLand", "AttackLand", "Rebound" }
+do
 	StateAnimations[state] = DefenseAnimations[state]
 end
 for _, state in { "Hold", "Held", "GrabRelease" } do

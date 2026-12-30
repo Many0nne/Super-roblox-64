@@ -57,4 +57,35 @@ function Hitboxes.overlaps(shape: Shape, rect: StageTypes.Rect): boolean
 		and shape.y - shape.halfHeight <= rect.top
 end
 
+-- Cette méthode permet de donner le rectangle qui contient une zone placée lorsqu'on la compare à une autre.
+function Hitboxes.bounds(shape: Shape): StageTypes.Rect
+	local halfWidth = if shape.shape == "circle" then shape.radius else shape.halfWidth
+	local halfHeight = if shape.shape == "circle" then shape.radius else shape.halfHeight
+	return {
+		left = shape.x - halfWidth,
+		right = shape.x + halfWidth,
+		bottom = shape.y - halfHeight,
+		top = shape.y + halfHeight,
+	}
+end
+
+-- Cette méthode permet de savoir si deux zones placées se touchent lorsque deux attaques se croisent (issue #97), quelles
+-- que soient leurs formes.
+function Hitboxes.crosses(a: Shape, b: Shape): boolean
+	if a.shape == "circle" and b.shape == "circle" then
+		local dx, dy, reach = a.x - b.x, a.y - b.y, a.radius + b.radius
+		return dx * dx + dy * dy <= reach * reach
+	elseif a.shape == "circle" then
+		return Hitboxes.overlaps(a, Hitboxes.bounds(b))
+	end
+	return Hitboxes.overlaps(b, Hitboxes.bounds(a))
+end
+
+-- Cette méthode permet de donner le milieu du recouvrement de deux rectangles lorsqu'on place l'éclat d'un croisement ;
+-- séparés (tolérance du serveur), le milieu de ce qui les sépare.
+function Hitboxes.between(a: StageTypes.Rect, b: StageTypes.Rect): (number, number)
+	return (math.max(a.left, b.left) + math.min(a.right, b.right)) / 2,
+		(math.max(a.bottom, b.bottom) + math.min(a.top, b.top)) / 2
+end
+
 return Hitboxes

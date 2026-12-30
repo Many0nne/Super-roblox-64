@@ -17,9 +17,11 @@ local DebugConfig = {
 	DUMMY_SHIELD_ATTRIBUTE = "DebugShield",
 	-- Attribut chaîne du mannequin (issue #29) : ce qu'il fait de lui-même, que la touche de debug fait défiler.
 	-- Vide : rien. À intervalle régulier, vers le joueur le plus proche : "attack", un Coup d'élan ; "projectile", son
-	-- spécial neutre (fusée). "counter" : il joue le personnage DUMMY_COUNTER_CHARACTER et contre sans arrêt
+	-- spécial neutre (fusée). "counter" : il joue le personnage DUMMY_COUNTER_CHARACTER et contre sans arrêt. Pour croiser
+	-- les attaques (issue #97), il répond à chaque coup au sol du joueur, au moment qu'il faut : "mirror", par le même coup ;
+	-- "jab", par un Direct
 	DUMMY_BEHAVIOR_ATTRIBUTE = "DebugBehavior",
-	DUMMY_BEHAVIORS = { "", "attack", "projectile", "counter" },
+	DUMMY_BEHAVIORS = { "", "attack", "projectile", "counter", "mirror", "jab" },
 	DUMMY_COUNTER_CHARACTER = "Chud",
 	-- Intervalle (ticks) entre deux actions du mannequin
 	DUMMY_ACTION_PERIOD_TICKS = 90,

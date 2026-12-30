@@ -156,6 +156,12 @@ local Novice: Types.Character = {
 			LeftShoulder = { 40, 0, -40 },
 			RightShoulder = { 40, 0, 40 },
 		},
+		-- Repoussé par une attaque qui a croisé la sienne (issue #97) : buste rejeté, bras ouverts
+		Rebound = {
+			Waist = { -15, 0, 0 },
+			LeftShoulder = { 40, 0, -40 },
+			RightShoulder = { 40, 0, 40 },
+		},
 		-- Esquive aérienne (groupé, bras croisés), récupération à l'atterrissage (accroupi)
 		AirDodge = {
 			Waist = { 30, 0, 0 },

@@ -48,6 +48,43 @@ local BRACED: Pose = with(SHIELD, {
 	rp = -36,
 })
 
+-- Attaque annulée : le choc le renverse en arrière, jambe avant tendue sur le talon, un bras jeté derrière lui ; puis il se
+-- tasse, poings devant, pour encaisser la glisse
+local JOLTED: Pose = with(GUARD, {
+	px = -0.3,
+	py = -0.38,
+	hip = -6,
+	lean = -20,
+	twist = -16,
+	look = 10,
+	la = 34,
+	lz = 10,
+	lel = 96,
+	ra = -66,
+	rz = 24,
+	rel = 26,
+	lf = 1.05,
+	lh = 0.1,
+	lp = 24,
+	rf = -0.5,
+	rp = -20,
+})
+local HUNCHED: Pose = with(GUARD, {
+	px = -0.12,
+	py = -0.78,
+	hip = 14,
+	lean = 26,
+	twist = -14,
+	look = -14,
+	la = 58,
+	lel = 70,
+	ra = 12,
+	rel = 98,
+	lf = 0.78,
+	rf = -0.82,
+	rp = -30,
+})
+
 -- Casse : soulevé bras en croix, retombé, puis sonné debout, la tête qui tourne
 local SHATTERED: Pose = {
 	py = 1.15,
@@ -145,6 +182,20 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 1, pose = BRACED },
 			{ at = 6, pose = with(BRACED, { px = -0.5 }), ease = "out" },
 			{ at = 14, pose = SHIELD },
+		},
+	},
+	-- Attaque annulée par une autre (issue #97) : renversé, puis tassé pendant la glisse, puis relevé. Étiré sur la durée du recul
+	Rebound = {
+		legs = "ground",
+		enter = 2,
+		stretch = true,
+		keys = {
+			{ at = 1, pose = JOLTED },
+			{ at = 3, pose = with(JOLTED, { px = -0.36, lean = -24, ra = -74 }), ease = "out" },
+			{ at = 6, pose = HUNCHED },
+			{ at = 11, pose = with(HUNCHED, { py = -0.74, lean = 22 }) },
+			{ at = 14, pose = with(GUARD, { py = -0.44, lean = 16, rp = -26 }) },
+			{ at = 16, pose = GUARD },
 		},
 	},
 	-- Les bras s'ouvrent, il se redresse au-delà de la garde puis s'y pose
