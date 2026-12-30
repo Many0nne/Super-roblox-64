@@ -301,6 +301,12 @@ de droite sont égales tick pour tick, sauf avec un blanc, où la référence n'
 | Demi-tour en pleine course | course reprise à +7 | revient à +15, course à +22, glisse 2,9 studs | identique |
 | Course lâchée | +23, 6,4 studs | +23, 6,4 studs | identique |
 
+**En jeu** (playtest Studio du 2026-12-30, touches jouées au tick près à la place de `InputReader.read`) : positions et états égaux à la simulation pour
+l'alternance tous les 8 ticks, l'appui bref, le demi-tour en course et le freinage, Novice et Chud ; freinage arrêté sur l'arête du sol (x = 40,0),
+course qui en tombe ; attaque refusée pendant le freinage et le demi-tour de course. La même suite sur l'ancienne version dérivait de 64 studs et
+sortait du stage. Vu par un second joueur (test à deux clients, fenêtres à 10 images par seconde) : 16 pivots pour 16 changements tous les 12 ticks,
+18 pour 20 tous les 8. Non vérifié en jeu : la manette.
+
 - **Remplace l'appui bref du 2026-12-29** (issue #80, préréglage B : freinage propre au départ relâché) : l'original va à son terme.
 - **Compter les images de la référence :** un état commence à l'image 0, sauf le départ et le demi-tour, dont le script joue une image de plus à
   l'entrée. D'où le regard retourné 5 ticks après l'appui, pas 6, et des départs à 0, 13, 21. L'image d'animation **monte** : la condition « ≤ 4 »
