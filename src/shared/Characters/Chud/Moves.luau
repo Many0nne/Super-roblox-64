@@ -1,10 +1,13 @@
 -- Kit de coups du Chud (issue #75) : durées, dégâts et zones du premier personnage, sur lesquels les dessins de ses accessoires sont
--- calés (docs/characters.md). Ce qui lui est propre : les noms, « We're so back » qui ne touche pas devant lui, et ses trois spéciaux,
--- dont un contre. Rôles et mesures dans docs/combat.md, « Kit du Chud ». Poses en blocs : vues le temps de charger ses dessins.
+-- calés (docs/characters.md). Ce qui lui est propre : les noms et ses trois spéciaux, dont un contre. Rôles et mesures dans
+-- docs/combat.md, « Kit du Chud ». Poses en blocs : vues le temps de charger ses dessins.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ReferenceMoves = require(ReplicatedStorage.Shared.Characters.ReferenceMoves)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
+
+-- Ce qu'inflige le corps d'une cible aux autres combattants pendant la projection arrière qui la fait tourner
+local SWUNG_BODY: Types.Hit = { damage = 10, push = { angle = 361, growth = 80, base = 30 }, shieldDamage = 1 }
 
 local Moves: Types.MoveSet = {
 	-- Coup de souris : petit coup sec, il part à la 2e image. Interrompt ; raté, il laisse 14 images.
@@ -112,13 +115,10 @@ local Moves: Types.MoveSet = {
 		air = false,
 		chargeable = true,
 		startup = 15,
-		active = 3,
-		recovery = 30,
+		active = 5,
+		recovery = 33,
 		hit = { damage = 17, push = { angle = 361, growth = 100, base = 30 } },
-		hitboxes = {
-			{ shape = "circle", x = 3.2, y = 3.0, radius = 1.7 },
-			{ shape = "circle", x = 1.4, y = 3.0, radius = 1.3 },
-		},
+		hitboxes = ReferenceMoves.hitboxes("SmashForward"),
 		pose = {
 			RightShoulder = { 100, 0, 0 },
 			LeftShoulder = { 100, 0, 0 },
@@ -135,20 +135,18 @@ local Moves: Types.MoveSet = {
 			RightKnee = { -25, 0, 0 },
 		},
 	},
-	-- We're so back : le smash haut. La courbe verte plantée vers le ciel, envoie à la verticale. Rien devant lui, comme
-	-- l'écran : la zone de contact du Novice pendant deux ticks est retirée (issue #75).
+	-- We're so back : le smash haut. La courbe verte plantée vers le ciel, puis penchée devant lui, envoie à la verticale. Mêmes zones que le
+	-- Coup de bélier du Novice.
 	SmashUp = {
 		id = "SmashUp",
 		label = "We're so back",
 		air = false,
 		chargeable = true,
-		startup = 10,
-		active = 5,
-		recovery = 28,
-		hit = { damage = 18, push = { angle = 85, growth = 120, base = 26 } },
-		hitboxes = {
-			{ shape = "circle", x = 0.3, y = 6.6, radius = 1.9 },
-		},
+		startup = 6,
+		active = 9,
+		recovery = 44,
+		hit = { damage = 19, push = { angle = 85, growth = 120, base = 26 } },
+		hitboxes = ReferenceMoves.hitboxes("SmashUp"),
 		pose = {
 			RightShoulder = { 175, 0, 0 },
 			LeftShoulder = { 175, 0, 0 },
@@ -171,14 +169,11 @@ local Moves: Types.MoveSet = {
 		label = "It's over",
 		air = false,
 		chargeable = true,
-		startup = 8,
-		active = 8,
-		recovery = 28,
-		hit = { damage = 16, push = { angle = 361, growth = 100, base = 20 } },
-		hitboxes = {
-			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
-			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
-		},
+		startup = 7,
+		active = 22,
+		recovery = 15,
+		hit = { damage = 17, push = { angle = 361, growth = 100, base = 20 } },
+		hitboxes = ReferenceMoves.hitboxes("SmashDown"),
 		pose = {
 			Root = { 0, 0, 0, 0, -1, 0 },
 			Waist = { -20, 0, 0 },
@@ -197,20 +192,22 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { 30, 0, 0 },
 		},
 	},
-	-- Chaise tournante : un tour complet assis en tailleur, touche tout autour longtemps, faible.
+	-- Chaise tournante : il tourne assis en tailleur, touche tout autour presque tout un saut, plus faible après huit images.
 	AirNeutral = {
 		id = "AirNeutral",
 		label = "Chaise tournante",
 		air = true,
-		startup = 3,
-		active = 12,
-		recovery = 12,
+		startup = 2,
+		active = 34,
+		recovery = 13,
 		landingLag = 14,
-		landingWindow = { from = 4, to = 15 },
-		hit = { damage = 9, push = { angle = 361, growth = 100, base = 15 } },
-		hitboxes = {
-			{ shape = "circle", x = 0, y = 1.9, radius = 2.5 },
-		},
+		landingWindow = { from = 3, to = 36 },
+		hit = { damage = 14, push = { angle = 361, growth = 100, base = 15 } },
+		hitboxes = ReferenceMoves.fading(
+			"AirNeutral",
+			11,
+			{ damage = 11, push = { angle = 361, growth = 100, base = 0 } }
+		),
 		pose = {
 			RightShoulder = { 90, 0, 0 },
 			LeftShoulder = { -90, 0, 0 },
@@ -218,20 +215,22 @@ local Moves: Types.MoveSet = {
 			LeftHip = { 50, 0, 0 },
 		},
 	},
-	-- Coup de boule : la tête énorme en avant, le coup aérien d'approche.
+	-- Coup de boule : la tête énorme en avant, dangereuse 16 images. Le coup aérien d'approche.
 	AirForward = {
 		id = "AirForward",
 		label = "Coup de boule",
 		air = true,
-		startup = 7,
-		active = 4,
-		recovery = 16,
+		startup = 10,
+		active = 16,
+		recovery = 13,
 		landingLag = 30,
-		landingWindow = { from = 8, to = 11 },
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 10 } },
-		hitboxes = {
-			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
-		},
+		landingWindow = { from = 11, to = 26 },
+		hit = { damage = 16, push = { angle = 361, growth = 100, base = 10 } },
+		hitboxes = ReferenceMoves.fading(
+			"AirForward",
+			15,
+			{ damage = 10, push = { angle = 361, growth = 100, base = 0 } }
+		),
 		pose = {
 			RightHip = { 62, 0, 0 },
 			LeftHip = { -25, 0, 0 },
@@ -241,20 +240,22 @@ local Moves: Types.MoveSet = {
 			LeftShoulder = { -45, 0, 0 },
 		},
 	},
-	-- Écran cathodique : envoyé dans son dos, fenêtre courte, le coup aérien le plus fort à l'horizontale.
+	-- Écran cathodique : envoyé dans son dos, fort les quatre premières images.
 	AirBack = {
 		id = "AirBack",
 		label = "Écran cathodique",
 		air = true,
-		startup = 6,
-		active = 3,
-		recovery = 17,
+		startup = 9,
+		active = 10,
+		recovery = 20,
 		landingLag = 15,
-		landingWindow = { from = 7, to = 9 },
-		hit = { damage = 14, push = { angle = 361, growth = 100, base = 10 } },
-		hitboxes = {
-			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
-		},
+		landingWindow = { from = 10, to = 19 },
+		hit = { damage = 16, push = { angle = 361, growth = 100, base = 10 } },
+		hitboxes = ReferenceMoves.fading(
+			"AirBack",
+			14,
+			{ damage = 10, push = { angle = 361, growth = 100, base = 0 } }
+		),
 		pose = {
 			RightHip = { -68, 0, 0 },
 			LeftHip = { -52, 0, 0 },
@@ -263,20 +264,18 @@ local Moves: Types.MoveSet = {
 			LeftShoulder = { 60, 0, 0 },
 		},
 	},
-	-- 29 ans : le gâteau brandi au-dessus de la tête, envoie à la verticale.
+	-- 29 ans : le gâteau brandi au-dessus de la tête, part à la 2e image, envoie à la verticale.
 	AirUp = {
 		id = "AirUp",
 		label = "29 ans",
 		air = true,
-		startup = 5,
-		active = 5,
-		recovery = 14,
+		startup = 1,
+		active = 10,
+		recovery = 28,
 		landingLag = 40,
-		landingWindow = { from = 6, to = 10 },
-		hit = { damage = 11, push = { angle = 80, growth = 120, base = 0 } },
-		hitboxes = {
-			{ shape = "circle", x = 0.3, y = 6.1, radius = 1.6 },
-		},
+		landingWindow = { from = 2, to = 11 },
+		hit = { damage = 12, push = { angle = 80, growth = 120, base = 0 } },
+		hitboxes = ReferenceMoves.fading("AirUp", 5, { damage = 9, push = { angle = 70, growth = 120, base = 0 } }),
 		pose = {
 			RightShoulder = { 170, 0, 0 },
 			LeftShoulder = { 170, 0, 0 },
@@ -285,20 +284,18 @@ local Moves: Types.MoveSet = {
 			LeftHip = { -15, 0, 0 },
 		},
 	},
-	-- Charbon : le bloc lâché sous lui, lent, envoie vers le bas.
+	-- Charbon : le bloc martelé sous lui, huit coups de 3 points qui accompagnent la cible vers le bas.
 	AirDown = {
 		id = "AirDown",
 		label = "Charbon",
 		air = true,
-		startup = 12,
-		active = 4,
-		recovery = 20,
+		startup = 9,
+		active = 23,
+		recovery = 6,
 		landingLag = 35,
-		landingWindow = { from = 13, to = 16 },
-		hit = { damage = 15, push = { angle = -70, growth = 100, base = 10 } },
-		hitboxes = {
-			{ shape = "circle", x = 0.3, y = -0.4, radius = 1.5 },
-		},
+		landingWindow = { from = 10, to = 32 },
+		hit = { damage = 3, push = { angle = -70, growth = 100, base = 0, fixed = 30 } },
+		hitboxes = ReferenceMoves.hitboxes("AirDown"),
 		pose = {
 			RightHip = { 20, 0, 0 },
 			LeftHip = { 20, 0, 0 },
@@ -455,18 +452,16 @@ local Moves: Types.MoveSet = {
 			RightKnee = { -100, 0, 0 },
 		},
 	},
-	-- Canne à pêche : la saisie. L'hameçon part à courte portée ; longue récupération s'il ne prend rien.
+	-- Canne à pêche : la saisie. L'hameçon part à 5,4 studs, une seule image ; ratée, elle ne coûte presque rien.
 	Grab = {
 		id = "Grab",
 		label = "Canne à pêche",
 		air = false,
-		startup = 6,
-		active = 2,
-		recovery = 28,
+		startup = 5,
+		active = 1,
+		recovery = 9,
 		holdDistance = 2,
-		hitboxes = {
-			{ shape = "box", x = 1.7, y = 2.8, halfWidth = 1, halfHeight = 1.8 },
-		},
+		hitboxes = ReferenceMoves.hitboxes("Grab"),
 		pose = {
 			RightShoulder = { 90, 0, 0 },
 			LeftShoulder = { 90, 0, 0 },
@@ -491,10 +486,11 @@ local Moves: Types.MoveSet = {
 		id = "ThrowForward",
 		label = "Lancer de canne",
 		air = false,
-		startup = 10,
+		startup = 13,
 		active = 1,
-		recovery = 18,
-		hit = { damage = 9, push = { angle = 45, growth = 70, base = 80 } },
+		recovery = 13,
+		intangible = { from = 4, to = 13 },
+		hit = { damage = 12, push = { angle = 45, growth = 70, base = 80 } },
 		hitboxes = {},
 		pose = {
 			RightShoulder = { 120, 0, 0 },
@@ -504,16 +500,17 @@ local Moves: Types.MoveSet = {
 			RightHip = { -25, 0, 0 },
 		},
 	},
-	-- Grand lancer : la projection arrière, par-dessus la tête, celle qui sort du stage.
+	-- Grand lancer : la projection arrière. Il fait tournoyer sa prise au bout de la canne, devant et derrière lui, puis la lance dans son dos.
 	ThrowBack = {
 		id = "ThrowBack",
 		label = "Grand lancer",
 		air = false,
-		startup = 12,
+		startup = 45,
 		active = 1,
 		recovery = 20,
-		hit = { damage = 11, push = { angle = 45, growth = 70, base = 70, back = true } },
-		hitboxes = {},
+		intangible = { from = 4, to = 17 },
+		hit = { damage = 16, push = { angle = 45, growth = 70, base = 70, back = true } },
+		hitboxes = ReferenceMoves.hitboxes("ThrowBack", nil, SWUNG_BODY),
 		pose = {
 			Waist = { 15, 120, 0 },
 			RightShoulder = { 140, 0, 0 },

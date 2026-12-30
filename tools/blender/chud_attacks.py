@@ -10,7 +10,7 @@ from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, STANCE, but, engine_sett
 
 # Cette méthode permet de lire le kit du premier personnage, dont le Chud se sert pour l'instant : durées et zones de frappe de
 # chaque coup, sans copie à tenir à jour. Zone : forme, avance, hauteur, côtés, et ticks où elle touche (à partir de 1).
-# Les coups au sol ont leurs zones dans GroundMoves.json, en unités de la référence (Shared.Characters.ReferenceMoves).
+# Les coups au sol et aériens ont leurs zones dans GroundMoves.json, en unités de la référence (Shared.Characters.ReferenceMoves).
 def game_moves():
     characters = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared", "Characters")
     source = os.path.join(characters, "Novice", "Moves.luau")
@@ -31,9 +31,11 @@ def game_moves():
         for shape, rest in re.findall(r'shape = "(\w+)",(.*?)(?=shape = |\Z)', listed.group(1) if listed else "", re.S):
             values = {key: float(value) for key, value in re.findall(r"\b(x|y|radius|halfWidth|halfHeight|from|to) = (-?[\d.]+)", rest)}
             zones.append({"shape": shape, "from": startup + 1, "to": startup + active, **values})
-        followed = f'ReferenceMoves.hitboxes("{name}"' in block
+        followed = re.search(rf'ReferenceMoves\.(?:hitboxes|fading)\(\s*"{name}"', block) is not None
         if followed:
             zones = [{"shape": "circle", "from": zone["from"], "to": zone["to"], **{key: zone[key] * unit for key in ("x", "y", "radius")}, "body": zone.get("body", False)} for zone in reference[name]["zones"]]
+        # Un coup qui frappe sans zone lue : ses contrôles passeraient à vide
+        assert zones or not re.search(r"^\t\thit = ", block, re.M) or name.startswith("Throw"), f"{name} : aucune zone lue dans le kit"
         moves[name] = {"startup": startup, "active": active, "recovery": number("recovery"), "air": "\t\tair = true" in block, "zones": zones, "reference": followed}
     return moves
 
@@ -58,7 +60,7 @@ def moved(pose, forward, up=0.0, turn=0):
     return {**pose, "go_f": forward, "go_h": up, "go_r": -turn}
 
 
-# Les coups au sol portent aussi loin que ceux de la référence (issue #128) : bien au-delà des accessoires. Le dessin de l'impact plonge
+# Les coups au sol et aériens portent aussi loin que ceux de la référence (issue #128) : bien au-delà des accessoires. Le dessin de l'impact plonge
 # donc vers sa zone, et recule d'un cran quand elle recule.
 # --- Au sol ---------------------------------------------------------------------------------------------------------------
 
@@ -140,10 +142,10 @@ SCYTHE_END = grip(hands({
 }, ra=(1.12, 1.56), la=(0.98, 1.52)), Keyboard=(-10, (0.22, 0.0), BOTH))
 # Puis il le relève devant lui, plus haut que sa tête : le dessin du coup de batte, renversé en arrière
 SCYTHE = [(4, SCYTHE_WIND), (2, SCYTHE_HIT), (4 + 10, moved(BAT_HIT, -0.2, 0.7, -30)), (18, SCYTHE_END)]
-# Attaque de relevé, sans dessin à elle : à genoux, clavier armé, puis le coup de batte derrière lui et devant lui. Jusqu'au tick donné par
-# MIRRORED, la piste se lit en miroir (Shared.Drawn.Choice)
+# Attaque de relevé, sans dessin à elle : à genoux, clavier armé, puis le coup de batte derrière lui et devant lui. Aux images données par
+# MIRRORED (de, à, à partir de 1), la piste se lit en miroir (Shared.Drawn.Choice)
 RISE = [(19, SCYTHE_WIND), (5, moved(BAT_HIT, 1.0, 0.15, -9)), (2 + 8, moved(BAT_HIT, 0.4, 0.15, -9)), (15, SCYTHE_END)]
-MIRRORED = {"GetUpAttack": 24}
+MIRRORED = {"GetUpAttack": ((1, 24),)}
 
 
 # --- Smashes haut et bas --------------------------------------------------------------------------------------------------
@@ -208,7 +210,11 @@ SOAR_GONE = {
     **FEET, "pf": -0.16, "pz": 1.10, "plean": -6, "clean": -10, "hnod": -52, "ra_sw": -34, "ra_el": 6, "la_sw": -14, "la_el": 6, "rf_f": -0.40, "lf_f": 0.36,
 }
 SOAR_SAG = but(STANCE, pz=1.24, pf=-0.12, plean=8, clean=36, hnod=38, ra_sw=4, ra_el=12, ra_wr=0, la_sw=16, la_el=12, la_wr=0)
-SOAR = strike("SmashUp", SOAR_WIND, SOAR_HIT, 14, (9, SOAR_GONE), (5, SOAR_SAG))
+# Comme le coup de tête de la référence (issue #128), la courbe part au-dessus de lui, puis se penche devant et y reste ; il retombe longtemps
+SOAR = [
+    (6, SOAR_WIND), (1, moved(SOAR_HIT, -0.5, 0.1, -12)), (4, moved(SOAR_HIT, 0.2, 0.34, 14)), (4 + 10, moved(SOAR_HIT, 0.4, 0.38, 26)),
+    (16, SOAR_GONE), (18, SOAR_SAG),
+]
 
 # « It's over » : la courbe rouge pèse sur son dos, il la hisse et l'écrase devant, puis derrière, et reste assis par terre
 SLAM_HOLD = hands({
@@ -228,7 +234,11 @@ SLAM_SIT = {
     **FEET, "pf": -0.50, "pz": 0.32, "plean": -10, "clean": 22, "hnod": 50, "ra_sw": 40, "ra_el": 24, "la_sw": 56, "la_el": 20,
     "rf_f": 0.50, "lf_f": 0.76, "lf_p": 14,
 }
-SLAM = [(MOVES["SmashDown"]["startup"], SLAM_WIND), (4, SLAM_FRONT), (4 + 12, SLAM_BACK), (16, SLAM_SIT)]
+# Un seul balayage, loin devant puis loin derrière (issue #128) : la courbe plonge, revient près de lui, et repart de l'autre côté
+SLAM = [
+    (7, SLAM_WIND), (4, moved(SLAM_FRONT, 2.9, 0.55, -21)), (7, moved(SLAM_FRONT, 0.6, 0.4, -12)), (5, moved(SLAM_BACK, -0.2)),
+    (6 + 8, moved(SLAM_BACK, -1.6, 0.1, 8)), (7, SLAM_SIT),
+]
 
 
 # --- En l'air : chaque coup finit sur le premier dessin de la chute ---------------------------------------------------------
@@ -248,7 +258,9 @@ def whirl(angle):
 
 
 UNSEATED = show(but(FALLING[1], pz=2.10, hnod=30, lf_y=0.70, lf_z=1.66, rf_y=0.10, rf_z=1.40, ra_sw=-120, la_sw=110, la_el=10), Chair=(-0.50, 0.30, -28))
-WHIRL = [(3, whirl(0)), *((2, whirl(WHIRL_STEP * k)) for k in range(1, 7)), (6, UNSEATED), (6, FALLING[0])]
+# Deux tours : vite tant que le coup est fort (deux images par dessin), puis la chaise ralentit avec lui
+WHIRL_TICKS = (2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4)
+WHIRL = [(2, whirl(0)), *((ticks, moved(whirl(WHIRL_STEP * (k + 1)), 0.5, -0.35)) for k, ticks in enumerate(WHIRL_TICKS)), (6, UNSEATED), (7, FALLING[0])]
 
 # Coup de tête : la tête armée loin derrière, puis énorme, projetée vers l'avant et vers le bas
 BUTT_WIND = {
@@ -263,7 +275,8 @@ BUTT_BACK = {
     **FEET, "pf": -0.30, "pz": 1.86, "plean": 30, "clean": 52, "hnod": 72, "ra_sw": -90, "ra_el": 10, "la_sw": -60, "la_el": 10,
     "rf_y": -0.90, "rf_z": 1.60, "rf_p": -90, "lf_y": 0.10, "lf_z": 1.00, "lf_p": -40,
 }
-BUTT = strike("AirForward", BUTT_WIND, BUTT_HIT, 8, (4, BUTT_BACK), (4, FALLING[0]))
+# Il plonge loin devant tant que le coup est fort, puis recule d'un cran
+BUTT = [(10, BUTT_WIND), (4, moved(BUTT_HIT, 1.6, 1.1)), (12 + 8, moved(BUTT_HIT, 0.9, 0.7)), (3, moved(BUTT_BACK, 0.4, 0.3)), (2, FALLING[0])]
 
 # Écran cathodique : hissé au-dessus de lui, puis envoyé dans son dos, regard devant ; il finit par le lâcher
 TUBE_WIND = grip(hands({
@@ -278,7 +291,7 @@ TUBE_GONE = {
     **FEET, "pf": 0.0, "pz": 1.66, "plean": 0, "clean": 0, "hnod": 14, "ra_sw": -96, "ra_el": 0, "la_sw": -76, "la_el": 0,
     "lf_y": 0.62, "lf_z": 1.02, "lf_p": 0, "rf_y": -0.10, "rf_z": 0.80, "rf_p": -50,
 }
-TUBE = strike("AirBack", TUBE_WIND, TUBE_HIT, 9, (4, TUBE_GONE), (4, FALLING[0]))
+TUBE = [(9, TUBE_WIND), (2, moved(TUBE_HIT, 0.3, 1.5)), (8 + 9, moved(TUBE_HIT, -1.3, 1.6)), (6, moved(TUBE_GONE, -0.5, 0.6)), (5, FALLING[0])]
 
 # Gâteau : porté devant lui, puis brandi au-dessus, tête basse
 PARTY_WIND = grip(hands({
@@ -289,7 +302,8 @@ PARTY_HIT = grip(hands({
     **FEET, "pf": -0.06, "pz": 1.66, "plean": 4, "clean": 8, "hnod": 52, "h_in": 0.16,
     "lf_y": 0.34, "lf_z": 0.86, "lf_p": -30, "rf_y": -0.40, "rf_z": 0.96, "rf_p": -74,
 }, ra=(0.10, 4.16), la=(-0.16, 4.16)), Cake=(0, (-0.30, 0.0), BOTH))
-PARTY = strike("AirUp", PARTY_WIND, PARTY_HIT, 8, (6, FALLING[0]))
+# Le gâteau part de devant lui (deux images), passe en biais (trois), puis finit au-dessus de sa tête
+PARTY = [(1, PARTY_WIND), (2, moved(PARTY_WIND, 2.6, 0.5)), (3, moved(PARTY_HIT, 0.6, 0.6, 38)), (5 + 12, moved(PARTY_HIT, 0.1, 0.5)), (16, FALLING[0])]
 
 # Charbon : serré contre lui, puis sous lui, et il tombe avec ; il finit par le lâcher
 COAL_WIND = show(hands({
@@ -301,7 +315,9 @@ COAL_HIT = show(hands({
     "rf_y": 0.10, "rf_z": 0.32, "rf_p": -50, "lf_y": 0.54, "lf_z": 0.60, "lf_p": -40,
 }, ra=(1.12, 0.60), la=(0.98, 0.84)), Coal=(0.30, -0.36, 0))
 COAL_GONE = show(but(FALLING[1], pz=1.90, hnod=36, clean=8, ra_sw=-70, la_sw=96, lf_y=0.56, lf_z=1.24, rf_y=-0.30, rf_z=1.36), Coal=(0.36, -1.40, -20))
-COAL = strike("AirDown", COAL_WIND, COAL_HIT, 10, (5, COAL_GONE), (5, FALLING[0]))
+# Huit coups : le bloc s'abat devant lui et sous ses pieds, tenu deux images, et remonte d'un cran sur la troisième
+COAL_DOWN, COAL_UP = moved(COAL_HIT, 3.1, -0.6), moved(COAL_HIT, 2.8, 0.5)
+COAL = [(9, COAL_WIND), *((2, COAL_DOWN), (1, COAL_UP)) * 7, (2 + 2, COAL_DOWN), (2, moved(COAL_GONE, 1.8, -0.2)), (2, FALLING[0])]
 
 
 TRACKS = {
@@ -312,4 +328,4 @@ TRACKS = {
 }
 CHARGES = {"SmashUp": "SmashUpCharge", "SmashDown": "SmashDownCharge"}
 STRIKES = tuple(name for name in TRACKS if name in MOVES)
-DRAWINGS = {name: (3, 4) for name in STRIKES} | {"AirNeutral": (6, 8)} | {name: (8, 12) for name in CHARGES.values()}
+DRAWINGS = {name: (3, 4) for name in STRIKES} | {"SmashUp": (3, 6), "SmashDown": (3, 6), "AirNeutral": (7, 9)} | dict.fromkeys(("AirForward", "AirBack", "AirUp", "AirDown"), (4, 5)) | {name: (8, 12) for name in CHARGES.values()}

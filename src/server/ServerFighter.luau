@@ -305,6 +305,9 @@ local function describe(self: ServerFighter): CombatService.Combatant
 		intangible = function()
 			return Fighter.isIntangible(self.state, self.character, CombatTuning.current())
 		end,
+		hurtbox = function()
+			return Fighter.hurtbox(self.state, self.character)
+		end,
 		ledgeRefused = function(platform, side)
 			self.state = Fighter.applyLedgeRefused(self.state, platform, side)
 		end,
@@ -467,7 +470,7 @@ local function fly(self: ServerFighter, previous: Fighter.State, tuning)
 		local p = Projectile.step(entry.p, self.options.stage)
 		local contactId: string? = nil
 		for _, target in targets do
-			if Projectile.touches(p, Hitboxes.hurtRect(target.x, target.y, target.hurtbox)) then
+			if Projectile.meets(p, Hitboxes.hurtRects(target.x, target.y, target.hurtbox)) then
 				p = Projectile.finish(p, Projectile.Ends.Hit)
 				contactId = target.id
 				break

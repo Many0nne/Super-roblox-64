@@ -153,8 +153,8 @@ return function(loader)
 			local contact = nil
 			for _, other in arena.fighters do
 				local body = other.state.body
-				local rect = Hitboxes.hurtRect(body.x, body.y, Fighter.hurtbox(other.state, other.character))
-				if not contact and other ~= fighter and isExposed(arena, other) and Projectile.touches(p, rect) then
+				local rects = Hitboxes.hurtRects(body.x, body.y, Fighter.hurtbox(other.state, other.character))
+				if not contact and other ~= fighter and isExposed(arena, other) and Projectile.meets(p, rects) then
 					p, contact = Projectile.finish(p, Projectile.Ends.Hit), other
 				end
 			end

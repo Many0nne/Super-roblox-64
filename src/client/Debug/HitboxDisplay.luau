@@ -1,5 +1,5 @@
 -- Affichage des zones de combat (Studio seulement) : la boîte dans laquelle chaque combattant peut être touché (celle de sa
--- posture, issue #109), et
+-- posture, issue #109, ou de son corps et du membre qu'il lance pendant un coup, issue #133), et
 -- les zones actives du coup du joueur local (saisie comprise, à la portée en vigueur), dessinées devant le plan de
 -- combat. La boîte est bleue pendant l'invulnérabilité, et pour le joueur local pendant l'intangibilité d'une esquive ou
 -- d'une riposte ; jaune pendant la fenêtre de son contre. La touche H l'allume ou l'éteint ;
@@ -125,13 +125,16 @@ function HitboxDisplay.start()
 					local countering = model == localModel
 						and localState ~= nil
 						and Fighter.isCountering(localState, CharacterRegistry.of(model))
-					drawBox(
-						root.Position.X + (hurtbox.left + hurtbox.right) / 2,
-						root.Position.Y - rootHeight + hurtbox.height / 2,
-						(hurtbox.right - hurtbox.left) / 2,
-						hurtbox.height / 2,
-						if shielded then SHIELDED_COLOR elseif countering then COUNTER_COLOR else HURT_COLOR
-					)
+					local color = if shielded then SHIELDED_COLOR elseif countering then COUNTER_COLOR else HURT_COLOR
+					for _, rect in Hitboxes.hurtRects(root.Position.X, root.Position.Y - rootHeight, hurtbox) do
+						drawBox(
+							(rect.left + rect.right) / 2,
+							(rect.bottom + rect.top) / 2,
+							(rect.right - rect.left) / 2,
+							(rect.top - rect.bottom) / 2,
+							color
+						)
+					end
 				end
 			end
 			if localState and localModel then

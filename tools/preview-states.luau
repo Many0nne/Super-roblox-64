@@ -457,7 +457,9 @@ local function export(scene: any)
 					actor.state = Fighter.freeze(actor.state, NOVICE.moves.Grab.pummel.hitlag)
 				elseif Fighter.throwLands(previous[name], actor.state, NOVICE) then
 					local move = NOVICE.moves[actor.state.moveId]
-					hurt(other, move.hit, actor.state.body.facing, actor.state.body.facing, true)
+					-- Une projection arrière vient de le retourner : elle part dans le dos de son regard d'avant
+					local facing = actor.state.body.facing * (if move.hit.push.back then -1 else 1)
+					hurt(other, move.hit, facing, facing, true)
 				end
 			end
 		end

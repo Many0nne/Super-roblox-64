@@ -12,7 +12,7 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 -- Maintien vu par le serveur. Heures en ticks (horloge du serveur × TICK_RATE) : `startedAt` début, `limit` durée
 -- maximale (ticks), `mashes` appuis de matraquage comptés, `mashed` ticks qu'ils ont retirés, `lastPummel`
 -- heure du dernier petit coup, `throwSlot` et `throwAt` projection annoncée et heure où elle part, `throwUse`
--- son exécution (usure). `facing` :
+-- son exécution (usure), `throwWindow` l'intangibilité qu'elle donne au teneur (heures). `facing` :
 -- regard du teneur ; la cible est devant lui.
 export type Hold = {
 	holderId: string,
@@ -26,6 +26,7 @@ export type Hold = {
 	throwSlot: string?,
 	throwAt: number?,
 	throwUse: Staleness.Use?,
+	throwWindow: { from: number, to: number }?,
 }
 
 local Defense = {}
@@ -82,10 +83,12 @@ function Defense.rollPhases(move: Types.Move, stats: Types.DodgeStats): (number,
 end
 
 -- Cette méthode permet de donner la fenêtre intangible (premier et dernier tick, 1 = premier tick de l'esquive)
--- d'une roulade (`move` : la roulade du kit) ou d'une esquive aérienne (`move` nil) lorsqu'on la simule ou que le
--- serveur juge un coup reçu.
+-- d'une roulade (`move` : la roulade du kit), d'une projection qui en a une, ou d'une esquive aérienne (`move` nil) lorsqu'on la
+-- simule ou que le serveur juge un coup reçu.
 function Defense.intangibleWindow(move: Types.Move?, stats: Types.DodgeStats): (number, number)
-	if move then
+	if move and move.intangible then
+		return move.intangible.from, move.intangible.to
+	elseif move then
 		local startup, intangible = Defense.rollPhases(move, stats)
 		return startup + 1, startup + intangible
 	end

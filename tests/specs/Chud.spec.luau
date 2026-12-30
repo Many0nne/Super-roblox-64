@@ -33,17 +33,25 @@ return function(T, Loader)
 			T.expect(CHUD.moves.SpecialUp.float ~= nil, "Chuddha redescend en flottant")
 		end)
 
-		T.it("ne touche plus devant lui avec « We're so back »", function()
-			local smash = CHUD.moves.SmashUp
-			T.expectEqual(#smash.hitboxes, 1)
-			T.expect(smash.hitboxes[1].y > 6, "au-dessus de la tête")
-		end)
-
 		T.it(
 			"a les durées, zones et déplacements du Novice pour les coups tirés de la référence (#128)",
 			function()
 				for _, slot in
-					{ "GroundNeutral", "TiltForward", "TiltUp", "TiltDown", "DashAttack", "LedgeAttack", "GetUpAttack" }
+					{
+						"GroundNeutral",
+						"TiltForward",
+						"TiltUp",
+						"TiltDown",
+						"DashAttack",
+						"LedgeAttack",
+						"GetUpAttack",
+						"SmashForward",
+						"SmashUp",
+						"SmashDown",
+						"Grab",
+						"ThrowForward",
+						"ThrowBack",
+					}
 				do
 					local own, other = CHUD.moves[slot], NOVICE.moves[slot]
 					for _, key in { "startup", "active", "recovery" } do

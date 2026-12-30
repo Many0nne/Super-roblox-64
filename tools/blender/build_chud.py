@@ -27,8 +27,8 @@ OUT = os.path.normpath(os.path.abspath(folders[0]) if folders else os.path.join(
 if WRITE:
     os.makedirs(OUT, exist_ok=True)
 
-# Zones du coup SmashForward (src/shared/Characters/Novice/Moves.luau) : avance, hauteur, rayon
-HITS = ((3.2, 3.0, 1.7), (1.4, 3.0, 1.3))
+# Zones du coup SmashForward : avance, hauteur, rayon, première et dernière image (à partir de 1), celles du corps à part
+HITS = [(zone["x"], zone["y"], zone["radius"], zone["from"], zone["to"]) for zone in attacks.MOVES["SmashForward"]["zones"] if not zone["body"]]
 
 STATS = anims.game_stats()
 
@@ -287,7 +287,9 @@ changes = {}
 for name in anims.TRACKS:
     count = len(anims.TRACKS[name])
     pairs = [(i, (i + 1) % count) for i in range(count if anims.LOOPS[name] else count - 1)] if count > 1 else []
-    changes[name] = [change((name, a), (name, b)) for a, b in pairs]
+    starts = [frame for frame, _ in anims.keys(name)[0]]
+    # Repris en miroir, un dessin passe tout entier de l'autre côté
+    changes[name] = [1.0 if states.is_mirrored(name, starts[a]) != states.is_mirrored(name, starts[b]) else change((name, a), (name, b)) for a, b in pairs]
 # Silhouettes en l'air : le dessin tenu de chaque piste ; pour les saltos, le pire cas parmi leurs dessins tête en bas (ceux du
 # début et de la fin rejoignent forcément le saut et la chute)
 HEAD_DOWN = math.cos(math.radians(110))
@@ -383,11 +385,13 @@ for frame, _ in anims.keys("SmashForward")[0]:
     row = {"frame": frame, "body": reach_of(raster(model.BODY, 1))}
     for label, names in (("full", full), ("quick", quick)):
         kind = raster(names, 1)
-        row[label] = {"extent": reach_of(kind), "zones": [covered(kind, h) for h in HITS], "volumes": volumes(kind)}
+        row[label] = {"extent": reach_of(kind), "zones": [covered(kind, h[:3]) for h in HITS], "away": [round(nearest(kind > 0, h[0], h[1]), 2) for h in HITS], "volumes": volumes(kind)}
     rows.append(row)
 impact = next(r for r in rows if r["frame"] == anims.STARTUP)
 wind = min((r for r in rows if r["frame"] < anims.STARTUP), key=lambda r: r["body"][0])
-after = next(f for f, _ in anims.keys("SmashForward")[0] if f > anims.STARTUP)
+# Dernier dessin de la frappe, puis l'effondrement ; dessin montré pendant chaque zone (elles reculent pendant la frappe)
+collapse = anims.keys("SmashForward")[0][-1][0]
+struck = [[max((r for r in rows if r["frame"] <= tick - 1), key=lambda r: r["frame"])[label]["away"][index] for tick in (h[3], h[4]) for label in ("full", "quick")] for index, h in enumerate(HITS)]
 tracks["SmashForward"].update(rows=rows)
 
 # Cette méthode permet de mesurer une charge, palier par palier : surface de l'accessoire, cadence, et trajet du milieu de la
@@ -448,7 +452,7 @@ for name in attacks.STRIKES:
             for frame in [f for f in starts if first < f <= last] + [max(f for f in starts if f <= first)]:
                 scene.frame_set(frame)
                 kinds.append(raster(charged(ticks), 1) > 0)
-                if frame < attacks.MIRRORED.get(name, 0):
+                if states.is_mirrored(name, frame):
                     # Lu en miroir dans le jeu : c'est la zone qu'on retourne
                     area = (abs(area[0]), *area[1:])
                 away.append(nearest(kinds[-1], area[0], area[1]))
@@ -462,7 +466,7 @@ for name in attacks.STRIKES:
 # à un demi-stud près (même règle que le Novice, MoveAnimation.spec), pas de celles du corps
 # ni du passage qui les précède (`body` dans GroundMoves.json).
 def covers(name):
-    if attacks.MOVES[name]["reference"]:
+    if attacks.MOVES[name]["reference"] and name != "AirNeutral":
         return all(zone["away"] <= 0.55 for zone in strikes[name]["zones"] if not zone["body"])
     key = "swept" if name == "AirNeutral" else "least"
     return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())
@@ -521,7 +525,7 @@ CHECKS = {
     "15 pièces du R15": len(joints) == 15,
     "corps toujours dans le plan": tilt < 1e-5,
     "contour sans trou": not holes,
-    "durées 15 / 3 / 30, impact figé pendant toute la fenêtre active": tracks["SmashForward"]["frames"] == 48 and rows[1]["frame"] == anims.STARTUP and after >= anims.STARTUP + anims.ACTIVE,
+    "SmashForward : durées du kit, impact au premier tick actif, figé 8 images au moins après la frappe": tracks["SmashForward"]["frames"] == anims.SMASH_FRAMES and rows[1]["frame"] == anims.STARTUP and collapse >= anims.STARTUP + anims.ACTIVE + 8,
     "nombre de dessins par piste": set(anims.DRAWINGS) == set(anims.TRACKS) and all(least <= tracks[name]["drawings"] <= most for name, (least, most) in anims.DRAWINGS.items()),
     "repos : boucle de 1,2 à 1,6 s": anims.IDLE_LENGTH[0] <= tracks["Idle"]["frames"] <= anims.IDLE_LENGTH[1],
     "rien ne bouge pendant une tenue": moved < 1e-6,
@@ -539,10 +543,10 @@ CHECKS = {
     "impact : plus grande extension de la piste": all(impact[k]["extent"][1] >= max(r[k]["extent"][1] for r in rows) for k in ("full", "quick")),
     "impact : silhouette jusqu'à 4,7 studs devant": min(impact[k]["extent"][1] for k in ("full", "quick")) >= 4.7,
     "armement : corps 0,9 stud plus en arrière qu'à l'impact": impact["body"][0] - wind["body"][0] >= 0.9,
-    "zone avancée couverte (pleine charge 64 %, sans charge 40 %)": impact["full"]["zones"][0] >= 0.64 and impact["quick"]["zones"][0] >= 0.40,
+    # Même règle que les coups tirés de la référence (`covers`), à pleine charge et sans
+    "SmashForward : zone de frappe couverte": max(max(one) for one in struck) <= 0.55,
     # La masse poussée est d'un seul tenant avec le corps ; trois jetons détachés au plus
     "masse d'un seul volume avec le corps": len(impact["quick"]["volumes"]) <= 4 and all(v < 0.5 for v in impact["quick"]["volumes"][1:]),
-    "zone proche couverte à 60 %": impact["quick"]["zones"][1] >= 0.60,
     "pied posé : revient au même point d'une pose à l'autre": all(tracks[name]["slipBetweenPoses"] <= 0.02 for name in anims.GROUND_SPEEDS),
     "pied posé : 0,42 stud de recul au plus pendant une tenue": all(tracks[name]["slipWhileHeld"] <= 0.42 for name in anims.GROUND_SPEEDS),
     "pieds au-dessus du sol": all(tracks[name]["lowestFoot"] >= -0.01 for name in anims.GROUND_SPEEDS) and ground >= -0.03,

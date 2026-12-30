@@ -229,8 +229,11 @@ export type Move = {
 	-- Ce que le coup inflige ; absent pour la roulade et la saisie, qui ne frappent pas
 	hit: Hit?,
 	-- Dans l'ordre de priorité : la première zone qui recouvre la cible décide du coup reçu. Saisie : la zone qui
-	-- attrape. Vide pour la roulade et les projections (la cible tenue est projetée sans zone).
+	-- attrape. Vide pour la roulade. Projection : la cible tenue est lancée sans zone ; celles qu'elle porte sont le corps de cette
+	-- cible, qui frappe les autres pendant la préparation (chacune ses ticks et son propre coup).
 	hitboxes: { Hitbox },
+	-- Projection : premier et dernier tick pendant lesquels rien ne touche son auteur
+	intangible: { from: number, to: number }?,
 	-- Rendu : une animation (poses clés), ou à défaut une seule pose provisoire tenue pendant la fenêtre active
 	animation: MoveAnimation?,
 	pose: Pose?,
@@ -294,12 +297,15 @@ export type PostureBox = {
 -- Boîtes d'un personnage, par posture (Shared.Combat.Hitboxes.Postures)
 export type PostureBoxes = { [string]: PostureBox }
 
--- Boîte dans laquelle un combattant peut être touché maintenant, posture et regard compris (Shared.Combat.Hitboxes.hurtbox) : bords
--- gauche (négatif) et droit par rapport à x, hauteur depuis les pieds
+-- Boîte dans laquelle un combattant peut être touché maintenant, posture, regard et coup en cours compris (Shared.Combat.Hurtbox) :
+-- bords gauche et droit par rapport à x, hauteur depuis les pieds. Pendant un coup : `bottom`, son bas s'il n'est pas aux pieds, et
+-- `limbs`, les membres qui frappent, un rectangle chacun. Une saisie ne prend que le corps, sans eux
 export type Hurtbox = {
 	left: number,
 	right: number,
 	height: number,
+	bottom: number?,
+	limbs: { { left: number, right: number, bottom: number, top: number } }?,
 }
 
 -- Éjection calculée pour un coup reçu : vitesse (studs/s) dans le plan, ticks d'étourdissement et d'arrêt sur image
@@ -342,12 +348,14 @@ export type Block = {
 }
 
 -- Recul après une attaque annulée par une autre (issue #97), calculé par le serveur : pause (ticks), puis ticks sans contrôle
--- (0 : la pause seule) et vitesse de départ (studs/s, signée) ; `slot` : emplacement du coup annulé
+-- (0 : la pause seule) et vitesse de départ (studs/s, signée) ; `slot` : emplacement du coup annulé ; `undo` : il remplace le coup que
+-- cette attaque vient de porter, jugé avant l'arrivée du départ adverse (issue #135) ; regard à reprendre, celui de son attaque
 export type Rebound = {
 	hitlag: number,
 	ticks: number,
 	vx: number,
 	slot: string?,
+	undo: number?,
 }
 
 -- Réglages des prises (Shared.DefenseConfig.GRAB par défaut). Durées en ticks, vitesses en studs/s.
