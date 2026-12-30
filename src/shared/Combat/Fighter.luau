@@ -185,7 +185,7 @@ export type State = {
 	downIntangible: number,
 }
 
--- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte. `grabbable` faux : une
+-- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte (Hitboxes.hurtbox). `grabbable` faux : une
 -- saisie ne la prend pas (déjà tenue, ou elle tient quelqu'un) ; absent, elle peut être saisie.
 export type Target = {
 	id: any,
@@ -2196,6 +2196,12 @@ function Fighter.isIntangible(state: State, character: Character, tuning: Types.
 		return state.airDodgeTick >= from and state.airDodgeTick <= to
 	end
 	return false
+end
+
+-- Cette méthode permet de donner la boîte dans laquelle un combattant simulé ici peut être touché lorsqu'on le vise ou qu'on la
+-- dessine : celle de sa posture, tournée selon son regard.
+function Fighter.hurtbox(state: State, character: Character): Types.Hurtbox
+	return Hitboxes.hurtbox(character.hurtboxes, Downed.posture(state.downKind, state.prone), state.body.facing)
 end
 
 -- Cette méthode permet de savoir si le petit coup du maintien porte à ce tick lorsque le client suit sa simulation

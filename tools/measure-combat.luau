@@ -385,7 +385,7 @@ local grabMove = character.moves.Grab
 if grabMove then
 	local stats = TUNING.grab
 	local box = Defense.grabHitbox(grabMove.hitboxes[1], stats.rangeScale)
-	local reach = box.x + (box.halfWidth or box.radius or 0) + character.hurtbox.halfWidth
+	local reach = box.x + (box.halfWidth or box.radius or 0) + character.hurtboxes.Standing.front
 	print("")
 	print("Saisie : portée (pieds du teneur -> centre de la cible la plus loin attrapée) et maintien (cible inerte, ou qui matraque au plus vite) :")
 	print("")

@@ -17,6 +17,14 @@ export type Shape = {
 
 local Hitboxes = {}
 
+-- Postures qui changent la boîte touchée d'un combattant : debout (en l'air et en culbute aussi), couché sur le ventre, couché sur le
+-- dos. Une posture de plus s'ajoute ici et dans la table des personnages ; Shared.Combat.Downed dit laquelle est en cours
+Hitboxes.Postures = table.freeze({
+	Standing = "Standing",
+	Prone = "Prone",
+	Supine = "Supine",
+})
+
 -- Cette méthode permet de placer une zone dans le plan de combat lorsque la position des pieds et le regard de
 -- l'attaquant sont connus ; `margin` agrandit la zone de tous les côtés (tolérance du serveur).
 function Hitboxes.place(hitbox: Types.Hitbox, x: number, y: number, facing: number, margin: number?): Shape
@@ -31,12 +39,22 @@ function Hitboxes.place(hitbox: Types.Hitbox, x: number, y: number, facing: numb
 	}
 end
 
+-- Cette méthode permet de donner la boîte dans laquelle un combattant peut être touché lorsque sa posture et son regard (1 ou -1)
+-- sont connus : la seule règle, pour celui qui vise, le serveur, les objets et l'affichage. Décalée, elle s'inverse avec le regard.
+function Hitboxes.hurtbox(boxes: Types.PostureBoxes, posture: string?, facing: number?): Types.Hurtbox
+	local box = boxes[posture or Hitboxes.Postures.Standing] or boxes[Hitboxes.Postures.Standing]
+	if (facing or 1) < 0 then
+		return { left = -box.front, right = box.back, height = box.height }
+	end
+	return { left = -box.back, right = box.front, height = box.height }
+end
+
 -- Cette méthode permet de donner le rectangle dans lequel un combattant peut être touché lorsque la position de
--- ses pieds est connue.
+-- ses pieds et sa boîte sont connues.
 function Hitboxes.hurtRect(x: number, y: number, hurtbox: Types.Hurtbox): StageTypes.Rect
 	return {
-		left = x - hurtbox.halfWidth,
-		right = x + hurtbox.halfWidth,
+		left = x + hurtbox.left,
+		right = x + hurtbox.right,
 		bottom = y,
 		top = y + hurtbox.height,
 	}

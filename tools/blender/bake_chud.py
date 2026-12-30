@@ -31,7 +31,7 @@ KINDS = list(model.COLORS)
 PLAYER = "player"
 # Studio refuse un script de plus de 200 000 caractères
 LIMIT = 199000
-# Centre de la bulle du bouclier au-dessus des pieds : ShieldConfig.BUBBLE_CENTER × hauteur de la boîte du Chud
+# Centre de la bulle du bouclier au-dessus des pieds : ShieldConfig.BUBBLE_CENTER × hauteur du corps (bodyHeight)
 BUBBLE_CENTER = 2.6
 
 bpy.ops.wm.open_mainfile(filepath=os.path.join(ASSETS, "Chud.blend"))

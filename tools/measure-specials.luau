@@ -321,7 +321,7 @@ for _, percent in PERCENTS do
 		local held = if tick == 2 then input({ up = true, special = true }) else NEUTRAL
 		attacker = Fighter.step(attacker, held, character, STAGE, baseTuning)
 		local strikes =
-			Fighter.detectHits(attacker, character, { { id = "cible", x = 1.2, y = 0, hurtbox = character.hurtbox } })
+			Fighter.detectHits(attacker, character, { { id = "cible", x = 1.2, y = 0, hurtbox = Hitboxes.hurtbox(character.hurtboxes) } })
 		for _, strike in strikes do
 			hits += 1
 			at = tick - 1
@@ -465,7 +465,7 @@ if bomb then
 	local reach = 0
 	for step = 0, 200 do
 		local x = step * 0.05
-		local candidates = { { id = "poseur", rect = Hitboxes.hurtRect(x, 0, character.hurtbox) } }
+		local candidates = { { id = "poseur", rect = Hitboxes.hurtRect(x, 0, Hitboxes.hurtbox(character.hurtboxes)) } }
 		local bx, by = bomb.x, bomb.halfHeight
 		if #Explosion.targets(bomb.explosion, bx, by, candidates, "poseur") > 0 then
 			reach = x - bx

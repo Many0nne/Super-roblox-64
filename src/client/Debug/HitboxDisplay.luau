@@ -1,4 +1,5 @@
--- Affichage des zones de combat (Studio seulement) : la boîte dans laquelle chaque combattant peut être touché, et
+-- Affichage des zones de combat (Studio seulement) : la boîte dans laquelle chaque combattant peut être touché (celle de sa
+-- posture, issue #109), et
 -- les zones actives du coup du joueur local (saisie comprise, à la portée en vigueur), dessinées devant le plan de
 -- combat. La boîte est bleue pendant l'invulnérabilité, et pour le joueur local pendant l'intangibilité d'une esquive ou
 -- d'une riposte ; jaune pendant la fenêtre de son contre. La touche H l'allume ou l'éteint ;
@@ -19,6 +20,7 @@ local GameConfig = require(Shared.GameConfig)
 local Hitboxes = require(Shared.Combat.Hitboxes)
 local MovementConfig = require(Shared.MovementConfig)
 
+local CombatController = require(script.Parent.Parent.CombatController)
 local MovementController = require(script.Parent.Parent.MovementController)
 
 local HitboxDisplay = {}
@@ -111,7 +113,9 @@ function HitboxDisplay.start()
 				local root = model:FindFirstChild("HumanoidRootPart")
 				local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 				if root and root:IsA("BasePart") and typeof(rootHeight) == "number" then
-					local hurtbox = CharacterRegistry.of(model).hurtbox
+					local hurtbox = if model == localModel and localState
+						then Fighter.hurtbox(localState, CharacterRegistry.of(model))
+						else CombatController.seenHurtbox(model)
 					local shielded = model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) ~= nil
 						or (
 							model == localModel
@@ -122,9 +126,9 @@ function HitboxDisplay.start()
 						and localState ~= nil
 						and Fighter.isCountering(localState, CharacterRegistry.of(model))
 					drawBox(
-						root.Position.X,
+						root.Position.X + (hurtbox.left + hurtbox.right) / 2,
 						root.Position.Y - rootHeight + hurtbox.height / 2,
-						hurtbox.halfWidth,
+						(hurtbox.right - hurtbox.left) / 2,
 						hurtbox.height / 2,
 						if shielded then SHIELDED_COLOR elseif countering then COUNTER_COLOR else HURT_COLOR
 					)

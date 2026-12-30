@@ -5,6 +5,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local Knockback = loader:require("src/shared/Combat/Knockback")
@@ -91,7 +92,7 @@ return function(T, Loader)
 
 	-- Cette méthode permet de décrire une cible aux pieds posés en (x, y) lorsqu'un test cherche si un coup touche.
 	local function target(id: string, x: number, y: number)
-		return { id = id, x = x, y = y, hurtbox = NOVICE.hurtbox }
+		return { id = id, x = x, y = y, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
 	end
 
 	T.describe("Fighter : déplacement", function()
@@ -510,8 +511,8 @@ return function(T, Loader)
 			for _ = 1, 120 do
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 				if not state.body.grounded then
-					-- Au-dessus de 5,5 studs, les pieds passent la tête de la cible
-					if state.body.y <= 5.5 then
+					-- Plus haut, les pieds passent la tête de la cible
+					if state.body.y <= NOVICE.hurtboxes.Standing.height + 0.3 then
 						table.insert(heights, state.body.y)
 					end
 				elseif #heights > 0 then

@@ -4,7 +4,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 
-	local HURTBOX = { halfWidth = 0.9, height = 5.2 }
+	local HURTBOX = { left = -0.9, right = 0.9, height = 5.2 }
 
 	T.describe("Hitboxes", function()
 		T.it("place une zone devant l'attaquant selon son regard", function()

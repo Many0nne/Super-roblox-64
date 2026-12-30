@@ -20,26 +20,24 @@ return function(T, Loader)
 			T.expectEqual(Knockback.percentAfter(CombatConfig.MAX_PERCENT - 3, HIT), CombatConfig.MAX_PERCENT)
 		end)
 
-		T.it("oriente l'éjection selon le regard de l'attaquant et l'angle du coup", function()
+		T.it("oriente l'éjection selon le côté de la cible et l'angle du coup", function()
 			local right = Knockback.launch(HIT, 100, REFERENCE, 1, 1, TUNING)
 			T.expectNear(right.vy / right.vx, math.tan(math.rad(30)), 1e-9)
 			T.expect(right.vx > 0 and right.vy > 0)
-			local left = Knockback.launch(HIT, 100, REFERENCE, -1, 1, TUNING)
+			local left = Knockback.launch(HIT, 100, REFERENCE, 1, -1, TUNING)
 			T.expectNear(left.vx, -right.vx, 1e-9)
 			T.expectNear(left.vy, right.vy, 1e-9)
-			-- Coup arrière : la cible part dans le dos de l'attaquant ; angle négatif : vers le bas
+			-- Projection arrière : la cible part dans le dos du lanceur ; angle négatif : vers le bas
 			local behind = { damage = 10, push = { angle = 30, growth = 100, base = 40, back = true } }
 			T.expectNear(Knockback.launch(behind, 100, REFERENCE, 1, 1, TUNING).vx, -right.vx, 1e-9)
 			local down = { damage = 10, push = { angle = -70, growth = 100, base = 40 } }
 			T.expect(Knockback.launch(down, 0, REFERENCE, 1, 1, TUNING).vy < 0, "vers le bas")
 		end)
 
-		T.it("éjecte du côté de la cible pour un coup qui frappe tout autour", function()
-			local around = table.clone(HIT)
-			around.away = true
-			T.expect(Knockback.launch(around, 0, REFERENCE, 1, -1, TUNING).vx < 0, "cible à gauche")
-			T.expect(Knockback.launch(around, 0, REFERENCE, 1, 1, TUNING).vx > 0, "cible à droite")
-			T.expect(Knockback.launch(around, 0, REFERENCE, -1, 1, TUNING).vx > 0, "regard ignoré")
+		T.it("éjecte du côté des pieds de la cible, pas selon le regard", function()
+			T.expect(Knockback.launch(HIT, 0, REFERENCE, 1, -1, TUNING).vx < 0, "cible à gauche")
+			T.expect(Knockback.launch(HIT, 0, REFERENCE, 1, 1, TUNING).vx > 0, "cible à droite")
+			T.expect(Knockback.launch(HIT, 0, REFERENCE, -1, 1, TUNING).vx > 0, "regard ignoré")
 		end)
 
 		T.it("applique le réglage global d'arrêt sur image", function()

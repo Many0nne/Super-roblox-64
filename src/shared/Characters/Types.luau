@@ -129,8 +129,8 @@ export type Character = {
 	animationSet: string,
 	-- Personnage dessiné : ses dessins (clé du registre `Shared.Drawings`) remplacent le rig à l'écran, une fois chargés
 	drawings: string?,
-	-- Boîte dans laquelle le personnage peut être touché
-	hurtbox: CombatTypes.Hurtbox,
+	-- Boîtes dans lesquelles le personnage peut être touché, une par posture (Shared.Combat.Hitboxes.Postures)
+	hurtboxes: CombatTypes.PostureBoxes,
 	-- Kit de coups : un coup par emplacement du moveset (Shared.Combat.Moves.Slots), au moins ceux de Moves.REQUIRED
 	moves: CombatTypes.MoveSet,
 	-- Poses provisoires des états de combat sans coup (clé : état de Shared.Combat.Fighter.States)
