@@ -30,6 +30,7 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Shared.Combat.Hitboxes` | Pur : zone placée dans le plan, boîte d'un combattant, recouvrement |
 | `Shared.Combat.Clash` | Pur : deux attaques qui se croisent (zones, attaque annulée, recul ; section « Attaques qui se croisent ») |
 | `Shared.Combat.Staleness` | Pur : usure des coups répétés (facteur, file, arrondi ; section « Usure des coups ») |
+| `Shared.Combat.Nudge`, `Shared.Combat.StrikePause` | Pur : coup sec de direction qui décale une cible pendant la pause ; pause de l'attaquant corrigée par le serveur (section « Pause à l'impact ») |
 | `Shared.Combat.Knockback` | Pur : pourcentage, vitesse et direction d'éjection, étourdissement, arrêt sur image, stats du vol |
 | `Shared.Combat.Fighter` | Pur : machine à états du combattant, au-dessus de `Shared.Movement` ; coups portés et reçus |
 | `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client (coup, charge d'un smash, coup porté, bouclier, saisie, petit coup du maintien, esquive aérienne, intangibilité) |
@@ -122,7 +123,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `startup`, `active`, `recovery` | Préparation (rien ne touche), fenêtre active, récupération |
 | `chargeable`, `chargePose` | Smashes seulement : une phase de charge précède la préparation (section « Smashes et charge ») ; `chargePose` est sa pose quand le coup n'a pas d'`animation` |
 | `landingLag`, `landingWindow` | Coups aériens : ticks sans contrôle si l'atterrissage interrompt le coup, et ticks du coup (`from`, `to`) pendant lesquels ils sont dus (« Atterrir pendant une attaque aérienne ») |
-| `hit` | Ce que le coup inflige : `damage`, `angle`, `baseKnockback`, `knockbackGrowth`, `hitlag`, `stun`, `away`. Absent pour la roulade et la saisie |
+| `hit` | Ce que le coup inflige : `damage`, `angle`, `baseKnockback`, `knockbackGrowth`, `stun`, `away`. Absent pour la roulade et la saisie |
 | `hitboxes` | Zones, dans l'ordre de priorité : `shape` (`circle` + `radius`, ou `box` + `halfWidth`, `halfHeight`), `x`, `y`. Saisie : la zone qui attrape ; vide pour la roulade et les projections |
 | `animation` | Poses clés calées sur les ticks du coup (section « Animations des coups ») |
 | `pose` | À défaut d'animation, une seule pose provisoire : rotation de chaque articulation en degrés |
@@ -142,7 +143,8 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 - `baseKnockback` : part fixe de la vitesse d'éjection (studs/s), à laquelle s'ajoute le terme en dégâts ;
   `knockbackGrowth` : vitesse ajoutée par tranche de 100 %, majorée selon les dégâts du coup (formule dans
   « Dégâts et éjection »).
-- `hitlag` : arrêt sur image à l'impact ; `stun` : ticks d'étourdissement ajoutés à ceux que donne la force.
+- `stun` : ticks d'étourdissement ajoutés à ceux que donne la force.
+- Aucun coup ne dit sa pause à l'impact : elle suit les dégâts infligés (« Pause à l'impact »).
 - `away` : la cible part du côté où elle se trouve, pas selon le regard de l'attaquant (coup qui frappe tout autour).
 - Une zone peut porter `from` et `to` (ticks du coup pendant lesquels elle touche, par défaut toute la fenêtre active ;
   comptés sans la charge, qui les décale) et son propre `hit` (zone plus forte ou plus faible). La première zone de la
@@ -163,22 +165,22 @@ Les 13 coups :
 `SmashForward` (Frappe lourde), `SmashUp` (Coup de bélier), `SmashDown` (Grand balayage), `AirNeutral` (Toupie),
 `AirForward` (Fauchée), `AirBack` (Ruade), `AirUp` (Percée), `AirDown` (Talon plongeant).
 
-| Coup | Entrée | Rôle | Prép. / active / récup. | Dégâts | Angle | Éjection (base + croissance) | Arrêt sur image |
+| Coup | Entrée | Rôle | Prép. / active / récup. | Dégâts | Angle | Éjection (base + croissance) | Pause, coup frais |
 |---|---|---|---|---|---|---|---|
-| Direct | au sol, sans direction | Le plus rapide : interrompt, ouvre un enchaînement, soulève à peine | 3 / 3 / 9 | 3 | 68° | 15,8 + 5,9 | 3 |
-| Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Lent et fort, grande portée : le tilt qui sort du stage | 14 / 4 / 22 | 13 | 38° | 24,7 + 41,7 | 8 |
-| Montant | au sol + haut | Anti-aérien, couvre le dessus de la tête, envoie à la verticale | 6 / 5 / 15 | 10 | 86° | 31,3 + 55,6 | 5 |
-| Balayage | au sol + bas | Touche au ras du sol, loin devant, soulève la cible pour la suite | 5 / 4 / 14 | 10 | 76° | 25,8 + 16,7 | 4 |
-| Ruée | en pleine course | Épaule en avant, fonce pendant toute la frappe (6,9 studs, 8,7 avec l'arrêt) ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, 60°, 20,7 + 26,1) | 6 / 6 / 22 | 12 | 55° | 24,2 + 34,7 | 6 |
-| Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 17 | 38° | 24,7 + 51,1 | 10 |
-| Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 18 | 88° | 32 + 73,4 | 8 |
-| Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | 28°, du côté de la cible | 22,5 + 44,3 | 8 |
-| Toupie | en l'air, sans direction | Touche tout autour, longtemps, faible : le coup aérien sûr | 3 / 12 / 12 | 9 | 48°, du côté de la cible | 14,4 + 18,7 | 3 |
-| Fauchée | en l'air + avant | Jambe devant, bonne portée : le coup aérien d'approche | 7 / 4 / 16 | 12 | 40° | 17,9 + 32,8 | 5 |
-| Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 14 | 142° (derrière) | 18,1 + 39,6 | 6 |
-| Percée | en l'air + haut | Poursuit une cible soulevée, l'achève près du plafond | 5 / 5 / 14 | 11 | 84° | 21,8 + 46 | 4 |
-| Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | 282° (vers le bas) | 12,5 + 39,3 | 7 |
-| Attaque de remontée | depuis le rebord, attaque | Balayage rasant après la remontée : repousse vers le bord sans sortir | 4 / 4 / 22 | 9 | 35° | 24 + 22 | 5 |
+| Direct | au sol, sans direction | Le plus rapide : interrompt, ouvre un enchaînement, soulève à peine | 3 / 3 / 9 | 3 | 68° | 15,8 + 5,9 | 6 |
+| Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Lent et fort, grande portée : le tilt qui sort du stage | 14 / 4 / 22 | 13 | 38° | 24,7 + 41,7 | 9 |
+| Montant | au sol + haut | Anti-aérien, couvre le dessus de la tête, envoie à la verticale | 6 / 5 / 15 | 10 | 86° | 31,3 + 55,6 | 8 |
+| Balayage | au sol + bas | Touche au ras du sol, loin devant, soulève la cible pour la suite | 5 / 4 / 14 | 10 | 76° | 25,8 + 16,7 | 8 |
+| Ruée | en pleine course | Épaule en avant, fonce pendant toute la frappe (6,9 studs, 8,7 avec l'arrêt) ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, 60°, 20,7 + 26,1) | 6 / 6 / 22 | 12 | 55° | 24,2 + 34,7 | 9 (fin : 8) |
+| Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 17 | 38° | 24,7 + 51,1 | 10 (chargée : 12) |
+| Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 18 | 88° | 32 + 73,4 | 11 (chargé : 13) |
+| Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | 28°, du côté de la cible | 22,5 + 44,3 | 10 (chargé : 12) |
+| Toupie | en l'air, sans direction | Touche tout autour, longtemps, faible : le coup aérien sûr | 3 / 12 / 12 | 9 | 48°, du côté de la cible | 14,4 + 18,7 | 8 |
+| Fauchée | en l'air + avant | Jambe devant, bonne portée : le coup aérien d'approche | 7 / 4 / 16 | 12 | 40° | 17,9 + 32,8 | 9 |
+| Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 14 | 142° (derrière) | 18,1 + 39,6 | 9 |
+| Percée | en l'air + haut | Poursuit une cible soulevée, l'achève près du plafond | 5 / 5 / 14 | 11 | 84° | 21,8 + 46 | 8 |
+| Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | 282° (vers le bas) | 12,5 + 39,3 | 10 |
+| Attaque de remontée | depuis le rebord, attaque | Balayage rasant après la remontée : repousse vers le bord sans sortir | 4 / 4 / 22 | 9 | 35° | 24 + 22 | 8 |
 
 Récupération à l'atterrissage des coups aériens : Toupie 14, Ruade 15, Fauchée 30, Talon plongeant 35, Percée 40 ticks, seulement
 posé pendant que le coup touche, et évitée par le bouclier (« Atterrir pendant une attaque aérienne »).
@@ -189,7 +191,7 @@ Prises et roulade (issue #30), valeurs retenues le 2026-12-07 :
 |---|---|---|---|---|
 | `DodgeRoll` | Roulade | bouclier levé + impulsion de côté | 4 / 14 / 12 | 9 studs dans la direction, intangible les 14 ticks actifs, finit tourné vers son point de départ |
 | `Grab` | Saisie | `M` (ou `;` en QWERTY), `R2`/`L2`, ou bouclier + attaque | 6 / 2 / 28 | Boîte de 1,7 ± 1 stud devant les pieds, 2,8 ± 1,8 en hauteur : attrape une cible dont le centre est à 3,6 studs au plus ; ratée, 36 ticks (0,6 s) punissables |
-| (dans `Grab`) | Petit coup | attaque pendant le maintien | 4 / 1 / 10 | 1,5 point de dégâts, sans éjection, arrêt sur image de 3 ticks |
+| (dans `Grab`) | Petit coup | attaque pendant le maintien | 4 / 1 / 10 | 1,5 point de dégâts, sans éjection ; le teneur se fige 5 ticks (3 avant l'issue #105) |
 | `ThrowForward` | Projection avant | direction du regard pendant le maintien | 10 / 1 / 18 | 9 dégâts, 42°, 30 + 30 : place la cible, sort à 178 % |
 | `ThrowBack` | Projection arrière | direction opposée pendant le maintien | 12 / 1 / 20 | 11 dégâts, 140° (derrière), 26 + 38 : la projection qui sort, à 134 % |
 
@@ -212,7 +214,7 @@ Balayage 7,2 → 12, Toupie 6 → 10,8, Fauchée 10,8 → 14,4, Ruade 13,2 → 1
 ## Kit du Chud (`Characters.Chud`)
 
 Issue #75. Deuxième personnage. Il se déplace comme le Novice (même table de stats) et son kit part de ses valeurs, sur
-lesquelles les dessins de ses accessoires sont calés (`docs/characters.md`) : **ni durées ni dégâts n'ont changé**. Sa boîte
+lesquelles les dessins de ses accessoires sont calés (`docs/characters.md`) : **ni durées ni dégâts n'ont changé**, et ses pauses à l'impact, qui suivent les dégâts, sont donc les mêmes. Sa boîte
 (0,9 × 5,2 studs) est celle du Novice : le dessin au repos fait 5,22 studs de haut, et 2,4 de large nez compris.
 
 | Emplacement | Nom | Même coup que |
@@ -775,7 +777,8 @@ vitesse = (base + 0,75 × dégâts + croissance × pourcentage × (1 + 0,008 × 
   « Comparer des réglages en jeu »). Les valeurs `base + croissance` du kit s'entendent avant ce facteur.
 - Direction : l'angle du coup, miroir selon le regard de l'attaquant (ou le côté de la cible pour `away`).
 - **Étourdissement** : `8 + 0,42 × vitesse` ticks, plus `stun` du coup. Coup d'élan : 22 ticks à 0 %, 45 à 150 %.
-- **Arrêt sur image** : `hitlag` du coup × réglage global, pour l'attaquant comme pour la cible.
+- **Arrêt sur image** : 5 + dégâts infligés / 3 ticks, × réglage global (1), pour l'attaquant comme pour la cible (« Pause à
+  l'impact »).
 
 Vol pendant l'étourdissement (`Knockback.tumbleStats`) : c'est la simulation du déplacement, rejouée avec des stats
 d'éjection. Les collisions avec le stage sont donc celles du déplacement (murs, dessous des blocs pleins,
@@ -847,7 +850,7 @@ rien, comme dans la référence ; la sonde `CombatProbe` écrit le facteur de ch
 |---|---|
 | Identité d'un coup | Son emplacement du kit : zone forte ou faible, sur le dos ou sur le ventre, même coup |
 | Entre dans la file | Des dégâts infligés à un autre. Pas un coup dans le vide, bloqué, contré, croisé, ou sur une cible intangible |
-| Ce que l'usure change | Dégâts, éjection (terme en dégâts et pourcentage), étourdissement, usure et recul du bouclier, attaques qui se croisent, dégâts rendus par un contre. Pas l'arrêt sur image, fixe par coup |
+| Ce que l'usure change | Dégâts, éjection (terme en dégâts et pourcentage), étourdissement, usure et recul du bouclier, attaques qui se croisent, dégâts rendus par un contre, pause à l'impact |
 | Projection | Dégâts usés, **éjection d'une projection fraîche** |
 | Petit coup du maintien | Hors règle : ni usé, ni dans la file |
 | Fusée, bombe | L'explosion compte pour le spécial qui l'a lancée. La bombe blesse son poseur au facteur en cours, sans entrer dans la file |
@@ -859,7 +862,6 @@ rien, comme dans la référence ; la sonde `CombatProbe` écrit le facteur de ch
 
 - Elle arrondit aussi au-dessus la moitié d'une cible au sol (11 → 6) ; ici 5,5, le choix de l'issue #103. L'ordre est le même
   (`ftParamGetCapturedDamage` reçoit des dégâts déjà usés).
-- Son arrêt sur image suit les dégâts ; le nôtre est fixé par coup, l'usure ne le raccourcit pas.
 - Chaque zone y lit la file à sa propre apparition ; ici une fois par exécution. La différence demande qu'un objet touche entre
   deux zones du même coup.
 - Charge, contre et changement de personnage n'y existent pas : règles à nous.
@@ -918,6 +920,140 @@ Balayage (11 et 9) ; bouclier (réserve −12 frais, −9,6 usé, et un coup blo
 deux projections (9 puis 7, même étourdissement) ; mannequin qui contre (8 usés, 10,4 rendus) ; coups et fusées du mannequin ;
 file gardée après une vie perdue, vidée au changement de personnage et à la partie suivante. **Non vérifié en jeu :** riposte
 répétée d'un joueur, bombe, deux joueurs réels (couverts par `StalenessServer.spec`).
+
+## Pause à l'impact
+
+Issue #105. À l'impact, l'attaquant et la cible se figent ensemble, d'autant plus longtemps que le coup fait mal, et la cible peut se
+décaler. Règle de Super Smash Bros. (Nintendo 64, version américaine), relevée dans la décompilation publique
+(`VetriTheRetri/ssb-decomp-re` : `ftParamGetHitLag`, `ftMainProcParams`, `ftCommonDamageCommonProcLagUpdate`), aucun code repris.
+Valeurs : `CombatConfig.PAUSE`.
+
+**Retenu le 2026-12-30, ressenti non confirmé par l'utilisateur.** Trois préréglages étaient prêts à comparer ; il a laissé la
+décision à l'orchestrateur, qui a pris la règle complète pour la fidélité au moteur de la référence.
+
+| Variante | Durée | Décalage | Sort |
+|---|---|---|---|
+| A | propre à chaque coup, 3 à 10 ticks (retenue le 2026-12-06 sans comparaison en jeu) | non | écartée : ce n'est pas la règle de la référence, et un Direct ou une Toupie (3 ticks) marquaient à peine l'impact |
+| B | celle de la référence | non | écartée : la règle sans sa seconde moitié |
+| C | celle de la référence | oui | **retenue** |
+
+- **Durée** : 5 + dégâts / 3 ticks, partie entière.
+- **Dégâts vraiment infligés** : charge et usure comprises, moitié à terre comprise. Attaquant et cible ont la même pause ; coup bloqué ou
+  contré : pareil ; explosion : la cible seule. **Une projection n'en a aucune** : dans la référence, elle passe par un chemin
+  qui n'en pose pas (`ftcommonthrown2.c`).
+- **Décalage** (`Movement.displace`) : une direction donnée d'un coup sec déplace aussitôt la cible de 2,19 studs par axe. Jamais un
+  bouclier, un attaquant ni une cible tenue. Éjection et étourdissement ne changent pas ; murs, sols, dessous et plateformes l'arrêtent.
+  Ces 2,19 studs dépendent de l'échelle de conversion (168 unités, 399 pour 5,2 studs) : à corriger avec toutes les autres distances
+  dans l'issue #113, pas seuls.
+- **Petit coup du maintien** : la référence n'en a pas, donc pas de règle. Il garde une pause à lui (`pummel.hitlag`, 5 ticks), pour le
+  teneur seul.
+- **Coup sec** (`Nudge`) : au clavier et à la croix, un appui frais, avec l'autre direction si elle est tenue ; pas `Espace`, ni avec la
+  touche de marche. Au stick gauche, un axe sorti de la zone morte depuis moins de 4 ticks et une inclinaison d'au moins 53 / 80. Il
+  faut revenir au centre pour recommencer. Un geste commencé avant l'impact ne compte pas.
+- **Rien ne part ensuite tout seul** : la direction pressée ne donne ni saut, ni chute rapide, ni descente (test, du clavier à la simulation).
+
+| Coup (Novice ; mêmes valeurs pour le Chud) | Avant | Frais | Au plus usé | Usé, cible à terre |
+|---|---|---|---|---|
+| Direct | 3 | 6 | 6 | 5 |
+| Coup d'élan | 8 | 9 | 8 | 6 |
+| Montant | 5 | 8 | 7 | 6 |
+| Balayage | 4 | 8 | 7 | 6 |
+| Ruée (fin) | 6 (4) | 9 (8) | 8 (7) | 6 (6) |
+| Frappe lourde (charge pleine) | 10 (10) | 10 (12) | 9 (11) | 7 (8) |
+| Coup de bélier (charge pleine) | 8 (8) | 11 (13) | 9 (11) | 7 (8) |
+| Grand balayage (charge pleine) | 8 (8) | 10 (12) | 9 (10) | 7 (7) |
+| Toupie | 3 | 8 | 7 | 6 |
+| Fauchée, Ruade | 5, 6 | 9, 9 | 8, 8 | 6, 6 |
+| Percée, Talon plongeant | 4, 7 | 8, 10 | 8, 9 | 6, 7 |
+| Fusée, Bombe | 6, 8 | 8, 9 | 7, 8 | 6, 6 |
+| Gravity coil | 4 | 7 | 6 | 5 |
+| Petit coup du maintien | 3 | 5 | 5 | 5 |
+| Projection avant, arrière | 4, 5 | 0, 0 | 0, 0 | 0, 0 |
+| Attaque de remontée, de relevé | 5, 5 | 8, 7 | 7, 6 | 6, 5 |
+
+Temps vécu, en ticks, avant → après (`lune run tools/measure-pause.luau`, moins de 10 s ; mêmes valeurs pour le Chud). Attaquant : de l'appui à la fin
+du coup ; cible : de l'impact au contrôle rendu. L'avance de l'un sur l'autre ne change pas : la pause est la même pour les deux.
+
+| Coup | Attaquant | Cible à 0 % | Cible à 100 % | Avance de l'attaquant, 0 % / 100 % |
+|---|---|---|---|---|
+| Direct | 18 → 21 | 17 → 20 | 19 → 22 | 3 / 5 |
+| Balayage | 27 → 31 | 24 → 28 | 30 → 34 | 3 / 9 |
+| Toupie | 30 → 35 | 19 → 24 | 25 → 30 | −7 / −1 |
+| Frappe lourde | 58 → 58 | 34 → 34 | 53 → 53 | −8 / 11 |
+
+**Sorties des limites** : inchangées sans se décaler. Se décaler les bouge ; vers l'attaquant, on survit plus
+longtemps (cible inerte au centre, un puis deux coups secs) :
+
+| Décalage | Coup d'élan (117 %) | Frappe lourde (81 %) |
+|---|---|---|
+| Vers l'attaquant | 122 %, 128 % | 85 %, 90 % |
+| Vers l'attaquant et le haut | 120 %, 121 % | 83 %, 84 % |
+| Vers le haut | 114 %, 110 % | 79 %, 76 % |
+| À l'opposé et vers le haut | 109 %, 98 % | 74 %, 66 % |
+| À l'opposé | 111 %, 105 % | 77 %, 72 % |
+| Vers le bas | 117 %, 117 % | 81 %, 81 % |
+
+**Décalages possibles au clavier** (le moins et le plus, selon l'instant du premier appui ; 2,2 studs chacun) :
+
+| Pause | Un appui tous les 6 ticks | 8 ticks | 10 ticks |
+|---|---|---|---|
+| 6 ticks (Direct) | 0 à 1 | 0 à 1 | 0 à 1 |
+| 8 ticks (Balayage) | 1 à 2 | 0 à 1 | 0 à 1 |
+| 9 ticks (Coup d'élan) | 1 à 2 | 1 | 0 à 1 |
+| 10 ticks (Frappe lourde) | 1 à 2 | 1 à 2 | 0 à 1 |
+| 13 ticks (Coup de bélier, charge pleine) | 2 | 1 à 2 | 1 à 2 |
+
+**L'attaquant se fige avant la réponse du serveur**, d'après un coup frais sur une cible debout : trop longtemps si le coup est usé, si
+le serveur a réduit sa charge ou si la cible est à terre. Le serveur répond donc à chaque coup par la vraie durée (`pause`),
+et `StrikePause` raccourcit la pause en cours. Il ne la rallonge jamais.
+
+- **Chaque coup a un numéro**, donné par le client avec `hit` et renvoyé tel quel : une réponse en retard ne vaut pas pour le coup
+  suivant. Le serveur ne s'en sert pour rien d'autre.
+- **La pause d'un croisement va à son terme**, qu'elle commence avant ou après le coup.
+
+Écart restant (ticks) selon l'aller-retour :
+
+| Coup | Prévue → vraie | Sans correction | Jusqu'à 50 ms | 125 ms | 200 ms | 400 ms |
+|---|---|---|---|---|---|---|
+| Direct | 6 → 6 | 0 | 0 | 0 | 0 | 0 |
+| Coup d'élan usé | 9 → 8 | 1 | 0 | 0 | 1 | 1 |
+| Coup d'élan, cible à terre | 9 → 7 | 2 | 0 | 1 | 2 | 2 |
+| Coup de bélier usé, charge pleine | 13 → 11 | 2 | 0 | 0 | 1 | 2 |
+| Le même, cible à terre | 13 → 8 | 5 | 0 | 0 | 4 | 5 |
+
+Au-delà, il repart en retard, jamais en avance : aucun de ses coups suivants n'est refusé pour cela.
+
+**Gravity coil** qui touche : même hauteur (21,17 studs), sommet au tick 66 (63 avant, 59 sans toucher).
+
+**Écarts avec la référence :**
+
+- Une pause de N y fige N − 1 images, son compteur repart à la dernière ; ici N ticks. Même décompte que le recul des attaques croisées.
+- Elle arrondit au-dessus la moitié encaissée à terre ; ici non, comme les dégâts (« Usure des coups »).
+- S'y décaler vers le bas contre le sol met à terre tout de suite. Ici, on s'arrête sur le sol et l'éjection part : sinon le décalage
+  l'annulerait. (Lu dans le code de la référence, non vérifié dans le jeu.)
+- Une cible y est ramenée sur le sol si un coup faible l'y laisse. Ici tout coup reçu décolle : vers le haut marche toujours.
+- Diagonale : les deux axes comptent en entier (3,1 studs au clavier). Un vrai stick de Nintendo 64 n'atteint pas le bout des deux axes.
+- Elle secoue le corps de la cible pendant la pause : non repris.
+
+**Ce qu'un client modifié peut faire :** se décaler plus loin ou plus souvent, puisque son déplacement n'est pas contrôlé (issue #7) ; il
+n'y gagne ni intangibilité, ni refus d'éjection. Un attaquant modifié qui saute sa pause repart plus tôt, comme avant : de 5 à 13 ticks
+(3 à 10 avant).
+
+**Vérifié en jeu** (Studio, 2026-12-30, touches simulées), pauses annoncées pour les deux combattants :
+
+| Coup | Novice | Chud |
+|---|---|---|
+| Direct, Balayage, Frappe lourde à charge pleine | 6, 8, 12 | 6, 8, 12 |
+| Direct bloqué ; projection avant | 6 ; 0 | non relevé |
+| Fusée ; Direct contré, puis riposte | 8, cible seule ; 6, puis 7 | non relevé |
+
+- Le mannequin et le joueur, Novice puis Chud, se décalent de 2,19 studs par appui (`Q`, `D`, `Z`), deux fois s'ils ont le temps ; `Z`
+  n'y fait pas sauter. Le dessin du Chud suit sa boîte.
+- **À deux joueurs**, sans latence puis avec 80 à 120 ms d'aller-retour et du bruit : Balayages usés à 7 ticks pour l'attaquant comme pour
+  la cible (prévu 8), bouclier 9, projection 0. Deux Directs enchaînés touchent tous les deux, que la cible se décale vers l'attaquant
+  ou à l'opposé. Chez l'attaquant, le corps décalé glisse sans élan et garde sa pose jusqu'à l'éjection.
+- **Non vérifié en jeu :** la manette, deux joueurs sur une machine qui ne soit pas saturée, 400 ms de latence, et un décalage qui
+  s'affiche à la même image que l'éjection (couvert par `PoseController.spec`).
 
 ## Bouclier
 
@@ -1388,7 +1524,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `charge` | ticks de charge d'un smash, au tick où elle cesse (0 s'il sort aussitôt) |
 | client → serveur | `end` | coup interrompu avant son terme (atterrissage, coup reçu) : ticks de récupération dus (0 : aucun), tick du coup à ce moment |
 | client → serveur | `recovered` | rien : le bord a écourté la récupération d'une attaque aérienne, il est déjà libre |
-| client → serveur | `hit` | modèle de la cible, index de la zone |
+| client → serveur | `hit` | modèle de la cible, index de la zone, numéro du coup (renvoyé avec `pause`, issue #105) |
 | client → serveur | `shield` | `up`, `down` ou `break` (réserve vidée en le tenant) |
 | client → serveur | `grab` | modèle de la cible attrapée, index de la zone |
 | client → serveur | `pummel` | rien : petit coup du maintien, au tick où il porte |
@@ -1397,6 +1533,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | serveur → client | `counter` | à celui dont le contre a encaissé un coup : emplacement, regard, dégâts à rendre, ticks d'arrêt sur image (issue #75) |
 | serveur → client | `rebound` | à celui dont l'attaque est annulée : modèle de l'adversaire (rien pour une fusée), pause, ticks de recul (0 : pause seule, ignorée si le coup annulé est déjà fini), vitesse, coup annulé (issue #97) |
 | serveur → client | `objectCancelled` | au lanceur dont la fusée est annulée : emplacement, âge en ticks (issue #97) |
+| serveur → client | `pause` | à l'attaquant, pour chaque coup porté : numéro du coup, ticks d'arrêt sur image (issue #105) |
 | serveur → client | `launch` | vitesse x et y, ticks d'étourdissement, ticks d'arrêt sur image |
 | serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |
 | serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
@@ -1685,10 +1822,11 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
 | `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien ; toutes les 1,5 s vers le joueur le plus proche, `attack` (un Coup d'élan) ou `projectile` (son spécial neutre, issue #75) ; `counter` (il joue le Chud et contre sans arrêt, blanc pendant sa fenêtre) ; en réponse à chaque coup au sol du joueur, au moment qu'il faut pour que les deux se croisent (issue #97), `mirror` (le même coup, sans charge ; Coup d'élan contre une Ruée) ou `jab` (un Direct) |
+| `B` | Fait défiler où le mannequin se décale pendant la pause d'un coup reçu (attribut `DebugNudge`, issue #105) : nulle part, `up`, `toward` (vers l'attaquant), `away` |
 | `N` | Fait défiler comment le mannequin quitte le sol une fois mis à terre (attribut `DebugRecovery`, issue #103) : rien (relevé seul après 180 ticks), `stand`, `forward`, `back`, `attack`, `tech`, `techforward`, `techback` |
 | `C` | Jouer le personnage suivant (Chud, Novice), sans les règles des boutons (« Choix du personnage ») : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
-| Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield`, `DebugBehavior`, `DebugRecovery` |
+| Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield`, `DebugBehavior`, `DebugRecovery`, `DebugNudge` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console ; pour chaque coup appliqué, son usure (`usure × 0.75 (13.0 -> 10.0 points)`) |
 | Attribut `TargetProbe` de `Workspace` (issue #45) | Vrai : à chaque tick où un coup du joueur local a une zone active, le client écrit sa position, les zones placées et chaque autre combattant, là où il le voit, gardé comme cible ou écarté avec la raison (invulnérable à la réapparition, esquive ou rebord intangible, partie pas en cours), et le nombre de coups portés. Écrit côté Server, l'attribut se réplique aux clients |
 
@@ -1785,7 +1923,7 @@ Choix retenus, à garder en tête :
 | Réglage | Retenu | Variantes comparées | Décision |
 |---|---|---|---|
 | Force d'éjection | × 0,8 | × 1, × 0,65 (au départ × 1, × 0,8, × 1,25) | 2026-12-06 |
-| Arrêt sur image | × 1 (3 à 8 ticks selon le coup) | aucun, × 2 | 2026-12-06 |
+| Pause à l'impact | 5 + dégâts infligés / 3 ticks, et la cible se décale (« Pause à l'impact ») ; ressenti non confirmé | durées propres à chaque coup (× 1 du 2026-12-06, aucun, × 2) ; même règle sans décalage | 2026-12-30 |
 | Bouclier | « équilibré » (`Shared.ShieldConfig`) | « généreux », « fragile » (tableau ci-dessous) | 2026-12-06 |
 | Terme en dégâts | charge pleine = ~20 points de sortie plus tôt, sorties sans charge inchangées | aucune : objectif chiffré donné par l'utilisateur | 2026-12-07 |
 | Prises | portée, matraquage et projections de A ; maintien de B (1,5 s à 0 %, 4,5 s à 100 %) | B forte, C faible (tableau ci-dessus) | 2026-12-07 |
@@ -1796,7 +1934,7 @@ Terme en dégâts (issue #36) : pas de préréglages A/B/C. Les sorties sans cha
 change que ce que gagne une charge, et l'utilisateur a fixé ce gain (~20 points) ; un préréglage de ce poids
 demanderait en plus un kit re-réglé par lettre.
 
-Force d'éjection et arrêt sur image : l'utilisateur a joué une partie de 13 minutes au réglage × 1, mais **n'a pas pu
+Force d'éjection : l'utilisateur a joué une partie de 13 minutes au réglage × 1, mais **n'a pas pu
 comparer en jeu** : la touche `O` de l'outil ne répondait pas chez lui (voir les pièges). Il a retenu × 0,8 sur
 recommandation, parce que le retour vers le stage est court tant qu'il n'y a pas d'accroche au rebord (issue #22),
 puis a confirmé son choix en demandant de retirer ces variantes (issue #18).
@@ -1958,7 +2096,7 @@ trois préréglages comparés par l'utilisateur (A retenu ; l'outil ne mesure pl
 
 | Préréglage | Tenu jusqu'à la casse | Recharge de vide à plein | Coups d'élan avant casse | Directs avant casse | Étourdi après casse | Baisse |
 |---|---|---|---|---|---|---|
-| A | 7,0 s | 10,4 s | 3 (1,6 s) | 9 (2,4 s) | 2,50 s | 8 ticks |
+| A | 7,0 s | 10,4 s | 3 (1,6 s) | 9 (2,8 s ; 2,4 avant l'issue #105) | 2,50 s | 8 ticks |
 | B | 12,5 s | 8,3 s | 4 (2,4 s) | 15 (4,2 s) | 1,83 s | 6 ticks |
 | C | 4,2 s | 11,1 s | 2 (0,8 s) | 6 (1,5 s) | 3,33 s | 10 ticks |
 
@@ -1976,7 +2114,7 @@ avec la cible en x = -6,5 ; la simulation donne 2,87 s avec `x=-6.5` et 2,65 s a
 | Vérification en jeu | Résultat |
 |---|---|
 | Chaque coup touche le mannequin (9 coups × 4 pourcentages) | 36 sur 36 après les deux corrections ci-dessous |
-| Arrêt sur image, Direct qui touche | état `Attack` pendant 0,300 s (15 + 3 ticks) ; 0,349 s avec l'ancien préréglage × 2 (15 + 6) |
+| Arrêt sur image, Direct qui touche (avant l'issue #105) | état `Attack` pendant 0,300 s (15 + 3 ticks) ; 0,349 s avec l'ancien préréglage × 2 (15 + 6) |
 | Force d'éjection, Coup d'élan à 50 % | 19,0 studs à × 0,8 (en place), 28,8 à × 1 ; Direct à 0 % : 1,5 stud à × 1, 2,4 à × 1,25 |
 | Touches de debug, pressées au clavier simulé | `V` et `B` changeaient le préréglage (groupes retirés depuis), `U` le pourcentage du mannequin, `H` l'affichage des zones |
 | Poses pendant un vrai coup | épaule droite à 95° pendant le Direct, 175° pendant le Montant (valeurs des données) |
@@ -2141,6 +2279,14 @@ pour un autre, intangibilité vue d'un autre client).
   et remplit la file. Ne pas user le coup avant : il le serait deux fois. `hit` est la table du kit, partagée : `Staleness.hit` la copie.
 - **Vider une file la remplace** (`histories[id] = nil`), sans la modifier : un objet lancé avant garde l'ancienne et n'écrit pas
   dans la nouvelle.
+- **Une cible décalée pendant sa pause n'est pas encore partie** (issue #105) : chez les autres joueurs, `Client.PoseController` lisait
+  dans ce déplacement le sens de son éjection. Une vitesse affichée presque nulle le distingue : le corps se décale sans élan. Et
+  quand décalage et éjection s'affichent à la même image, c'est cette vitesse, pas le chemin parcouru, qui donne le sens.
+- **`x % math.huge` vaut NaN en Luau** : un « jamais » écrit ainsi dans un outil de mesure ne mesure rien, sans erreur.
+- **Essai à deux clients sur une machine saturée** : une fenêtre sous 12 images/s simule au ralenti (`MAX_TICKS_PER_FRAME`), et ses coups à
+  longue préparation arrivent hors de la fenêtre du serveur. Mesuré : 15 ticks de Coup d'élan en 37 à 40 ticks réels, refusé, quelle que soit la pause.
+- **`MoveState` d'un autre joueur ne se lit pas** : son client l'écrit, un attribut ne remonte pas au serveur.
+- **Studio réduit ne dessine pas la 3D** : captures et vidéos sortent blanches, interface seule. Restaurer la fenêtre d'abord.
 - **Mannequin téléporté alors qu'il pend au rebord** : il y reste accroché pour le serveur, donc insaisissable. Le frapper une fois
   avant d'essayer une saisie.
 - **Une saisie réussie s'arrête avant sa durée** : le serveur, qui attend la fin possible du coup précédent avant

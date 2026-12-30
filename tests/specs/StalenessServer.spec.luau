@@ -27,7 +27,7 @@ return function(T, Loader)
 		swing(server, attacker, target, slot)
 		attacker.send("hit", target.model, 1)
 		local dealt = server.percents[target.id]
-		server.run(server.Moves.duration(move) + move.hit.hitlag)
+		server.run(server.Moves.duration(move) + target.launch.hitlag)
 		return dealt
 	end
 

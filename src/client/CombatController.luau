@@ -35,6 +35,7 @@ local Moves = require(Shared.Combat.Moves)
 local Projectile = require(Shared.Combat.Projectile)
 local StageGeometry = require(Shared.StageGeometry)
 local StageTypes = require(Shared.Stages.Types)
+local StrikePause = require(Shared.Combat.StrikePause)
 local Types = require(Shared.Combat.Types)
 
 local MovementController = require(script.Parent.MovementController)
@@ -340,6 +341,11 @@ function CombatController.start(stage: StageTypes.Stage)
 	-- ou un coup reçu l'emporte ; objets annulés (emplacement, âge)
 	local rebounds: { { opponent: Model?, rebound: Types.Rebound } } = {}
 	local cancelled: { { slot: string, age: number } } = {}
+	-- Pause des coups portés (issue #105) : ticks vus par ce client, coups annoncés (le numéro du dernier, qui les distingue), causes de
+	-- la pause en cours, vraies durées données par le serveur (numéro du coup, ticks)
+	local tick, strikeCount = 0, 0
+	local pause: StrikePause.Pause = {}
+	local granted: { { number: number, hitlag: number } } = {}
 	-- Rebords refusés par le serveur (bloc, côté) : déjà tenus, appliqués au tick suivant
 	local refusals: { { number } } = {}
 	MovementController.setLedgeBlocker(blockedLedges)
@@ -367,6 +373,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(fifth) == "boolean"
 		then
 			table.insert(blocks, { vx = first, stun = second, hitlag = third, shield = fourth, broken = fifth })
+		elseif action == CombatConfig.ACTION_PAUSE and typeof(first) == "number" and typeof(second) == "number" then
+			table.insert(granted, { number = first, hitlag = second })
 		elseif action == CombatConfig.ACTION_HOLD and typeof(first) == "number" then
 			table.insert(grabEvents, { action, first })
 		elseif action == CombatConfig.ACTION_GRAB_REFUSED then
@@ -415,6 +423,7 @@ function CombatController.start(stage: StageTypes.Stage)
 
 	MovementController.onFighterTick(function(previous: Fighter.State, current: Fighter.State, model: Model)
 		local state = current
+		tick += 1
 		local character = CharacterRegistry.of(model)
 		local probing = RunService:IsStudio() and Workspace:GetAttribute(DebugConfig.COMBAT_PROBE_ATTRIBUTE) == true
 		local targetProbing = RunService:IsStudio()
@@ -430,6 +439,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			table.clear(counters)
 			table.clear(rebounds)
 			table.clear(cancelled)
+			table.clear(pause)
+			table.clear(granted)
 			table.clear(projectiles)
 			table.clear(projectileSlots)
 			meter.record = nil
@@ -457,9 +468,23 @@ function CombatController.start(stage: StageTypes.Stage)
 		end
 		table.clear(refusals)
 
+		-- Coup usé, chargé moins longtemps pour le serveur, ou sur une cible à terre : il fige moins longtemps que prévu
+		for _, entry in granted do
+			local remaining = StrikePause.grant(pause, entry.number, entry.hitlag, tick)
+			if remaining and state.moveId then
+				state = Fighter.shortenHitlag(state, remaining)
+			end
+		end
+		table.clear(granted)
+
 		-- Attaque annulée par celle d'un adversaire, ou par un objet : pause, puis recul au sol
 		for _, entry in rebounds do
+			local before = state
 			state = Fighter.applyRebound(state, character, entry.opponent, entry.rebound)
+			if state ~= before then
+				-- Cette pause-ci va à son terme, même si un coup porté fige moins longtemps
+				StrikePause.add(pause, before.hitlag, nil, tick, entry.rebound.hitlag)
+			end
 		end
 		table.clear(rebounds)
 
@@ -569,8 +594,11 @@ function CombatController.start(stage: StageTypes.Stage)
 				printTargetProbe(state, shapes, report, #strikes)
 			end
 			for _, strike in strikes do
-				state = Fighter.registerHit(state, strike.id, Knockback.hitlag(strike.hit, tuning), strike.group)
-				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox)
+				local hitlag = Knockback.hitlag(strike.hit.damage, tuning)
+				strikeCount += 1
+				StrikePause.add(pause, state.hitlag, strikeCount, tick, hitlag)
+				state = Fighter.registerHit(state, strike.id, hitlag, strike.group)
+				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox, strikeCount)
 				for _, listener in strikeListeners do
 					listener(state, character, strike)
 				end
@@ -635,16 +663,11 @@ function CombatController.start(stage: StageTypes.Stage)
 				end
 			end
 		end
-		-- Petit coup du maintien et projection : le serveur les applique à la cible tenue, le teneur se fige
+		-- Petit coup du maintien : le serveur l'applique à la cible tenue, le teneur se fige. Une projection ne fige personne
 		if Fighter.pummelLands(previous, state, character) then
 			local pummel = (character.moves[Moves.Slots.Grab] :: Types.Move).pummel :: Types.Pummel
 			remote:FireServer(CombatConfig.ACTION_PUMMEL)
 			state = Fighter.freeze(state, math.floor(pummel.hitlag * tuning.hitlagScale + 0.5))
-		elseif Fighter.throwLands(previous, state, character) then
-			state = Fighter.freeze(
-				state,
-				Knockback.hitlag(character.moves[state.moveId :: string].hit :: Types.Hit, tuning)
-			)
 		end
 
 		if meter.record then

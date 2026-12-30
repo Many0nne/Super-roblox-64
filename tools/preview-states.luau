@@ -376,9 +376,13 @@ local function export(scene: any)
 		for name, actor in actors do
 			local other = actors[if name == "A" then "B" else "A"]
 			-- Cette méthode permet de faire encaisser un coup lorsqu'il touche, avec ses annonces.
-			local function hurt(target: any, hit: any, facing: number, side: number)
+			-- `thrown` : projeté, il part sans pause.
+			local function hurt(target: any, hit: any, facing: number, side: number, thrown: boolean?)
 				target.percent = Knockback.percentAfter(target.percent, hit)
 				local launch = Knockback.launch(hit, target.percent, NOVICE.movement.weight, facing, side, TUNING)
+				if thrown then
+					launch.hitlag = 0
+				end
 				target.state = Fighter.applyHit(target.state, launch, TUNING)
 				if CombatConfig.FREEZE_ATTRIBUTE then
 					announce(target, CombatConfig.FREEZE_ATTRIBUTE, tostring(launch.hitlag))
@@ -419,7 +423,7 @@ local function export(scene: any)
 						actor.state = Fighter.registerHit(
 							actor.state,
 							strike.id,
-							Knockback.hitlag(strike.hit, TUNING),
+							Knockback.hitlag(strike.hit.damage, TUNING),
 							strike.group
 						)
 						local side = if body.x >= state.body.x then 1 else -1
@@ -448,8 +452,7 @@ local function export(scene: any)
 					actor.state = Fighter.freeze(actor.state, NOVICE.moves.Grab.pummel.hitlag)
 				elseif Fighter.throwLands(previous[name], actor.state, NOVICE) then
 					local move = NOVICE.moves[actor.state.moveId]
-					actor.state = Fighter.freeze(actor.state, move.hit.hitlag)
-					hurt(other, move.hit, actor.state.body.facing, actor.state.body.facing)
+					hurt(other, move.hit, actor.state.body.facing, actor.state.body.facing, true)
 				end
 			end
 		end

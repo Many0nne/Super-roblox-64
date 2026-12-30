@@ -295,7 +295,7 @@ return function(novice: any, _fighter: any): { any }
 			events = { [idle] = { A = { hit = hit, from = from } } },
 		}
 	end
-	local spike = { damage = 13, angle = 60, baseKnockback = 40, knockbackGrowth = 30, hitlag = 8 }
+	local spike = { damage = 13, angle = 60, baseKnockback = 40, knockbackGrowth = 30 }
 	local flat = moves.SmashForward.hit
 	local held = { moveX = 1, run = false }
 	local away = { moveX = -1, run = false }

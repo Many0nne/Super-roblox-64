@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fighter = require(Shared.Combat.Fighter)
 local InputConfig = require(Shared.InputConfig)
+local Nudge = require(Shared.Combat.Nudge)
 
 -- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, spécial, bouclier, saisie, impulsions).
 export type Input = Fighter.Input
@@ -40,6 +41,8 @@ local readCount = 0
 local stickNeutralX, stickNeutralY = 0, 0
 local stickFlickedX, stickFlickedY = false, false
 local aimWasOut = false
+-- Coup sec du stick gauche qui décale une cible pendant son arrêt sur image (issue #105)
+local nudgeStick = Nudge.newStick()
 
 -- Cette méthode permet de savoir si une touche fait partie d'une liste lorsqu'un appui est reçu.
 local function contains(keys: { Enum.KeyCode }, keyCode: Enum.KeyCode): boolean
@@ -106,6 +109,12 @@ local function flicked(value: number, lastNeutral: number, wasOut: boolean): (bo
 	end
 	local fresh = not wasOut and readCount - lastNeutral <= InputConfig.STICK_FLICK_TICKS
 	return fresh, lastNeutral, true
+end
+
+-- Cette méthode permet de donner le sens de deux directions opposées lorsqu'elles sont tenues : -1, 0 ou 1.
+local function heldAxis(positive: string, negative: string): number
+	return (if anyKeyDown(KEYBOARD_KEYS[positive]) or anyButtonDown(GAMEPAD_BUTTONS[positive]) then 1 else 0)
+		- (if anyKeyDown(KEYBOARD_KEYS[negative]) or anyButtonDown(GAMEPAD_BUTTONS[negative]) then 1 else 0)
 end
 
 -- Cette méthode permet d'oublier les appuis retenus lorsqu'aucun personnage n'est en jeu : un appui fait pendant
@@ -190,6 +199,10 @@ function InputReader.read(): Input
 	end
 
 	local stickX, stickY = readStick(Enum.KeyCode.Thumbstick1)
+	-- Coup sec d'une direction, avant que le stick droit n'ajoute ses impulsions : lui ne déplace pas. Espace n'est pas une direction
+	local tapY = if tapUp then 1 elseif tapDown then -1 else 0
+	local nudge = Nudge.fromStick(nudgeStick, stickX, stickY)
+		or Nudge.fromKeys(tapX, tapY, heldAxis("right", "left"), heldAxis("up", "down"))
 	local stickDown = stickY < -InputConfig.STICK_DOWN_THRESHOLD
 	if stickDown and not stickWasDown then
 		downPressed = true
@@ -224,8 +237,7 @@ function InputReader.read(): Input
 	aimWasOut = aimOut or (aimWasOut and aimHeld)
 
 	-- Clavier et croix : la direction fait courir, la touche de marche tenue fait marcher ; sinon le stick décide
-	local keyDirection = (if anyKeyDown(KEYBOARD_KEYS.right) or anyButtonDown(GAMEPAD_BUTTONS.right) then 1 else 0)
-		- (if anyKeyDown(KEYBOARD_KEYS.left) or anyButtonDown(GAMEPAD_BUTTONS.left) then 1 else 0)
+	local keyDirection = heldAxis("right", "left")
 	local moveX, run = stickMove(stickX)
 	if keyDirection ~= 0 then
 		moveX, run = keyDirection, not anyKeyDown(KEYBOARD_KEYS.walk)
@@ -253,6 +265,7 @@ function InputReader.read(): Input
 		tapUp = tapUp,
 		tapDown = tapDown,
 		aim = aim,
+		nudge = nudge,
 	}
 end
 

@@ -27,9 +27,9 @@ export type Group = {
 }
 
 local CombatPresets = {
-	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig.TUNING (force d'éjection
-	-- × 0,8 et arrêt sur image × 1, choix de l'utilisateur du 2026-12-06), dans Shared.ShieldConfig (bouclier
-	-- « équilibré », même date), Shared.DefenseConfig (prises et esquives, 2026-12-07), Shared.LedgeConfig (rebord,
+	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig (force d'éjection
+	-- × 0,8, choix de l'utilisateur du 2026-12-06 ; pause à l'impact, 2026-12-30), dans Shared.ShieldConfig (bouclier
+	-- « équilibré », 2026-12-06), Shared.DefenseConfig (prises et esquives, 2026-12-07), Shared.LedgeConfig (rebord,
 	-- 2026-12-07) et Shared.SpecialConfig (spéciaux du Novice, issue #29 : préréglage A des trois groupes, hauteur et
 	-- flottement du coil, vitesse de la fusée, choix de l'utilisateur du 2026-12-07). Pour la prochaine question de
 	-- ressenti, déclarer ici un groupe, par exemple :

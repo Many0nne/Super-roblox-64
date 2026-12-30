@@ -559,6 +559,24 @@ function Movement.launch(state: State, vx: number, vy: number): State
 	return s
 end
 
+-- Cette méthode permet de déplacer un combattant d'un coup (studs) lorsqu'il se décale pendant un arrêt sur image : le stage
+-- l'arrête, sa vitesse et ses sauts ne changent pas. Retourne un nouvel état, en l'air s'il quitte le bloc qui le portait.
+function Movement.displace(state: State, dx: number, dy: number, stats: Stats, stage: Stage): State
+	local dt = MovementConfig.TICK_DURATION
+	local probe = table.clone(state)
+	probe.vx, probe.vy = dx / dt, dy / dt
+	moveHorizontally(probe, stats, stage, dt)
+	if not state.grounded or dy > 0 then
+		moveVertically(probe, stats, stage, dt)
+	end
+	local s = table.clone(state)
+	s.x, s.y = probe.x, probe.y
+	if s.grounded and findSupport(stage, s.x, s.y, stats.bodyHalfWidth) == nil then
+		leaveGround(s)
+	end
+	return s
+end
+
 -- Cette méthode permet de donner la position affichée entre deux ticks lorsqu'une image est rendue : alpha vaut 0
 -- sur l'état précédent et 1 sur l'état courant.
 function Movement.interpolate(previous: State, current: State, alpha: number): (number, number)
