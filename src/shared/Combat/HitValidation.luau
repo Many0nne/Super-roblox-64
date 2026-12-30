@@ -224,8 +224,8 @@ export type Late = { lead: number?, others: { Place }? }
 -- `targetY` : pieds vus par le serveur ; `facing` : regard annoncé par l'attaquant au départ du coup. La zone est
 -- placée de ce côté, agrandie de la marge de portée, et aussi jusqu'où l'élan et l'avance pas encore vus ont mené l'attaquant
 -- (`startX`, `late.lead` : unseenAdvance) ; `late` : voir Late. `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
--- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. Retourne vrai, ou faux et
--- le motif.
+-- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. `margin` : marge de portée
+-- (RANGE_TOLERANCE par défaut). Retourne vrai, ou faux et le motif.
 function HitValidation.checkHit(
 	move: Types.Move?,
 	hitboxIndex: unknown,
@@ -238,7 +238,8 @@ function HitValidation.checkHit(
 	hurtbox: Types.Hurtbox,
 	charge: number?,
 	startX: number?,
-	late: Late?
+	late: Late?,
+	margin: number?
 ): (boolean, string?)
 	if not move then
 		return false, Reasons.NoMove
@@ -267,7 +268,7 @@ function HitValidation.checkHit(
 		HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX, late and late.lead)
 	for _, share in { 0, 0.5, 1 } do
 		local x = attackerX + facing * unseen * share
-		local shape = Hitboxes.place(hitbox, x, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
+		local shape = Hitboxes.place(hitbox, x, attackerY, facing, margin or CombatConfig.RANGE_TOLERANCE)
 		if Hitboxes.struck(shape, rects) then
 			return true, nil
 		end

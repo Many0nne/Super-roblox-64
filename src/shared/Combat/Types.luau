@@ -229,8 +229,11 @@ export type Move = {
 	-- Ce que le coup inflige ; absent pour la roulade et la saisie, qui ne frappent pas
 	hit: Hit?,
 	-- Dans l'ordre de priorité : la première zone qui recouvre la cible décide du coup reçu. Saisie : la zone qui
-	-- attrape. Vide pour la roulade et les projections (la cible tenue est projetée sans zone).
+	-- attrape. Vide pour la roulade. Projection : la cible tenue est lancée sans zone ; celles qu'elle porte sont le corps de cette
+	-- cible, qui frappe les autres pendant la préparation (chacune ses ticks et son propre coup).
 	hitboxes: { Hitbox },
+	-- Projection : premier et dernier tick pendant lesquels rien ne touche son auteur
+	intangible: { from: number, to: number }?,
 	-- Rendu : une animation (poses clés), ou à défaut une seule pose provisoire tenue pendant la fenêtre active
 	animation: MoveAnimation?,
 	pose: Pose?,

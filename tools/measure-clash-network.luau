@@ -37,6 +37,27 @@ local MEETINGS = {
 	},
 	{ label = "Ruée contre Direct", a = "DashAttack", b = "GroundNeutral", gap = { 10, 13 }, late = { 0, 18 } },
 	{ label = "Ruée contre Ruée", a = "DashAttack", b = "DashAttack", gap = { 12, 17 }, late = { -9, 9 } },
+	{
+		label = "Grand balayage contre Coup d'élan",
+		a = "SmashDown",
+		b = "TiltForward",
+		gap = { 8, 15 },
+		late = { -14, 26 },
+	},
+	{
+		label = "Frappe lourde contre Coup d'élan",
+		a = "SmashForward",
+		b = "TiltForward",
+		gap = { 7, 15 },
+		late = { -6, 22 },
+	},
+}
+
+-- Touches de chaque coup, au tick de l'appui, en plus de l'attaque ; attaque relâchée aussitôt : un smash part sans charge
+local KEYS: { [string]: { [string]: any } } = {
+	SmashDown = { tapDown = true, down = true, attack = false },
+	SmashForward = { tapX = 1, attack = false },
+	TiltForward = { moveX = 1 },
 }
 
 local random = 20261230
@@ -54,6 +75,9 @@ local function inputAt(slot: string, side: number, tick: number, press: number)
 	end
 	if tick == press then
 		input.attack, input.attackPressed = true, true
+		for key, value in KEYS[slot] or {} do
+			input[key] = if key == "moveX" or key == "tapX" then value * side else value
+		end
 	end
 	return input
 end
@@ -83,8 +107,8 @@ local function swingOf(state): any
 	return if move
 		then {
 			move = move,
-			tick = state.moveTick,
-			charge = 0,
+			tick = state.moveTick - state.charge,
+			charge = state.charge,
 			facing = state.body.facing,
 			x = state.body.x,
 			y = state.body.y,
@@ -172,7 +196,8 @@ local function played(meeting, first, second, pressA: number, pressB: number, de
 	end
 	-- Cette méthode permet d'envoyer un message au serveur : dans l'ordre, avec le retard du réseau.
 	local function send(own, tick: number, ...)
-		own.last = math.max(own.last, tick + delay + draw(0, JITTER))
+		-- Jamais au même instant : le réseau garde l'ordre des messages d'un joueur
+		own.last = math.max(own.last + 1e-6, tick + delay + draw(0, JITTER))
 		table.insert(queue, { at = own.last, fighter = own.fighter, args = { ... } })
 	end
 	for tick = -20, LENGTH + 2 * delay do
@@ -194,6 +219,9 @@ local function played(meeting, first, second, pressA: number, pressB: number, de
 			if state.moveId and state.moveSeq ~= own.seq then
 				own.seq = state.moveSeq
 				send(own, tick, "start", state.moveId, state.body.facing, state.body.x)
+				if NOVICE.moves[state.moveId].chargeable then
+					send(own, tick, "charge", state.charge)
+				end
 			elseif own.state.moveId and not state.moveId and own.state.moveTick < 15 then
 				send(own, tick, "end", 0, own.state.moveTick)
 			end
@@ -257,7 +285,7 @@ for _, meeting in MEETINGS do
 			string.format(
 				"%s%s %3d sur %3d (%3.0f %%)              %3d sur %3d",
 				name,
-				string.rep(" ", 32 - utf8.len(name)),
+				string.rep(" ", 42 - utf8.len(name)),
 				right,
 				real,
 				100 * right / math.max(real, 1),

@@ -370,8 +370,8 @@ local function lockedInput(input: Input): Movement.Input
 end
 
 -- Cette méthode permet de donner au déplacement les entrées d'un combattant pendant un coup aérien : il garde son
--- élan, dérive et peut lancer la chute rapide, mais ne saute pas. `downLock` : bas a servi à choisir le coup, il
--- est ignoré.
+-- élan et dérive, mais ne saute pas. `downLock` : bas ne lance pas la chute rapide (il a servi à choisir le coup, ou le coup
+-- est une attaque aérienne) ; déjà lancée, elle continue.
 local function driftInput(input: Input, downLock: boolean): Movement.Input
 	return {
 		moveX = input.moveX,
@@ -442,14 +442,18 @@ end
 
 -- Cette méthode permet de mettre en route un coup choisi lorsqu'il part (appui servi, ou Direct changé en smash) :
 -- regard, saut en préparation annulé, compteurs remis à zéro ; un smash commence par sa charge si l'attaque est
--- encore tenue, sinon il sort aussitôt. Lancé bas tenu, le coup annule la chute rapide que ce bas vient de déclencher.
+-- encore tenue, sinon il sort aussitôt. Une attaque aérienne garde la chute rapide déjà lancée, comme dans la référence ;
+-- un spécial lancé bas tenu annule celle que ce bas vient de déclencher.
 local function beginMove(s: State, input: Input, character: Character, slot: string, facing: number)
 	local body = table.clone(s.body)
 	body.facing = facing
 	body.jumpSquat = 0
 	body.jumpBuffer = 0
 	s.downLock = input.down == true
-	if s.downLock and not body.grounded then
+	if character.moves[slot].air then
+		-- Bas pressé en montée n'a encore rien lancé : il ne lancera rien pendant le coup
+		body.fastFallArmed = false
+	elseif s.downLock and not body.grounded then
 		body.fastFalling = false
 		body.fastFallArmed = false
 		body.vy = math.max(body.vy, -character.movement.maxFallSpeed)
@@ -697,7 +701,11 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 			-- Après le déplacement imposé : la redescente flotte déjà
 			stats = Special.floatStats(character.movement, move.float, specialStats)
 		end
-		local body = Movement.step(before, driftInput(input, s.downLock), stats, stage)
+		if move.air and input.down and ownTick <= Moves.duration(move) - CombatConfig.FAST_FALL_BUFFER_TICKS then
+			-- Pressé pendant l'attaque et gardé : il ne lancera pas la chute rapide après elle non plus
+			s.downLock = true
+		end
+		local body = Movement.step(before, driftInput(input, s.downLock or move.air), stats, stage)
 		s.body = body
 		if body.grounded and (move.air or move.landingLag) then
 			endMove(s)
@@ -728,6 +736,12 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 			endMove(s)
 			return
 		end
+	end
+	if move.hit and move.hit.push.back and ownTick == move.startup + 1 then
+		-- Projection arrière : la cible lâchée, il lui fait face (règle de la référence)
+		local turned = table.clone(s.body)
+		turned.facing = -turned.facing
+		s.body = turned
 	end
 	local def = move.projectile
 	if def and def.single and not s.charging and ownTick == def.spawnTick then
@@ -1051,19 +1065,18 @@ local function mashPressed(
 end
 
 -- Cette méthode permet d'avancer d'un tick un combattant tenu : il reste là où le serveur l'a placé, sans contrôle ;
--- chaque appui compté (au plus un tous les `mashInterval` ticks) écourte son estimation du maintien et sera annoncé
--- au serveur, qui décide de la libération. Passé l'estimation d'une marge de sécurité, il se libère seul.
+-- chaque appui compté (au plus un tous les `mashInterval` ticks) sera annoncé au serveur, qui décide de la libération. Il ne se libère
+-- seul que longtemps après la fin prévue : une projection lancée au dernier moment, matraquée ou non, le tient encore.
 local function stepHeld(s: State, mashing: boolean, stats: Types.GrabStats)
 	s.heldTicks -= 1
 	if s.mashCooldown > 0 then
 		s.mashCooldown -= 1
 	end
 	if mashing and s.mashCooldown == 0 then
-		s.heldTicks -= stats.mashTicks
 		s.mashSeq += 1
 		s.mashCooldown = stats.mashInterval
 	end
-	if s.heldTicks <= -DefenseConfig.HOLD_SAFETY_TICKS then
+	if s.heldTicks <= -(DefenseConfig.HOLD_SAFETY_TICKS + DefenseConfig.HELD_THROW_TICKS) then
 		release(s, 0, stats.releaseLag)
 	end
 end
@@ -1071,7 +1084,8 @@ end
 -- Cette méthode permet d'avancer d'un tick un combattant qui en tient un autre : immobile ; attaque pressée, il
 -- donne un petit coup (le suivant attend la fin du précédent) ; une direction, il projette la cible devant
 -- (direction de son regard) ou derrière lui. La direction déjà tenue au moment de la saisie ne compte qu'une fois
--- relâchée. Sans réponse du serveur, ou passé la durée qu'il a donnée, il lâche seul. Retourne le nom de l'état.
+-- relâchée. Rien ne part tant qu'il tire la cible à lui (PULL_TICKS). Sans réponse du serveur, ou passé la durée qu'il a donnée, il
+-- lâche seul. Retourne le nom de l'état.
 local function stepHold(
 	s: State,
 	input: Input,
@@ -1098,19 +1112,27 @@ local function stepHold(
 	elseif s.holdLock ~= 0 then
 		direction = 0
 	end
-	if s.pummelTick == 0 then
+	if s.holdTicks + 1 == DefenseConfig.PULL_TICKS then
+		-- Attaque pressée pendant qu'il tirait : servie maintenant
+		pressed = pressed or s.attackBuffer > 0
+	end
+	if s.pummelTick == 0 and s.holdTicks + 1 >= DefenseConfig.PULL_TICKS then
 		local facing = s.body.facing
 		local slot = if direction == facing
 			then Slots.ThrowForward
 			elseif direction == -facing then Slots.ThrowBack
 			else nil
 		if slot and character.moves[slot] then
+			local held = s.holding
 			s.holding = nil
 			s.holdTicks = 0
 			beginMove(s, input, character, slot, facing)
+			-- Celui qu'il fait tourner frappe les autres, pas lui-même
+			s.struck = { [held] = { [1] = true } }
 			stepMove(s, input, character, stage)
 			return States.Throw
 		elseif pressed and pummel then
+			s.attackBuffer = 0
 			s.pummelTick = 1
 		end
 	end
@@ -2116,7 +2138,7 @@ end
 
 -- Cette méthode permet de faire tenir une cible à un combattant lorsque sa saisie l'attrape : la saisie s'arrête,
 -- il s'immobilise et attend que le serveur confirme (au plus HOLD_CONFIRM_TICKS ticks). La direction tenue à cet
--- instant ne projettera qu'une fois relâchée.
+-- instant ne projettera qu'une fois relâchée ; une attaque pressée avant la prise est oubliée.
 function Fighter.beginHold(state: State, id: any): State
 	local s = table.clone(state)
 	endMove(s)
@@ -2125,6 +2147,8 @@ function Fighter.beginHold(state: State, id: any): State
 	s.holdLimit = DefenseConfig.HOLD_CONFIRM_TICKS
 	s.holdLock = s.direction
 	s.pummelTick = 0
+	s.attackBuffer = 0
+	s.attackTap = nil
 	local body = table.clone(s.body)
 	body.vx = 0
 	body.pushX = 0
@@ -2146,10 +2170,11 @@ function Fighter.confirmHold(state: State, limit: number): State
 end
 
 -- Cette méthode permet d'annuler une saisie refusée par le serveur lorsque le teneur tient déjà sa cible : il la
--- lâche et finit la récupération de sa saisie, comme s'il n'avait rien attrapé.
+-- lâche et finit la récupération de sa saisie, comme s'il n'avait rien attrapé. Une projection déjà lancée s'arrête aussi.
 function Fighter.cancelHold(state: State, character: Character): State
 	local grab = character.moves[Slots.Grab]
-	if state.holding == nil or not grab then
+	local throwing = state.moveId ~= nil and Moves.THROWS[state.moveId] == true
+	if (state.holding == nil and not throwing) or not grab then
 		return state
 	end
 	local s = table.clone(state)
@@ -2210,7 +2235,8 @@ function Fighter.applyRelease(state: State, vx: number, lag: number): State
 end
 
 -- Cette méthode permet de savoir si un combattant est intangible lorsqu'un coup ou une saisie le vise : accroche au
--- rebord ou façon de le quitter, relevé ou rattrapage, fenêtre active de sa roulade, fenêtre intangible de son esquive aérienne, ou riposte
+-- rebord ou façon de le quitter, relevé ou rattrapage, fenêtre active de sa roulade, début d'une projection, fenêtre intangible de son
+-- esquive aérienne, ou riposte
 -- jusqu'à la fin de sa fenêtre active (`tuning` : réglages en vigueur).
 function Fighter.isIntangible(state: State, character: Character, tuning: Types.Tuning?): boolean
 	local stats = (tuning or CombatConfig.TUNING).dodge
@@ -2222,6 +2248,9 @@ function Fighter.isIntangible(state: State, character: Character, tuning: Types.
 	elseif state.moveId == Slots.DodgeRoll then
 		local from, to = Defense.intangibleWindow(character.moves[Slots.DodgeRoll], stats)
 		return state.moveTick >= from and state.moveTick <= to
+	elseif state.moveId and Moves.THROWS[state.moveId] then
+		local window = character.moves[state.moveId].intangible
+		return window ~= nil and state.moveTick >= window.from and state.moveTick <= window.to
 	elseif state.airDodgeTick > 0 then
 		local from, to = Defense.intangibleWindow(nil, stats)
 		return state.airDodgeTick >= from and state.airDodgeTick <= to
@@ -2240,6 +2269,9 @@ function Fighter.hurtbox(state: State, character: Character): Types.Hurtbox
 			charge = state.charge,
 			charging = state.charging,
 			riposting = state.riposte ~= nil,
+			look = if Hurtbox.hasTurned(move, state.moveTick - state.charge)
+				then -state.body.facing
+				else state.body.facing,
 			flags = { air = not state.body.grounded, prone = state.prone },
 		}
 		else nil

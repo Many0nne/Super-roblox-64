@@ -90,7 +90,7 @@ end
 
 -- Coup ou esquive annoncé par le serveur sur le modèle d'un autre combattant (attribut du coup en cours) : numéro de
 -- l'annonce, emplacement ou nom de l'esquive, ce qui le suit (riposte d'un contre), heure locale de sa réception. `charge` : ticks de
--- charge faits par un smash avant de partir ; `stun` : son dernier coup reçu quand il a commencé ; `freeze` : dernier arrêt sur image
+-- charge faits par un smash avant de partir ; `look` : son regard affiché quand le coup a commencé ; `stun` : son dernier coup reçu quand il a commencé ; `freeze` : dernier arrêt sur image
 -- lu, `paused` : temps passé figé (secondes), `pausedTill` : fin de l'arrêt en cours
 type Announced = {
 	stamp: unknown,
@@ -98,6 +98,7 @@ type Announced = {
 	suffix: string?,
 	at: number,
 	charge: number,
+	look: number,
 	stun: unknown,
 	freeze: unknown,
 	paused: number,
@@ -125,6 +126,7 @@ local function announcedMove(model: Model, now: number): Announced
 			suffix = suffix,
 			at = now,
 			charge = charge,
+			look = if model:GetPivot().LookVector.X < 0 then -1 else 1,
 			stun = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE),
 			freeze = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
 			paused = 0,
@@ -152,7 +154,7 @@ function CombatController.seemsCountering(model: Model, now: number): boolean
 end
 
 -- Cette méthode permet de savoir si un autre combattant est intangible, vu par ce client, lorsqu'on cherche des
--- cibles : sa roulade, son esquive aérienne ou la riposte de son contre, minutée depuis la réception de l'annonce.
+-- cibles : sa roulade, son esquive aérienne, le début de sa projection ou la riposte de son contre, minutée depuis la réception de l'annonce.
 -- Sans cela l'attaquant se figerait sur un coup que le serveur refusera.
 local function seemsIntangible(model: Model, now: number): boolean
 	local seen = announcedMove(model, now)
@@ -164,11 +166,11 @@ local function seemsIntangible(model: Model, now: number): boolean
 		return true
 	end
 	local airDodge = slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
-	if slot ~= Moves.Slots.DodgeRoll and not airDodge then
+	local move = if slot then character.moves[slot] else nil
+	if slot ~= Moves.Slots.DodgeRoll and not airDodge and not (move and move.intangible) then
 		return false
 	end
-	local roll = if slot == Moves.Slots.DodgeRoll then character.moves[Moves.Slots.DodgeRoll] else nil
-	local from, to = Defense.intangibleWindow(roll, CombatTuning.current().dodge)
+	local from, to = Defense.intangibleWindow(move, CombatTuning.current().dodge)
 	return ticks + 1 >= from and ticks + 1 <= to
 end
 
@@ -242,13 +244,10 @@ local function seenMoment(model: Model, character: CharacterTypes.Character, now
 	end
 	local lag = Counter.parseSuffix(seen.suffix)
 	local riposte = if lag then Counter.riposteOf(base) else nil
-	local elapsed = now - seen.at
-	if character.drawings then
-		-- Un dessin se fige pendant un arrêt sur image ; le geste d'un corps articulé, pas encore (issue #78)
-		elapsed -= seen.paused - math.max(seen.pausedTill - now, 0)
-	end
-	local ticks = elapsed * MovementConfig.TICK_RATE - (lag or 0)
 	local charging = seen.suffix == CombatConfig.MOVE_CHARGE_SUFFIX
+	-- Son geste ou son dessin se fige pendant chaque arrêt sur image (issue #78) ; celui d'une riposte est déjà compté par `lag`
+	local paused = if lag or charging then 0 else seen.paused - math.max(seen.pausedTill - now, 0)
+	local ticks = (now - seen.at - paused) * MovementConfig.TICK_RATE - (lag or 0)
 	local down = announcedDown(model, now)
 	return {
 		move = riposte or base,
@@ -256,6 +255,7 @@ local function seenMoment(model: Model, character: CharacterTypes.Character, now
 		charge = if charging then math.max(math.floor(ticks), 0) else seen.charge,
 		charging = charging,
 		riposting = riposte ~= nil,
+		look = seen.look,
 		flags = { air = seemsAirborne(model, character), prone = down.prone },
 	}
 end

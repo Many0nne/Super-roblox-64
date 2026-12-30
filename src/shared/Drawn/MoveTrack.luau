@@ -13,6 +13,16 @@ local CHARGE_SUFFIX = "Charge"
 local ALIASES = { DodgeRoll = "Roll", SpecialDown = "CounterStance" }
 local RIPOSTE_TRACK = "CounterHit"
 
+-- Cette méthode permet de trouver la suite d'images (de, à) d'une piste qui contient une image donnée ; nil sinon.
+function MoveTrack.spanAt(spans: { { number } }?, frame: number): { number }?
+	for _, span in spans or {} :: { { number } } do
+		if frame >= span[1] and frame <= span[2] then
+			return span
+		end
+	end
+	return nil
+end
+
 -- Cette méthode permet de donner la piste d'un coup, son image à ce tick et si elle se montre en miroir, lorsqu'il en a une ; nil
 -- sinon. `tick` : sans la charge (1 : le premier) ; `charge` : ticks de charge faits, lus tant qu'elle dure (`charging`).
 function MoveTrack.at(
@@ -32,7 +42,7 @@ function MoveTrack.at(
 	if not track then
 		return nil, 1, false
 	end
-	return name, math.clamp(tick, 1, #track.frames), tick <= (track.mirrored or 0)
+	return name, math.clamp(tick, 1, #track.frames), MoveTrack.spanAt(track.mirrored, tick) ~= nil
 end
 
 return MoveTrack

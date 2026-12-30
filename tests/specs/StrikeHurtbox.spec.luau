@@ -117,7 +117,9 @@ return function(T, Loader)
 				for tick = 1, Moves.duration(move) do
 					local track, frame, mirrored = MoveTrack.at(set, slot, tick, 0, false, false)
 					local pose = set.poses[set.tracks[track].frames[frame]]
-					local side = if mirrored then 1 else -1
+					-- Une projection arrière le retourne une fois la cible lâchée ; le regard donné ici est celui d'avant
+					local turned = Hurtbox.hasTurned(move, tick)
+					local side = if mirrored ~= turned then 1 else -1
 					local span = { math.huge, -math.huge, math.huge, -math.huge }
 					for _, piece in set.pieces do
 						local at = if TRUNK[piece.owner] then Placement.piece(pose, piece) else nil
@@ -231,6 +233,25 @@ return function(T, Loader)
 				end
 			end
 		end)
+
+		T.it(
+			"ne se retourne pas avec l'auteur d'une projection arrière, dont le geste garde le regard d'avant",
+			function()
+				local move = NOVICE.moves.ThrowBack
+				for tick = move.startup - 2, move.startup + 6 do
+					local state = Fighter.newState(0, 0, 1, NOVICE, STAGE)
+					state.moveId, state.moveTick = Slots.ThrowBack, tick
+					-- La simulation le retourne une fois la cible lâchée
+					state.body.facing = if tick > move.startup then -1 else 1
+					T.expectNear(
+						Fighter.hurtbox(state, NOVICE).left,
+						boxAt(NOVICE, Slots.ThrowBack, tick).left,
+						1e-6,
+						"tick " .. tick
+					)
+				end
+			end
+		)
 
 		T.it("suit la charge d'un smash", function()
 			local move = NOVICE.moves.SmashForward

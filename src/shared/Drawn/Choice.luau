@@ -4,11 +4,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local MoveTrack = require(ReplicatedStorage.Shared.Drawn.MoveTrack)
+local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Types = require(ReplicatedStorage.Shared.Drawings.Types)
 
 local States = Fighter.States
@@ -161,6 +163,24 @@ end
 -- Cette méthode permet de borner une image à la longueur de sa piste lorsqu'on la choisit.
 local function at(set: Types.Set, track: string, frame: number, charge: number?): Shown
 	return { track = track, frame = math.clamp(frame, 1, #set.tracks[track].frames), charge = charge }
+end
+
+-- Cette méthode permet de donner où pend la proie d'un personnage dessiné (avance devant ses pieds, hauteur) lorsqu'il montre ce
+-- dessin : au point habituel de l'hameçon, ou là où sa piste l'emmène, derrière lui si le dessin est en miroir.
+function Choice.hookOf(set: Types.Set, shown: Shown): (number, number)
+	local span = MoveTrack.spanAt(set.tracks[shown.track].hooks, shown.frame)
+	local forward, height = set.hook[1], set.hook[2]
+	if span then
+		forward, height = span[3], span[4]
+	end
+	return if shown.mirrored then -forward else forward, height
+end
+
+-- Cette méthode permet de dire de quel côté de son regard un personnage dessiné a sa proie posée : devant (1), derrière (-1) une fois
+-- retourné par sa projection arrière, tant que le serveur ne l'a pas fait partir.
+function Choice.preySide(shown: Shown, moves: CombatTypes.MoveSet): number
+	local throw = Moves.Slots.ThrowBack
+	return if shown.track == throw and shown.frame > moves[throw].startup then -1 else 1
 end
 
 -- Cette méthode permet de choisir le dessin d'un coup qui a sa piste : l'image suit le tick du coup ; nil sinon.

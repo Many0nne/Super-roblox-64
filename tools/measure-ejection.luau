@@ -53,9 +53,14 @@ local function hitsOf(): { { any } }
 		elseif move.counter then
 			table.insert(hits, { move.label .. " (8 points)", move.counter.riposte.hit, slot })
 		end
+		-- Une ligne par force : les zones plus faibles d'un coup infligent toutes la même chose
+		local seen = {}
 		for index, hitbox in move.hitboxes do
-			if hitbox.hit then
-				table.insert(hits, { string.format("%s, zone %d", move.label, index), hitbox.hit, slot })
+			if hitbox.hit and not seen[hitbox.hit] then
+				seen[hitbox.hit] = true
+				-- Le corps lancé frappe un tiers au sol, pas en l'air comme la cible projetée
+				local struckSlot = if Moves.THROWS[slot] then "" else slot
+				table.insert(hits, { string.format("%s, zone %d", move.label, index), hitbox.hit, struckSlot })
 			end
 		end
 	end
@@ -151,15 +156,17 @@ function MEASURES.vols()
 		local move = character.moves[case[1]]
 		local result = fly(launchOf(move.hit, case[1], case[2]))
 		local time = string.format("%.2f", result.air * MovementConfig.TICK_DURATION)
-		print(string.format(
-			"| %s à %d %% | %.1f | %s, %.1f | %s |",
-			move.label,
-			case[2],
-			result.height,
-			if result.landed then string.format("%.1f", math.abs(result.landed)) else "aucun",
-			result.distance,
-			if result.landed then time else if result.ko then "sorti à " .. time else time
-		))
+		print(
+			string.format(
+				"| %s à %d %% | %.1f | %s, %.1f | %s |",
+				move.label,
+				case[2],
+				result.height,
+				if result.landed then string.format("%.1f", math.abs(result.landed)) else "aucun",
+				result.distance,
+				if result.landed then time else if result.ko then "sorti à " .. time else time
+			)
+		)
 	end
 end
 
@@ -179,8 +186,7 @@ function MEASURES.suites()
 			cells = {}
 			for _, percent in { 0, 30, 60 } do
 				local launch = launchOf(move.hit, slot, percent)
-				local target =
-					Fighter.step(Fighter.newState(0, 0, -1, character, STAGE), NEUTRAL, character, STAGE)
+				local target = Fighter.step(Fighter.newState(0, 0, -1, character, STAGE), NEUTRAL, character, STAGE)
 				target = Fighter.applyHit(target, launch)
 				for _ = 1, launch.hitlag + ending[2] do
 					target = Fighter.step(target, NEUTRAL, character, STAGE)

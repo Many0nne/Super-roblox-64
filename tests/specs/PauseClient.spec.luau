@@ -225,7 +225,8 @@ return function(T, Loader)
 				c.hold()
 				local most = 0
 				for tick = 1, 14 do
-					c.step(false, if tick == 1 then keys else nil)
+					-- La première image ne sert qu'à tirer la cible
+					c.step(false, if tick == 2 then keys else nil)
 					most = math.max(most, c.state.hitlag)
 				end
 				T.expectEqual(most, ticks)
@@ -265,11 +266,11 @@ return function(T, Loader)
 			c.reach(c.kit.AirNeutral.startup)
 			c.place(true)
 			c.step()
-			T.expectEqual(c.state.hitlag, 8)
+			T.expectEqual(c.state.hitlag, 9)
 			c.step()
 			c.receive("rebound", nil, 6, 0, 0, "AirNeutral")
 			c.step()
-			T.expectEqual(c.state.hitlag, 6)
+			T.expectEqual(c.state.hitlag, 7)
 			c.answer(c.hits()[1], 6)
 			T.expectEqual(c.rest(), 6)
 		end)

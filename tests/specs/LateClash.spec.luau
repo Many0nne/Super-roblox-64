@@ -252,6 +252,9 @@ return function(T, Loader)
 			T.expect(Hitboxes.struck(shape, rects) ~= nil, "au contact")
 			T.expect(moved.x < 10 and moved.x > 5, "pas plus loin qu'il ne faut : " .. moved.x)
 			T.expectEqual(Clash.touching(moved, 1, rects), moved, "déjà au contact : inchangé")
+			-- La cible plongeait vers lui et s'est redressée : il la touchait bien de là, l'avancer croiserait à tort son attaque
+			local dived = { { left = 1, right = 9, bottom = 0, top = 4 } }
+			T.expectEqual(Clash.touching(swing, 1, rects, dived), swing, "bien placé pour ce qu'il a vu")
 			-- Deux Ruées qui se rejoignent, vues chacune trop loin : le premier coup porté les croise
 			local server, a, b = duel(nil, 30)
 			runUp(server, a, 10, RUN)

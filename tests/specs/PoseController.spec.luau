@@ -225,6 +225,10 @@ return function(T, Loader)
 		function self.face(side: number)
 			parts.HumanoidRootPart.CFrame = CFrame.Angles(0, -side * math.pi / 2, 0)
 		end
+		-- Cette méthode permet de tourner le modèle du teneur lorsqu'un test le fait se retourner.
+		function self.turnHolder(side: number)
+			holding.root.CFrame = CFrame.Angles(0, -side * math.pi / 2, 0)
+		end
 		-- Cette méthode permet de retenir l'image affichée lorsqu'un test la compare à la suivante (`jump`, en degrés).
 		function self.pose(): { [string]: CFrame }
 			local shown = {}
@@ -261,6 +265,42 @@ return function(T, Loader)
 			T.expect(s.gap("TiltForward", 15) < 0.5, "frappe au 15e tick : " .. s.gap("TiltForward", 15))
 			s.advance(30)
 			T.expect(s.rest() < 0.5, "retour au repos : " .. s.rest())
+		end)
+
+		T.it("fige le coup à chaque impact annoncé, un par coup d'un coup multiple (issue #78)", function()
+			local s = scene()
+			-- Un arrêt d'avant le coup ne compte pas
+			s.attributes.CombatFreeze = "1:9"
+			s.advance(5)
+			s.attributes.CombatMove = "2:AirDown"
+			s.advance(10)
+			T.expect(s.gap("AirDown", 10) < 0.5, "premier coup : " .. s.gap("AirDown", 10))
+			for index = 0, 7 do
+				local tick = 10 + 3 * index
+				s.attributes.CombatFreeze = (3 + index) .. ":6"
+				s.advance(4)
+				T.expect(s.gap("AirDown", tick) < 25, "figé au tick " .. tick)
+				-- Deux images de plus de pause, puis les trois qui mènent au coup suivant
+				s.advance(if index < 7 then 5 else 2)
+			end
+			s.advance(4)
+			T.expect(s.rest() > 0.5, "il joue encore, 48 ticks plus tard que sans toucher")
+			s.advance(12)
+			T.expect(s.rest() < 0.5, "puis il finit")
+		end)
+
+		T.it("ne fige pas moins un coup déjà figé, et reprend où il en était", function()
+			local s = scene()
+			s.advance(5)
+			s.attributes.CombatMove = "1:TiltForward"
+			s.advance(9)
+			s.attributes.CombatFreeze = "2:9"
+			s.advance(4)
+			s.attributes.CombatFreeze = "3:2"
+			s.advance(5)
+			T.expect(s.gap("TiltForward", 9) < 4, "encore figé : " .. s.gap("TiltForward", 9))
+			s.advance(6)
+			T.expect(s.gap("TiltForward", 15) < 6, "reparti : " .. s.gap("TiltForward", 15))
 		end)
 
 		T.it("enchaîne la charge et le coup sans coupure", function()
@@ -355,6 +395,37 @@ return function(T, Loader)
 			s.advance(10)
 			T.expect(s.gap("DodgeRoll", 12) > 20, "avant : ce n'est pas la roulade arrière")
 		end)
+
+		T.it(
+			"ne retourne pas une projection arrière quand le modèle fait demi-tour, un peu avant ou après elle",
+			function()
+				-- Cette méthode permet de jouer la projection d'un autre joueur dont le modèle se retourne au tick donné : où regarde le bassin.
+				local function looks(turnAt: number?): { number }
+					local s = scene()
+					s.place(0)
+					s.advance(30)
+					s.attributes.CombatMove = "1:ThrowBack"
+					local seen = {}
+					for tick = 1, 60 do
+						if tick == turnAt then
+							s.face(-1)
+						end
+						s.advance(1)
+						local root =
+							CFrame.Angles(0, if turnAt and tick >= turnAt then math.pi / 2 else -math.pi / 2, 0)
+						table.insert(seen, (root * s.pelvis()).LookVector.X)
+					end
+					return seen
+				end
+				local still = looks(nil)
+				T.expect(still[60] < -0.7, "il finit tourné vers sa cible")
+				for _, turnAt in { 43, 46, 51 } do
+					for tick, look in looks(turnAt) do
+						T.expectNear(look, still[tick], 0.02, "demi-tour au tick " .. turnAt .. ", image " .. tick)
+					end
+				end
+			end
+		)
 
 		T.it("fond deux petits coups enchaînés l'un dans l'autre", function()
 			local s = scene()
@@ -488,7 +559,8 @@ return function(T, Loader)
 				s.place(0)
 				s.face(-1)
 				s.attributes.CombatGrab = "1:Held"
-				s.advance(12)
+				-- Jusqu'au bout des tours : elle est au-dessus et derrière lui
+				s.advance(45)
 				-- Avance du bassin dans le monde, vers +X : le regard décide de son sens
 				local before = s.pelvis().Position.Z
 				T.expect(before < -0.5, "tirée vers son teneur : " .. before)
@@ -501,6 +573,26 @@ return function(T, Loader)
 				s.advance(1)
 				local after = -s.pelvis().Position.Z
 				T.expect(math.abs(after - before) < 0.3, string.format("sans saut : %.2f puis %.2f", before, after))
+			end
+		)
+
+		T.it(
+			"garde la cible dans les mains du lanceur qui se retourne, jusqu'à l'arrivée de son éjection",
+			function()
+				local holder = { CombatMove = "1:ThrowBack" }
+				local s = scene(nil, nil, holder)
+				s.place(0)
+				s.face(-1)
+				s.attributes.CombatGrab = "1:Held"
+				s.advance(45)
+				local before = s.pelvis()
+				-- Il fait demi-tour ; le message du serveur arrive une dizaine d'images après
+				s.turnHolder(-1)
+				for tick = 1, 12 do
+					s.advance(1)
+					local moved = (s.pelvis().Position - before.Position).Magnitude
+					T.expect(moved < 0.3, string.format("image %d : sortie de ses mains de %.2f", tick, moved))
+				end
 			end
 		)
 

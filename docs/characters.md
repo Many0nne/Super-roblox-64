@@ -263,7 +263,7 @@ mouvement dans les déplacements**.
 
 | Piste | Dessins | Tenues (images) |
 |---|---|---|
-| Coup | 3 ou 4 : une préparation, un impact, un ou deux retours | l'impact reste figé 10 à 15 images après la fenêtre active |
+| Coup | 3 ou 4 : une préparation, un impact, un ou deux retours ; jusqu'à 6 quand la frappe se déplace (smashes haut et bas) | l'impact reste figé 10 à 15 images après la fenêtre active |
 | Charge d'un smash | 2 à 4 par palier, il porte puis il plie | 7,5, puis 7, 5 et 4 : **l'effort monte avec l'accessoire**, sans trembler (dosage choisi par l'utilisateur le 2026-12-29, contre un plus doux) |
 | Repos | 3 ou 4 : une respiration | boucle de 1,2 à 1,6 s |
 | Course, marche | 8 | 2 ou 3 |
@@ -335,21 +335,26 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 | `TiltUp` | écran plat ramassé, hissé devant lui (2 images), puis au-dessus de la tête, renversée pour le suivre | vie devant l'écran | 4 · 2 · 18 · 17 | 8 | 73 %, puis 68 et 73 % |
 | `TiltDown` | fil de souris fouetté au ras du sol loin devant, puis il recule d'un cran | vie devant l'écran | 4 · 3 · 14 · 18 | 10 | 30 %, puis 41 % |
 | `DashAttack` | il lance sa chaise, s'y jette tête en avant, la chaise cabrée sur ses roulettes arrière, traits de vitesse ; puis elle le verse et il glisse sur le visage jusqu'à la fin de la frappe | vie devant l'écran | 7 · 4 · 25 · 4 | 8 | 38 %, puis 55 % |
-| `SmashUp` | courbe boursière verte, un éclair à trois segments planté dans ses mains, il la suit des yeux, puis retombe | « We're so back » | 10 · 19 · 9 · 5 | 14 | 67 % (79 % chargé) |
-| `SmashDown` | courbe rouge écrasée devant, puis derrière, et il reste assis | « It's over » | 8 · 4 · 16 · 16 | 12 | 69 % puis 65 % (66 % et 62 % chargé) |
-| `AirNeutral` | assis en tailleur sur sa chaise, un tour complet avec elle | vie devant l'écran | 3 · 6 × 2 · 6 · 6 | tourne | 39 % par dessin, 97 % balayés |
-| `AirForward` | coup de tête : armée loin derrière, puis énorme | la tête énorme | 7 · 12 · 4 · 4 | 8 | 66 % |
-| `AirBack` | écran cathodique envoyé dans son dos, regard devant | vie devant l'écran | 6 · 12 · 4 · 4 | 9 | 84 % |
-| `AirUp` | gâteau aux bougies « 29 » brandi, tête basse | « I'm only 29 » | 5 · 13 · 6 | 8 | 67 % |
-| `AirDown` | bloc de charbon serré sous lui, puis lâché | « coal » | 12 · 14 · 5 · 5 | 10 | 88 % |
+| `SmashUp` | courbe boursière verte plantée dans ses mains, un éclair à trois segments : au-dessus de lui, puis penchée devant ; il la suit des yeux, puis retombe longtemps | « We're so back » | 6 · 1 · 4 · 14 · 16 · 18 | 10 | 62 %, puis 68 % (69 et 71 % chargé) |
+| `SmashDown` | courbe rouge écrasée loin devant, ramenée près de lui, puis derrière, et loin derrière ; il reste assis | « It's over » | 7 · 4 · 7 · 5 · 14 · 7 | 8 | 18 %, 33 %, 62 %, 50 % (24, 44, 77 et 61 % chargé) |
+| `AirNeutral` | assis en tailleur sur sa chaise, deux tours complets avec elle : rapides tant que le coup est fort, puis elle ralentit | vie devant l'écran | 2 · 4 × 2 · 6 × 3 · 2 × 4 · 6 · 7 | tourne | 89 % balayés au moins |
+| `AirForward` | coup de tête : armée loin derrière, puis énorme, loin devant (4 images), il recule d'un cran | la tête énorme | 10 · 4 · 20 · 3 · 2 | 8 | 52 %, puis 51 % |
+| `AirBack` | écran cathodique envoyé dans son dos, puis plus loin encore, regard devant | vie devant l'écran | 9 · 2 · 17 · 6 · 5 | 9 | 70 %, puis 81 % |
+| `AirUp` | gâteau aux bougies « 29 » porté devant lui, basculé, puis brandi au-dessus, tête basse | « I'm only 29 » | 1 · 2 · 3 · 17 · 16 | 12 | 50, 35, puis 21 % (il touche le centre de chaque zone) |
+| `AirDown` | bloc de charbon serré contre lui, puis abattu huit fois devant et sous lui : tenu 2 images, remonté d'un cran la troisième | « coal » | 9 · 7 × (2 · 1) · 4 · 2 · 2 | 2 | 42 % au moins |
 | `LedgeAttack` | clavier rasant à genoux (2 images), puis relevé d'un coup plus haut que sa tête | vie devant l'écran | 4 · 2 · 14 · 18 | 10 | 58 %, puis 67 % |
 | `GetUpAttack` | à genoux, clavier armé, puis le coup de batte derrière lui et devant lui | vie devant l'écran | 19 · 5 · 10 · 15 | 8 | 93 % et 92 % |
 
 - **L'impact apparaît au premier tick actif** et reste figé 8 à 15 images après la fenêtre active.
-- **Coups au sol refaits sur la référence (issue #128), sans dessin nouveau.** Ils portent deux fois plus loin que les accessoires : le dessin de
+- **Coups au sol, smashes et prises refaits sur la référence (issue #128), sans dessin nouveau.** Ils portent deux fois plus loin que les accessoires : le dessin de
   l'impact plonge en bloc vers sa zone (`moved`, `chud_attacks.py` : avance, montée, bascule autour des pieds), et recule d'un cran quand elle
   recule. Deux retouches : souris et clavier portés plus bas. L'attaque de remontée finit sur le coup de batte du clavier, renversé en arrière.
-- **Attaque de relevé en miroir** : la piste dit jusqu'à quelle image elle se lit retournée (`MIRRORED`, puis `mirrored` dans `Tracks.json`).
+- **Coups aériens recalés de la même façon** (issue #128, lot 3), sans dessin nouveau, donc rien à republier. La chaise se juge sur toute sa rotation,
+  les autres au centre de chaque zone.
+- **Ce qui manque au Charbon :** un vrai martèlement. Faute de geste, le même dessin monte et descend d'un stud. Il faudrait au moins deux dessins
+  (bloc levé, bloc écrasé), donc un mème validé par l'utilisateur.
+- **Attaque de relevé et Grand lancer en miroir** : la piste dit quelles images se lisent retournées (`MIRRORED`, puis `mirrored` dans `Tracks.json`).
+- **Smash avant** (`SmashForward`, « All in ») : la pile et lui plongent de 2,9 studs, puis reculent d'un cran à la 4e image de frappe.
 - **Contrôle de couverture** : 60 % de la zone pour les autres coups ; pour ceux-ci, dont la zone change pendant la frappe et descend sous le sol,
   le dessin doit toucher le centre de la zone à 0,55 stud près, comme le Novice.
 - **Zone peu couverte :** la Ruée frappe au ras du sol et la chaise lancée roule plus haut (38 % pendant ses quatre premières images). Un dessin
@@ -377,9 +382,9 @@ contrôlées à la fabrication.
 | `SpecialUp`, `Helpless` | **Chuddha**, face à la caméra : en tailleur, robe orange, yeux clos, halo ; il s'élève d'un coup puis plane, très lentement | 4 · 12 · 18, puis boucle de 90 | 3, puis 6 |
 | `CounterStance` | **« Nothing ever happens »** : bras croisés, planté | 5 · 24 · 14, provisoire | 3 |
 | `CounterHit` | il encaisse, puis une pichenette énorme | 4 · 14 · 8, provisoire | 3 |
-| `Grab` | la canne à pêche, l'hameçon part à courte portée | 6 · 14 · 16 | 3 |
+| `Grab` | la canne à pêche, l'hameçon part à courte portée | 5 · 4 · 6 | 3 |
 | `Hold`, `Pummel` | la canne plie, il retient de tout son poids ; coup sec de moulinet | boucle de 44 ; 4 · 5 · 6 | 4 ; 3 |
-| `ThrowForward`, `ThrowBack` | lancer de canne devant ; grand lancer par-dessus la tête | 10 · 9 · 10 ; 12 · 11 · 10 | 3 ; 3 |
+| `ThrowForward`, `ThrowBack` | lancer de canne devant ; il fait tournoyer sa prise au bout du fil, devant et derrière lui, puis la lance dans son dos | 13 · 7 · 7 ; 10 · 7 · 4 · 7 · 7 · 6 · 4 · 10 · 11 | 3 ; 9 |
 | `Held` | pendu par le devant du t-shirt, tête en arrière, il se balance autour de l'hameçon | boucle de 34 | 4 |
 | `GrabRelease` | il part à reculons, puis se rattrape ; sert aussi au recul d'une attaque annulée (`Rebound`, issue #97), étiré sur sa durée | 6 · 8 | 2 |
 | `Shield`, `ShieldStun`, `ShieldDrop` | accroupi, les deux bras refermés sur la tête ; il s'écrase ; il se relève | 3 puis tenu ; 5 · 5 ; 4 · 4 | 2 ; 2 ; 2 |
@@ -398,6 +403,12 @@ contrôlées à la fabrication.
 - **La roulade va toujours vers l'arrière :** le moteur le retourne dès la première image (`beginMove` avec le regard opposé).
 - **La proie est à 2 studs, et les têtes en font plus de deux :** pendue tête en avant, elle disparaissait derrière celle du
   teneur. Tête en arrière, les deux visages se voient. `taut` fait arriver le fil sur la proie quelle que soit la pose.
+- **Grand lancer, un tour sans dessin de tour (issue #128) :** le corps renversé du lancer avant, la canne et le fil tendu, montrés tels quels puis en miroir. La
+  proie pend au bout du fil : `HOOKS` (puis `hooks` dans `Tracks.json`) dit où, image par image, et `Client.HookedPrey` l'y suit, retournée quand elle passe derrière.
+  Lâchée, il se retourne vers elle : c'est le dessin du lancer avant. **Il manque** : un dessin de profil fuyant (de face ou de dos) entre deux côtés, qui
+  demanderait un mème validé.
+- **Un Chud projeté par le Novice** suit ses mains, à plat (`PoseController.thrownBody`, `carriedFeet` dans `Client.DrawnFighters`) : le dessin de la proie, tourné selon le
+  buste que donne le geste.
 - **Rebord :** mains 4,6 studs au-dessus des pieds, bord à 0,5 stud devant (`EDGE`, `EDGE_Y`). Avant l'attaque, la montée se joue
   en 20 images au lieu de 30.
 - **Accroupis distincts en noir :** bouclier, boule, réceptions diffèrent d'au moins 50 % deux à deux. Le bouclier tient dans
@@ -517,9 +528,10 @@ poste limite.
 | `SmashForwardCharge` | 60 images (la durée maximale dans le jeu), étages aux ticks 0, 15, 30, 45 | 60 images |
 | Charge, images par dessin / trajet de la tête, palier par palier | 7,5 · 7 · 5 · 4 / 0,20 · 0,45 · 0,76 · 1,08 stud | cadence et trajet croissants, 4 images au moins, 1,2 stud au plus |
 | Surface de la pile par palier | 1,1 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |
-| `SmashForward` | 3 dessins : préparation 15, impact 3 + 15, effondrement 15 | 3 ou 4 dessins, 15 / 3 / 30 imposé |
-| Avant de la silhouette à l'impact, pleine charge et sans charge | 5,52 studs, maximum de la piste | 4,7 au moins |
-| Zone avancée couverte à l'impact, pleine charge / sans charge | 70 % / 53 % | 64 % / 40 % |
+| `SmashForward` | 4 dessins : préparation 15, impact 3, impact reculé 15, effondrement 20 | 3 ou 4 dessins, durées du kit |
+| Avant de la silhouette à l'impact, pleine charge et sans charge | 8,42 studs, maximum de la piste (zone : 8,3) | 4,7 au moins |
+| Zone de chaque image de frappe, distance de son centre au dessin | 0,05 stud | 0,55 |
+| Zone avancée couverte à l'impact, pleine charge / sans charge | 71 % / 50 % | relevé |
 | Sans charge, impact | un seul volume tenant au corps, plus 2 jetons détachés | 3 détachés au plus |
 | Mouvement pendant une tenue | 0 | 0 |
 
@@ -531,9 +543,9 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 | Course, d'un dessin au suivant | 51 à 75 % |
 | Marche / chute, d'un dessin au suivant | 24 à 40 % / 35 % |
 | Charge → préparation | 86 % |
-| Préparation → impact | 98 % |
-| Impact → effondrement | 70 % |
-| Effondrement → garde | 95 % |
+| Préparation → impact → impact reculé | 100 %, 76 % |
+| Impact reculé → effondrement | 73 % |
+| Effondrement → garde | 99 % |
 
 ### Pièges
 

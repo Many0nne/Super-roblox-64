@@ -20,8 +20,10 @@ type Rect = StageTypes.Rect
 
 -- Coup en cours d'un combattant. `tick` : son tick, charge comprise (1 : le premier) ; `charge` : ticks de charge faits ;
 -- `charging` : elle dure encore ; `riposting` : c'est la riposte de son contre ; `flags` : circonstances qui choisissent la variante
--- du geste (MoveAnimation.FLAGS : `air`, `prone`)
+-- du geste (MoveAnimation.FLAGS : `air`, `prone`) ; `look` : son regard (1 ou -1) quand le coup est parti, celui de maintenant par
+-- défaut (une projection arrière le retourne en route)
 export type Moment = {
+	look: number?,
 	move: Types.Move,
 	tick: number,
 	charge: number,
@@ -228,6 +230,29 @@ local function shareOf(character: CharacterTypes.Character, moment: Moment): num
 	return entered * MoveAnimation.weight(variant, moment.tick, duration)
 end
 
+-- Cette méthode permet de savoir si un coup a déjà retourné son auteur au tick `own` (charge non comprise) : une projection arrière,
+-- une fois la cible lâchée.
+function Hurtbox.hasTurned(move: Types.Move, own: number): boolean
+	return Moves.THROWS[move.id] == true
+		and move.hit ~= nil
+		and move.hit.push.back == true
+		and math.floor(own) > move.startup
+end
+
+-- Cette méthode permet de dire de quel côté est décrit le corps qu'on place : un dessin se retourne avec son auteur ; un geste qui se
+-- retourne garde le regard d'avant (Types.MoveAnimation.before).
+local function sideOf(character: CharacterTypes.Character, moment: Moment, facing: number): number
+	local look = moment.look or facing
+	local animation = moment.move.animation
+	local before = not character.drawings
+		and animation ~= nil
+		and MoveAnimation.pick(animation, moment.flags).before == true
+	local turned = if Moves.THROWS[moment.move.id]
+		then not before and Hurtbox.hasTurned(moment.move, moment.tick - moment.charge)
+		else before
+	return if turned then -look else look
+end
+
 -- Cette méthode permet de donner la boîte dans laquelle un combattant peut être touché lorsque sa posture, son regard (1 ou -1) et
 -- son coup en cours (`moment`, nil : aucun) sont connus. Un coup fini, ou lancé couché, n'y change rien.
 function Hurtbox.of(
@@ -249,6 +274,7 @@ function Hurtbox.of(
 	if not body or not core then
 		return resting
 	end
+	side = sideOf(character, moment, side)
 	local share = shareOf(character, moment)
 	local own = character.hurtboxes[Hitboxes.Postures.Standing]
 	-- Des pieds à la tête, ou plus bas si le corps y descend
