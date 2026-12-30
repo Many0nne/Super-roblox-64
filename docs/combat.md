@@ -29,6 +29,7 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Shared.Combat.Moves` | Pur : emplacements du kit, choix du coup selon les entrées, phases image par image (charge comprise), facteur de charge, contrôle des données |
 | `Shared.Combat.Hitboxes` | Pur : zone placée dans le plan, boîte d'un combattant, recouvrement |
 | `Shared.Combat.Clash` | Pur : deux attaques qui se croisent (zones, attaque annulée, recul ; section « Attaques qui se croisent ») |
+| `Shared.Combat.Staleness` | Pur : usure des coups répétés (facteur, file, arrondi ; section « Usure des coups ») |
 | `Shared.Combat.Knockback` | Pur : pourcentage, vitesse et direction d'éjection, étourdissement, arrêt sur image, stats du vol |
 | `Shared.Combat.Fighter` | Pur : machine à états du combattant, au-dessus de `Shared.Movement` ; coups portés et reçus |
 | `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client (coup, charge d'un smash, coup porté, bouclier, saisie, petit coup du maintien, esquive aérienne, intangibilité) |
@@ -256,6 +257,7 @@ Règles retenues, cas par cas :
 | Saisie | Elle passe au travers, à tout moment de la fenêtre |
 | Projectile | Absorbé par celui qui contre ; l'explosion touche les autres comme d'habitude. Il se tourne vers le **tireur**, la riposte ne touche que ce qui est à portée |
 | Sa propre bombe | Elle ne se contre pas : elle le blesse. Sinon il déclencherait sa riposte à volonté |
+| Coup usé (issue #104) | Il rend les dégâts usés. Contré, il n'entre pas dans la file de l'attaquant |
 | Coup multiple, autre attaquant | La riposte est intangible pendant l'arrêt sur image, sa préparation et sa fenêtre active. Sa récupération (18 ticks) se punit |
 | Deux contres face à face | Rien ne se passe tant que personne ne frappe. Une riposte se contre comme un coup ; l'échange s'arrête là, le premier étant encore en récupération |
 | Au bord | Il glisse sur son élan ; sorti du bord, le contre continue en l'air, ralenti. Pas d'accroche au rebord avant sa fin |
@@ -670,7 +672,8 @@ ne touche plus cet adversaire. Une attaque qui l'a déjà touché ne se croise p
 
 **Qui passe :** chaque attaque est annulée si ses dégâts moins 10 sont sous ceux de l'autre. À moins de 10 points d'écart, les
 deux sont donc annulées ; à 10 et plus, la plus forte continue sans pause et peut toucher aussitôt. Les dégâts chargés
-comptent, sans arrondi.
+comptent, sans arrondi, et ceux d'un coup répété sont usés (« Usure des coups ») : un Coup d'élan usé ne passe plus devant un
+Direct, un Grand balayage au plus usé non plus. Les tableaux ci-dessous valent pour des coups frais.
 
 | Cas | Résultat |
 |---|---|
@@ -822,6 +825,99 @@ court et les sorties sur le côté reculent de 12 à 39 points (Coup d'élan 133
 81, Grand balayage 119 contre 96). Aucune décroissance (20 à 80), ni frottement horizontal (20 à 40), ni gravité
 allégée ne garde les deux familles de sorties à la fois : il faudrait re-régler le kit. Choix de l'utilisateur :
 correction minimale ci-dessus.
+
+## Usure des coups
+
+Issue #104. Un coup répété perd de la force tant qu'il est dans la file des derniers coups portés. Règle et valeurs de Super Smash
+Bros. (Nintendo 64), relevées dans la décompilation publique (`VetriTheRetri/ssb-decomp-re`, `ftparam.c`, `ftcommonthrown2.c`,
+`wpmanager.c`), aucun code repris. Valeurs : `CombatConfig.STALING`. Règles pures : `Shared.Combat.Staleness`. Le joueur n'en voit
+rien, comme dans la référence ; la sonde `CombatProbe` écrit le facteur de chaque coup.
+
+- **File** : une par combattant, ses 5 derniers coups qui ont fait des dégâts à un adversaire.
+- **Facteur** : le même coup retrouvé au 1er rang (le plus récent) donne × 0,75, puis × 0,82, × 0,89, × 0,96. Le premier rang trouvé
+  compte seul, sans cumul ; au-delà, le coup est frais. Répéter dix fois ne fait donc pas pire que répéter deux fois.
+- **Dégâts usés** : dégâts (charge comprise) × facteur, arrondis au-dessus, jamais plus que les dégâts pleins. Un coup frais n'est
+  pas arrondi : il garde exactement les valeurs du kit.
+- **Une exécution, une entrée**, quel que soit le nombre de cibles ou d'impacts, et le même facteur pour tous : un coup multiple ne
+  s'use pas lui-même.
+- **Lu quand la première zone apparaît** (`freezeUse`), ou quand l'objet part, puis figé. Deux fusées en vol sont donc fraîches
+  toutes les deux si la seconde est partie avant que la première touche.
+
+| Cas | Règle |
+|---|---|
+| Identité d'un coup | Son emplacement du kit : zone forte ou faible, sur le dos ou sur le ventre, même coup |
+| Entre dans la file | Des dégâts infligés à un autre. Pas un coup dans le vide, bloqué, contré, croisé, ou sur une cible intangible |
+| Ce que l'usure change | Dégâts, éjection (terme en dégâts et pourcentage), étourdissement, usure et recul du bouclier, attaques qui se croisent, dégâts rendus par un contre. Pas l'arrêt sur image, fixe par coup |
+| Projection | Dégâts usés, **éjection d'une projection fraîche** |
+| Petit coup du maintien | Hors règle : ni usé, ni dans la file |
+| Fusée, bombe | L'explosion compte pour le spécial qui l'a lancée. La bombe blesse son poseur au facteur en cours, sans entrer dans la file |
+| Contre | Rend les dégâts **usés** du coup reçu. La riposte a sa propre identité (`Staleness.riposteSlot`) et s'use comme un coup |
+| Cible écrasée ou allongée | Usure et arrondi, puis moitié (13 → 11 → 5,5) |
+| Remise à zéro | Nouvelle partie, changement de personnage. Une vie perdue garde la file |
+
+**Écarts avec la référence**, voulus :
+
+- Elle arrondit aussi au-dessus la moitié d'une cible au sol (11 → 6) ; ici 5,5, le choix de l'issue #103. L'ordre est le même
+  (`ftParamGetCapturedDamage` reçoit des dégâts déjà usés).
+- Son arrêt sur image suit les dégâts ; le nôtre est fixé par coup, l'usure ne le raccourcit pas.
+- Chaque zone y lit la file à sa propre apparition ; ici une fois par exécution. La différence demande qu'un objet touche entre
+  deux zones du même coup.
+- Charge, contre et changement de personnage n'y existent pas : règles à nous.
+
+**Serveur seul.** `Attack.use` et `ThrownObject.use` portent l'exécution (`Staleness.Use`) : numéro donné par le serveur à chaque
+départ accepté. Relancer `start` ne rafraîchit rien : un nouveau numéro use le coup, il ne le protège pas. L'usure s'applique à un
+seul endroit pour les coups, explosions et ripostes (`applyStrike`), et dans `resolveThrow` pour les projections ; `Clash.zones` et
+`clashObjects` la lisent pour comparer.
+
+Dégâts du Novice (`lune run tools/measure-staling.luau`, moins de 10 s) ; mêmes valeurs pour le Chud, emplacement par emplacement :
+
+| Coup | × 1 | × 0,96 | × 0,89 | × 0,82 | × 0,75 |
+|---|---|---|---|---|---|
+| Direct | 3 | 3 | 3 | 3 | 3 |
+| Attaque de relevé, Gravity coil | 6 | 6 | 6 | 5 | 5 |
+| Ruée (fin), Toupie, Fusée, Projection avant, Attaque de remontée | 9 | 9 | 9 | 8 | 7 |
+| Montant, Balayage | 10 | 10 | 9 | 9 | 8 |
+| Percée, Projection arrière | 11 | 11 | 10 | 10 | 9 |
+| Ruée, Fauchée, Bombe | 12 | 12 | 11 | 10 | 9 |
+| Coup d'élan | 13 | 13 | 12 | 11 | 10 |
+| Ruade | 14 | 14 | 13 | 12 | 11 |
+| Talon plongeant | 15 | 15 | 14 | 13 | 12 |
+| Grand balayage (charge pleine) | 16 (22,4) | 16 (22) | 15 (20) | 14 (19) | 12 (17) |
+| Frappe lourde (charge pleine) | 17 (23,8) | 17 (23) | 16 (22) | 14 (20) | 13 (18) |
+| Coup de bélier (charge pleine) | 18 (25,2) | 18 (25) | 17 (23) | 15 (21) | 14 (19) |
+
+- **Le Direct ne s'use jamais** : l'arrondi rend ses 3 points. **Le 4e rang ne change rien** à un coup entier de moins de 25 points.
+  Les deux viennent de l'arrondi de la référence.
+
+Sortie des limites (cible inerte au centre), frais puis au plus usé :
+
+| Coup | Frais (comme avant) | × 0,75 |
+|---|---|---|
+| Coup d'élan | 117 % | 128 % |
+| Frappe lourde | 81 % | 93 % |
+| Grand balayage | 102 % | 116 % |
+| Coup de bélier | 126 % | 137 % |
+| Ruade | 135 % | 146 % |
+
+Nombre de coups, cible partie de 0 %, avant → après :
+
+| Coups, en boucle | Pour atteindre 100 % | Pour la sortir |
+|---|---|---|
+| Direct | 34 → 34 | jamais |
+| Coup d'élan | 8 → 10 | 10 → 14 |
+| Montant | 10 → 13 | 22 → 27 |
+| Frappe lourde | 6 → 8 | 6 → 8 |
+| Fauchée | 9 → 11 | 16 → 22 |
+| Ruade | 8 → 9 | 12 → 14 |
+| Coup d'élan, Montant | 9 → 10 | 13 → 15 |
+| Coup d'élan, Fauchée | 8 → 10 | 11 → 13 |
+| Cinq coups différents | 9 → 9 | 11 → 11 |
+
+**Vérifié en jeu** (Studio, 2026-12-30, clavier simulé, sonde) : cinq Coups d'élan (13, puis 10 quatre fois) ; alternance avec le
+Balayage (11 et 9) ; bouclier (réserve −12 frais, −9,6 usé, et un coup bloqué n'use rien) ; trois fusées, deux en vol à la fois (9, 9, 7) ;
+deux projections (9 puis 7, même étourdissement) ; mannequin qui contre (8 usés, 10,4 rendus) ; coups et fusées du mannequin ;
+file gardée après une vie perdue, vidée au changement de personnage et à la partie suivante. **Non vérifié en jeu :** riposte
+répétée d'un joueur, bombe, deux joueurs réels (couverts par `StalenessServer.spec`).
 
 ## Bouclier
 
@@ -1331,6 +1427,8 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
   n'est pas finie.
 - `shield` levé : voir « Bouclier » (`HitValidation.checkShield`) ; sur une cible au bouclier levé, `hit` donne un coup
   bloqué au lieu de dégâts et d'éjection.
+- Usure : le serveur numérote chaque départ accepté et tient la file des coups portés ; aucun message n'en parle (« Usure des
+  coups »).
 - `grab`, `pummel`, `mash`, projections, roulade, `airdodge`, cible intangible : voir « Prises » et « Esquives ».
 - Départ d'un contre, coup contré, riposte : voir « Contre ».
 - Chaque argument est contrôlé en type ; une annonce refusée est ignorée (et écrite dans la console par la sonde).
@@ -1591,7 +1689,7 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | `C` | Jouer le personnage suivant (Chud, Novice), sans les règles des boutons (« Choix du personnage ») : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield`, `DebugBehavior`, `DebugRecovery` |
-| Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console |
+| Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console ; pour chaque coup appliqué, son usure (`usure × 0.75 (13.0 -> 10.0 points)`) |
 | Attribut `TargetProbe` de `Workspace` (issue #45) | Vrai : à chaque tick où un coup du joueur local a une zone active, le client écrit sa position, les zones placées et chaque autre combattant, là où il le voit, gardé comme cible ou écarté avec la raison (invulnérable à la réapparition, esquive ou rebord intangible, partie pas en cours), et le nombre de coups portés. Écrit côté Server, l'attribut se réplique aux clients |
 
 - `Participant` vrai (par défaut) : le mannequin compte dans la partie, avec 3 vies. Faux : il réapparaît sans fin et
@@ -2037,6 +2135,14 @@ pour un autre, intangibilité vue d'un autre client).
 - **`character.moves[state.moveId]` n'est pas toujours le coup joué** : après un contre réussi, l'emplacement est le même mais
   c'est la riposte qui se déroule. Passer par `Fighter.currentMove(state, character)` côté simulation et rendu, par `kitOf`
   dans `CombatService`.
+- **Mesurer un coup demande une file fraîche** (issue #104) : sur un mannequin frappé en boucle, le deuxième coup vaut déjà
+  × 0,75. Lire le facteur dans la sonde, porter cinq autres coups, ou changer de personnage deux fois (`C`).
+- **Nouveau chemin de dégâts : lui donner une exécution** (`CombatService.newUse` au départ) et passer par `applyStrike`, qui use
+  et remplit la file. Ne pas user le coup avant : il le serait deux fois. `hit` est la table du kit, partagée : `Staleness.hit` la copie.
+- **Vider une file la remplace** (`histories[id] = nil`), sans la modifier : un objet lancé avant garde l'ancienne et n'écrit pas
+  dans la nouvelle.
+- **Mannequin téléporté alors qu'il pend au rebord** : il y reste accroché pour le serveur, donc insaisissable. Le frapper une fois
+  avant d'essayer une saisie.
 - **Une saisie réussie s'arrête avant sa durée** : le serveur, qui attend la fin possible du coup précédent avant
   d'accepter le suivant, refusait la projection (« coup précédent pas terminé ») tant que les 36 ticks de la saisie
   n'étaient pas écoulés. Pendant une prise, c'est la prise qui autorise la projection (trouvé en jeu, issue #30).

@@ -8,9 +8,9 @@
 -- au lanceur compris quand elles le touchent. Contre (issue #75) : il tient la fenêtre de chacun, juge qu'un coup est
 -- contré et arme la riposte ; le client n'annonce que le départ du contre. Attaques qui se croisent (issue #97) : il les
 -- détecte et les juge seul (Shared.Combat.Clash), avant les coups portés, et envoie leur recul. Usure des coups (issue
--- #104) : il tient la file des derniers coups portés de chacun et réduit les dégâts d'un coup répété. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
--- des fenêtres intangibles et de l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7).
--- Voir docs/combat.md.
+-- #104) : il tient la file des derniers coups portés de chacun et réduit les dégâts d'un coup répété. Le serveur est la
+-- référence des pourcentages, de la réserve des boucliers, des prises, des fenêtres intangibles et de l'éjection appliquée ;
+-- le déplacement reste simulé par chaque client (issue #7). Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
