@@ -741,8 +741,10 @@ demandées pendant l'attaque refusées « cible intangible », comme avant. Le c
 ## Smashes et charge
 
 Issue #28. Valeurs du genre, validées par l'utilisateur le 2026-12-06, dans `CombatConfig`. **La référence n'a pas de charge** : c'est un ajout de ce jeu, gardé
-pour l'instant (issue #128). Elle précède la préparation et ne change aucune durée. **Pour la retirer** : `SMASH_CHARGE_MAX_TICKS = 0`, et le smash part toujours
-aussitôt, à pleine portée et sans bonus ; les poses et dessins de charge ne se voient plus.
+pour l'instant (issue #128). Elle précède la préparation et ne change aucune durée. **Pour la retirer** : `SMASH_CHARGE_MAX_TICKS = 0`, rien d'autre. Le smash part
+aussitôt, touche tenue ou non, sans bonus ; les kits restent valides et leurs poses de charge ne servent plus (`Smash.spec`, « charge retirée par son seul
+réglage »). Relevé à 0 : 21 tests échouent, tous parce qu'ils attendent
+une charge, en entier ou sur une seule assertion ; à retirer ou à reprendre avec elle.
 
 - **Charge** : une quatrième phase, `Moves.Phases.Charge`, avant la préparation des coups `chargeable` (les trois
   smashes, et eux seuls : `Moves.validate` le contrôle). Elle dure tant que l'attaque est tenue (bouton ou stick

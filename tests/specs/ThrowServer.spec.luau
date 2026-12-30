@@ -86,5 +86,53 @@ return function(T, Loader)
 				end
 			end
 		end)
+
+		T.it("rend le lanceur touchable dès que la prise finit avant l'heure, sans lui ôter une esquive", function()
+			-- Cette méthode permet de libérer la cible par un tiers à la 5e image de la projection.
+			local function freed()
+				local server, a, b, c = thrown("ThrowBack", 6)
+				server.run(3)
+				c.send("start", "GroundNeutral", -1)
+				server.run(1)
+				c.send("hit", b.model, 1)
+				T.expectEqual(b.launches, 1, "libérée par le tiers")
+				-- Son Direct ne croisera plus rien
+				c.send("end", 0, 2)
+				return server, a, b, c
+			end
+			local server, a, _, c = freed()
+			local d = server.join("D", "Novice", -4)
+			d.send("start", "GroundNeutral", 1)
+			server.run(1)
+			d.send("hit", a.model, 1)
+			T.expectEqual(a.launches, 1, "plus intangible")
+			-- Une esquive annoncée depuis, elle, le protège toujours
+			server, a, _, c = freed()
+			a.send("end", 0, 5)
+			server.run(80)
+			a.send("airdodge", false)
+			server.run(6)
+			c.x = 4
+			c.send("start", "GroundNeutral", -1)
+			server.run(1)
+			c.send("hit", a.model, 1)
+			T.expectEqual(a.launches, 0, "esquive")
+		end)
+
+		T.it(
+			"accepte le corps lancé annoncé un peu après le départ de la cible, pas plus tard, ni sur elle",
+			function()
+				local tolerance = Loader.new():require("src/shared/CombatConfig").WINDOW_TOLERANCE_TICKS
+				for late, accepted in { [2] = true, [tolerance - 2] = true, [tolerance + 3] = false } do
+					local server, a, b, c = thrown("ThrowBack", -4)
+					server.run(45 + late)
+					T.expectEqual(b.launches, 1, "déjà partie")
+					a.send("hit", b.model, 5)
+					T.expectEqual(b.launches, 1, "pas elle")
+					a.send("hit", c.model, 5)
+					T.expectEqual(server.percents.C, if accepted then 10 else nil, late .. " ticks de retard")
+				end
+			end
+		)
 	end)
 end

@@ -413,7 +413,8 @@ local function localPose(
 				state.moveTick,
 				state.charge,
 				state.charging,
-				state.moveSeq
+				-- Une projection refusée redevient la fin de la saisie sans nouveau départ : le geste change quand même
+				move.id .. state.moveSeq
 			)
 	elseif move and state.charging then
 		return move.chargePose or move.pose, 1
@@ -1199,7 +1200,8 @@ local function heldGesture(model: Model): Playing?
 		local holder = if victim and other ~= model then other:FindFirstChild("HumanoidRootPart") else nil
 		if playing and victim and holder and holder:IsA("BasePart") then
 			local grab = CharacterRegistry.of(other).moves[Moves.Slots.Grab]
-			local side = if holder.CFrame.LookVector.X < 0 then -1 else 1
+			-- Il se retourne en la lâchant (projection arrière) : tant qu'elle est tenue, elle reste du côté de son regard d'avant
+			local side = playing.facing or (if holder.CFrame.LookVector.X < 0 then -1 else 1)
 			local place = holder.Position.X + side * (grab and grab.holdDistance or 0)
 			local gap = math.abs(root.Position.X - place) + math.abs(root.Position.Y - holder.Position.Y)
 			if gap < best then

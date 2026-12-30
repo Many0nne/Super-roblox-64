@@ -303,11 +303,6 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 		},
 	},
 	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
-	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
-	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
-	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
-	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
-	-- Projection avant : il la tire contre lui en pivotant, puis la jette à bout de bras
 	ThrowForward = {
 		legs = "ground",
 		enter = 3,
@@ -393,20 +388,6 @@ local GrabAnimations: { [string]: Types.MoveAnimation } = {
 			},
 		},
 	},
-	-- Projection arrière : il passe dessous, la soulève à bout de bras et la fait basculer par-dessus lui. L'arrêt sur image la
-	-- fige au plus haut, encore dans ses mains
-	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
-	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
-	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
-	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
-	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
-	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
-	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
-	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
-	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
-	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
-	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
-	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant
 	-- Projection arrière : il passe dessous, l'arrache du sol et tourne deux fois et demie sur ses talons, elle à l'horizontale au bout
 	-- de ses bras ; au dernier demi-tour il la hisse au-dessus de lui et la lâche dans son dos. Les deux corps tournent autour de lui
 	-- (`cf` de la cible : l'écart du maintien). Poses décrites selon son regard d'avant : il se retourne en la lâchant

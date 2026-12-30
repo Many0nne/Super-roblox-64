@@ -2107,7 +2107,7 @@ end
 
 -- Cette méthode permet de faire tenir une cible à un combattant lorsque sa saisie l'attrape : la saisie s'arrête,
 -- il s'immobilise et attend que le serveur confirme (au plus HOLD_CONFIRM_TICKS ticks). La direction tenue à cet
--- instant ne projettera qu'une fois relâchée.
+-- instant ne projettera qu'une fois relâchée ; une attaque pressée avant la prise est oubliée.
 function Fighter.beginHold(state: State, id: any): State
 	local s = table.clone(state)
 	endMove(s)
@@ -2116,6 +2116,8 @@ function Fighter.beginHold(state: State, id: any): State
 	s.holdLimit = DefenseConfig.HOLD_CONFIRM_TICKS
 	s.holdLock = s.direction
 	s.pummelTick = 0
+	s.attackBuffer = 0
+	s.attackTap = nil
 	local body = table.clone(s.body)
 	body.vx = 0
 	body.pushX = 0
@@ -2137,10 +2139,11 @@ function Fighter.confirmHold(state: State, limit: number): State
 end
 
 -- Cette méthode permet d'annuler une saisie refusée par le serveur lorsque le teneur tient déjà sa cible : il la
--- lâche et finit la récupération de sa saisie, comme s'il n'avait rien attrapé.
+-- lâche et finit la récupération de sa saisie, comme s'il n'avait rien attrapé. Une projection déjà lancée s'arrête aussi.
 function Fighter.cancelHold(state: State, character: Character): State
 	local grab = character.moves[Slots.Grab]
-	if state.holding == nil or not grab then
+	local throwing = state.moveId ~= nil and Moves.THROWS[state.moveId] == true
+	if (state.holding == nil and not throwing) or not grab then
 		return state
 	end
 	local s = table.clone(state)

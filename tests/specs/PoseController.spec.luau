@@ -225,6 +225,10 @@ return function(T, Loader)
 		function self.face(side: number)
 			parts.HumanoidRootPart.CFrame = CFrame.Angles(0, -side * math.pi / 2, 0)
 		end
+		-- Cette méthode permet de tourner le modèle du teneur lorsqu'un test le fait se retourner.
+		function self.turnHolder(side: number)
+			holding.root.CFrame = CFrame.Angles(0, -side * math.pi / 2, 0)
+		end
 		-- Cette méthode permet de retenir l'image affichée lorsqu'un test la compare à la suivante (`jump`, en degrés).
 		function self.pose(): { [string]: CFrame }
 			local shown = {}
@@ -533,6 +537,26 @@ return function(T, Loader)
 				s.advance(1)
 				local after = -s.pelvis().Position.Z
 				T.expect(math.abs(after - before) < 0.3, string.format("sans saut : %.2f puis %.2f", before, after))
+			end
+		)
+
+		T.it(
+			"garde la cible dans les mains du lanceur qui se retourne, jusqu'à l'arrivée de son éjection",
+			function()
+				local holder = { CombatMove = "1:ThrowBack" }
+				local s = scene(nil, nil, holder)
+				s.place(0)
+				s.face(-1)
+				s.attributes.CombatGrab = "1:Held"
+				s.advance(45)
+				local before = s.pelvis()
+				-- Il fait demi-tour ; le message du serveur arrive une dizaine d'images après
+				s.turnHolder(-1)
+				for tick = 1, 12 do
+					s.advance(1)
+					local moved = (s.pelvis().Position - before.Position).Magnitude
+					T.expect(moved < 0.3, string.format("image %d : sortie de ses mains de %.2f", tick, moved))
+				end
 			end
 		)
 

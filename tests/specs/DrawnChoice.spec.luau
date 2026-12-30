@@ -83,9 +83,14 @@ return function(T, Loader)
 						T.expectEqual(shown.mirrored, zone.x < 0, "côté au tick " .. tick)
 						local gap = math.sqrt((forward - zone.x) ^ 2 + (height - zone.y) ^ 2)
 						T.expect(gap < zone.radius + 0.6, string.format("tick %d : à %.1f stud", tick, gap))
-					elseif tick < 18 or tick > move.startup then
+					elseif tick < 18 then
 						T.expectEqual(forward, SET.hook[1], "au point habituel")
 					end
+					T.expectEqual(
+						Choice.preySide(shown, CHUD.moves),
+						if tick > move.startup then -1 else 1,
+						"tick " .. tick
+					)
 				end
 			end
 		)

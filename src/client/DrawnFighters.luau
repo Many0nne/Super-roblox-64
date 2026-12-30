@@ -400,7 +400,9 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 			if not isLocal then
 				facing = throwFacing(entry, facing)
 			end
-			HookedPrey.setHook(model, Choice.hookOf(entry.set, entry.drawing))
+			local hookAhead, hookUp = Choice.hookOf(entry.set, entry.drawing)
+			local preySide = Choice.preySide(entry.drawing, character.moves) * facing
+			HookedPrey.setHook(model, hookAhead * facing, hookUp, preySide)
 			paint(entry, bank)
 			-- Dessin d'une proie : il pend au point habituel ; emmenée ailleurs, elle le suit
 			local hookForward, hookHeight = HookedPrey.hookOf(model)

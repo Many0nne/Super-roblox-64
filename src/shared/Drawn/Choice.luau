@@ -4,10 +4,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
+local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Types = require(ReplicatedStorage.Shared.Drawings.Types)
 
 local States = Fighter.States
@@ -184,6 +186,13 @@ function Choice.hookOf(set: Types.Set, shown: Shown): (number, number)
 		forward, height = span[3], span[4]
 	end
 	return if shown.mirrored then -forward else forward, height
+end
+
+-- Cette méthode permet de dire de quel côté de son regard un personnage dessiné a sa proie posée : devant (1), derrière (-1) une fois
+-- retourné par sa projection arrière, tant que le serveur ne l'a pas fait partir.
+function Choice.preySide(shown: Shown, moves: CombatTypes.MoveSet): number
+	local throw = Moves.Slots.ThrowBack
+	return if shown.track == throw and shown.frame > moves[throw].startup then -1 else 1
 end
 
 -- Cette méthode permet de choisir le dessin d'un coup qui a sa piste : l'image suit le tick du coup ; nil sinon.

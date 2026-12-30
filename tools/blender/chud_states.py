@@ -139,9 +139,10 @@ THROW_BACK = [
     # Lâchée, il lui fait face : le même lancer que devant
     (1 + 9, RELEASED), (11, but(STANCE, pz=1.22, pf=-0.18, plean=4, clean=14, hnod=10, ra_sw=-20, ra_el=30, la_sw=30, la_el=30, rf_f=-0.52, lf_f=0.40)),
 ]
-# Images (de, à, à partir de 1) lues en miroir, et place de l'hameçon quand il ne tient pas sa proie à l'endroit habituel
+# Images (de, à, à partir de 1) lues en miroir, et place de l'hameçon quand il ne tient pas sa proie à l'endroit habituel. Retourné à la 46e, il
+# l'a devant lui : elle y reste jusqu'à ce que le serveur la fasse partir
 MIRRORED = attacks.MIRRORED | {"ThrowBack": ((18, 21), (29, 35), (42, 45))}
-HOOKS = {"ThrowBack": ((18, 21, *LOW_SWING[1]), (22, 41, *WIDE_SWING[1]), (42, 45, *HIGH_SWING[1]))}
+HOOKS = {"ThrowBack": ((18, 21, *LOW_SWING[1]), (22, 41, *WIDE_SWING[1]), (42, 66, *HIGH_SWING[1]))}
 
 
 # Cette méthode permet de savoir si le jeu montre une piste en miroir à l'image `frame` (à partir de 0).

@@ -258,10 +258,11 @@ function Moves.hitOf(move: Move, hitbox: Hitbox): Types.Hit
 end
 
 -- Cette méthode permet de donner le multiplicateur de dégâts d'une charge lorsqu'un smash touche : 1 sans charge,
--- CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE à charge pleine, linéaire entre les deux ; la charge est bornée.
+-- CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE à charge pleine, linéaire entre les deux ; la charge est bornée. Toujours 1 quand la charge
+-- est retirée (plafond à 0).
 function Moves.chargeScale(charge: number): number
 	local maximum = CombatConfig.SMASH_CHARGE_MAX_TICKS
-	local ratio = math.clamp(charge, 0, maximum) / maximum
+	local ratio = if maximum > 0 then math.clamp(charge, 0, maximum) / maximum else 0
 	return 1 + (CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE - 1) * ratio
 end
 
@@ -560,7 +561,8 @@ local function validateRender(problems: { string }, name: string, move: Move)
 				end
 			end
 		end
-		if animation.charge then
+		-- Charge retirée (plafond à 0) : ses poses restent dans le kit, sans servir
+		if animation.charge and CombatConfig.SMASH_CHARGE_MAX_TICKS > 0 then
 			validateKeys(problems, name .. " charge", animation.charge, CombatConfig.SMASH_CHARGE_MAX_TICKS)
 		end
 	elseif move.pose then

@@ -12,7 +12,7 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 -- Maintien vu par le serveur. Heures en ticks (horloge du serveur × TICK_RATE) : `startedAt` début, `limit` durée
 -- maximale (ticks), `mashes` appuis de matraquage comptés, `mashed` ticks qu'ils ont retirés, `lastPummel`
 -- heure du dernier petit coup, `throwSlot` et `throwAt` projection annoncée et heure où elle part, `throwUse`
--- son exécution (usure). `facing` :
+-- son exécution (usure), `throwWindow` l'intangibilité qu'elle donne au teneur (heures). `facing` :
 -- regard du teneur ; la cible est devant lui.
 export type Hold = {
 	holderId: string,
@@ -26,6 +26,7 @@ export type Hold = {
 	throwSlot: string?,
 	throwAt: number?,
 	throwUse: Staleness.Use?,
+	throwWindow: { from: number, to: number }?,
 }
 
 local Defense = {}

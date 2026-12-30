@@ -40,12 +40,14 @@ local function feetOf(model: Model): (number?, number, number)
 	return root.Position.X, root.Position.Y - rootHeight, if root.CFrame.LookVector.X < 0 then -1 else 1
 end
 
--- Où chaque personnage dessiné tient son hameçon en ce moment, dans son repère (avance, hauteur)
-local hooks: { [Model]: { number } } = setmetatable({}, { __mode = "k" }) :: any
+-- Hameçon de chaque personnage dessiné en ce moment : place par rapport à ses pieds (`x` vers +X, `y`), et côté où sa proie est posée
+type Hook = { x: number, y: number, side: number }
+local hooks: { [Model]: Hook } = setmetatable({}, { __mode = "k" }) :: any
 
--- Cette méthode permet de dire où un personnage dessiné tient son hameçon lorsque son dessin change.
-function HookedPrey.setHook(model: Model, forward: number, height: number)
-	hooks[model] = { forward, height }
+-- Cette méthode permet de dire où un personnage dessiné tient son hameçon lorsqu'on le dessine : d'après son dessin, pas son modèle, qui se
+-- retourne un peu avant ou après lui.
+function HookedPrey.setHook(model: Model, x: number, y: number, side: number)
+	hooks[model] = { x = x, y = y, side = side }
 end
 
 -- Cette méthode permet de trouver l'hameçon qui tient un combattant lorsqu'il est saisi : sa place devant les pieds de la proie
@@ -63,11 +65,11 @@ function HookedPrey.hookOf(model: Model): (number?, number)
 		local id = if holder ~= model then CharacterRegistry.of(holder).drawings else nil
 		if id and DrawnMeshes.get(id) and grabKind(holder) == DefenseConfig.KIND_HOLD then
 			local holderX, holderY, holderFacing = feetOf(holder)
-			local gap = if holderX then (x - holderX) * holderFacing else math.huge
+			local usual = Drawings[id].hook
+			local hook = hooks[holder] or { x = usual[1] * holderFacing, y = usual[2], side = holderFacing }
+			local gap = if holderX then (x - holderX) * hook.side else math.huge
 			if gap > 0 and gap < DrawnConfig.HOOK_REACH then
-				local hook = hooks[holder] or Drawings[id].hook
-				local hookX = (holderX :: number) + hook[1] * holderFacing
-				return (hookX - x) * facing, holderY + hook[2] - y
+				return ((holderX :: number) + hook.x - x) * facing, holderY + hook.y - y
 			end
 		end
 	end
