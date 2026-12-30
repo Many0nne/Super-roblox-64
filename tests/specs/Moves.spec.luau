@@ -95,8 +95,9 @@ return function(T, Loader)
 					end
 				end
 				-- Au moins une zone touche à chaque tick de la fenêtre active (sauf roulade et projections, sans zone, et
-				-- l'attaque de relevé, qui frappe devant puis derrière)
-				local strikes = #move.hitboxes > 0 and slot ~= Slots.GetUpAttack
+				-- l'attaque de relevé, qui frappe derrière puis devant ; un coup multiple s'interrompt entre deux coups)
+				local multiple = #move.hitboxes > 0 and Moves.groupOf(move.hitboxes[#move.hitboxes]) > 1
+				local strikes = #move.hitboxes > 0 and slot ~= Slots.GetUpAttack and not multiple
 				for tick = move.startup + 1, if strikes then move.startup + move.active else 0 do
 					T.expect(
 						#Moves.activeHitboxes(move, tick) > 0,

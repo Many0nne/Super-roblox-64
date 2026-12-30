@@ -136,6 +136,11 @@ type Rig = {
 	-- Annonce qui a commencé le coup : la charge d'un smash et le coup qui la suit sont le même geste
 	moveSource: unknown,
 	moveStart: number,
+	-- Arrêts sur image de ce coup (issue #78) : temps déjà passé figé (secondes), fin de celui en cours, dernière annonce lue
+	movePaused: number,
+	pauseTill: number,
+	pauseRead: number,
+	freezeStamp: unknown,
 	stunTicks: number,
 	stunStamp: unknown,
 	stunStart: number,
@@ -248,6 +253,10 @@ local function rigOf(model: Model): Rig
 		moveStamp = nil,
 		moveSource = nil,
 		moveStart = 0,
+		movePaused = 0,
+		pauseTill = 0,
+		pauseRead = 0,
+		freezeStamp = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
 		stunTicks = 0,
 		stunStamp = nil,
 		stunStart = 0,
@@ -695,7 +704,21 @@ local function readMove(model: Model, rig: Rig, now: number)
 		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 		rig.riposteLag = Counter.parseSuffix(suffix)
 		rig.moveStart = now
+		rig.movePaused, rig.pauseTill, rig.pauseRead = 0, 0, now
 		rig.flown = false
+	end
+end
+
+-- Cette méthode permet de figer le coup d'un combattant distant lorsqu'il touche (issue #78) : son geste attend la fin de chaque arrêt sur
+-- image annoncé, un coup multiple en compte un par coup porté. Déjà figé, il ne l'est que plus longtemps, comme chez lui.
+local function readFreeze(model: Model, rig: Rig, now: number)
+	rig.movePaused += math.max(math.min(now, rig.pauseTill) - rig.pauseRead, 0)
+	rig.pauseRead = now
+	local freezeStamp = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE)
+	if freezeStamp ~= rig.freezeStamp then
+		rig.freezeStamp = freezeStamp
+		local ticks = tonumber(parse(freezeStamp)) or 0
+		rig.pauseTill = math.max(rig.pauseTill, now + ticks / MovementConfig.TICK_RATE)
 	end
 end
 
@@ -797,6 +820,7 @@ local function remotePose(
 	-- Avant le coup : celui qu'il a lancé depuis y met fin
 	readLanding(model, rig, now)
 	readMove(model, rig, now)
+	readFreeze(model, rig, now)
 	readLook(rig, root, now)
 	readGrab(model, rig, now)
 	readDown(model, rig, now)
@@ -879,7 +903,7 @@ local function remotePose(
 	local kitMove = if rig.move then character.moves[rig.move] else nil
 	local animation = if kitMove and not riposte then kitMove.animation else nil
 	if kitMove and animation then
-		local elapsed = (now - rig.moveStart) * tickRate
+		local elapsed = (now - rig.moveStart - (if rig.charging then 0 else rig.movePaused)) * tickRate
 		local duration = Moves.duration(kitMove, rig.charge)
 		local tick = if rig.charging then elapsed else rig.charge + elapsed + 1
 		if (rig.charging and elapsed < chargeLimit) or (not rig.charging and tick < duration) then
@@ -904,7 +928,9 @@ local function remotePose(
 	if move and rig.charging and (now - rig.moveStart) * tickRate < chargeLimit then
 		return chargePose or move.pose, 1
 	elseif move and not rig.charging then
-		local tick = math.max((now - rig.moveStart) * tickRate + 1 - (rig.riposteLag or 0), 0)
+		-- La riposte part après l'arrêt sur image du coup encaissé, déjà compté
+		local paused = if rig.riposteLag then rig.riposteLag else rig.movePaused * tickRate
+		local tick = math.max((now - rig.moveStart) * tickRate + 1 - paused, 0)
 		if tick <= move.startup + move.active + move.recovery then
 			return move.pose, moveWeight(move, tick)
 		end

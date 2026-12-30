@@ -197,20 +197,22 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { 30, 0, 0 },
 		},
 	},
-	-- Chaise tournante : un tour complet assis en tailleur, touche tout autour longtemps, faible.
+	-- Chaise tournante : il tourne assis en tailleur, touche tout autour presque tout un saut, plus faible après huit images.
 	AirNeutral = {
 		id = "AirNeutral",
 		label = "Chaise tournante",
 		air = true,
-		startup = 3,
-		active = 12,
-		recovery = 12,
+		startup = 2,
+		active = 34,
+		recovery = 13,
 		landingLag = 14,
-		landingWindow = { from = 4, to = 15 },
-		hit = { damage = 9, push = { angle = 361, growth = 100, base = 15 } },
-		hitboxes = {
-			{ shape = "circle", x = 0, y = 1.9, radius = 2.5 },
-		},
+		landingWindow = { from = 3, to = 36 },
+		hit = { damage = 14, push = { angle = 361, growth = 100, base = 15 } },
+		hitboxes = ReferenceMoves.fading(
+			"AirNeutral",
+			11,
+			{ damage = 11, push = { angle = 361, growth = 100, base = 0 } }
+		),
 		pose = {
 			RightShoulder = { 90, 0, 0 },
 			LeftShoulder = { -90, 0, 0 },
@@ -218,20 +220,22 @@ local Moves: Types.MoveSet = {
 			LeftHip = { 50, 0, 0 },
 		},
 	},
-	-- Coup de boule : la tête énorme en avant, le coup aérien d'approche.
+	-- Coup de boule : la tête énorme en avant, dangereuse 16 images. Le coup aérien d'approche.
 	AirForward = {
 		id = "AirForward",
 		label = "Coup de boule",
 		air = true,
-		startup = 7,
-		active = 4,
-		recovery = 16,
+		startup = 10,
+		active = 16,
+		recovery = 13,
 		landingLag = 30,
-		landingWindow = { from = 8, to = 11 },
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 10 } },
-		hitboxes = {
-			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
-		},
+		landingWindow = { from = 11, to = 26 },
+		hit = { damage = 16, push = { angle = 361, growth = 100, base = 10 } },
+		hitboxes = ReferenceMoves.fading(
+			"AirForward",
+			15,
+			{ damage = 10, push = { angle = 361, growth = 100, base = 0 } }
+		),
 		pose = {
 			RightHip = { 62, 0, 0 },
 			LeftHip = { -25, 0, 0 },
@@ -241,20 +245,22 @@ local Moves: Types.MoveSet = {
 			LeftShoulder = { -45, 0, 0 },
 		},
 	},
-	-- Écran cathodique : envoyé dans son dos, fenêtre courte, le coup aérien le plus fort à l'horizontale.
+	-- Écran cathodique : envoyé dans son dos, fort les quatre premières images.
 	AirBack = {
 		id = "AirBack",
 		label = "Écran cathodique",
 		air = true,
-		startup = 6,
-		active = 3,
-		recovery = 17,
+		startup = 9,
+		active = 10,
+		recovery = 20,
 		landingLag = 15,
-		landingWindow = { from = 7, to = 9 },
-		hit = { damage = 14, push = { angle = 361, growth = 100, base = 10 } },
-		hitboxes = {
-			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
-		},
+		landingWindow = { from = 10, to = 19 },
+		hit = { damage = 16, push = { angle = 361, growth = 100, base = 10 } },
+		hitboxes = ReferenceMoves.fading(
+			"AirBack",
+			14,
+			{ damage = 10, push = { angle = 361, growth = 100, base = 0 } }
+		),
 		pose = {
 			RightHip = { -68, 0, 0 },
 			LeftHip = { -52, 0, 0 },
@@ -263,20 +269,18 @@ local Moves: Types.MoveSet = {
 			LeftShoulder = { 60, 0, 0 },
 		},
 	},
-	-- 29 ans : le gâteau brandi au-dessus de la tête, envoie à la verticale.
+	-- 29 ans : le gâteau brandi au-dessus de la tête, part à la 2e image, envoie à la verticale.
 	AirUp = {
 		id = "AirUp",
 		label = "29 ans",
 		air = true,
-		startup = 5,
-		active = 5,
-		recovery = 14,
+		startup = 1,
+		active = 10,
+		recovery = 28,
 		landingLag = 40,
-		landingWindow = { from = 6, to = 10 },
-		hit = { damage = 11, push = { angle = 80, growth = 120, base = 0 } },
-		hitboxes = {
-			{ shape = "circle", x = 0.3, y = 6.1, radius = 1.6 },
-		},
+		landingWindow = { from = 2, to = 11 },
+		hit = { damage = 12, push = { angle = 80, growth = 120, base = 0 } },
+		hitboxes = ReferenceMoves.fading("AirUp", 5, { damage = 9, push = { angle = 70, growth = 120, base = 0 } }),
 		pose = {
 			RightShoulder = { 170, 0, 0 },
 			LeftShoulder = { 170, 0, 0 },
@@ -285,20 +289,18 @@ local Moves: Types.MoveSet = {
 			LeftHip = { -15, 0, 0 },
 		},
 	},
-	-- Charbon : le bloc lâché sous lui, lent, envoie vers le bas.
+	-- Charbon : le bloc martelé sous lui, huit coups de 3 points qui accompagnent la cible vers le bas.
 	AirDown = {
 		id = "AirDown",
 		label = "Charbon",
 		air = true,
-		startup = 12,
-		active = 4,
-		recovery = 20,
+		startup = 9,
+		active = 23,
+		recovery = 6,
 		landingLag = 35,
-		landingWindow = { from = 13, to = 16 },
-		hit = { damage = 15, push = { angle = -70, growth = 100, base = 10 } },
-		hitboxes = {
-			{ shape = "circle", x = 0.3, y = -0.4, radius = 1.5 },
-		},
+		landingWindow = { from = 10, to = 32 },
+		hit = { damage = 3, push = { angle = -70, growth = 100, base = 0, fixed = 30 } },
+		hitboxes = ReferenceMoves.hitboxes("AirDown"),
 		pose = {
 			RightHip = { 20, 0, 0 },
 			LeftHip = { 20, 0, 0 },

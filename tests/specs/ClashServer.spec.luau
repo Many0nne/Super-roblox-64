@@ -380,7 +380,7 @@ return function(T, Loader)
 			server.run(12)
 			T.expect(a.cancelled ~= nil, "annulée en l'air")
 			T.expectEqual(b.rebound.ticks, 0)
-			T.expectEqual(b.rebound.hitlag, 8)
+			T.expectEqual(b.rebound.hitlag, 9)
 			-- Coup de bélier : 18 points sans charge, 19,08 avec 9 ticks
 			for _, case in { { 8, 1 }, { 9, 0 } } do
 				server, a, b = duel(9)

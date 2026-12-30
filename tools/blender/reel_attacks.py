@@ -105,7 +105,7 @@ STATS = anims.game_stats()
 SCENES = {
     "GroundNeutral": (0, [(2.9, 0)]), "TiltForward": (0, [(3.9, 0)]), "TiltUp": (0, [(0.5, 5.9)]), "TiltDown": (0, [(3.7, 0)]), "DashAttack": (0, [(3.2, 0)]),
     "SmashUp": (0, [(0.3, 6.1)]), "SmashDown": (0, [(3.5, 0), (-3.5, 0)]), "SmashForward": (0, [(4.4, 0)]), "LedgeAttack": (0, [(3.4, 0)]), "GetUpAttack": (0, [(4.4, 0), (-4.4, 0)]),
-    "AirNeutral": (2.0, [(2.8, 0), (-2.8, 0)]), "AirForward": (2.4, [(3.6, 0)]), "AirBack": (2.4, [(-3.6, 0)]), "AirUp": (1.6, [(0.3, 7.3)]), "AirDown": (6.2, [(0.3, 0)]),
+    "AirNeutral": (2.0, [(3.4, 0), (-2.6, 0)]), "AirForward": (2.4, [(5.6, 0)]), "AirBack": (2.4, [(-5.2, 0)]), "AirUp": (1.6, [(1.5, 7.6)]), "AirDown": (5.2, [(3.6, 0)]),
 }
 
 

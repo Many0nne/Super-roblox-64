@@ -482,7 +482,13 @@ return function(T, Loader)
 		T.it(
 			"reprend une piste là où elle en serait quand un coup aérien finit pendant la montée d'un saut",
 			function()
-				local character = NOVICE
+				-- Aucun coup aérien du kit n'est assez court pour finir avant le sommet : ceux-ci le sont
+				local character = table.clone(NOVICE)
+				character.moves = table.clone(NOVICE.moves)
+				for _, slot in { "AirForward", "AirBack" } do
+					character.moves[slot] = table.clone(NOVICE.moves[slot])
+					character.moves[slot].active, character.moves[slot].recovery = 4, 12
+				end
 				for _, moveX in { -1, 1 } do
 					local state = Fighter.newState(0, 0, 1, character, STAGE)
 					local playing: string? = nil
@@ -490,7 +496,7 @@ return function(T, Loader)
 					local airTicks = 0
 					for tick = 1, 60 do
 						airTicks += if state.body.grounded then 0 else 1
-						-- Saut haut, coup aérien neutre au deuxième tick en l'air : il finit avant le sommet
+						-- Saut haut, coup aérien au deuxième tick en l'air : il finit avant le sommet
 						local held = {
 							moveX = if tick > 1 then moveX else 0,
 							run = true,

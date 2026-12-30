@@ -263,6 +263,42 @@ return function(T, Loader)
 			T.expect(s.rest() < 0.5, "retour au repos : " .. s.rest())
 		end)
 
+		T.it("fige le coup à chaque impact annoncé, un par coup d'un coup multiple (issue #78)", function()
+			local s = scene()
+			-- Un arrêt d'avant le coup ne compte pas
+			s.attributes.CombatFreeze = "1:9"
+			s.advance(5)
+			s.attributes.CombatMove = "2:AirDown"
+			s.advance(10)
+			T.expect(s.gap("AirDown", 10) < 0.5, "premier coup : " .. s.gap("AirDown", 10))
+			for index = 0, 7 do
+				local tick = 10 + 3 * index
+				s.attributes.CombatFreeze = (3 + index) .. ":6"
+				s.advance(4)
+				T.expect(s.gap("AirDown", tick) < 25, "figé au tick " .. tick)
+				-- Deux images de plus de pause, puis les trois qui mènent au coup suivant
+				s.advance(if index < 7 then 5 else 2)
+			end
+			s.advance(4)
+			T.expect(s.rest() > 0.5, "il joue encore, 48 ticks plus tard que sans toucher")
+			s.advance(12)
+			T.expect(s.rest() < 0.5, "puis il finit")
+		end)
+
+		T.it("ne fige pas moins un coup déjà figé, et reprend où il en était", function()
+			local s = scene()
+			s.advance(5)
+			s.attributes.CombatMove = "1:TiltForward"
+			s.advance(9)
+			s.attributes.CombatFreeze = "2:9"
+			s.advance(4)
+			s.attributes.CombatFreeze = "3:2"
+			s.advance(5)
+			T.expect(s.gap("TiltForward", 9) < 4, "encore figé : " .. s.gap("TiltForward", 9))
+			s.advance(6)
+			T.expect(s.gap("TiltForward", 15) < 6, "reparti : " .. s.gap("TiltForward", 15))
+		end)
+
 		T.it("enchaîne la charge et le coup sans coupure", function()
 			local s = scene()
 			s.advance(5)

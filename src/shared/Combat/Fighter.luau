@@ -367,8 +367,8 @@ local function lockedInput(input: Input): Movement.Input
 end
 
 -- Cette méthode permet de donner au déplacement les entrées d'un combattant pendant un coup aérien : il garde son
--- élan, dérive et peut lancer la chute rapide, mais ne saute pas. `downLock` : bas a servi à choisir le coup, il
--- est ignoré.
+-- élan et dérive, mais ne saute pas. `downLock` : bas ne lance pas la chute rapide (il a servi à choisir le coup, ou le coup
+-- est une attaque aérienne) ; déjà lancée, elle continue.
 local function driftInput(input: Input, downLock: boolean): Movement.Input
 	return {
 		moveX = input.moveX,
@@ -439,14 +439,18 @@ end
 
 -- Cette méthode permet de mettre en route un coup choisi lorsqu'il part (appui servi, ou Direct changé en smash) :
 -- regard, saut en préparation annulé, compteurs remis à zéro ; un smash commence par sa charge si l'attaque est
--- encore tenue, sinon il sort aussitôt. Lancé bas tenu, le coup annule la chute rapide que ce bas vient de déclencher.
+-- encore tenue, sinon il sort aussitôt. Une attaque aérienne garde la chute rapide déjà lancée, comme dans la référence ;
+-- un spécial lancé bas tenu annule celle que ce bas vient de déclencher.
 local function beginMove(s: State, input: Input, character: Character, slot: string, facing: number)
 	local body = table.clone(s.body)
 	body.facing = facing
 	body.jumpSquat = 0
 	body.jumpBuffer = 0
 	s.downLock = input.down == true
-	if s.downLock and not body.grounded then
+	if character.moves[slot].air then
+		-- Bas pressé en montée n'a encore rien lancé : il ne lancera rien pendant le coup
+		body.fastFallArmed = false
+	elseif s.downLock and not body.grounded then
 		body.fastFalling = false
 		body.fastFallArmed = false
 		body.vy = math.max(body.vy, -character.movement.maxFallSpeed)
@@ -694,7 +698,11 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 			-- Après le déplacement imposé : la redescente flotte déjà
 			stats = Special.floatStats(character.movement, move.float, specialStats)
 		end
-		local body = Movement.step(before, driftInput(input, s.downLock), stats, stage)
+		if move.air and input.down and ownTick <= Moves.duration(move) - CombatConfig.FAST_FALL_BUFFER_TICKS then
+			-- Pressé pendant l'attaque et gardé : il ne lancera pas la chute rapide après elle non plus
+			s.downLock = true
+		end
+		local body = Movement.step(before, driftInput(input, s.downLock or move.air), stats, stage)
 		s.body = body
 		if body.grounded and (move.air or move.landingLag) then
 			endMove(s)
