@@ -33,6 +33,14 @@ local BUSY_ATTRIBUTES = {
 	ShieldConfig.ATTRIBUTE,
 }
 
+-- Cadre montré à la dernière image
+local shownFrame: CameraFraming.Frame? = nil
+
+-- Cette méthode permet de donner le cadre montré lorsqu'un affichage s'y repère ; nil tant que la caméra n'a rien cadré.
+function CameraController.frame(): CameraFraming.Frame?
+	return shownFrame
+end
+
 -- Cette méthode permet de savoir si un combattant est occupé (coup, garde, prise, rebord, au sol) lorsqu'il est relevé.
 local function isBusy(model: Instance): boolean
 	for _, name in BUSY_ATTRIBUTES do
@@ -122,6 +130,7 @@ function CameraController.start(stage: Types.Stage)
 		state = current
 
 		local frame = current.frame
+		shownFrame = frame
 		local distance = CameraFraming.distance(frame.halfHeight, CameraConfig.FIELD_OF_VIEW)
 		local focus = Vector3.new(frame.x, frame.y, GameConfig.PLANE_Z)
 		camera.CFrame = CFrame.lookAt(focus + Vector3.new(0, 0, distance), focus)
