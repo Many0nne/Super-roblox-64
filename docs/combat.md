@@ -904,7 +904,8 @@ croisées » : les zones se touchent avant que l'un des deux écrans ait vu un c
 
 Nettement pas croisées, jugées croisées à tort : 0 sur 334 avant, 1 sur 309 après. Peu de Directs sont vraiment simultanés (4 à 11 par case).
 
-@@STUDIO@@
+**En jeu, avant l'issue #135** (Studio, deux joueurs, 2026-12-30, aller-retour de 0, 100 puis 200 ms, rencontres vraiment simultanées) : Directs 1 sur 6,
+0 sur 3, 0 sur 5 ; Ruée contre Direct 0, 1 et 3 sur 5 ; Ruée contre Ruée 5 (mais 10 ticks trop tard), 2 et 4 sur 5. **Après : à vérifier en jeu.**
 
 **Rendu :** éclat blanc (`docs/effects.md`) ; geste `Rebound` du Novice et dessin `GrabRelease` du Chud, étirés sur le recul.
 
