@@ -97,8 +97,8 @@ export type Flying = { p: Projectile.State, slot: string, use: Staleness.Use }
 -- `over` : interrompu, il ne croise plus aucune
 -- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas ; `frozenTill` :
 -- fin de cet arrêt (ticks) ; `lead` : retard de l'annonce de son départ (ticks), pour les croisements seulement. `use` : son
--- exécution, pour l'usure (issue #104) ; `thrown` : sa projection est partie, avec qui, et jusqu'à quelle heure un coup du corps qui tournait
--- peut encore arriver.
+-- exécution, pour l'usure (issue #104) ; `refused` : groupes d'un coup multiple dont un coup refusé a déjà compté sa pause ; `thrown` : sa
+-- projection est partie, avec qui, et jusqu'à quelle heure un coup du corps qui tournait peut encore arriver.
 type Attack = {
 	moveId: string,
 	use: Staleness.Use,
@@ -115,6 +115,7 @@ type Attack = {
 	frozenTill: number?,
 	lead: number?,
 	freeAt: number?,
+	refused: { [number]: boolean }?,
 	thrown: { targetId: string, till: number }?,
 }
 
@@ -1439,6 +1440,74 @@ local function updateClashes(dt: number)
 	end
 end
 
+-- Cette méthode permet de savoir si un coup annoncé vient du corps qu'une projection fait tourner lorsqu'il vise un tiers : pendant la prise, ou
+-- au retard du réseau près après son départ. La cible tenue, elle, n'est jamais frappée ainsi.
+local function isSwinging(attacker: Combatant, attack: Attack, target: Combatant): boolean
+	local hold = holds[attacker.id]
+	if hold then
+		return hold.throwSlot == attack.moveId and hold.targetId ~= target.id
+	end
+	local departed = attack.thrown
+	return departed ~= nil and nowTicks() <= departed.till and departed.targetId ~= target.id
+end
+
+-- Cette méthode permet de figer une attaque qui touche lorsque son auteur se fige aussi : la cible qu'il fait tourner part d'autant plus tard.
+local function freezeStrike(attacker: Combatant, attack: Attack, elapsed: number, hitlag: number)
+	local frozen = attack.hitlag
+	freezeAttack(attack, elapsed, hitlag)
+	local hold = holds[attacker.id]
+	if hold and hold.throwAt and hold.throwSlot == attack.moveId then
+		hold.throwAt += attack.hitlag - frozen
+	end
+end
+
+-- Cette méthode permet de compter la pause d'un coup refusé lorsque l'attaque est un coup multiple ou une projection qui frappe un tiers : son client l'a vu toucher et s'est figé,
+-- les coups suivants arrivent donc plus tard d'autant. Une fois par groupe, dans sa fenêtre, sur une cible qu'il a pu croire à portée : un client modifié
+-- n'y gagne jamais plus de temps que si chaque coup avait touché.
+local function countRefused(attacker: Combatant, target: Combatant, attack: Attack, hitboxIndex: unknown)
+	local move = kitOf(attacker, attack)[attack.moveId]
+	local hitbox = if typeof(hitboxIndex) == "number" then move.hitboxes[hitboxIndex] else nil
+	if not hitbox or not (Moves.isMultiple(move) or isSwinging(attacker, attack, target)) then
+		return
+	end
+	local group = Moves.groupOf(hitbox)
+	local refused = attack.refused or {}
+	if refused[group] then
+		return
+	end
+	for _, groups in attack.struck do
+		if groups[group] then
+			return
+		end
+	end
+	local elapsed = elapsedOf(attack)
+	local attackerX, attackerY = attacker.position()
+	local targetX, targetY = target.position()
+	local believable = HitValidation.checkHit(
+		move,
+		hitboxIndex,
+		elapsed,
+		attack.facing,
+		attackerX,
+		attackerY,
+		targetX,
+		targetY,
+		hurtboxOf(target, nowTicks()),
+		attack.charge,
+		attack.startX,
+		CombatConfig.REFUSED_RANGE_TOLERANCE
+	)
+	if not believable then
+		return
+	end
+	refused[group] = true
+	attack.refused = refused
+	-- Le client se fige d'après un coup frais
+	local hitlag = Knockback.hitlag(Moves.hitOf(move, hitbox).damage, CombatTuning.current())
+	freezeStrike(attacker, attack, elapsed, hitlag)
+	announceFreeze(attacker.model(), hitlag)
+end
+
 -- Cette méthode permet de traiter un coup porté lorsqu'un client le signale : fenêtre active, portée et état de
 -- la cible sont contrôlés, puis le serveur ajoute les dégâts, calcule l'éjection et la fait appliquer à la cible
 -- (ou le fait bloquer par son bouclier). Une cible n'est touchée qu'une fois par groupe de
@@ -1467,6 +1536,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 				target.name
 			)
 		)
+		if model then
+			countRefused(attacker, target, attack, hitboxIndex)
+		end
 		return
 	end
 	probe(string.format("coup porté reçu de %s sur %s (zone %s)", attacker.name, target.name, tostring(hitboxIndex)))
@@ -1478,13 +1550,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 
 	local move = kitOf(attacker, attack)[attack.moveId]
 	-- Le corps de la cible qu'il fait tourner frappe les autres, pas elle
-	local hold = holds[attacker.id]
-	local departed = attack.thrown
-	local swinging = if hold
-		then hold.throwSlot == attack.moveId and hold.targetId ~= target.id
-		else departed ~= nil and nowTicks() <= departed.till and departed.targetId ~= target.id
+	local swinging = isSwinging(attacker, attack, target)
 	-- Une projection ne frappe que pendant la prise, au retard du réseau près ; tout autre coup, que hors d'une prise
-	local holding = not swinging and (hold ~= nil or Moves.THROWS[attack.moveId] == true)
+	local holding = not swinging and (holds[attacker.id] ~= nil or Moves.THROWS[attack.moveId] == true)
 	if holding or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
 		local Reasons = HitValidation.Reasons
 		local reason = if holding
@@ -1492,6 +1560,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 			elseif heldBy[attacker.id] then Reasons.Held
 			else Reasons.Intangible
 		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason))
+		if reason == Reasons.Intangible then
+			countRefused(attacker, target, attack, hitboxIndex)
+		end
 		return
 	end
 	local elapsed = elapsedOf(attack)
@@ -1512,6 +1583,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	)
 	if not ok then
 		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason or "?"))
+		countRefused(attacker, target, attack, hitboxIndex)
 		return
 	end
 	local hitbox = move.hitboxes[hitboxIndex :: number]
@@ -1535,12 +1607,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local effect = { predictedBy = player, shape = shape }
 	local side = Explosion.side(attackerX, targetX, attack.facing)
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect)
-	local frozen = attack.hitlag
-	freezeAttack(attack, elapsed, hitlag)
-	if swinging and hold and hold.throwAt then
-		-- Figée comme son auteur, la projection part d'autant plus tard
-		hold.throwAt += attack.hitlag - frozen
-	end
+	freezeStrike(attacker, attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
 	-- Son client s'est figé d'après ce qu'il croit infliger : il reçoit la vraie durée, le serveur n'a pas à deviner la sienne
 	if remote and typeof(number) == "number" then

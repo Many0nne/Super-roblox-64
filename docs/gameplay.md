@@ -126,8 +126,8 @@ Choix techniques qui en découlent :
 - **Combat** (issue #17 ; format, formules, mesures et pièges dans `docs/combat.md`) :
   - Un coup est une table de données (durées en images, zones, dégâts, angle, éjection) ; le kit de
     `Novice` donne à chaque coup un rôle : Direct (part à la 2e image, faible), Coup d'élan (coup de distance, fort), Montant
-    (anti-aérien), Balayage (le plus long, au ras du sol), Ruée (glissade qui traverse 11,7 studs), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
-    (verticale), Talon plongeant (vers le bas).
+    (anti-aérien), Balayage (le plus long, au ras du sol), Ruée (glissade qui traverse 11,7 studs), Toupie (tout autour, presque tout un saut), Fauchée (approche), Ruade (arrière, forte), Percée
+    (en arc au-dessus de lui, immédiate), Talon plongeant (huit petits coups qui accompagnent la cible vers le bas).
   - Un coup au sol immobilise (le combattant glisse sur son élan), sauf la Ruée, le Montant et le Balayage, qui avancent d'eux-mêmes ; un coup aérien garde l'élan et s'interrompt à
     l'atterrissage, avec une courte récupération.
   - Éjection : celle de Super Smash Bros. (Nintendo 64), choix de l'utilisateur du 2026-12-30 après comparaison en jeu (issue #112). La
@@ -142,7 +142,11 @@ Choix techniques qui en découlent :
     pareil que Smash ») : durées, portées, dégâts et avance du corps de Super Smash Bros. (Nintendo 64), les mêmes pour les deux personnages. Ils
     touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. La saisie, elle, ne coûte presque plus rien ratée, et la
     projection arrière fait tournoyer la cible, dont le corps frappe les autres. Pas de réglage à comparer. La charge des smashes, absente de l'original, est gardée pour
-    l'instant. Les coups aériens suivront. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
+    l'instant. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
+  - Coups aériens (issue #128, lot 3, même consigne) : ceux de la référence aussi. Ils durent environ 40 images au lieu de 25, touchent
+    presque deux fois plus loin, forts au début puis plus faibles. Le Talon plongeant devient huit coups de 3 points : il ne tue plus sous le
+    stage, il entraîne sa cible. La chute rapide ne se lance plus pendant une attaque aérienne ; lancée avant, elle continue. Détail dans
+    `docs/combat.md`, « Coups aériens de la référence ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.

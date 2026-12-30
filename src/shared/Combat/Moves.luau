@@ -315,6 +315,16 @@ function Moves.groupOf(hitbox: Hitbox): number
 	return hitbox.group or 1
 end
 
+-- Cette méthode permet de savoir si un coup peut toucher plusieurs fois la même cible lorsqu'on suit ses pauses (coup multiple).
+function Moves.isMultiple(move: Move): boolean
+	for _, hitbox in move.hitboxes do
+		if Moves.groupOf(hitbox) ~= Moves.groupOf(move.hitboxes[1]) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Cette méthode permet de trouver le segment de déplacement imposé d'un coup à un tick donné (charge non comprise)
 -- lorsque son auteur avance d'un tick ; nil s'il n'y en a pas.
 function Moves.motionAt(move: Move, tick: number): Types.Motion?

@@ -466,7 +466,7 @@ for name in attacks.STRIKES:
 # à un demi-stud près (même règle que le Novice, MoveAnimation.spec), pas de celles du corps
 # ni du passage qui les précède (`body` dans GroundMoves.json).
 def covers(name):
-    if attacks.MOVES[name]["reference"]:
+    if attacks.MOVES[name]["reference"] and name != "AirNeutral":
         return all(zone["away"] <= 0.55 for zone in strikes[name]["zones"] if not zone["body"])
     key = "swept" if name == "AirNeutral" else "least"
     return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())

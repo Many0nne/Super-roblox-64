@@ -57,8 +57,11 @@ return function(T, Loader)
 			if move.hit then
 				hits[slot] = move.hit
 			end
+			-- Une ligne par force : les zones plus faibles d'un coup infligent toutes la même chose
+			local seen = {}
 			for index, hitbox in move.hitboxes do
-				if hitbox.hit then
+				if hitbox.hit and not seen[hitbox.hit] then
+					seen[hitbox.hit] = true
 					hits[slot .. index] = hitbox.hit
 				end
 			end
@@ -114,11 +117,15 @@ return function(T, Loader)
 				SmashForward = { 0, 27 },
 				SmashUp = { 0, 73 },
 				SmashDown = { 0, 34 },
-				AirNeutral = { 27, 85 },
-				AirForward = { 21, 67 },
-				AirBack = { 15, 55 },
-				AirUp = { 25, 163 },
-				AirDown = { 12, 104 },
+				AirNeutral = { 11, 51 },
+				AirNeutral3 = { 36, 85 },
+				AirForward = { 10, 46 },
+				AirForward4 = { 40, 94 },
+				AirBack = { 10, 46 },
+				AirBack6 = { 40, 94 },
+				AirUp = { 21, 149 },
+				AirUp5 = { 33, 135 },
+				AirDown = { 301, 301 },
 				SpecialNeutral = { 20, 75 },
 				SpecialUp = { 34, 301 },
 				SpecialDown = { 17, 79 },

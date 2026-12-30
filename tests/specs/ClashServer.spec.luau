@@ -380,7 +380,7 @@ return function(T, Loader)
 			server.run(12)
 			T.expect(a.cancelled ~= nil, "annulée en l'air")
 			T.expectEqual(b.rebound.ticks, 0)
-			T.expectEqual(b.rebound.hitlag, 8)
+			T.expectEqual(b.rebound.hitlag, 9)
 			-- Frappe lourde : 17 points sans charge, 18,93 avec 17 ticks, 19,04 avec 18
 			for _, case in { { 17, 1 }, { 18, 0 } } do
 				server, a, b = duel(9)

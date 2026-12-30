@@ -103,8 +103,11 @@ for _, slot in Moves.filledSlots(KIT) do
 	if move.chargeable then
 		pauseRow(move.label .. ", charge pleine", Moves.chargedHit(move.hit, FULL))
 	end
+	-- Une ligne par force : les zones plus faibles d'un coup infligent toutes la même chose
+	local seen = {}
 	for index, hitbox in move.hitboxes do
-		if hitbox.hit and not (index > 1 and move.hitboxes[index - 1].hit == hitbox.hit) then
+		if hitbox.hit and not seen[hitbox.hit] then
+			seen[hitbox.hit] = true
 			pauseRow(string.format("%s, zone %d", move.label, index), hitbox.hit)
 		end
 	end

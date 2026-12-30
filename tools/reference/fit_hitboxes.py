@@ -1,4 +1,4 @@
-# Tire les zones et l'avance du corps de nos coups au sol, smashes et prises des mesures de la référence, dans ses unités (Shared.ReferenceScale).
+# Tire les zones et l'avance du corps de nos coups au sol et en l'air, smashes et prises des mesures de la référence, dans ses unités (Shared.ReferenceScale).
 # uv run --no-project --python 3.13 --with numpy python -I tools/reference/fit_hitboxes.py <references/coups> [--verifier]
 # Entrée, hors du dépôt : scripts/ et data/mesure.json du relevé (zones, pose et avance image par image). Sortie :
 # src/shared/Characters/GroundMoves.json, lu par les deux kits et par les outils du Chud. `--verifier` n'écrit rien.
@@ -32,12 +32,16 @@ HALF, HEIGHT = 95, 412
 DX = np.arange(-880, 1101, 5)
 DY = np.array([0, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720])
 GROUND_WEIGHT = len(DY) - 1
+# Coups aériens : la cible est aussi plus bas que l'attaquant, et aucune hauteur ne compte plus qu'une autre. L'allonge y est celle de la
+# meilleure hauteur, l'attaquant de 0 à 600 unités (7 studs) au-dessus de la cible, comme dans le relevé
+DY_AIR = np.arange(-720, 721, 40)
+AIR_EDGE = (DY_AIR <= 0) & (DY_AIR >= -600)
 # Ce que coûte, en recouvrement, une unité d'écart sur l'allonge
 EDGE_WEIGHT = 0.001
 
 # Emplacement du kit -> piste de la référence, et découpage : pour chaque zone, première image, dernière image, et numéro de la
 # zone de la référence dont elle part. BODY : la zone suit le corps ou le passage du membre, pas le membre qui frappe. L'ordre est celui
-# de la priorité
+# de la priorité ; la première n'est jamais BODY (le vérificateur de types prend les champs de la première zone pour modèle)
 BODY = "corps"
 MOVES = {
     "GroundNeutral": ("Jab1", [(2, 3, 0), (2, 3, 1, BODY)]),
@@ -58,6 +62,27 @@ MOVES = {
     # Le corps de la cible qui tourne : dans le dos, devant, dans le dos, devant, puis au-dessus
     "ThrowBack": ("ThrowB", [(18, 20, 0), (23, 28, 0), (29, 35, 0), (37, 41, 0), (42, 45, 0)]),
 }
+# Coups aériens (lot 3) : une zone ne chevauche pas les deux forces d'un coup, la partie forte puis la faible
+MOVES |= {
+    "AirNeutral": ("AttackAirN", [(3, 10, 1), (3, 10, 0), (11, 36, 1), (11, 36, 0)]),
+    # La jambe vrille : elle porte moins loin quand elle passe vers la caméra
+    "AirForward": (
+        "AttackAirF",
+        [(11, 11, 1), (12, 14, 1), (11, 14, 0, BODY), (15, 16, 1), (17, 18, 1), (19, 23, 1), (24, 26, 1), (15, 26, 0, BODY)],
+    ),
+    "AirBack": (
+        "AttackAirB",
+        [(11, 11, 1), (10, 10, 1, BODY), (12, 13, 1), (10, 11, 0, BODY), (12, 13, 0, BODY), (14, 19, 1), (14, 19, 0, BODY)],
+    ),
+    "AirUp": (
+        "AttackAirU",
+        [(2, 2, 1), (3, 3, 1), (4, 4, 1), (2, 4, 0, BODY), (5, 5, 1), (6, 6, 1), (7, 8, 1), (9, 9, 1), (10, 11, 1), (5, 6, 0, BODY), (7, 11, 0, BODY)],
+    ),
+    # Huit coups : un groupe chacun, le pied et la jambe
+    "AirDown": ("AttackAirD", [(first, first + 1, *part) for first in range(10, 32, 3) for part in ((1,), (0, BODY))]),
+}
+# Coups multiples : chaque zone y touche de nouveau la même cible (`group`)
+MULTIPLE = ("AirDown",)
 # La saisie ne prend que la tête et le tronc de sa cible
 GRABS = ("Grab",)
 
@@ -81,22 +106,31 @@ def played(key):
     return rows
 
 
+# Cette fonction permet de donner les hauteurs de cible essayées pour un coup, le poids de chacune, et celles qui font son allonge.
+def grid(key):
+    if key.startswith("AttackAir"):
+        return DY_AIR, np.ones((len(DY_AIR), 1)), AIR_EDGE
+    weight = np.ones((len(DY), 1))
+    weight[0] = GROUND_WEIGHT
+    return DY, weight, DY == 0
+
+
 # Cette fonction permet de dire quelles cibles une zone de chez nous touche : tableau (hauteurs, écarts).
-def ours(x, y, radius):
+def ours(x, y, radius, heights):
     dx = np.maximum(np.abs(DX - x) - HALF, 0)[None, :]
-    dy = np.maximum(np.maximum(DY - y, y - DY - HEIGHT), 0)[:, None]
+    dy = np.maximum(np.maximum(heights - y, y - heights - HEIGHT), 0)[:, None]
     return dx * dx + dy * dy <= radius * radius
 
 
 # Cette fonction permet de donner le recouvrement de nos zones et de la référence : cibles touchées par les deux, sur cibles touchées par
 # l'une ou l'autre, toutes images, tous écarts et toutes hauteurs confondus.
-def overlap(zones, images, truth):
+def overlap(zones, images, truth, heights):
     common = union = 0
     for image, want in zip(images, truth):
         have = np.zeros_like(want)
         for zone in zones:
             if zone["from"] <= image <= zone["to"]:
-                have |= ours(zone["x"], zone["y"], zone["radius"])
+                have |= ours(zone["x"], zone["y"], zone["radius"], heights)
         common += (have & want).sum()
         union += (have | want).sum()
     return common / union
@@ -104,36 +138,38 @@ def overlap(zones, images, truth):
 
 # Cette fonction permet de noter des zones pendant la recherche : recouvrement où le sol compte autant que toutes les hauteurs réunies,
 # moins ce que coûtent les écarts d'allonge.
-def score(zones, images, truth, weight, advance):
+def score(zones, images, truth, weight, advance, heights, edged):
     common = union = 0.0
     edges = [[], []]
     for image, want in zip(images, truth):
         have = np.zeros_like(want)
         for first, last, x, y, radius in zones:
             if first <= image <= last:
-                have |= ours(x, y, radius)
+                have |= ours(x, y, radius, heights)
         common += (weight * (have & want)).sum()
         union += (weight * (have | want)).sum()
-        for edge, hit in zip(edges, (DX[want[0]], DX[have[0]])):
+        for edge, hit in zip(edges, (DX[want[edged].any(axis=0)], DX[have[edged].any(axis=0)])):
             edge.append((hit.min(), hit.max()) if len(hit) else (0, 0))
     want, have = np.array(edges[0]), np.array(edges[1])
     # Ce qu'un joueur apprend d'un coup : jusqu'où il touche devant (avance du corps comprise) et derrière, et ce qu'il en reste
     # à la dernière image
     far = lambda hits: (hits[:, 1] + advance).max()  # noqa: E731
     gaps = [far(want) - far(have), np.abs(want[:, 0] - have[:, 0]).mean(), want[-1, 1] - have[-1, 1]]
+    if len(heights) == len(DY_AIR):
+        # En l'air, la jambe balaie : l'allonge compte à chaque image, devant comme derrière
+        gaps[2] = np.abs(want[:, 1] - have[:, 1]).mean()
     return common / union - EDGE_WEIGHT * sum(abs(gap) for gap in gaps)
 
 
 # Cette fonction permet de caler les zones d'un coup : départ sur la zone relevée, puis recherche pas à pas de la position qui touche
 # les mêmes cibles. Le rayon relevé est gardé à 15 % près, le centre à 120 unités de côté et 60 de haut.
-def fit(rows, layout, grab):
+def fit(rows, layout, key, grab):
     active = [row for row in rows if row["zones"]]
     stand = ms.target(fg.play(fg.DECOMP / f"{MOTIONS['Wait'][0]}.c", 0)[0][0], grab)
     images = [row["image"] for row in active]
     # Attaquant sous la cible de `h` : la cible est à la hauteur h de ses pieds
-    truth = [ms.reach(row["zones"], stand, DX, -DY) for row in active]
-    weight = np.ones((len(DY), 1))
-    weight[0] = GROUND_WEIGHT
+    heights, weight, edged = grid(key)
+    truth = [ms.reach(row["zones"], stand, DX, -heights) for row in active]
     zones, sizes = [], []
     for first, last, index, *_ in layout:
         seen = [z["chemin"][-1] for row in active if first <= row["image"] <= last for z in row["zones"] if z["id"] == index]
@@ -143,7 +179,7 @@ def fit(rows, layout, grab):
         sizes.append(size)
     start = [list(zone) for zone in zones]
     advance = np.array([row["avance"] for row in active])
-    best = score(zones, images, truth, weight, advance)
+    best = score(zones, images, truth, weight, advance, heights, edged)
     for step in (40, 20, 10, 5, 2):
         moved = True
         while moved:
@@ -155,15 +191,15 @@ def fit(rows, layout, grab):
                     zone, origin = trial[number], start[number]
                     if abs(zone[4] / sizes[number] - 1) > 0.15 or abs(zone[2] - origin[2]) > 120 or abs(zone[3] - origin[3]) > 60:
                         continue
-                    value = score(trial, images, truth, weight, advance)
+                    value = score(trial, images, truth, weight, advance, heights, edged)
                     if value > best + 1e-6:
                         best, zones, moved = value, trial, True
     return zones, images, truth
 
 
-# Cette fonction permet de donner les écarts extrêmes où un coup touche une cible debout au sol, à une image.
-def span(row):
-    hit = DX[row[0]]
+# Cette fonction permet de donner les écarts extrêmes où un coup touche une cible debout, à une image (en l'air : à la meilleure hauteur).
+def span(row, edged):
+    hit = DX[row[edged].any(axis=0)]
     return (int(hit.min()), int(hit.max())) if len(hit) else None
 
 
@@ -173,27 +209,31 @@ def main():
     data = {}
     for slot, (key, layout) in MOVES.items():
         rows = played(key)
-        zones, images, truth = fit(rows, layout, slot in GRABS)
+        heights, _, edged = grid(key)
+        zones, images, truth = fit(rows, layout, key, slot in GRABS)
         entry = {
             "zones": [{"from": a, "to": b, "x": round(x), "y": round(y), "radius": round(r)} for a, b, x, y, r in zones],
         }
+        groups = {}
         for zone, spec in zip(entry["zones"], layout):
             if BODY in spec:
                 zone["body"] = True
+            if slot in MULTIPLE:
+                zone["group"] = groups.setdefault(zone["from"], len(groups) + 1)
         # Avance du corps depuis l'appui, une valeur par image (déplacement donné par la piste, taille du modèle comprise)
         advance = [round(row["avance"], 1) for row in rows]
         if any(advance):
             entry["advance"] = advance
         data[slot] = entry
-        print(f"{slot} ({key}) : recouvrement {overlap(entry['zones'], images, truth):.0%}")
+        print(f"{slot} ({key}) : recouvrement {overlap(entry['zones'], images, truth, heights):.0%}")
         for image, want in zip(images, truth):
             have = np.zeros_like(want)
             for z in entry["zones"]:
                 if z["from"] <= image <= z["to"]:
-                    have |= ours(z["x"], z["y"], z["radius"])
+                    have |= ours(z["x"], z["y"], z["radius"], heights)
             say = lambda s: "rien" if s is None else f"{s[0] * STUD:6.2f} à {s[1] * STUD:5.2f}"  # noqa: E731
-            top = lambda m: DY[m.any(axis=1)].max() * STUD if m.any() else 0  # noqa: E731
-            print(f"  image {image:2d} : référence {say(span(want))}, nous {say(span(have))} ; cible au plus haut {top(want):.1f} / {top(have):.1f}")
+            ends = lambda m: "/".join(f"{h * STUD:.1f}" for h in (heights[m.any(axis=1)].min(), heights[m.any(axis=1)].max())) if m.any() else "rien"  # noqa: E731
+            print(f"  image {image:2d} : référence {say(span(want, edged))}, nous {say(span(have, edged))} ; cible au plus bas et au plus haut {ends(want)}, nous {ends(have)}")
     if "--verifier" not in sys.argv:
         lines = ",\n".join(f'"{slot}":{json.dumps(entry, separators=(",", ":"))}' for slot, entry in data.items())
         OUT.write_text("{\n" + lines + "\n}\n", encoding="utf-8", newline="\n")

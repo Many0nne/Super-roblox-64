@@ -14,6 +14,14 @@ type Pose = Types.BodyPose
 local GUARD, FALL, REBOUND, STANDING = Stances.GUARD, Stances.FALL, Stances.REBOUND, Stances.STANDING
 local with, aloft = Stances.with, Stances.aloft
 
+-- Cette méthode permet de placer un corps qui se renverse lorsqu'une pose clé le décrit : hanches à `x`, `y` de leur place debout, tournées
+-- de `roll` autour d'elles-mêmes (sans cela, `px` et `py` se compteraient dans le repère du corps tourné).
+local function swung(base: Pose, x: number, y: number, roll: number, changes: Pose?): Pose
+	local pose = with(base, changes or {})
+	pose.px, pose.cf, pose.py, pose.cy, pose.roll = x, x, y, y, roll
+	return pose
+end
+
 -- Direct : coup de poing droit en fente plongeante. Le poing est à peine armé (une image), puis le corps entier part derrière lui
 local JAB_ARMED: Pose = with(GUARD, {
 	px = 0.1,
@@ -108,46 +116,46 @@ local HAMMER: Pose = {
 	rp = -60,
 }
 
--- Fauchée : genou ramassé contre le ventre, puis la jambe droite se détend devant et fauche de haut en bas
+-- Fauchée : il se jette pieds devant, couché en arrière, et fauche en ciseaux : la jambe droite de haut en bas, puis la gauche
 local SCYTHE_ARMED: Pose = {
 	px = -0.15,
 	py = 0.1,
-	hip = 14,
-	lean = 30,
-	twist = 24,
-	look = -6,
-	la = 58,
-	lz = 10,
-	lel = 50,
-	ra = 20,
-	rz = 12,
-	rel = 70,
-	lt = -12,
-	lk = 70,
-	lp = -80,
+	hip = 18,
+	lean = 34,
+	twist = -18,
+	look = -8,
+	la = 64,
+	lel = 70,
+	ra = -30,
+	rel = 60,
+	lt = 70,
+	lk = 112,
+	lp = -40,
 	rt = 112,
-	rk = 128,
-	rp = -40,
+	rk = 130,
+	rp = -20,
 }
 local SCYTHE: Pose = {
-	px = 0.75,
-	py = 0.05,
-	hip = -24,
-	lean = -32,
-	twist = -20,
-	look = -4,
-	la = 128,
-	lz = 14,
-	lel = 15,
-	ra = -78,
-	rz = 20,
-	rel = 10,
-	lt = -34,
-	lk = 62,
-	lp = -100,
-	rt = 90,
-	rk = 2,
-	rp = 45,
+	px = 2.35,
+	py = 0.25,
+	hip = -54,
+	hipy = 10,
+	lean = -76,
+	twist = 6,
+	look = -30,
+	la = -18,
+	lz = 26,
+	lel = 14,
+	ra = -40,
+	rz = 24,
+	rel = 14,
+	rlx = 0.45,
+	lt = 74,
+	lk = 84,
+	lp = 10,
+	rt = 98,
+	rk = 0,
+	rp = 76,
 }
 
 -- Coup d'élan : la jambe droite part derrière, puis coup de pied de côté loin devant ; le corps bondit derrière elle et se couche en
@@ -431,43 +439,54 @@ local SPIN: Pose = {
 	rlx = 0.45,
 }
 
--- Toupie : jambes en grand écart, bras en croix, le corps tourne sur lui-même
+-- Toupie : coup de pied de haie, tenu tout le saut. La jambe droite file devant et vers le bas, la gauche reste ouverte derrière : le
+-- corps couvre les deux côtés sans bouger
 local TOP_ARMED: Pose = {
-	hip = 8,
-	lean = 18,
-	twist = -40,
-	la = 70,
-	lel = 100,
-	ra = 50,
-	rel = 110,
-	lt = 40,
-	lk = 90,
-	lp = -60,
-	rt = 74,
-	rk = 105,
-	rp = -40,
-	spin = 24,
+	py = 0.1,
+	hip = 6,
+	lean = 22,
+	twist = -20,
+	look = -6,
+	la = 60,
+	lel = 90,
+	ra = 20,
+	rel = 90,
+	lt = 30,
+	lk = 100,
+	lp = -50,
+	rt = 96,
+	rk = 116,
+	rp = -20,
 }
 local TOP: Pose = {
-	py = 0.1,
-	lean = 4,
-	look = 0,
-	lz = 88,
-	rz = 88,
-	lt = -76,
-	lk = 8,
-	lp = -110,
-	rt = 82,
+	px = 0.35,
+	py = 0.15,
+	hip = -8,
+	hipy = 14,
+	lean = -8,
+	twist = -14,
+	look = -4,
+	la = 104,
+	lz = 22,
+	lel = 34,
+	ra = -70,
+	rz = 40,
+	rel = 24,
+	rlx = 0.2,
+	lt = -42,
+	lk = 62,
+	lp = -100,
+	rt = 66,
 	rk = 2,
 	rp = 40,
 }
 
--- Ruade : genoux ramassés sous le ventre, puis les deux pieds partent ensemble derrière, corps à plat
+-- Ruade : genoux ramassés contre le ventre, devant lui, puis les deux pieds partent ensemble loin derrière, corps à plat
 local MULE_ARMED: Pose = {
 	px = 0.2,
-	py = 0.15,
+	py = 0.2,
 	hip = 34,
-	lean = 46,
+	lean = 48,
 	look = -8,
 	la = 40,
 	lel = 80,
@@ -481,99 +500,150 @@ local MULE_ARMED: Pose = {
 	rp = -40,
 }
 local MULE: Pose = {
-	px = -0.85,
-	py = 0.12,
-	hip = 62,
-	lean = 66,
-	look = 6,
-	la = 84,
-	lz = 10,
+	px = -1.45,
+	py = 0.8,
+	hip = 74,
+	lean = 78,
+	look = 24,
+	la = 96,
+	lz = 14,
 	lel = 10,
-	ra = 58,
+	ra = 78,
 	rz = 14,
-	rel = 15,
-	lt = -58,
-	lk = 4,
-	lp = -58,
-	rt = -70,
-	rk = 2,
-	rp = -70,
+	rel = 14,
+	llx = 0.45,
+	rlx = 0.45,
+	lt = -82,
+	lk = 2,
+	lp = -80,
+	rt = -90,
+	rk = 0,
+	rp = -88,
 }
 
--- Percée : le corps bascule en arrière, tête en bas, et le pied droit monte à la verticale ; il finit son tour
-local PIERCE_ARMED: Pose = {
-	py = 0.05,
-	hip = 10,
-	lean = 26,
-	look = 4,
-	la = 46,
-	lel = 60,
-	ra = -30,
-	rel = 40,
-	lt = 50,
-	lk = 90,
-	lp = -50,
-	rt = 96,
-	rk = 124,
-	rp = -30,
-}
+-- Percée : il se jette sur le dos et le pied droit fauche en arc, de devant lui à derrière en passant au-dessus ; le corps suit la jambe,
+-- tête en bas, et finit son tour. Angle de la jambe à l'écran : `rt - roll` (0 vers le bas, 90 devant, 180 au-dessus)
 local PIERCE: Pose = {
-	hip = 0,
-	lean = -6,
-	look = 20,
-	la = -30,
+	lean = -8,
+	look = 24,
+	la = -26,
 	lz = 26,
-	lel = 10,
-	ra = -58,
+	lel = 14,
+	ra = -50,
 	rz = 26,
-	rel = 10,
-	lt = 82,
-	lk = 104,
+	rel = 14,
+	rlx = 0.45,
+	lt = 74,
+	lk = 108,
 	lp = -40,
-	rt = 54,
+	rt = 0,
 	rk = 0,
 	rp = 50,
-	roll = -128,
-	cf = -0.4,
-	cy = 1.1,
+}
+local PIERCE_END: Pose = {
+	lean = 26,
+	look = -10,
+	la = 50,
+	lz = 14,
+	lel = 50,
+	ra = -20,
+	rz = 14,
+	rel = 50,
+	lt = 60,
+	lk = 104,
+	lp = -40,
+	rt = 84,
+	rk = 110,
+	rp = -40,
 }
 
--- Talon plongeant : le corps se ramasse et monte, bras au ciel, puis le talon droit descend droit sous lui
+-- Talon plongeant : genoux à la poitrine, puis il martèle devant lui et sous ses pieds, une jambe après l'autre, le corps couché en
+-- arrière derrière ses talons, bras écartés pour l'équilibre. STOMP : la jambe droite tendue, la gauche repliée, genou haut ; `stomp`
+-- échange les jambes à chaque appui
 local STOMP_ARMED: Pose = {
-	py = 0.42,
-	hip = 16,
-	lean = 28,
-	look = -26,
-	la = 150,
-	lz = 14,
-	lel = 20,
-	ra = 158,
-	rz = 14,
-	rel = 20,
-	lt = 98,
+	px = 0.1,
+	py = 0.35,
+	hip = 6,
+	lean = 22,
+	look = -22,
+	la = 120,
+	lz = 20,
+	lel = 40,
+	ra = 128,
+	rz = 20,
+	rel = 40,
+	lt = 104,
 	lk = 122,
-	lp = -40,
+	lp = -30,
 	rt = 112,
 	rk = 126,
 	rp = -10,
 }
 local STOMP: Pose = {
-	px = 0.18,
-	py = -0.75,
-	hip = -4,
-	lean = -8,
-	look = -26,
-	la = 132,
-	lz = 14,
-	ra = 222,
-	rz = 14,
-	lt = 92,
-	lk = 108,
-	lp = -40,
-	rt = 5,
+	px = 2.65,
+	py = -1.05,
+	hip = -20,
+	lean = -34,
+	look = -30,
+	la = 104,
+	lz = 16,
+	lel = 8,
+	ra = -104,
+	rz = 16,
+	rel = 8,
+	rlx = 0.45,
+	lt = 130,
+	lk = 84,
+	lp = 46,
+	rt = 30,
 	rk = 0,
-	rp = 14,
+	rp = 40,
 }
+
+-- Cette méthode permet de décrire un appui du martèlement lorsqu'on écrit le Talon plongeant : `left`, le pied gauche frappe ; `x`, `y`,
+-- ce qui déplace le corps pour que le pied tombe dans la zone.
+local function stomp(left: boolean, x: number, y: number): Pose
+	local pose = with(STOMP, { px = (STOMP.px :: number) + x, py = (STOMP.py :: number) + y })
+	if left then
+		pose.lt, pose.lk, pose.lp, pose.llx = STOMP.rt, STOMP.rk, STOMP.rp, STOMP.rlx
+		pose.rt, pose.rk, pose.rp, pose.rlx = STOMP.lt, STOMP.lk, STOMP.lp, 0
+		pose.la, pose.ra = (STOMP.la :: number) + 18, (STOMP.ra :: number) + 18
+	end
+	return pose
+end
+
+-- Cette méthode permet de donner les poses clés des huit appuis lorsqu'on écrit le Talon plongeant : un toutes les trois images, tenu deux,
+-- les jambes se croisent sur la troisième.
+local function hammering(): { Types.PoseKey }
+	local places = {
+		{ -0.7, 0.5 },
+		{ 0.3, 0.05 },
+		{ -0.35, 0 },
+		{ 0, 0 },
+		{ -0.15, -0.05 },
+		{ -0.05, 0 },
+		{ 0.6, 0.4 },
+		{ 0, 0.85 },
+	}
+	local keys: { Types.PoseKey } = {}
+	for index, place in places do
+		local at = 10 + (index - 1) * 3
+		local left = index % 2 == 0
+		table.insert(keys, { at = at, pose = stomp(left, place[1], place[2]) })
+		table.insert(keys, { at = at + 1, pose = stomp(left, place[1] + 0.08, place[2] - 0.08) })
+		if index < #places then
+			-- Les deux genoux remontent ensemble, le corps rebondit : l'appui suivant se lit comme un coup de plus
+			table.insert(keys, {
+				at = at + 2,
+				pose = with(
+					stomp(left, place[1] - 0.1, place[2] + 0.4),
+					{ lt = 84, lk = 84, rt = 84, rk = 84, llx = 0, rlx = 0 }
+				),
+			})
+		end
+	end
+	return keys
+end
 
 -- Attaque de remontée : il plante les mains au sol, la tête en bas, et les deux pieds passent par-dessus lui ; ils partent devant et
 -- vers le haut, puis retombent en le remettant debout. Un tour complet vers l'avant (`roll`), le moteur garde les mains au sol
@@ -718,6 +788,15 @@ local ROCKET_LOWER: Pose = with(GUARD, {
 	rf = -0.75,
 	rp = -24,
 })
+
+-- Cette méthode permet de mettre bout à bout des poses clés lorsqu'une partie d'un geste est calculée.
+local function after(...: { Types.PoseKey }): { Types.PoseKey }
+	local keys = {}
+	for _, list in { ... } do
+		table.move(list, 1, #list, #keys + 1, keys)
+	end
+	return keys
+end
 
 local MoveAnimations: { [string]: Types.MoveAnimation } = {
 	GroundNeutral = {
@@ -1330,83 +1409,125 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 	},
 	AirNeutral = {
 		legs = "air",
-		enter = 3,
+		enter = 2,
 		keys = {
-			{ at = 1, pose = with(TOP_ARMED, { spin = 12 }) },
-			{ at = 3, pose = TOP_ARMED },
-			{ at = 4, pose = TOP },
-			{ at = 15, pose = with(TOP, { spin = -540 }), ease = "linear" },
-			{ at = 17, pose = with(TOP, { lt = -60, rt = 70, spin = -612 }), ease = "linear" },
-			{ at = 22, pose = with(FALL, { lean = 14, rt = 70, spin = -724 }), ease = "out" },
-			{ at = 27, pose = with(FALL, { spin = -720 }) },
+			{ at = 1, pose = TOP_ARMED },
+			{ at = 2, pose = with(TOP_ARMED, { lean = 26, rt = 104, rk = 120 }) },
+			{ at = 3, pose = TOP },
+			{ at = 8, pose = with(TOP, { px = 0.45, lean = -13, la = 110, ra = -76, rt = 68 }), ease = "out" },
+			-- Tenue jusqu'au bout de la fenêtre : la jambe ne cède qu'un peu, le coup faible se lit sans se fermer
+			{
+				at = 36,
+				pose = with(TOP, { px = 0.3, lean = -2, la = 92, ra = -58, lt = -34, rt = 61 }),
+				ease = "linear",
+			},
+			{ at = 42, pose = with(FALL, { px = 0.1, lean = 16, rt = 62, rk = 60, lt = -14, lk = 60 }) },
+			{ at = 49, pose = FALL },
 		},
 	},
 	AirBack = {
 		legs = "air",
-		enter = 5,
+		enter = 6,
 		keys = {
-			{ at = 3, pose = MULE_ARMED },
-			{ at = 6, pose = with(MULE_ARMED, { px = 0.32, hip = 40, lean = 54, rt = 118, lt = 110 }) },
-			{ at = 7, pose = MULE },
-			{ at = 9, pose = with(MULE, { px = -0.95, lean = 70, rt = -73, lt = -62 }), ease = "out" },
-			{ at = 13, pose = with(MULE, { px = -0.85, lean = 62, rt = -66, lt = -54 }) },
+			{ at = 5, pose = MULE_ARMED },
+			{ at = 9, pose = with(MULE_ARMED, { px = 0.42, py = 0.4, hip = 42, lean = 58, rt = 120, lt = 112 }) },
+			-- Il touche d'abord des genoux, devant lui, puis les pieds traversent
 			{
-				at = 18,
+				at = 10,
 				pose = with(
-					FALL,
-					{ px = -0.1, hip = 24, lean = 34, look = -14, rt = 34, rk = 104, lt = 14, lk = 90, ra = -40 }
+					MULE_ARMED,
+					{ px = 0.35, py = 0.5, hip = 48, lean = 64, rt = 96, rk = 126, lt = 88, lk = 122 }
 				),
 			},
-			{ at = 26, pose = FALL },
+			{
+				at = 11,
+				pose = with(
+					MULE,
+					{ px = 0.1, py = 0.72, hip = 64, lean = 74, llx = 0, rlx = 0, lt = -66, lk = 34, rt = -72, rk = 28 }
+				),
+			},
+			{ at = 12, pose = MULE },
+			{ at = 13, pose = with(MULE, { px = -1.55, lt = -84, rt = -92 }) },
+			{
+				at = 19,
+				pose = with(
+					MULE,
+					{ px = -1.2, py = 0.76, lean = 70, look = 14, llx = 0.3, rlx = 0.3, lt = -80, rt = -89 }
+				),
+				ease = "out",
+			},
+			{
+				at = 23,
+				pose = with(MULE, {
+					px = -0.8,
+					py = 0.5,
+					hip = 54,
+					lean = 56,
+					look = 4,
+					llx = 0,
+					rlx = 0,
+					lt = -46,
+					lk = 30,
+					rt = -56,
+					rk = 26,
+				}),
+			},
+			{
+				at = 31,
+				pose = with(
+					FALL,
+					{ px = -0.1, hip = 20, lean = 30, look = -14, rt = 36, rk = 100, lt = 14, lk = 88, ra = -40 }
+				),
+			},
+			{ at = 39, pose = FALL },
 		},
 	},
 	AirUp = {
 		legs = "air",
-		enter = 3,
+		enter = 1,
 		keys = {
-			-- Ramassé, puis le corps se renverse : dos à l'horizontale juste avant la frappe, qui finit la rotation
-			{ at = 2, pose = PIERCE_ARMED },
-			{
-				at = 5,
-				pose = with(PIERCE_ARMED, {
-					hip = 4,
-					lean = 12,
-					look = 24,
-					la = 20,
-					ra = -44,
-					rt = 104,
-					rk = 128,
-					lt = 84,
-					lk = 112,
-					roll = -102,
-					cf = PIERCE.cf,
-					cy = 0.9,
-				}),
-				ease = "linear",
-			},
-			{ at = 6, pose = with(PIERCE, { rt = 64, roll = -116 }) },
-			{ at = 7, pose = PIERCE },
-			{ at = 10, pose = with(PIERCE, { rt = 50, roll = -137 }), ease = "out" },
-			{ at = 13, pose = with(PIERCE, { rt = 50, roll = -150 }), ease = "linear" },
-			{ at = 19, pose = with(FALL, { lean = 24, rt = 80, rk = 100, lt = 30, lk = 80, roll = -345, cy = 0.7 }) },
-			{ at = 24, pose = with(FALL, { roll = -360 }) },
+			-- Une seule image avant la frappe : déjà couché sur le dos, la jambe ramassée
+			{ at = 1, pose = swung(PIERCE, 1.3, 0.6, -46, { rlx = 0, rt = 30, rk = 80 }) },
+			{ at = 2, pose = swung(PIERCE, 3.1, 0.95, -62, { rt = -8 }) },
+			{ at = 3, pose = swung(PIERCE, 3.15, 1.4, -84, { rt = 6 }) },
+			{ at = 4, pose = swung(PIERCE, 3.05, 1.5, -100, { rt = 20 }) },
+			{ at = 5, pose = swung(PIERCE, 2.95, 1.6, -116, { rt = 32 }) },
+			{ at = 6, pose = swung(PIERCE, 2.45, 1.65, -128, { rt = 36 }) },
+			{ at = 7, pose = swung(PIERCE, 1.65, 2.1, -140, { rt = 38 }) },
+			{ at = 8, pose = swung(PIERCE, 1.3, 2.2, -150, { rt = 36 }) },
+			{ at = 9, pose = swung(PIERCE, 0.2, 1.95, -160, { rt = 38 }) },
+			{ at = 11, pose = swung(PIERCE, 0.1, 1.75, -172, { rt = 42 }), ease = "out" },
+			-- Retour long : la jambe se replie, le corps finit son tour
+			{ at = 16, pose = swung(PIERCE, 0.05, 1.3, -196, { rlx = 0.1, rt = 40, rk = 30 }), ease = "linear" },
+			{ at = 24, pose = swung(PIERCE_END, 0, 0.7, -270), ease = "linear" },
+			{ at = 32, pose = swung(FALL, 0, 0.1, -348, { lean = 20, rt = 72, rk = 96, lt = 20, lk = 70 }) },
+			{ at = 39, pose = swung(FALL, 0, 0, -360) },
 		},
 	},
 	AirDown = {
 		legs = "air",
-		enter = 6,
-		keys = {
-			{ at = 7, pose = STOMP_ARMED, ease = "out" },
-			{ at = 12, pose = with(STOMP_ARMED, { py = 0.56, lean = 34, la = 158, ra = 168, rt = 118, rk = 130 }) },
-			{ at = 13, pose = STOMP },
-			{ at = 16, pose = with(STOMP, { py = -0.82, lean = -11 }), ease = "out" },
-			{ at = 22, pose = with(STOMP, { py = -0.7, lean = -4, la = 124, ra = 214 }) },
+		enter = 5,
+		leave = 4,
+		keys = after(
 			{
-				at = 29,
-				pose = with(FALL, { py = 0.05, lean = 16, la = 96, ra = 262, rt = 62, rk = 90, lt = 20, lk = 60 }),
+				{ at = 5, pose = STOMP_ARMED, ease = "out" },
+				{
+					at = 9,
+					pose = with(STOMP_ARMED, { px = 0.2, py = 0.5, lean = 14, la = 132, ra = 140, rt = 120, rk = 130 }),
+				},
 			},
-			{ at = 36, pose = with(FALL, { ra = FALL.ra + 360 }) },
-		},
+			hammering(),
+			{
+				{
+					at = 34,
+					pose = with(
+						STOMP,
+						{ px = 1.2, py = -0.3, lean = -10, rlx = 0, rt = 60, rk = 50, lt = 74, lk = 90 }
+					),
+				},
+				{ at = 38, pose = FALL },
+			}
+		),
 	},
 	LedgeAttack = {
 		legs = "air",
@@ -1490,24 +1611,56 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 		legs = "air",
 		enter = 6,
 		keys = {
-			{ at = 4, pose = SCYTHE_ARMED },
-			{ at = 7, pose = with(SCYTHE_ARMED, { px = -0.22, lean = 34, rt = 118, rk = 132 }) },
-			{ at = 8, pose = SCYTHE },
+			{ at = 5, pose = SCYTHE_ARMED },
+			{
+				at = 10,
+				pose = with(
+					SCYTHE_ARMED,
+					{ px = -0.25, py = 0.2, hip = 6, lean = 16, rt = 124, rk = 136, lt = 90, lk = 122 }
+				),
+			},
+			-- Une image de passage : les hanches filent devant, la jambe s'ouvre
 			{
 				at = 11,
-				pose = with(SCYTHE, { hip = -4, lean = 4, twist = 14, la = 84, ra = -96, rt = 60, rp = 12, lt = -46 }),
-				ease = "linear",
-			},
-			{
-				at = 15,
 				pose = with(
 					SCYTHE,
-					{ px = 0.7, hip = 2, lean = 12, twist = 18, la = 70, ra = -100, rt = 52, rp = 4, lt = -50 }
+					{ px = 1.05, hip = -24, lean = -30, rlx = 0.2, rt = 98, rk = 14, lt = 86, lk = 100 }
+				),
+			},
+			{ at = 12, pose = SCYTHE },
+			{ at = 14, pose = with(SCYTHE, { px = 2.4, rt = 92, lt = 84, lk = 70 }), ease = "linear" },
+			-- Le ciseau : la droite finit en bas, la gauche passe au-dessus et retombe à son tour
+			{ at = 15, pose = with(SCYTHE, { px = 1.9, rlx = 0.35, rt = 72, lt = 96, lk = 50 }) },
+			{ at = 16, pose = with(SCYTHE, { px = 1.75, rlx = 0.3, rt = 66, lt = 104, lk = 24 }) },
+			{ at = 17, pose = with(SCYTHE, { px = 1.4, rlx = 0, rt = 48, rk = 16, lt = 108, lk = 2, lp = 80 }) },
+			{
+				at = 18,
+				pose = with(SCYTHE, { px = 1.45, rlx = 0, rt = 36, rk = 30, llx = 0.2, lt = 106, lk = 0, lp = 78 }),
+			},
+			{
+				at = 19,
+				pose = with(SCYTHE, { px = 1.8, rlx = 0, rt = 30, rk = 42, llx = 0.3, lt = 90, lk = 0, lp = 70 }),
+			},
+			{
+				at = 23,
+				pose = with(
+					SCYTHE,
+					{ px = 1.7, lean = -68, rlx = 0, rt = 24, rk = 50, llx = 0.3, lt = 80, lk = 0, lp = 62 }
 				),
 				ease = "out",
 			},
-			{ at = 20, pose = with(FALL, { px = 0.2, lean = 20, rt = 72, rk = 60, lt = -20 }) },
-			{ at = 27, pose = FALL },
+			{
+				at = 26,
+				pose = with(SCYTHE, { px = 1.05, lean = -54, rlx = 0, rt = 26, rk = 60, lt = 86, lk = 4, lp = 58 }),
+			},
+			{
+				at = 32,
+				pose = with(
+					FALL,
+					{ px = 0.3, lean = 14, look = -14, la = 40, ra = -50, lt = 40, lk = 70, rt = 50, rk = 90 }
+				),
+			},
+			{ at = 39, pose = FALL },
 		},
 	},
 	SpecialNeutral = {

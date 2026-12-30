@@ -24,6 +24,9 @@ local CombatConfig = {
 	-- nombre de ticks avant le sol (0 : au même tick). Valeur de Super Smash Bros. (Nintendo 64), choix de
 	-- l'utilisateur du 2026-12-30 (issue #96)
 	SMOOTH_LANDING_TICKS = 10,
+	-- Attaque aérienne : bas pressé pendant ses derniers ticks lance la chute rapide dès qu'elle finit, plus tôt il ne compte pas
+	-- (dans la référence, l'appui vaut 4 images)
+	FAST_FALL_BUFFER_TICKS = 3,
 
 	-- Smash (issue #28) : une impulsion de direction (touche fraîchement pressée, stick donné d'un coup, stick
 	-- droit) et l'attaque dans la même courte fenêtre donnent le smash de cette direction au sol ; sinon c'est un
@@ -161,6 +164,9 @@ local CombatConfig = {
 	-- (studs) ajoutée aux zones pour juger la portée, et avance tolérée (ticks) pour enchaîner un coup sur le précédent
 	WINDOW_TOLERANCE_TICKS = 12,
 	RANGE_TOLERANCE = 8,
+	-- Coup multiple : jusqu'à cette marge (studs), un coup refusé a pu toucher à l'écran de son auteur, qui s'est figé ; le serveur compte
+	-- alors sa pause
+	REFUSED_RANGE_TOLERANCE = 16,
 	-- Un coup qui avance vite laisse le corps vu par le serveur loin derrière (8 à 11 studs pendant une Ruée, mesuré en Studio sans
 	-- latence ajoutée) : il ajoute la part de l'avance qu'il n'a pas encore vue (HitValidation.unseenAdvance). Retard (ticks) au-delà
 	-- duquel elle ne s'explique plus, et déplacement (studs) sous lequel il est tenu pour immobile
