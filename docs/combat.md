@@ -167,18 +167,18 @@ Les 13 coups :
 | Coup | Entrée | Rôle | Prép. / active / récup. | Dégâts | Angle | Sort une cible inerte au centre | Pause, coup frais |
 |---|---|---|---|---|---|---|---|
 | Direct | au sol, sans direction | Le plus rapide : interrompt, ouvre un enchaînement, fait à peine glisser | 3 / 3 / 9 | 3 | auto | jamais | 6 |
-| Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Lent et fort, grande portée : le tilt qui sort du stage | 14 / 4 / 22 | 13 | auto | 76 % | 9 |
-| Montant | au sol + haut | Anti-aérien, couvre le dessus de la tête, envoie à la verticale | 6 / 5 / 15 | 10 | 86° | 127 % | 8 |
-| Balayage | au sol + bas | Touche au ras du sol, loin devant ; la cible glisse, ou décolle une fois abîmée | 5 / 4 / 14 | 10 | auto | 113 % | 8 |
-| Ruée | en pleine course | Épaule en avant, fonce pendant toute la frappe (6,9 studs, 8,7 avec l'arrêt) ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, sort à 112 %) | 6 / 6 / 22 | 12 | auto | 77 % | 9 (fin : 8) |
-| Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 17 | auto | 38 % (chargée : 17 %) | 10 (chargée : 12) |
-| Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 18 | 85° | 72 % (chargé : 41 %) | 11 (chargé : 13) |
-| Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | auto, du côté de la cible | 50 % (chargé : 26 %) | 10 (chargé : 12) |
-| Toupie | en l'air, sans direction | Touche tout autour, longtemps, faible : le coup aérien sûr | 3 / 12 / 12 | 9 | auto, du côté de la cible | 105 % | 8 |
-| Fauchée | en l'air + avant | Jambe devant, bonne portée : le coup aérien d'approche | 7 / 4 / 16 | 12 | auto | 83 % | 9 |
-| Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 14 | auto (derrière) | 69 % | 9 |
-| Percée | en l'air + haut | Poursuit une cible soulevée, l'achève près du plafond | 5 / 5 / 14 | 11 | 80° | 153 % | 8 |
-| Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | −70° (vers le bas) | 125 % | 10 |
+| Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Lent et fort, grande portée : le tilt qui sort du stage | 14 / 4 / 22 | 13 | auto | 61 % | 9 |
+| Montant | au sol + haut | Anti-aérien, couvre le dessus de la tête, envoie à la verticale | 6 / 5 / 15 | 10 | 86° | 135 % | 8 |
+| Balayage | au sol + bas | Touche au ras du sol, loin devant ; la cible glisse, ou décolle une fois abîmée | 5 / 4 / 14 | 10 | auto | 94 % | 8 |
+| Ruée | en pleine course | Épaule en avant, fonce pendant toute la frappe (6,1 studs, 7,8 avec l'arrêt) ; plus faible en fin de fenêtre (ticks 10 à 12 : 9 dégâts, sort à 92 %) | 6 / 6 / 22 | 12 | auto | 61 % | 9 (fin : 8) |
+| Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale ; lent, longue récupération | 15 / 3 / 30 | 17 | auto | 27 % (chargée : 8 %) | 10 (chargée : 12) |
+| Coup de bélier | smash haut | Les deux bras au-dessus de la tête, envoie à la verticale ; prend aussi au contact (ticks 11-12) | 10 / 5 / 28 | 18 | 85° | 79 % (chargé : 46 %) | 11 (chargé : 13) |
+| Grand balayage | smash bas | Au ras du sol devant (ticks 9 à 12) puis derrière (13 à 16), la cible part de son côté | 8 / 8 / 28 | 16 | auto, du côté de la cible | 38 % (chargé : 17 %) | 10 (chargé : 12) |
+| Toupie | en l'air, sans direction | Touche tout autour, longtemps, faible : le coup aérien sûr | 3 / 12 / 12 | 9 | auto, du côté de la cible | 85 % | 8 |
+| Fauchée | en l'air + avant | Jambe devant, bonne portée : le coup aérien d'approche | 7 / 4 / 16 | 12 | auto | 67 % | 9 |
+| Ruade | en l'air + arrière | Fenêtre courte, le plus fort des coups aériens à l'horizontale | 6 / 3 / 17 | 14 | auto (derrière) | 55 % | 9 |
+| Percée | en l'air + haut | Poursuit une cible soulevée, l'achève près du plafond | 5 / 5 / 14 | 11 | 80° | 163 % | 8 |
+| Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | −70° (vers le bas) | 104 % | 10 |
 | Attaque de remontée | depuis le rebord, attaque | Balayage rasant après la remontée : met toujours à terre, sans sortir | 4 / 4 / 22 | 9 | auto | jamais | 8 |
 
 Récupération à l'atterrissage des coups aériens : Toupie 14, Ruade 15, Fauchée 30, Talon plongeant 35, Percée 40 ticks, seulement
@@ -191,8 +191,8 @@ Prises et roulade (issue #30), valeurs retenues le 2026-12-07 :
 | `DodgeRoll` | Roulade | bouclier levé + impulsion de côté | 4 / 14 / 12 | 9 studs dans la direction, intangible les 14 ticks actifs, finit tourné vers son point de départ |
 | `Grab` | Saisie | `M` (ou `;` en QWERTY), `R2`/`L2`, ou bouclier + attaque | 6 / 2 / 28 | Boîte de 1,7 ± 1 stud devant les pieds, 2,8 ± 1,8 en hauteur : attrape une cible dont le centre est à 3,6 studs au plus ; ratée, 36 ticks (0,6 s) punissables |
 | (dans `Grab`) | Petit coup | attaque pendant le maintien | 4 / 1 / 10 | 1,5 point de dégâts, sans éjection ; le teneur se fige 5 ticks (3 avant l'issue #105) |
-| `ThrowForward` | Projection avant | direction du regard pendant le maintien | 10 / 1 / 18 | 9 dégâts, 45° : met toujours à terre, sort à 48 % |
-| `ThrowBack` | Projection arrière | direction opposée pendant le maintien | 12 / 1 / 20 | 11 dégâts, 45° derrière : met toujours à terre, sort à 53 % |
+| `ThrowForward` | Projection avant | direction du regard pendant le maintien | 10 / 1 / 18 | 9 dégâts, 45° : met toujours à terre, sort à 19 % |
+| `ThrowBack` | Projection arrière | direction opposée pendant le maintien | 12 / 1 / 20 | 11 dégâts, 45° derrière : met toujours à terre, sort à 28 % |
 
 **Dégâts (issue #36, décision de l'utilisateur du 2026-12-07)** : alignés sur les ordres de grandeur du genre, sans
 copier de kit : tilts 10 à 14, dash attack 12 (9 en fin de fenêtre), smashes 16 à 18, coups aériens 9 à 15. Avant :
@@ -278,19 +278,19 @@ Mesures (`lune run tools/measure-counter.luau`), attaquant Novice inerte au cent
 
 | Coup reçu | Dégâts reçus → rendus | 0 % | 50 % | 100 % | Sortie |
 |---|---|---|---|---|---|
-| Direct | 3 → 8 | 5,9 studs (34 studs/s) | 19,5 (61) | sorti (89) | 99 % |
-| Explosion de la fusée | 9 → 11,7 | 7,5 (38) | 30,0 (76) | sorti (113) | 67 % |
-| Coup d'élan | 13 → 16,9 | 11,4 (47) | sorti (99) | sorti (151) | 40 % |
-| Frappe lourde | 17 → 22,1 | 17,9 (59) | sorti (125) | sorti (191) | 23 % |
-| Coup de bélier, charge pleine | 25,2 → 30 | 35,3 (82) | sorti (170) | sorti (257) | 4 % |
+| Direct | 3 → 8 | 5,2 studs (30 studs/s) | 17,4 (55) | sorti (79) | 79 % |
+| Explosion de la fusée | 9 → 11,7 | 6,7 (34) | 26,8 (68) | sorti (101) | 52 % |
+| Coup d'élan | 13 → 16,9 | 10,2 (42) | sorti (88) | sorti (134) | 29 % |
+| Frappe lourde | 17 → 22,1 | 16,0 (53) | sorti (111) | sorti (170) | 14 % |
+| Coup de bélier, charge pleine | 25,2 → 30 | sorti (73) | sorti (152) | sorti (230) | 1 % |
 
 La riposte atteint un attaquant debout à 5,1 studs au plus (Coup d'élan : 5,4). Chute pendant les 43 ticks du contre :
 
 | Départ | Sans contre | Avec contre | Second contre du même passage |
 |---|---|---|---|
-| Au repos | 19,7 studs plus bas | 10,1 | 19,7 |
-| Chute à 34,4 studs/s, dérive à 21,9 | 24,7 plus bas, 13,2 plus loin | 12,5 et 4,1 | 24,7 et 13,2 |
-| Saut haut qui part, dérive à 21,9 | sommet +17,7, 13,2 plus loin | +17,7 et 4,1 | +17,7 et 13,2 |
+| Au repos | 17,6 studs plus bas | 9,6 | 17,6 |
+| Chute à 30,7 studs/s, dérive à 19,5 | 22,0 plus bas, 11,8 plus loin | 11,8 et 3,4 | 22,0 et 11,8 |
+| Saut haut qui part, dérive à 19,5 | sommet +15,8, 11,8 plus loin | +15,8 et 3,4 | +15,8 et 11,8 |
 
 En jeu (playtest Studio du 2026-12-29, avant l'issue #112 : les éjections ont changé depuis), mannequin hors partie :
 
@@ -449,25 +449,26 @@ sa décompilation publique (table des états communs), aucun code repris :
 
 | Action | Référence | Ici |
 |---|---|---|
-| Dash attack | l'animation donne seule la vitesse, sans freinage | `motion` : 34,41 studs/s (la course) jusqu'à la fin de la frappe, puis freinage |
+| Dash attack | l'animation donne seule la vitesse, sans freinage | `motion` : 30,71 studs/s (44 unités, la course) jusqu'à la fin de la frappe, puis freinage |
 | Direct, smash bas, saisie, bouclier, récupération d'atterrissage | freinage | freinage des actions |
 | Tilts, smashes avant et haut | freinage, sauf si l'animation avance | freinage des actions |
 | Sorti du bord pendant un coup au sol | il tombe | il tombe, coup abandonné |
 
-La distance de la référence n'est **pas connue** (elle est dans ses animations) : 8,7 studs est notre choix, celui du
-milieu entre 5 et 13, accepté par l'utilisateur sur description. La poussée ne dépend pas de l'allure de départ.
+La distance est notre choix, celui du milieu entre 5 et 13 studs, accepté par l'utilisateur sur description : 8,7 studs à l'ancienne
+échelle, 7,8 depuis l'issue #113, la poussée suivant la vitesse de course. Celle de la référence, relevée depuis dans la piste
+`609_FTMarioAnimDashAttack`, est plus longue : 900 unités × 1,12, soit **11,7 studs** en 38 images (issue #125). La poussée ne
+dépend pas de l'allure de départ.
 
-| Dash attack, simulation | Avant | Après |
+| Dash attack, simulation | Avant l'issue #47 | Maintenant |
 |---|---|---|
-| Avance, en pleine course / au départ de course | 1,8 / 2,8 studs | 8,7 / 8,7 studs |
-| Avance relevée en jeu (Chud, playtest du 2026-12-30) | non mesuré | 8,6 studs |
-| Vitesse au premier tick actif | 1,6 studs/s | 34,4 studs/s |
+| Avance, en pleine course / au départ de course | 1,8 / 2,8 studs | 7,8 / 7,8 studs |
+| Vitesse au premier tick actif | 1,6 studs/s | 30,7 studs/s |
 | Arrêt | tick 8 | tick 20 |
-| Portée depuis l'appui, cible debout immobile | 1,15 à 6,1 studs | 3,35 à 11,15 studs |
+| Portée depuis l'appui, cible debout immobile | 1,15 à 6,1 studs | 2,9 à 10,4 studs (calculé) |
 
-**Cible collée :** à moins de 3,35 studs à l'appui, elle est dépassée pendant la préparation (3,4 studs parcourus en 6 ticks) et le
+**Cible collée :** à moins de 2,9 studs à l'appui, elle est dépassée pendant la préparation (3,1 studs parcourus en 6 ticks) et le
 coup ne la touche pas. Les zones de frappe n'ont pas été changées ; distance et dépassement validés en jeu par l'utilisateur le
-2026-12-30.
+2026-12-30, avant le passage à l'échelle exacte.
 
 ### Atterrir pendant une attaque aérienne (issue #96)
 
@@ -480,7 +481,7 @@ interrompt toujours le coup ; ce que cela coûte dépend du moment :
 | Posé avant ou après | atterrissage ordinaire | atterrissage ordinaire (`Land`) : libre au tick suivant |
 | Bouclier (Z) pressé au plus 10 images avant le sol | atterrissage ordinaire | pareil, `CombatConfig.SMOOTH_LANDING_TICKS` (10, ou au tick même) |
 | Glisse jusqu'au bord pendant la récupération | s'y arrête et reprend la main, s'il fait face au vide sans pousser la direction à fond ; sinon il tombe | pareil (`stepLanding`), quel que soit ce qui le déplace : élan ou poussée |
-| Posé très lentement (moins de 20 unités par image, 15,6 studs/s) | l'atterrissage ordinaire est sauté ; la récupération longue reste due | non repris : l'atterrissage ordinaire bloque toujours ses 4 ticks (issue #117) |
+| Posé très lentement (moins de 20 unités par image, 14,0 studs/s) | l'atterrissage ordinaire est sauté ; la récupération longue reste due | non repris : l'atterrissage ordinaire bloque toujours ses 4 ticks (issue #117) |
 
 **Fenêtres.** Dans la référence, le script d'animation de chaque coup ouvre et ferme la récupération longue. Pour le
 personnage moyen, ce sont exactement les images où le coup touche, sur ses cinq coups aériens ; chez dix autres personnages, 38
@@ -525,7 +526,7 @@ déroulé dans `Fighter` (`stepTumble`, `stepTumbleFall`, `landTumble`, `stepDow
 
 | Moment | Règle |
 |---|---|
-| Seuil d'envol | Éjection d'une force d'au moins **60 unités par image** (`EjectionConfig.KNOCKDOWN_FORCE`), soit 46,9 studs/s au départ. Le même seuil choisit le geste d'un gros coup. En dessous : étourdi, puis chute ou repos ordinaire |
+| Seuil d'envol | Éjection d'une force d'au moins **60 unités par image** (`EjectionConfig.KNOCKDOWN_FORCE`), soit 41,9 studs/s au départ. Le même seuil choisit le geste d'un gros coup. En dessous : étourdi, puis chute ou repos ordinaire |
 | Culbute (`Tumble`, puis `TumbleFall`) | Dure jusqu'au sol, étourdissement fini compris. En sortent : spécial, attaque aérienne, saut en l'air, rebord. La direction seule dévie la chute, sans plus. Le bouclier n'y lance **pas** l'esquive |
 | Sol touché | Bouclier pressé moins de 20 ticks avant : rattrapage, sur place ou en roulant du côté tenu. Sinon écrasement, sur le ventre ou sur le dos selon la rotation (`Downed.isProne`). Pas de rebond |
 | Écrasé (`Crash`), allongé (`Downed`) | 26 ticks sans contrôle, puis allongé 180 au plus. Dégâts reçus × 0,5 ; allongé, insaisissable |
@@ -534,16 +535,16 @@ déroulé dans `Fighter` (`stepTumble`, `stepTumbleFall`, `landTumble`, `stepDow
 | Façon | Durée (ticks) | Intangible | Distance | Source |
 |---|---|---|---|---|
 | Relevé | 30 | 22 | | script `DownStandD` |
-| Roulade au sol, avant ou arrière | 36 | 20 | 13,7 studs (1 050 unités), poussée restante en plus ou en moins | script `DownForwardD`, piste de déplacement |
+| Roulade au sol, avant ou arrière | 36 | 20 | 13,7 studs (1 050 unités × 1,12, la taille du modèle), poussée restante en plus ou en moins | script `DownForwardD`, piste de déplacement |
 | Attaque de relevé | 50 | 25 | | script `DownAttackD` |
 | Rattrapage sur place | 26 | 24 | | script `Tech` |
-| Rattrapage en roulant | 40 | 20 | 15,6 studs (1 200 unités), poussée restante en plus ou en moins | script `TechF`, piste de déplacement |
+| Rattrapage en roulant | 40 | 20 | 15,6 studs (1 200 unités × 1,12), poussée restante en plus ou en moins | script `TechF`, piste de déplacement |
 
 - **Seuls les coups assez forts mettent à terre, en l'air aussi.** Dans la table des états de la référence, `DamageAir1` à `3` finissent
   par `ftCommonDamageCommonProcUpdate` (chute ordinaire) ; seuls `DamageFly*` et `DamageE2` passent par la culbute. L'issue
   disait l'inverse.
 - **Attaque de relevé** (`GetUpAttack`, 23e emplacement) : frappe devant aux ticks 21 et 22, derrière aux ticks 26 et 27, 6
-  points, force fixe de 82,4 unités (64,4 studs/s) à l'angle automatique. Elle met donc toujours à terre. Zones : celle de
+  points, force fixe de 82,4 unités (57,5 studs/s) à l'angle automatique. Elle met donc toujours à terre. Zones : celle de
   l'attaque de remontée, des deux côtés (choix).
 - **Choix, pas des valeurs relevées :** rotation de la culbute (`ROTATION`), profil de vitesse des roulades (vive au départ),
   saut qui relève, freinage des actions pendant l'écrasement.
@@ -662,24 +663,24 @@ Direct, un Grand balayage au plus usé non plus. Les tableaux ci-dessous valent 
 | Fusée contre fusée | Les deux disparaissent |
 
 **Recul**, selon les dégâts D de **sa propre** attaque : pause de 5 + D / 3 ticks (partie entière), puis 4 + 1,62 × D ticks
-(arrondi au-dessus) sans contrôle, parti à 1,564 studs/s par tick de cette durée, à l'opposé de l'adversaire, freiné comme un
+(arrondi au-dessus) sans contrôle, parti à 1,396 stud/s (2 unités par image) par tick de cette durée, à l'opposé de l'adversaire, freiné comme un
 coup au sol. Il remplace l'élan. On en tombe du bord, et on y reprend la main ; un coup reçu ou une saisie l'interrompt.
 
 Mesuré par la simulation (`lune run tools/measure-clash.luau`), mêmes valeurs pour le Novice et le Chud :
 
 | Coup annulé | Dégâts | Pause | Recul | Total | Vitesse | Distance |
 |---|---|---|---|---|---|---|
-| Direct | 3 | 6 | 9 | 15 (0,25 s) | 13,9 studs/s | 0,23 stud |
-| Ruée, fin de fenêtre | 9 | 8 | 19 | 27 (0,45 s) | 29,1 | 1,26 |
-| Montant, Balayage | 10 | 8 | 21 | 29 (0,48 s) | 31,6 | 1,52 |
-| Ruée | 12 | 9 | 24 | 33 (0,55 s) | 36,7 | 2,09 |
-| Coup d'élan | 13 | 9 | 26 | 35 (0,58 s) | 39,2 | 2,41 |
-| Grand balayage | 16 | 10 | 30 | 40 (0,67 s) | 46,8 | 3,50 |
-| Frappe lourde | 17 | 10 | 32 | 42 (0,70 s) | 49,3 | 3,92 |
-| Coup de bélier | 18 | 11 | 34 | 45 (0,75 s) | 51,9 | 4,35 |
-| Grand balayage, charge pleine | 22,4 | 12 | 41 | 53 (0,88 s) | 63,0 | 6,54 |
-| Frappe lourde, charge pleine | 23,8 | 12 | 43 | 55 (0,92 s) | 66,6 | 7,32 |
-| Coup de bélier, charge pleine | 25,2 | 13 | 45 | 58 (0,97 s) | 70,1 | 8,15 |
+| Direct | 3 | 6 | 9 | 15 (0,25 s) | 12,4 studs/s | 0,20 stud |
+| Ruée, fin de fenêtre | 9 | 8 | 19 | 27 (0,45 s) | 25,9 | 1,13 |
+| Montant, Balayage | 10 | 8 | 21 | 29 (0,48 s) | 28,2 | 1,35 |
+| Ruée | 12 | 9 | 24 | 33 (0,55 s) | 32,7 | 1,86 |
+| Coup d'élan | 13 | 9 | 26 | 35 (0,58 s) | 35,0 | 2,15 |
+| Grand balayage | 16 | 10 | 30 | 40 (0,67 s) | 41,8 | 3,12 |
+| Frappe lourde | 17 | 10 | 32 | 42 (0,70 s) | 44,0 | 3,50 |
+| Coup de bélier | 18 | 11 | 34 | 45 (0,75 s) | 46,3 | 3,88 |
+| Grand balayage, charge pleine | 22,4 | 12 | 41 | 53 (0,88 s) | 56,2 | 5,83 |
+| Frappe lourde, charge pleine | 23,8 | 12 | 43 | 55 (0,92 s) | 59,4 | 6,53 |
+| Coup de bélier, charge pleine | 25,2 | 13 | 45 | 58 (0,97 s) | 62,6 | 7,27 |
 | Attaque de remontée | 9 | 8 | 0 | 8 | - | - |
 
 Sans charge, presque tout s'annule : seuls le Coup d'élan et les smashes passent, et seulement contre le Direct (la grille
@@ -727,19 +728,19 @@ formule propre à ce jeu : « On fait comme Smash, le but c'est vraiment de repr
 `ftCommonDamageInitDamageVars`), aucun code repris. Valeurs dans `Shared.EjectionConfig`, règles pures dans `Shared.Combat.Ejection`,
 paramètres des coups dans le champ `push` des kits, en unités de la référence.
 
-**Une seule conversion**, `EjectionConfig.STUDS_PER_UNIT` (5,2 / 399, celle du déplacement) : toutes les vitesses en sortent, un test le
-vérifie. La version américaine affiche ce personnage agrandi de 1,12 (447 unités) : à changer avec le déplacement (issue #113).
+**Une seule conversion**, `Shared.ReferenceScale` (447 unités pour 5,2 studs, `docs/movement.md`, « Échelle de la référence ») : toutes
+les vitesses en sortent, un test le vérifie.
 
 | Point | Règle |
 |---|---|
-| Force F (unités par image ; 1 = 0,782 stud/s) | ((p × 0,1 + p × dégâts × 0,05) × poids × 1,4 + 18) × croissance / 100 + base, 2 500 au plus. `p` : pourcentage après le coup |
+| Force F (unités par image ; 1 = 0,698 stud/s) | ((p × 0,1 + p × dégâts × 0,05) × poids × 1,4 + 18) × croissance / 100 + base, 2 500 au plus. `p` : pourcentage après le coup |
 | Force fixe `fixed` (w) | ((1 + 0,5 × w) × poids × 1,4 + 18) × croissance / 100 + base |
 | Poids | 100 / poids, sur la part en pourcentage seulement |
 | Angle automatique (361) | Cible en l'air : 43°. Au sol : 0° sous 32 de force (elle glisse), 42,5° au-dessus (transition de 0,1) |
 | Étourdissement | F / 1,875 ticks, partie entière, 1 au moins |
-| Vol | L'élan d'avant est effacé. La poussée (`body.pushX`, `pushY`) perd 1,7 unité par image le long de sa direction (79,8 studs/s²) ; la chute du personnage, gravité et vitesse maximale normales, s'y ajoute |
+| Vol | L'élan d'avant est effacé. La poussée (`body.pushX`, `pushY`) perd 1,7 unité par image le long de sa direction (71,2 studs/s²) ; la chute du personnage, gravité et vitesse maximale normales, s'y ajoute |
 | Direction tenue, étourdi | Aucun effet. Ensuite, déplacement normal ; la poussée qui reste (9 % de F au plus) s'use à part |
-| Poussée au sol | Perd 1,5 unité par image (70,4 studs/s²) : adhérence 1,5 × frottement du sol 4 × 0,25. Plafonnée à 250 en touchant le sol |
+| Poussée au sol | Perd 1,5 unité par image (62,8 studs/s²) : adhérence 1,5 × frottement du sol 4 × 0,25. Plafonnée à 250 en touchant le sol |
 | Coup vers le bas, cible au sol | Mise à terre (F ≥ 60) : renvoyée vers le haut avec 80 % de la vitesse verticale. Sinon elle glisse au sol |
 | Sol touché étourdi, F < 60 | Pas de rebond : elle se pose et finit son étourdissement en glissant |
 | Projections | Même formule, avec les dégâts pleins ; cible en l'air (`ftcommonthrown2.c`) |
@@ -749,10 +750,10 @@ traversable ne l'arrête qu'en descente ; le sol en garde la part horizontale. S
 ajoutent), un spécial qui décolle du sol aussi. Rebord attrapé, prise et nouveau coup l'effacent.
 
 **Au sol, rien d'autre ne l'efface**, comme dans la référence : changer d'état n'y touche pas (`ftMainSetStatus`), seule
-`ftPhysicsStopVelAll` la remet à zéro (rebord, prise subie, réapparition). Elle est plafonnée à 250 (195 studs/s) au rattrapage et à
+`ftPhysicsStopVelAll` la remet à zéro (rebord, prise subie, réapparition). Elle est plafonnée à 250 (174 studs/s) au rattrapage et à
 l'écrasement (`ftParamVelDamageTransferGround`), puis s'use en s'ajoutant à ce que fait le combattant :
 
-- **Rattrapage, écrasement, relevé, roulades** : la distance prévue, plus ou moins v² / 141 studs (v : poussée en studs/s au contact).
+- **Rattrapage, écrasement, relevé, roulades** : la distance prévue, plus ou moins v² / 126 studs (v : poussée en studs/s au contact).
 - **Coup bloqué, bouclier cassé, attaques qui se croisent** : ils ne remplacent que l'élan (`vel_ground`, `vel_air`), pas la poussée.
 - **Bord** : une roulade y est retenue (`mpCommonCheckSetFighterEdge`) sans que la poussée soit perdue. S'il en reste à la fin de la
   roulade, il glisse et tombe.
@@ -761,20 +762,19 @@ Distance réelle d'un rattrapage en roulant (simulation, sol sans fin), dans le 
 
 | Coup reçu | Poussée au contact | Dans le sens | À contresens | Sur place, ou écrasé |
 |---|---|---|---|---|
-| Coup d'élan à 20 %, au sol | 12,6 studs/s | 16,8 | 14,4 | 1,2 |
-| Coup d'élan à 50 %, au sol | 7,2 | 16,0 | 15,2 | 0,4 |
-| Frappe lourde à 0 %, au sol | 12,3 | 16,8 | 14,4 | 1,2 |
-| Talon plongeant à 30 %, à 3 studs du sol | 20,4 | 18,7 | 12,5 | 3,1 |
-| Talon plongeant à 60 %, à 3 studs du sol | 30,0 | 22,2 | 9,0 | 6,6 |
-| Talon plongeant à 100 %, à 3 studs du sol | 43,2 | 29,2 | 2,0 | 12,6 en 26 ticks, puis il glisse encore |
+| Coup d'élan à 20 %, au sol | 11,2 studs/s | 16,7 | 14,5 | 1,1 |
+| Coup d'élan à 50 %, au sol | 6,5 | 16,0 | 15,2 | 0,4 |
+| Frappe lourde à 0 %, au sol | 11,0 | 16,7 | 14,5 | 1,1 |
+| Talon plongeant à 30 %, à 3 studs du sol | 17,8 | 18,3 | 12,9 | 2,7 |
+| Talon plongeant à 60 %, à 3 studs du sol | 26,8 | 21,6 | 9,7 | 5,9 |
+| Talon plongeant à 100 %, à 3 studs du sol | 38,5 | 27,8 | 3,5 | 11,3 en 26 ticks, puis il glisse encore |
 
 **Qui décide quoi** : le serveur calcule la force avec **son** pourcentage et envoie force, angle et côté (`launch`). La **direction** est
 décidée par la simulation de la cible, à l'impact (`Ejection.aim` dans `applyHit`) : elle seule sait si elle est au sol. Le serveur, qui la
 voit en retard, ne s'en sert que pour l'éclat.
 
 **Rythme des échanges à revoir :** les paramètres des coups et la formule sont ceux de la référence, ne pas les retoucher un à un. Notre
-stage est déjà plus petit que les siens (limites à 100 studs du centre, contre 117) : sa taille est le premier levier, et l'issue #10, qui
-demande de le réduire encore, est à reconsidérer.
+stage a ses dimensions (issue #10) : les pourcentages de sortie sont donc les siens.
 
 ### Paramètres des coups
 
@@ -814,52 +814,62 @@ sortent des limites (un test les tient) :
 
 | Coup | 0 % | 50 % | 100 % | 150 % | Met à terre | Sort |
 |---|---|---|---|---|---|---|
-| Direct | 13,7 ; 9 | 20,5 ; 14 | 27,4 ; 18 | 34,2 ; 23 | 243 % | jamais |
-| Coup d'élan | 32,6 ; 22 | 73,6 ; 50 | 114,7 ; 78 | 155,7 ; 106 | 18 % | 76 % |
-| Montant | 31,0 ; 21 | 80,2 ; 54 | 129,5 ; 88 | 178,8 ; 121 | 17 % | 127 % |
-| Balayage | 20,6 ; 14 | 53,5 ; 36 | 86,3 ; 58 | 119,2 ; 81 | 40 % | 113 % |
-| Ruée | 35,8 ; 24 | 74,1 ; 50 | 112,4 ; 76 | 150,7 ; 102 | 15 % | 77 % |
-| Ruée, zone 2 | 27,3 ; 18 | 57,4 ; 39 | 87,5 ; 59 | 117,6 ; 80 | 33 % | 112 % |
-| Frappe lourde | 55,2 ; 37 | 107,2 ; 73 | 159,2 ; 108 | 211,2 ; 144 | 0 % | 38 % |
-| Frappe lourde, charge pleine | 71,1 ; 48 | 141,8 ; 96 | 212,4 ; 144 | 283,0 ; 193 | 0 % | 17 % |
-| Coup de bélier | 60,9 ; 41 | 126,6 ; 86 | 192,2 ; 131 | 257,9 ; 175 | 0 % | 72 % |
-| Coup de bélier, charge pleine | 82,2 ; 56 | 171,6 ; 117 | 260,9 ; 177 | 350,2 ; 238 | 0 % | 41 % |
-| Grand balayage | 45,5 ; 31 | 94,7 ; 64 | 144,0 ; 98 | 193,3 ; 131 | 2 % | 50 % |
-| Grand balayage, charge pleine | 59,6 ; 40 | 126,4 ; 86 | 193,2 ; 131 | 260,0 ; 177 | 0 % | 26 % |
-| Toupie | 31,2 ; 21 | 61,3 ; 41 | 91,4 ; 62 | 121,5 ; 82 | 27 % | 105 % |
-| Fauchée | 31,1 ; 21 | 69,4 ; 47 | 107,7 ; 73 | 146,0 ; 99 | 21 % | 83 % |
-| Ruade | 34,2 ; 23 | 77,9 ; 53 | 121,7 ; 83 | 165,5 ; 112 | 15 % | 69 % |
-| Percée | 26,3 ; 17 | 69,0 ; 47 | 111,7 ; 76 | 154,4 ; 105 | 25 % | 153 % |
-| Talon plongeant | 12,3 ; 24 | 68,0 ; 56 | 106,5 ; 87 | 144,9 ; 119 | 12 % | 125 % |
-| Fusée | 32,2 ; 21 | 69,8 ; 47 | 107,5 ; 73 | 145,1 ; 98 | 20 % | 92 % |
-| Gravity coil | 32,3 ; 22 | 54,2 ; 36 | 76,1 ; 51 | 98,0 ; 66 | 34 % | 284 % |
-| Bombe | 33,4 ; 22 | 75,6 ; 51 | 117,7 ; 80 | 159,9 ; 109 | 17 % | 96 % |
-| Projection avant | 76,2 ; 51 | 97,3 ; 66 | 118,3 ; 80 | 139,4 ; 95 | 0 % | 48 % |
-| Projection arrière | 70,1 ; 47 | 95,0 ; 64 | 119,9 ; 81 | 144,8 ; 98 | 0 % | 53 % |
-| Attaque de remontée | 69,9 ; 47 | 69,9 ; 47 | 69,9 ; 47 | 69,9 ; 47 | 0 % | jamais |
-| Attaque de relevé | 64,4 ; 43 | 64,4 ; 43 | 64,4 ; 43 | 64,4 ; 43 | 0 % | jamais |
+| Direct | 12,2 ; 9 | 18,3 ; 14 | 24,4 ; 18 | 30,6 ; 23 | 243 % | jamais |
+| Coup d'élan | 29,1 ; 22 | 65,7 ; 50 | 102,4 ; 78 | 139,0 ; 106 | 18 % | 61 % |
+| Montant | 27,6 ; 21 | 71,6 ; 54 | 115,6 ; 88 | 159,6 ; 121 | 17 % | 135 % |
+| Balayage | 18,4 ; 14 | 47,7 ; 36 | 77,1 ; 58 | 106,4 ; 81 | 40 % | 94 % |
+| Ruée | 31,9 ; 24 | 66,1 ; 50 | 100,3 ; 76 | 134,5 ; 102 | 15 % | 61 % |
+| Ruée, zone 2 | 24,4 ; 18 | 51,3 ; 39 | 78,1 ; 59 | 105,0 ; 80 | 33 % | 92 % |
+| Frappe lourde | 49,3 ; 37 | 95,7 ; 73 | 142,1 ; 108 | 188,5 ; 144 | 0 % | 27 % |
+| Frappe lourde, charge pleine | 63,5 ; 48 | 126,5 ; 96 | 189,6 ; 144 | 252,6 ; 193 | 0 % | 8 % |
+| Coup de bélier | 54,3 ; 41 | 113,0 ; 86 | 171,6 ; 131 | 230,2 ; 175 | 0 % | 79 % |
+| Coup de bélier, charge pleine | 73,4 ; 56 | 153,2 ; 117 | 232,9 ; 177 | 312,6 ; 238 | 0 % | 46 % |
+| Grand balayage | 40,6 ; 31 | 84,6 ; 64 | 128,5 ; 98 | 172,5 ; 131 | 2 % | 38 % |
+| Grand balayage, charge pleine | 53,2 ; 40 | 112,8 ; 86 | 172,4 ; 131 | 232,1 ; 177 | 0 % | 17 % |
+| Toupie | 27,9 ; 21 | 54,7 ; 41 | 81,6 ; 62 | 108,5 ; 82 | 27 % | 85 % |
+| Fauchée | 27,8 ; 21 | 62,0 ; 47 | 96,2 ; 73 | 130,4 ; 99 | 21 % | 67 % |
+| Ruade | 30,5 ; 23 | 69,6 ; 53 | 108,7 ; 83 | 147,7 ; 112 | 15 % | 55 % |
+| Percée | 23,5 ; 17 | 61,6 ; 47 | 99,7 ; 76 | 137,8 ; 105 | 25 % | 163 % |
+| Talon plongeant | 10,9 ; 24 | 60,7 ; 56 | 95,0 ; 87 | 129,3 ; 119 | 12 % | 104 % |
+| Fusée | 28,7 ; 21 | 62,3 ; 47 | 95,9 ; 73 | 129,5 ; 98 | 20 % | 75 % |
+| Gravity coil | 28,9 ; 22 | 48,4 ; 36 | 68,0 ; 51 | 87,5 ; 66 | 34 % | jamais |
+| Bombe | 29,8 ; 22 | 67,5 ; 51 | 105,1 ; 80 | 142,7 ; 109 | 17 % | 79 % |
+| Projection avant | 68,0 ; 51 | 86,8 ; 66 | 105,6 ; 80 | 124,5 ; 95 | 0 % | 19 % |
+| Projection arrière | 62,5 ; 47 | 84,8 ; 64 | 107,0 ; 81 | 129,2 ; 98 | 0 % | 28 % |
+| Attaque de remontée | 62,4 ; 47 | 62,4 ; 47 | 62,4 ; 47 | 62,4 ; 47 | 0 % | jamais |
+| Attaque de relevé | 57,5 ; 43 | 57,5 ; 43 | 57,5 ; 43 | 57,5 ; 43 | 0 % | jamais |
 
 Trajectoires (studs) :
 
 | Coup | Hauteur | Distance au premier sol | Temps avant le sol |
 |---|---|---|---|
-| Coup d'élan à 0 % | 1,3 | 4,0 | 0,25 s |
-| Coup d'élan à 50 % | 7,0 | 24,2 | 0,80 s |
-| Coup d'élan à 100 % | 21,8 | aucun sol, 60,1 de côté | sorti à 3,37 s |
-| Montant à 50 % | 17,7 | 2,8 | 1,30 s |
+| Coup d'élan à 0 % | 1,1 | 3,6 | 0,25 s |
+| Coup d'élan à 50 % | 6,3 | 21,6 | 0,80 s |
+| Coup d'élan à 100 % | 19,5 | aucun sol, 53,6 de côté | sorti par le bas à 3,10 s |
+| Montant à 50 % | 15,8 | 2,5 | 1,30 s |
+
+La plateforme haute est au-dessus du centre : une cible envoyée vers le haut la traverse, et peut s'y poser en retombant.
 
 Ce qui s'enchaîne : ticks où l'attaquant est libre alors que la cible est encore étourdie, le coup ayant touché au premier tick de sa
 fenêtre (négatif : c'est la cible qui agit d'abord), puis écart des deux en studs à ce moment-là :
 
 | Coup | 0 % | 30 % | 60 % |
 |---|---|---|---|
-| Direct | -2 ; 1,2 | +1 ; 2,0 | +3 ; 2,7 |
-| Balayage | -3 ; 2,9 | +10 ; 6,0 | +23 ; 11,0 |
-| Montant | +2 ; 0,4 | +22 ; 9,1 | +42 ; 18,4 |
+| Direct | -2 ; 1,1 | +1 ; 1,8 | +3 ; 2,4 |
+| Balayage | -3 ; 2,6 | +10 ; 5,3 | +23 ; 9,8 |
+| Montant | +2 ; 0,3 | +22 ; 8,1 | +42 ; 16,4 |
 | Toupie, posée, bouclier | +21 ; 0,0 | +33 ; 0,0 | +45 ; 0,0 |
-| Toupie, posée | +7 ; 3,7 | +19 ; 7,4 | +31 ; 11,4 |
+| Toupie, posée | +7 ; 3,3 | +19 ; 6,6 | +31 ; 10,2 |
 
-**Vérifié en jeu** (Studio, 2026-12-30), relevés identiques à la simulation : Coup d'élan (4,6 studs à 0 %, 24,5 à 50 %, sorti en 3,5 s à 100 %),
+**Recoupé avec les règles réécrites en unités** (`sim_ref.mjs`, hors du dépôt, échelle 447), sur le même stage : Coup d'élan 61 %, Montant
+135 %, Coup de bélier 79 %, Grand balayage 38 %, projections 19 et 28 %, identiques. Frappe lourde : 26 % là-bas, 27 % ici. La
+simulation de contrôle suit un point, notre corps a une largeur : il tient encore un demi-stud au bord du sol.
+
+**Vérifié en jeu à l'échelle exacte** (Studio, 2026-12-30), relevés identiques à la simulation, usure comprise : Coup d'élan à 0 %
+(29,1 studs/s, 4,1 studs, 22 ticks), usé à 50 % (15,0 studs) et à 100 % (sorti par le bas en 2,7 s) ; Frappe lourde à 0 % (12,4 studs),
+usée à 50 % (sortie) ; Coup de bélier à 0, 50 et 100 % (8,4, 31,2 et 87,2 studs de haut).
+
+**Vérifié en jeu avant l'échelle exacte** (même jour, vitesses 12 % plus grandes, ancien stage) : Coup d'élan (4,6 studs à 0 %, 24,5 à 50 %, sorti en 3,5 s à 100 %),
 Montant (hauteur 2,2, 17,7 et 60,6 studs), projection avant (25,3 studs à 0 %, sortie à 50 et 100 %), Gravity coil, bombe (sortie à
 100 %), Frappe lourde et Coup de bélier. Le joueur frappé par le mannequin et par son contre reçoit l'étourdissement attendu (22, 50 et
 78 ticks aux trois pourcentages ; 67 ticks pour un contre à 50 %), sans refus du serveur. Coup d'élan à 0 % sur une cible à 1,5 stud du
@@ -961,26 +971,26 @@ Sortie des limites (cible inerte au centre), frais puis au plus usé :
 
 | Coup | Frais | × 0,75 |
 |---|---|---|
-| Coup d'élan | 76 % | 101 % |
-| Frappe lourde | 38 % | 57 % |
-| Grand balayage | 50 % | 73 % |
-| Coup de bélier | 72 % | 99 % |
-| Ruade | 69 % | 91 % |
+| Coup d'élan | 61 % | 82 % |
+| Frappe lourde | 27 % | 42 % |
+| Grand balayage | 38 % | 57 % |
+| Coup de bélier | 79 % | 107 % |
+| Ruade | 55 % | 74 % |
 
-L'usure pèse plus qu'avec l'ancienne formule (19 à 27 points au lieu de 11 à 14) : les dégâts comptent davantage dans la force.
+L'usure pèse plus qu'avec l'ancienne formule (15 à 28 points au lieu de 11 à 14) : les dégâts comptent davantage dans la force.
 
 Nombre de coups, cible partie de 0 %, sans → avec l'usure :
 
 | Coups, en boucle | Pour atteindre 100 % | Pour la sortir |
 |---|---|---|
 | Direct | 34 → 34 | jamais |
-| Coup d'élan | 8 → 10 | 7 → 11 |
-| Montant | 10 → 13 | 14 → 21 |
-| Frappe lourde | 6 → 8 | 4 → 6 |
-| Fauchée | 9 → 11 | 8 → 14 |
-| Ruade | 8 → 9 | 6 → 9 |
-| Coup d'élan, Montant | 9 → 10 | 9 → 11 |
-| Coup d'élan, Fauchée | 8 → 10 | 8 → 11 |
+| Coup d'élan | 8 → 10 | 6 → 9 |
+| Montant | 10 → 13 | 15 → 22 |
+| Frappe lourde | 6 → 8 | 3 → 4 |
+| Fauchée | 9 → 11 | 7 → 11 |
+| Ruade | 8 → 9 | 5 → 8 |
+| Coup d'élan, Montant | 9 → 10 | 7 → 9 |
+| Coup d'élan, Fauchée | 8 → 10 | 7 → 9 |
 | Cinq coups différents | 9 → 9 | 9 → 9 |
 
 **Vérifié en jeu** (Studio, 2026-12-30, clavier simulé, sonde) : cinq Coups d'élan (13, puis 10 quatre fois) ; alternance avec le
@@ -1009,10 +1019,8 @@ décision à l'orchestrateur, qui a pris la règle complète pour la fidélité 
 - **Dégâts vraiment infligés** : charge et usure comprises, moitié à terre comprise. Attaquant et cible ont la même pause ; coup bloqué ou
   contré : pareil ; explosion : la cible seule. **Une projection n'en a aucune** : dans la référence, elle passe par un chemin
   qui n'en pose pas (`ftcommonthrown2.c`).
-- **Décalage** (`Movement.displace`) : une direction donnée d'un coup sec déplace aussitôt la cible de 2,19 studs par axe. Jamais un
+- **Décalage** (`Movement.displace`) : une direction donnée d'un coup sec déplace aussitôt la cible de 1,95 stud (168 unités) par axe. Jamais un
   bouclier, un attaquant ni une cible tenue. Force et étourdissement ne changent pas (« Décalage et éjection ») ; murs, sols, dessous et plateformes l'arrêtent.
-  Ces 2,19 studs dépendent de l'échelle de conversion (168 unités, 399 pour 5,2 studs) : à corriger avec toutes les autres distances
-  dans l'issue #113, pas seuls.
 - **Petit coup du maintien** : la référence n'en a pas, donc pas de règle. Il garde une pause à lui (`pummel.hitlag`, 5 ticks), pour le
   teneur seul.
 - **Coup sec** (`Nudge`) : au clavier et à la croix, un appui frais, avec l'autre direction si elle est tenue ; pas `Espace`, ni avec la
@@ -1052,13 +1060,13 @@ Attaquant : de l'appui à la fin du coup ; cible : de l'impact au contrôle rend
 **Sorties des limites** : se décaler les bouge ; vers l'attaquant, on survit plus longtemps (cible inerte au centre, un puis deux coups
 secs) :
 
-| Décalage | Coup d'élan (76 %) | Frappe lourde (38 %) |
+| Décalage | Coup d'élan (61 %) | Frappe lourde (27 %) |
 |---|---|---|
-| Vers l'attaquant, avec ou sans le haut | 79 %, 82 % | 40 %, 43 % |
-| Vers le haut, vers le bas | 76 %, 76 % | 38 %, 38 % |
-| À l'opposé, avec ou sans le haut | 73 %, 69 % | 36 %, 33 % |
+| Vers l'attaquant (avec le haut) | 65 %, 68 % (66 %, 68 %) | 29 %, 32 % (31 %, 32 %) |
+| Vers le haut, vers le bas | 61 %, 61 % | 27 %, 27 % |
+| À l'opposé (avec le haut) | 57 %, 54 % (57 %, 56 %) | 24 %, 21 % (24 %, 23 %) |
 
-**Décalages possibles au clavier** (le moins et le plus, selon l'instant du premier appui ; 2,2 studs chacun) :
+**Décalages possibles au clavier** (le moins et le plus, selon l'instant du premier appui ; 1,95 stud chacun) :
 
 | Pause | Un appui tous les 6 ticks | 8 ticks | 10 ticks |
 |---|---|---|---|
@@ -1088,7 +1096,7 @@ et `StrikePause` raccourcit la pause en cours. Il ne la rallonge jamais.
 
 Au-delà, il repart en retard, jamais en avance : aucun de ses coups suivants n'est refusé pour cela.
 
-**Gravity coil** qui touche : même hauteur (21,17 studs), sommet au tick 66 (63 avant, 59 sans toucher).
+**Gravity coil** qui touche : même hauteur (22,54 studs), sommet au tick 72 (65 sans toucher).
 
 **Écarts avec la référence :**
 
@@ -1097,7 +1105,7 @@ Au-delà, il repart en retard, jamais en avance : aucun de ses coups suivants n'
 - S'y décaler vers le bas contre le sol met à terre tout de suite. Ici, un coup qui met à terre éjecte quand même : sinon le décalage
   l'annulerait. (Lu dans le code de la référence, non vérifié dans le jeu.) Un coup plus faible, reçu en l'air, pose la cible
   (« Décalage et éjection »).
-- Diagonale : les deux axes comptent en entier (3,1 studs au clavier). Un vrai stick de Nintendo 64 n'atteint pas le bout des deux axes.
+- Diagonale : les deux axes comptent en entier (2,8 studs au clavier). Un vrai stick de Nintendo 64 n'atteint pas le bout des deux axes.
 - Elle secoue le corps de la cible pendant la pause : non repris.
 
 **Ce qu'un client modifié peut faire :** se décaler plus loin ou plus souvent, puisque son déplacement n'est pas contrôlé (issue #7) ; il
@@ -1112,7 +1120,7 @@ n'y gagne ni intangibilité, ni refus d'éjection. Un attaquant modifié qui sau
 | Direct bloqué ; projection avant | 6 ; 0 | non relevé |
 | Fusée ; Direct contré, puis riposte | 8, cible seule ; 6, puis 7 | non relevé |
 
-- Le mannequin et le joueur, Novice puis Chud, se décalent de 2,19 studs par appui (`Q`, `D`, `Z`), deux fois s'ils ont le temps ; `Z`
+- Le mannequin et le joueur, Novice puis Chud, se décalent d'un cran par appui (`Q`, `D`, `Z` ; 2,19 studs à l'échelle d'alors), deux fois s'ils ont le temps ; `Z`
   n'y fait pas sauter. Le dessin du Chud suit sa boîte.
 - **À deux joueurs**, sans latence puis avec 80 à 120 ms d'aller-retour et du bruit : Balayages usés à 7 ticks pour l'attaquant comme pour
   la cible (prévu 8), bouclier 9, projection 0. Deux Directs enchaînés touchent tous les deux, que la cible se décale vers l'attaquant
@@ -1354,7 +1362,7 @@ rappellent le thème (#12 pour les animations). Touche `K`, bouton `B`, directio
 | Emplacement | Nom | Entrée | Prép. / active / récup. | Ce qu'il fait |
 |---|---|---|---|---|
 | `SpecialNeutral` | Fusée | `K` | 14 / 2 / 20 (0,60 s) | Tire au tick 15 une fusée qui file droit, lentement (22 studs/s), et explose au contact d'un combattant ou du stage, ou au bout de 1,5 s (35 studs) |
-| `SpecialUp` | Gravity coil | haut + `K` | 4 / 4 / 26 | Saut très haut (+20,5 studs), le coil tenu dans la main droite, frappe légère au départ (6 dégâts), puis redescente flottante en chute impuissante |
+| `SpecialUp` | Gravity coil | haut + `K` | 4 / 4 / 26 | Saut très haut (+22,5 studs), le coil tenu dans la main droite, frappe légère au départ (6 dégâts), puis redescente flottante en chute impuissante |
 | `SpecialDown` | Bombe | bas + `K` | 8 / 2 / 16 (0,43 s) | Pose au tick 9 une bombe devant soi (ou la lâche en l'air : elle tombe et se pose) ; elle clignote de plus en plus vite et explose 2 s plus tard, poseur compris. Une seule à la fois |
 
 ### Gravity coil (spécial haut) : déplacement imposé, redescente flottante et chute impuissante
@@ -1364,15 +1372,15 @@ rappellent le thème (#12 pour les animations). Touche `K`, bouton `B`, directio
   par la direction tenue vers ±`drift` (contrôle léger) ; au dernier tick, `carry` × vy reste, puis la gravité
   reprend (`Fighter` : `stepMotion`). Coil : ticks 1 à 4 ramassé (en l'air la chute s'arrête), ticks 5 à 14 saut à
   60 studs/s (× `upRiseScale` du réglage en vigueur), dérive ±10 studs/s (accélération 80), la moitié de la vitesse
-  gardée à la fin : le sommet vient pendant la redescente flottante, 0,93 s après l'appui.
+  gardée à la fin : le sommet vient pendant la redescente flottante, 1,08 s après l'appui.
 - **Frappe au départ** : une zone ronde autour du corps (rayon 2,3, centre 2,8 au-dessus des pieds) pendant la
-  fenêtre active (ticks 5 à 8) : 6 dégâts, 80°, 34 + 30. Elle soulève sans sortir (5,4 studs d'éloignement à 0 %,
-  17,3 à 100 %).
+  fenêtre active (ticks 5 à 8) : 6 dégâts, 80°. Elle soulève sans sortir (2,2 studs d'éloignement à 0 %,
+  14,2 à 100 %).
 - **Redescente flottante** (`Types.Float`, champ `float` du coup) : après le dernier segment imposé et pendant la
   chute impuissante qui suit, gravité × 0,35 (× `floatFallScale`), chute plafonnée à 13 studs/s (× `floatFallScale`),
   contrôle en l'air × 0,4 (vitesse maximale et accélération). Stats dérivées par `Special.floatStats`, en cache.
   Première version à × 0,8 de contrôle : saut + coil ramenaient de 72 studs du bord (contre 36,7 au Ressort) ; × 0,4
-  garde un retour long (45,5) sans le rendre démesuré.
+  garde un retour long (57,8 aujourd'hui) sans le rendre démesuré.
 - **Chute impuissante** (`helpless`) : fini en l'air, le combattant passe en `Helpless` (`helplessSlot` retient le
   coup, pour sa redescente) : il dérive avec la direction tenue, mais ni saut, ni coup, ni spécial, ni esquive, ni
   chute rapide. Elle s'arrête **au sol** (récupération de `HELPLESS_LANDING_TICKS`, 10 ticks), **à l'accroche d'un
@@ -1457,7 +1465,7 @@ du kit n'a changé). Plus de touche `V`, `N` ni `B` pour ces groupes, plus d'att
 
 | Groupe | A (retenu) | B (écarté) | C (écarté) |
 |---|---|---|---|
-| Hauteur du gravity coil | × 1 : +20,5 studs | × 0,88 : +16,9 studs | × 1,12 : +24,4 studs |
+| Hauteur du gravity coil | × 1 | × 0,88 | × 1,12 |
 | Flottement du gravity coil | × 1 : chute à 13 studs/s | × 1,4 : 18,2 studs/s | × 0,75 : 9,8 studs/s |
 | Vitesse de la fusée | × 1 : 22 studs/s | × 0,7 : 15,4 studs/s | × 1,4 : 30,8 studs/s |
 
@@ -1467,33 +1475,37 @@ jeu » plus haut).
 
 ### Mesures
 
-`lune run tools/measure-specials.luau` (simulation) :
+`lune run tools/measure-specials.luau` (simulation, échelle exacte) :
 
 | Mesure | Valeur |
 |---|---|
-| Coil, hauteur gagnée (en l'air au repos comme depuis le sol) | +20,47 studs (hauteur A), +16,88 (B), +24,36 (C) ; flottement B : +17,40, C : +24,04 ; saut en l'air : +11,44 |
-| Coil, sommet / chute impuissante | sommet 0,93 s après l'appui, chute impuissante à 0,58 s |
-| Coil, redescente du sommet à la hauteur de départ | 1,75 s (A), 1,12 s (flottement B), 2,62 s (flottement C) ; chute plafonnée à 13 / 18,2 / 9,8 studs/s |
+| Coil, hauteur gagnée (en l'air au repos comme depuis le sol) | +22,54 studs (21,17 avant l'issue #113) ; saut en l'air : +12,8 (14,2) |
+| Coil, sommet / chute impuissante | sommet 1,08 s après l'appui, chute impuissante à 0,58 s |
+| Coil, redescente du sommet à la hauteur de départ | 1,92 s, chute plafonnée à 13 studs/s |
 | Coil, direction tenue | 1,9 stud parcouru à la fin du saut imposé |
-| Coil, frappe sur une cible debout à 1,2 stud | 1 frappe au tick 5 (0,08 s), 6 dégâts ; éloignement 2,5 / 7,3 / 15,9 studs à 0 / 50 / 100 % |
-| Fusée | part 0,25 s après l'appui ; à vide, explose à 34,8 studs des pieds après 1,50 s (B : 2,15 s, C : 1,07 s, même portée) ; vol à 3,4 studs du sol |
+| Coil, frappe sur une cible debout à 1,2 stud | 1 frappe au tick 5 (0,08 s), 6 dégâts ; éloignement 2,2 / 6,5 / 14,2 studs à 0 / 50 / 100 % |
+| Fusée | part 0,25 s après l'appui ; à vide, explose à 34,8 studs des pieds après 1,50 s ; vol à 3,4 studs du sol |
 | Bombe | part 0,15 s après l'appui, posée à 1,4 stud devant ; explose 2,00 s après son départ (120 ticks) ; touche un combattant dont les pieds sont à 5,4 studs au plus de son centre |
-| Explosion de la fusée sur une cible inerte | 0 % : 3,9 studs (32 studs/s) ; 50 % : 19,2 (70) ; 100 % : sorti (107) |
-| Explosion de la bombe sur une cible inerte | 0 % : 3,3 studs (33 studs/s) ; 50 % : 18,9 (76) ; 100 % : sorti (118) |
+| Explosion de la fusée sur une cible inerte | 0 % : 3,5 studs (29 studs/s) ; 50 % : 17,2 (62) ; 100 % : sorti (96) |
+| Explosion de la bombe sur une cible inerte | 0 % : 2,9 studs (30 studs/s) ; 50 % : 16,9 (67) ; 100 % : sorti (105) |
+
+**Le coil est réglé en studs, pas converti** : sa poussée n'a pas changé, la gravité est plus faible, il monte donc un peu plus haut alors que
+les sauts baissent (1,8 saut en l'air au lieu de 1,5). À revoir (issue #126).
 
 Distance maximale au bord (studs, pieds → bord) depuis laquelle on revient, parti au repos en l'air, direction du
-stage tenue, au meilleur moment (même méthode que `tools/measure-ledge.luau`) :
+stage tenue, au meilleur moment (même méthode que `tools/measure-ledge.luau`), pour des limites à 77,7 studs du bord sur les côtés et
+40,7 sous le sol. Mêmes valeurs des deux côtés, et pour le Chud :
 
-| Préréglage | +10 : saut | +10 : coil seul | +10 : saut + coil | 0 : saut | 0 : coil seul | 0 : saut + coil | −10 : saut | −10 : coil seul | −10 : saut + coil |
+| Échelle | +10 : saut | +10 : coil seul | +10 : saut + coil | 0 : saut | 0 : coil seul | 0 : saut + coil | −10 : saut | −10 : coil seul | −10 : saut + coil |
 |---|---|---|---|---|---|---|---|---|---|
-| Hauteur A (en place) | 26,9 | 34,4 | 51,3 | 22,8 | 28,4 | 45,5 | 18,0 | 22,7 | 39,5 |
-| Hauteur B | 26,9 | 31,6 | 48,6 | 22,8 | 25,6 | 42,7 | 18,0 | 19,8 | 36,9 |
-| Hauteur C | 26,9 | 37,2 | 54,2 | 22,8 | 31,4 | 48,3 | 18,0 | 25,6 | 42,5 |
-| Flottement B | 26,9 | 25,6 | 41,9 | 22,8 | 21,4 | 37,5 | 18,0 | 17,2 | 33,4 |
-| Flottement C | 26,9 | 46,3 | 64,4 | 22,8 | 38,4 | 56,6 | 18,0 | 30,6 | 48,9 |
+| Avant l'issue #113 (limites à 60 studs du bord) | 40,8 | 43,6 | 68,4 | 34,2 | 36,4 | 61,3 | 27,2 | 29,2 | 54,1 |
+| Échelle exacte | 38,1 | 42,8 | 64,4 | 31,3 | 35,9 | 57,8 | 24,5 | 29,2 | 50,9 |
 
-À hauteur du sol, le saut en l'air puis le coil ramènent de 45,5 studs du bord (Ressort de la première version :
-36,7 ; saut + esquive aérienne : 33,1). Toutes les lettres restent au-dessus des 36,7 du Ressort.
+On ne revient donc plus de partout : à hauteur du sol, les 20 derniers studs avant la limite de côté sont perdus, alors qu'avant saut et
+coil suffisaient jusqu'au bout.
+
+Vérifié en jeu (2026-12-30, Novice et Chud, trajectoires égales à la simulation) : retour de 30 studs au saut, 34 au coil, 41 au saut et
+à l'esquive, 55 au saut et au coil, chaque fois jusqu'au rebord puis debout sur le stage.
 
 En jeu (playtest Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
 
@@ -1981,7 +1993,6 @@ redéclaré un).
 | Remontée (intangible) | 0,50 s (0,40) | 0,37 s (0,30) | 0,67 s (0,53) |
 | Roulade de remontée (intangible) | 0,77 s, finit à 8 studs du bord (0,60) | 0,60 s, 9 studs (0,47) | 0,93 s, 7 studs (0,73) |
 | Attaque de remontée : remontée + coup (intangible) | 0,33 + 0,50 s (0,40) | 0,23 + 0,50 s (0,30) | 0,47 + 0,50 s (0,50) |
-| Distance de retour, à hauteur du sol, saut seul (studs) | 22,7 | 24,4 | 21,3 |
 
 Choix retenus, à garder en tête :
 
@@ -2017,22 +2028,22 @@ attaquant tourné vers +X. À relancer après chaque réglage.
 
 | Coup | 0 % | 50 % | 100 % | 150 % |
 |---|---|---|---|---|
-| Direct | 1,2 | 2,8 | 3,2 | 5,1 |
-| Coup d'élan | 4,6 | 24,5 | sorti | sorti |
-| Montant | 2,2 | 17,8 | 61,0 | sorti |
-| Balayage | 2,9 | 12,7 | 33,9 | sorti |
-| Ruée | 5,6 | 24,8 | sorti | sorti |
-| Frappe lourde | 13,5 | sorti | sorti | sorti |
-| Coup de bélier | 9,2 | 57,6 | sorti | sorti |
-| Grand balayage | 9,1 | sorti | sorti | sorti |
-| Toupie | 4,2 | 16,8 | 38,1 | sorti |
-| Fauchée | 4,2 | 21,7 | sorti | sorti |
-| Ruade | 5,1 | 27,6 | sorti | sorti |
-| Percée | 1,6 | 12,4 | 42,5 | 95,2 |
-| Talon plongeant | 1,0 | 13,6 | 41,0 | sorti |
-| Gravity coil | 2,5 | 7,3 | 15,9 | 30,4 |
-| Attaque de remontée | 22,1 | 22,1 | 22,1 | 22,1 |
-| Attaque de relevé | 18,6 | 18,6 | 18,6 | 18,6 |
+| Direct | 1,1 | 2,5 | 2,9 | 4,5 |
+| Coup d'élan | 4,1 | 21,9 | sorti | sorti |
+| Montant | 2,0 | 15,9 | 54,4 | sorti |
+| Balayage | 2,6 | 11,3 | sorti | sorti |
+| Ruée | 5,0 | 22,2 | sorti | sorti |
+| Frappe lourde | 12,1 | sorti | sorti | sorti |
+| Coup de bélier | 8,2 | 51,5 | sorti | sorti |
+| Grand balayage | 8,1 | sorti | sorti | sorti |
+| Toupie | 3,8 | 15,0 | sorti | sorti |
+| Fauchée | 3,7 | 19,4 | sorti | sorti |
+| Ruade | 4,5 | 24,6 | sorti | sorti |
+| Percée | 1,4 | 11,1 | 37,9 | 85,0 |
+| Talon plongeant | 0,9 | 12,1 | 36,6 | sorti |
+| Gravity coil | 2,2 | 6,5 | 14,2 | 27,1 |
+| Attaque de remontée | 19,7 | 19,7 | 19,7 | 19,7 |
+| Attaque de relevé | 16,6 | 16,6 | 16,6 | 16,6 |
 
 Une cible inerte « sort » le plus souvent en glissant hors du sol puis en tombant : elle ne freine pas et ne saute
 pas. Depuis l'issue #22, elle s'accroche au rebord en tombant, y pend jusqu'au lâcher forcé, puis tombe : les
@@ -2042,9 +2053,9 @@ Smashes selon la charge, cible inerte au centre du sol :
 
 | Coup | Sans charge | Charge 30 ticks | Charge pleine (60) | Gagné à charge pleine | Dégâts (0 / 30 / 60) | Durée (0 / 60) |
 |---|---|---|---|---|---|---|
-| Frappe lourde | 38 % | 26 % | 17 % | 21 points | 17 / 20,4 / 23,8 | 0,80 s / 1,80 s |
-| Grand balayage | 50 % | 37 % | 26 % | 24 points | 16 / 19,2 / 22,4 | 0,73 s / 1,73 s |
-| Coup de bélier | 72 % | 55 % | 41 % | 31 points | 18 / 21,6 / 25,2 | 0,72 s / 1,72 s |
+| Frappe lourde | 27 % | 17 % | 8 % | 19 points | 17 / 20,4 / 23,8 | 0,80 s / 1,80 s |
+| Grand balayage | 38 % | 27 % | 17 % | 21 points | 16 / 19,2 / 22,4 | 0,73 s / 1,73 s |
+| Coup de bélier | 79 % | 61 % | 46 % | 33 points | 18 / 21,6 / 25,2 | 0,72 s / 1,72 s |
 
 Le facteur × 1,4 ne s'applique qu'une fois, aux dégâts (test).
 
@@ -2078,22 +2089,22 @@ invalide »). Non vérifié en jeu : la manette (stick gauche donné d'un coup, 
 
 | Coup | Sans bouclier : % après, éloignement (studs) | Bloqué : % après, poussée (studs) | Figement (ticks) | Réserve retirée |
 |---|---|---|---|---|
-| Direct | 3 %, 1,2 | 0 %, 0,06 | 4 | 3,6 |
-| Coup d'élan | 13 %, 4,6 | 0 %, 0,50 | 9 | 15,6 |
-| Montant | 10 %, 2,2 | 0 %, 0,33 | 7 | 12,0 |
-| Balayage | 10 %, 2,9 | 0 %, 0,33 | 7 | 12,0 |
-| Ruée | 12 %, 5,6 | 0 %, 0,44 | 8 | 14,4 |
-| Frappe lourde | 17 %, 13,5 | 0 %, 0,80 | 11 | 20,4 |
-| Coup de bélier | 18 %, 9,2 | 0 %, 0,89 | 11 | 21,6 |
-| Grand balayage | 16 %, 9,1 | 0 %, 0,72 | 10 | 19,2 |
-| Toupie | 9 %, 4,2 | 0 %, 0,28 | 7 | 10,8 |
-| Fauchée | 12 %, 4,2 | 0 %, 0,44 | 8 | 14,4 |
-| Ruade | 14 %, 5,1 | 0 %, 0,58 | 9 | 16,8 |
-| Percée | 11 %, 1,6 | 0 %, 0,39 | 8 | 13,2 |
-| Talon plongeant | 15 %, 1,0 | 0 %, 0,65 | 10 | 18,0 |
-| Gravity coil | 6 %, 2,5 | 0 %, 0,15 | 5 | 7,2 |
-| Attaque de remontée | 9 %, 22,1 | 0 %, 0,28 | 7 | 10,8 |
-| Attaque de relevé | 6 %, 18,6 | 0 %, 0,15 | 5 | 7,2 |
+| Direct | 3 %, 1,1 | 0 %, 0,07 | 4 | 3,6 |
+| Coup d'élan | 13 %, 4,1 | 0 %, 0,59 | 9 | 15,6 |
+| Montant | 10 %, 2,0 | 0 %, 0,38 | 7 | 12,0 |
+| Balayage | 10 %, 2,6 | 0 %, 0,38 | 7 | 12,0 |
+| Ruée | 12 %, 5,0 | 0 %, 0,52 | 8 | 14,4 |
+| Frappe lourde | 17 %, 12,1 | 0 %, 0,93 | 11 | 20,4 |
+| Coup de bélier | 18 %, 8,2 | 0 %, 1,02 | 11 | 21,6 |
+| Grand balayage | 16 %, 8,1 | 0 %, 0,84 | 10 | 19,2 |
+| Toupie | 9 %, 3,8 | 0 %, 0,33 | 7 | 10,8 |
+| Fauchée | 12 %, 3,7 | 0 %, 0,52 | 8 | 14,4 |
+| Ruade | 14 %, 4,5 | 0 %, 0,66 | 9 | 16,8 |
+| Percée | 11 %, 1,4 | 0 %, 0,44 | 8 | 13,2 |
+| Talon plongeant | 15 %, 0,9 | 0 %, 0,74 | 10 | 18,0 |
+| Gravity coil | 6 %, 2,2 | 0 %, 0,18 | 5 | 7,2 |
+| Attaque de remontée | 9 %, 19,7 | 0 %, 0,33 | 7 | 10,8 |
+| Attaque de relevé | 6 %, 16,6 | 0 %, 0,18 | 5 | 7,2 |
 
 Le bouclier perd ses dégâts × 1,2 : avec les dégâts relevés par l'issue #36, la plupart des coups l'usent plus
 qu'avant (Montant 9,6 → 12, Toupie 6 → 10,8), le Coup d'élan un peu moins (16,8 → 15,6). Le tableau suivant n'a pas
@@ -2144,8 +2155,8 @@ au plus vite (un appui compté tous les 4 ticks, 15 par seconde, au-delà de ce 
 
 | Projection | 0 % | 50 % | 100 % | 150 % | Sortie |
 |---|---|---|---|---|---|
-| Avant (9 dégâts, 45°) | 25,3 | sorti | sorti | sorti | 48 % |
-| Arrière (11 dégâts, 45°) | 21,3 | 39,7 | sorti | sorti | 53 % |
+| Avant (9 dégâts, 45°) | 22,6 | sorti | sorti | sorti | 19 % |
+| Arrière (11 dégâts, 45°) | 19,0 | sorti | sorti | sorti | 28 % |
 
 | Esquive | Intangible | Durée sans action | Trajet imposé |
 |---|---|---|---|
@@ -2158,11 +2169,11 @@ l'esquive, depuis le repos haut en l'air (studs ; positif vers l'avant) :
 
 | Esquive | Direction tenue pendant l'esquive | Trajet imposé | Toute l'esquive | Chute |
 |---|---|---|---|---|
-| Sur place | aucune | | 0,0 | 23,4 |
-| Sur place | vers l'avant | | 9,4 | 23,4 |
-| Dirigée vers l'avant | aucune | 7,0 | 13,9 | 32,4 |
-| Dirigée vers l'avant | vers l'avant | 7,0 | 23,7 | 32,4 |
-| Dirigée vers l'avant | vers l'arrière | 7,0 | −0,2 | 32,4 |
+| Sur place | aucune | | 0,0 | 17,1 |
+| Sur place | vers l'avant | | 11,9 | 17,1 |
+| Dirigée vers l'avant | aucune | 7,0 | 14,6 | 23,2 |
+| Dirigée vers l'avant | vers l'avant | 7,0 | 25,5 | 23,2 |
+| Dirigée vers l'avant | vers l'arrière | 7,0 | −5,5 | 23,2 |
 
 En jeu (playtests Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, mannequin hors partie) :
 
@@ -2193,18 +2204,17 @@ la libération par un tiers et l'intangibilité face à un coup réel (il faut u
 `lune run tools/measure-ledge.luau` (issue #22) : distance maximale au bord (studs, des pieds au coin du sol) depuis
 laquelle `Novice` revient sur le stage, parti au repos en l'air à la hauteur indiquée par rapport au dessus du sol,
 direction du stage tenue, au meilleur moment pour son saut en l'air (et pour une esquive aérienne en diagonale vers le
-haut et le stage). « Avant » : simulation sans accroche (portée impossible) ; la même recherche lancée sur le code de
-`main` donne les mêmes valeurs. Un combattant seul : le blocage par un occupant ne joue pas ici.
+haut et le stage). « Sans accroche » : la même simulation, portée impossible. Un combattant seul : le blocage par un occupant ne joue pas ici.
 
 | Réglage | +10 : saut | +10 : saut + esquive | 0 : saut | 0 : saut + esquive | −10 : saut | −10 : saut + esquive |
 |---|---|---|---|---|---|---|
-| Avant (sans accroche) | 21,1 | 31,6 | 16,6 | 27,2 | 9,4 | 20,9 |
-| Réglage retenu (A), remesuré après le passage au rebord tenu qui ne s'attrape pas | 26,7 | 37,5 | 22,7 | 33,1 | 18,1 | 28,6 |
+| Sans accroche | 30,5 | 42,2 | 23,7 | 35,6 | 15,9 | 28,6 |
+| Réglage retenu (A) | 38,2 | 49,9 | 31,2 | 43,1 | 24,6 | 36,3 |
 
-À hauteur du sol, avec le seul saut en l'air, on revient de 22,7 studs au lieu de 16,6 (+6) ; parti 10 studs sous le
-sol, de 18,1 au lieu de 9,4 (presque le double) : l'accroche dispense de remonter au-dessus du dessus du stage.
+À hauteur du sol, avec le seul saut en l'air, on revient de 31,2 studs au lieu de 23,7 ; parti 10 studs sous le
+sol, de 24,6 au lieu de 15,9 : l'accroche dispense de remonter au-dessus du dessus du stage.
 
-En jeu (playtests Studio du 2026-12-07, clavier simulé par le MCP, sonde `CombatProbe`, préréglage A ; les cinq
+En jeu (playtests Studio du 2026-12-07, sur l'ancien stage, bord en x = 40, clavier simulé par le MCP, sonde `CombatProbe`, préréglage A ; les cinq
 dernières lignes après le passage au rebord tenu qui ne s'attrape pas) :
 
 | Vérification | Résultat |
@@ -2255,10 +2265,10 @@ pour un autre, intangibilité vue d'un autre client).
   plus le Coup d'élan comme avant l'issue #28. Les tests le vérifient (« donne la dash attack en pleine course, le
   tilt en marchant »).
 
-- **Roblox charge un personnage au-dessus des limites** (y = 103, plafond du stage de test à 95), et un client lent renvoie
+- **Roblox charge un personnage au-dessus des limites** (y = 103, plafond du stage à 96,6), et un client lent renvoie
   cette position pendant des secondes : le joueur commençait à 2 vies. Le serveur tient le personnage jusqu'à ce que son client
   le pilote, et ne juge ses sorties qu'à partir de là (`docs/stage-camera.md`, « Apparition », issue #64).
-- **Un coup aérien horizontal doit descendre sous les pieds.** Le sommet d'un saut court est à 5,5 studs, une cible
+- **Un coup aérien horizontal doit descendre sous les pieds.** Le sommet d'un saut court était à 5,5 studs (7,7 aujourd'hui), une cible
   debout mesure 5,2 studs : avec des zones à hauteur de hanche, Fauchée et Ruade passaient au-dessus de la cible
   pendant le tiers central du saut (0 sur 4 en jeu). Leurs zones, et celle de la Toupie, descendent maintenant sous
   les pieds ; le test « atteignent une cible debout pendant tout un saut court » le vérifie à chaque hauteur.
@@ -2379,10 +2389,9 @@ pour un autre, intangibilité vue d'un autre client).
   (`CombatFreeze`, issue #81).
 - **Coup bas au sol sur une plateforme traversable** : bas y fait descendre. Bas et attaque pressés au même tick
   donnent le Balayage ; bas d'abord, le personnage descend et c'est le Talon plongeant qui sort.
-- **Retour vers le stage** : un saut en l'air, 23,5 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le
-  gravity coil (issue #29, +21,2 studs contre +14,2 pour le saut en l'air). Parti au repos à hauteur du sol, on revient
-  d'au plus 34,2 studs du bord au saut seul, 45,9 avec l'esquive, 61,3 avec le coil (mesuré le 2026-12-29 ; les tableaux
-  plus haut datent des réglages d'avant : 22,7, 33,1 et 45,5).
+- **Retour vers le stage** : un saut en l'air, 20,9 studs/s en l'air, l'esquive aérienne, l'accroche au rebord et le
+  gravity coil (issue #29, +22,5 studs contre +12,8 pour le saut en l'air). Parti au repos à hauteur du sol, on revient
+  d'au plus 31,2 studs du bord au saut seul, 43,1 avec l'esquive, 57,8 avec le coil.
 - **Invulnérabilité** : elle dure 2 s même si le combattant attaque.
 - **Zones des autres joueurs** : l'affichage de debug ne dessine que les zones du coup du joueur local.
 - **Mis à terre** : la boîte touchée reste haute, un coup à hauteur de tête touche un combattant allongé. Le Chud emprunte les

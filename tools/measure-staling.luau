@@ -20,7 +20,7 @@ local Stages = loader:require("src/shared/Stages")
 local id = process.args[1] or "Novice"
 local character = Characters[id] or error("personnage inconnu : " .. id)
 local KIT = character.moves
-local STAGE, TUNING = Stages.Test, CombatConfig.TUNING
+local STAGE, TUNING = Stages.Main, CombatConfig.TUNING
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
 -- Fraîcheurs : frais, puis du rang le plus ancien au plus récent (le plus usé)
 local WORN = CombatConfig.STALING.factors

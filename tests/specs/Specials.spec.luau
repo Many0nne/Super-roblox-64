@@ -1,4 +1,4 @@
--- Vérifie les attaques spéciales (issue #29, révision du kit) avec le premier personnage, sur le stage de test : choix
+-- Vérifie les attaques spéciales (issue #29, révision du kit) avec le premier personnage, sur le stage du jeu : choix
 -- du spécial, gravity coil (saut très haut, frappe légère, redescente flottante en chute impuissante, recharge au sol,
 -- au rebord ou sur un coup reçu), fusée (vol droit, explosion au contact, contre le stage ou en bout de portée), bombe
 -- (posée ou lâchée, minuterie, une seule à la fois), explosion de zone (cibles, lanceur touché ou non, côté de
@@ -23,7 +23,7 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 	local STATS = NOVICE.movement
 	local MOVES = NOVICE.moves
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local SOL = STAGE.platforms[1].rect
 	local LOW = STAGE.platforms[2].rect
 	local States = Fighter.States

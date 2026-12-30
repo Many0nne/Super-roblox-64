@@ -13,30 +13,32 @@ local SHIELD_POSE = {
 	RightKnee = { -20, 0, 0 },
 }
 
--- Premier personnage : polyvalent, valeurs réglées pour ce jeu et le stage de test (plateformes à 12 et 22 studs).
--- Repères : le saut haut seul atteint la plateforme basse, saut haut + saut en l'air atteignent la plus haute.
+-- Premier personnage : polyvalent, déplacements du personnage moyen de la référence, dans ses unités (Shared.ReferenceScale).
+-- Repères : le saut haut seul atteint les plateformes basses du stage, saut haut + saut en l'air atteignent la plus haute.
 -- Les valeurs mesurées (hauteurs, durées) sont dans docs/movement.md ; `lune run tools/measure-movement.luau` les recalcule.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Characters.Types)
+
+local acceleration, animated, speed = ReferenceScale.acceleration, ReferenceScale.animated, ReferenceScale.speed
 
 local Novice: Types.Character = {
 	id = "Novice",
 	portrait = require(ReplicatedStorage.Shared.Characters.Novice.Portrait),
 	movement = {
-		-- Proportions relevées sur une référence du genre et ramenées à la taille du rig (2026-12-29) : calculs dans
-		-- docs/movement.md, « Réglage du 2026-12-29 »
-		walkSpeed = 18.77,
-		runSpeed = 34.41,
-		walkDeceleration = 70.4,
-		groundDeceleration = 281.5,
-		-- Un coup ou un bouclier pris en pleine course glisse 2,1 studs
-		actionDeceleration = 281.5,
-		jumpSquatDeceleration = 281.5,
-		-- Déplacement au sol de la référence (issue #117) ; ses valeurs en unités sont dans docs/movement.md
-		dashSpeed = 42.23,
+		-- Valeurs de la référence, en unités et en images ; en studs dans docs/movement.md, « Valeurs du premier personnage »
+		walkSpeed = speed(24),
+		runSpeed = speed(44),
+		walkDeceleration = acceleration(1.5),
+		groundDeceleration = acceleration(6),
+		-- Un coup ou un bouclier pris en pleine course glisse 1,9 stud
+		actionDeceleration = acceleration(6),
+		jumpSquatDeceleration = acceleration(6),
+		-- Déplacement au sol (issue #117)
+		dashSpeed = speed(54),
 		dashHoldTicks = 6,
-		dashDeceleration = 131.4,
+		dashDeceleration = acceleration(2.8),
 		dashTicks = 14,
 		dashEndTick = 23,
 		dashCarry = 0.75,
@@ -44,31 +46,33 @@ local Novice: Types.Character = {
 		dashActionTicks = 20,
 		turnFlipTick = 6,
 		turnTicks = 12,
-		turnRunDistance = 2.89,
+		-- Distance donnée par l'animation : elle suit la taille du modèle
+		turnRunDistance = animated(198),
 		turnRunPeak = 14,
 		turnRunFlipTick = 17,
 		turnRunTicks = 23,
-		brakeDeceleration = 88,
+		brakeDeceleration = acceleration(1.875),
 		brakeTicks = 24,
 		brakeTurnTick = 5,
 
-		airMaxSpeed = 23.46,
-		airAcceleration = 93.8,
-		airDeceleration = 9.38,
+		airMaxSpeed = speed(30),
+		airAcceleration = acceleration(2),
+		airDeceleration = acceleration(0.2),
 		-- Les sauts ne gardent pas l'élan : la direction tenue leur donne cette vitesse, au sol comme en l'air
-		jumpDriftSpeed = 21.9,
-		airJumpRelaunchSpeed = 21.9,
+		jumpDriftSpeed = speed(28),
+		airJumpRelaunchSpeed = speed(28),
 
-		-- Hauteurs : 17,7 studs (haut), 8,6 (court), 14,3 (en l'air)
-		gravity = 112.6,
-		maxFallSpeed = 34.41,
-		fastFallSpeed = 54.74,
+		-- Hauteurs : 1 360 unités (haut), 660 (court), 1 098 (en l'air), soit 15,8, 7,7 et 12,8 studs
+		gravity = acceleration(2.4),
+		maxFallSpeed = speed(44),
+		fastFallSpeed = speed(70),
 
 		jumpSquatTicks = 3,
-		jumpSpeed = 64.12,
-		shortHopSpeed = 44.96,
-		jumpReleaseSpeed = 15,
-		airJumpSpeed = 57.7,
+		jumpSpeed = speed(82),
+		shortHopSpeed = speed(57.5),
+		-- Propre à ce jeu : l'élan d'un peu moins d'un stud laissé à un saut relâché tard
+		jumpReleaseSpeed = speed(19.2),
+		airJumpSpeed = speed(73.8),
 		airJumps = 1,
 
 		landingTicks = 4,

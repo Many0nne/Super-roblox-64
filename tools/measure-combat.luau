@@ -1,4 +1,4 @@
--- Mesure le kit d'un personnage en rejouant la simulation de combat (Shared.Combat) sur le stage de test : durées
+-- Mesure le kit d'un personnage en rejouant la simulation de combat (Shared.Combat) sur le stage du jeu : durées
 -- de chaque coup, dégâts, éjection d'une cible au repos sur le sol à 0, 50, 100 et 150 %, smashes à charge nulle,
 -- moyenne et pleine, bouclier (coup bloqué ou non, coups avant casse, tenue et recharge), puis prises et esquives
 -- au réglage en place (portée de saisie, maintien, projections, roulade, esquive aérienne sur place et dirigée). Usage, depuis la
@@ -53,7 +53,7 @@ if not character then
 	process.exit(1)
 end
 
-local STAGE = Stages.Test
+local STAGE = Stages.Main
 -- Coups qui frappent avec leurs zones (sans roulade, saisie ni projections, mesurées à part)
 local strikeSlots = {}
 for _, slot in Moves.filledSlots(character.moves) do

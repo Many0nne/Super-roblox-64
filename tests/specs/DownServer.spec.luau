@@ -150,7 +150,7 @@ return function(T, Loader)
 			c.send("down", "Free", false)
 			again.run(3)
 			T.expectEqual(shown(c), "Crash:1", "loin du bord, il reste couché")
-			c.x, c.y = 42, -2
+			c.x, c.y = Loader.new():require("src/shared/Stages").Main.platforms[1].rect.right + 2, -2
 			again.run(1)
 			T.expectEqual(shown(c), nil, "vu hors du bord, il est libre")
 		end)

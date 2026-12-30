@@ -38,7 +38,7 @@ identifiants dans `src/shared/Animations/Novice.luau`.
 | État | Piste | Fondu | Vitesse de lecture | Pose |
 |---|---|---|---|---|
 | `Idle` | `Idle`, boucle 0,83 s | 0,15 s | 1 | Garde : poing gauche devant à hauteur de poitrine, avant-bras relevé, coude droit tiré derrière ; rebond de 0,24 stud, tête et bras en retard |
-| `Walk` | `Walk`, boucle 0,45 s | 0,1 s | vitesse au sol / 18,77 | Buste à 13°, jambes en compas à la pose du talon (chevilles à 2,5 studs), pied qui se déroule, corps bas quand les pieds se croisent (0,26 stud) |
+| `Walk` | `Walk`, boucle 0,45 s | 0,1 s | vitesse au sol / 16,75 | Buste à 13°, jambes en compas à la pose du talon (chevilles à 2,5 studs), pied qui se déroule, corps bas quand les pieds se croisent (0,26 stud) |
 | `Dash` | `RunStart` (14 ticks), puis `Skid` s'il va à son terme | 0,025 s, 0,05 s | 1 | Buste à 58° dès la 2e image, bassin au plus bas, puis poussée étirée en diagonale ; à la fin, il se retient |
 | `Run` | `Run`, boucle 0,417 s | 0,1 s ; 0,06 s depuis `Dash` | vitesse au sol / 34,41, au moins 0,75 | Buste à 32°, grand écart en l'air, appui écrasé, rebond de 0,55 stud, épaules en torsion |
 | `Turn` | `Idle` ; `Skid` depuis `Dash` | 0,05 s, 0,03 s | 1 | Pivote debout ; en plein départ, se retient sur ses talons 5 ticks |
@@ -295,11 +295,16 @@ n'annule le glissement sur tout l'appui.
 | `DefaultR15` `Run` | 0,625 s | 11,3 studs/s (7,1 studs par cycle) | 24 studs/s : × 2,12, 6,8 pas par seconde |
 | `Novice` `Walk` avant le 2026-12-29 | 0,4 s | 8,5 studs/s (appui la moitié du cycle) | 18,77 studs/s : × 2,21, 11 pas par seconde, glissement 0 % |
 | `Novice` `Run` avant le 2026-12-29 | 0,417 s | 24 studs/s (appui 18 % du cycle) | 34,41 studs/s : × 1,43, 6,9 pas par seconde, glissement 0 % |
-| `Novice` `Walk` | 0,45 s | 12,6 studs/s (appui 52 % du cycle) | 18,77 studs/s : × 1, 4,4 pas par seconde, glissement 33 % |
-| `Novice` `Run` | 0,417 s | 34,4 studs/s (appui 13 % du cycle, 3 images) | 34,41 studs/s : × 1, 4,8 pas par seconde, glissement 0 % |
+| `Novice` `Walk` | 0,45 s | 12,6 studs/s (appui 52 % du cycle) | 16,75 studs/s : × 1, 4,4 pas par seconde, glissement 25 % |
+| `Novice` `Run` | 0,417 s | 34,4 studs/s (appui 13 % du cycle, 3 images) | 30,71 studs/s : × 0,89, 4,3 pas par seconde, glissement 0 % |
 
-Les quatre lignes `Novice` sont calculées par `tools/build-animations.luau` et les vitesses du personnage ; les deux
-dernières sont mesurées en jeu ci-dessous.
+Les quatre lignes `Novice` sont calculées par `tools/build-animations.luau` et les vitesses du personnage, celles du moment pour les
+deux lignes d'avant.
+
+**Depuis l'échelle exacte (issue #113)**, le personnage court 11 % moins vite, avec les mêmes pistes. Course : son `groundSpeed` reste le
+recul du pied de la piste (34,41), elle est donc lue à × 0,89 et le pied ne glisse pas. Marche : son `groundSpeed` suit la vitesse du
+personnage, la cadence validée reste la même et le pied glisse moins (25 % au lieu de 33). Une piste de course refaite pour 30,7 studs/s
+retrouverait les 4,8 pas par seconde.
 
 Dans chaque jeu, les deux cycles posent le même pied au même instant (`DefaultR15` : pied gauche à 0,125 s ;
 `Novice` : pied gauche au début du cycle, pied droit à la moitié) : ils partagent `cycle = "Stride"`, et passer de
@@ -344,7 +349,7 @@ Playtest Studio du 2026-12-06 (clavier simulé par le MCP), personnage `Novice`.
 | Hauteur de la racine vue du serveur, en déplacement au sol | 3,0000 | 3,0000 sur 992 images |
 | Écart au plan de combat vu du serveur | 0,0000 stud | 0,0000 stud |
 
-Pistes du jeu `Novice` refaites, playtest Studio du 2026-12-29 (clavier simulé) :
+Pistes du jeu `Novice` refaites, playtest Studio du 2026-12-29 (clavier simulé), aux vitesses d'avant l'issue #113 :
 
 | Mesure | En jeu |
 |---|---|

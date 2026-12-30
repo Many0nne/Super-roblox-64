@@ -1,5 +1,5 @@
 -- Vérifie l'accroche au rebord (Shared.Combat.Ledge, Shared.Combat.Fighter) avec le premier personnage, sur le
--- stage de test : rebords d'un stage, détection de l'accroche (et ce qui l'empêche), chacune des façons de quitter
+-- stage du jeu : rebords d'un stage, détection de l'accroche (et ce qui l'empêche), chacune des façons de quitter
 -- le rebord (remontée, saut, lâcher, attaque, roulade, lâcher forcé), intangibilité dégressive, rebord tenu qui ne
 -- s'attrape pas (règle de Melee/Brawl), et ce que le serveur contrôle.
 return function(T, Loader)
@@ -16,10 +16,10 @@ return function(T, Loader)
 
 	local NOVICE = Characters.Novice
 	local STATS = NOVICE.movement
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local States = Fighter.States
 	local LEDGE = CombatConfig.TUNING.ledge
-	-- Bord droit du sol du stage de test : coin en x = 40, y = 0 ; on y pend à droite, tourné vers -X
+	-- Bord droit du sol du stage ; on y pend à droite, tourné vers -X
 	local SOL = STAGE.platforms[1].rect
 	local RIGHT_LEDGE = Ledge.get(STAGE, 1, 1)
 	local HANG_X, HANG_Y = Ledge.hangPosition(RIGHT_LEDGE, STATS)
@@ -473,7 +473,10 @@ return function(T, Loader)
 
 		T.it("reconnaît des pieds posés sur un bloc", function()
 			T.expect(Ledge.isGrounded(STAGE, 0, 0, STATS), "sur le sol")
-			T.expect(Ledge.isGrounded(STAGE, -20, 12.05, STATS), "sur la plateforme basse")
+			T.expect(
+				Ledge.isGrounded(STAGE, STAGE.spawnPoints[2].x, STAGE.spawnPoints[2].y + 0.05, STATS),
+				"sur la plateforme basse"
+			)
 			T.expect(not Ledge.isGrounded(STAGE, HANG_X, HANG_Y, STATS), "accroché")
 			T.expect(not Ledge.isGrounded(STAGE, 0, 3, STATS), "en l'air")
 		end)

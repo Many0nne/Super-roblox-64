@@ -6,12 +6,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local EjectionConfig = require(ReplicatedStorage.Shared.EjectionConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Ejection = {}
 
 -- Studs/s pour une unité par image
-local SPEED = EjectionConfig.STUDS_PER_UNIT * MovementConfig.TICK_RATE
+local SPEED = ReferenceScale.speed(1)
 
 -- Cette méthode permet de calculer la force d'un coup (unités par image) lorsqu'il touche : `percent` est celui de la cible après
 -- le coup. Le poids ne multiplie que la part en pourcentage. Une force fixe ne dépend ni du pourcentage ni des dégâts.

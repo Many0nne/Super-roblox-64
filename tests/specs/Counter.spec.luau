@@ -16,7 +16,7 @@ return function(T, Loader)
 
 	local CHUD = Characters.Chud
 	local NOVICE = Characters.Novice
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local SOL = STAGE.platforms[1].rect
 	local Slots = Moves.Slots
 	local SLOT = Slots.SpecialDown
@@ -242,7 +242,8 @@ return function(T, Loader)
 		end
 
 		T.it("ralentit la chute et amortit l'élan pendant la fenêtre", function()
-			local with, without = fall(true, 21.9, -34, LAST), fall(false, 21.9, -34, LAST)
+			local drift, drop = CHUD.movement.jumpDriftSpeed, -CHUD.movement.maxFallSpeed
+			local with, without = fall(true, drift, drop, LAST), fall(false, drift, drop, LAST)
 			T.expectNear(with.body.vy, -DEF.air.maxFallSpeed, 1e-6, "chute plafonnée")
 			T.expect(with.body.y > without.body.y + 8, "tombe moins bas")
 			T.expect(math.abs(with.body.vx) < 1, "élan amorti")

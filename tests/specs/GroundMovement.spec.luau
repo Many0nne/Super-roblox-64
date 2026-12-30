@@ -16,8 +16,8 @@ return function(T, Loader)
 	local DT = MovementConfig.TICK_DURATION
 	local States = Movement.States
 	local Slots = Moves.Slots
-	-- Échelle : 5,2 studs pour 399 unités ; une vitesse en unités par image
-	local UNIT = 5.2 / 399
+	-- Échelle : 5,2 studs pour 447 unités ; une vitesse en unités par image
+	local UNIT = 5.2 / 447
 	local SPEED = UNIT * 60
 
 	-- Sol long et plat, avec une petite plateforme posée loin au-dessus pour les bords
@@ -98,7 +98,7 @@ return function(T, Loader)
 					distance = distance or state.x
 					T.expectNear(state.x, distance, 1e-9, held .. " ticks")
 				end
-				T.expectNear(distance, 10.53, 0.02)
+				T.expectNear(distance / UNIT, 808, 1)
 			end
 		)
 
@@ -207,7 +207,7 @@ return function(T, Loader)
 	end)
 
 	T.describe("Sol : course", function()
-		T.it("freine 23 ticks une fois lâchée, sur 6,4 studs", function()
+		T.it("freine 23 ticks une fois lâchée, sur 495 unités", function()
 			local start = running()
 			local state = run(start, NEUTRAL, 23, function(after, tick)
 				T.expectEqual(after.name, States.Skid)
@@ -216,7 +216,7 @@ return function(T, Loader)
 			state = run(state, NEUTRAL, 1)
 			T.expectEqual(state.name, States.Idle)
 			T.expectEqual(state.vx, 0)
-			T.expectNear(state.x - start.x, 6.4, 0.05)
+			T.expectNear((state.x - start.x) / UNIT, 495, 4)
 			-- Stick sous le seuil de la course, ou touche de marche : pareil
 			T.expectEqual(run(start, input(0.62), 1).name, States.Skid)
 			T.expectEqual(run(start, input(0.63), 1).name, States.Run)
@@ -355,12 +355,12 @@ return function(T, Loader)
 				"début du départ"
 			)
 			T.expectEqual(
-				falls(run(standing(LEDGE.right - 9.5, LEDGE.top), RIGHT, 1), NEUTRAL),
+				falls(run(standing(LEDGE.right - 8.5, LEDGE.top), RIGHT, 1), NEUTRAL),
 				false,
 				"fin du départ"
 			)
 			-- Course : elle tombe ; lâchée, elle s'arrête
-			local course = run(standing(LEDGE.right - 20, LEDGE.top), RIGHT, 26)
+			local course = run(standing(LEDGE.right - 18, LEDGE.top), RIGHT, 26)
 			T.expectEqual(course.name, States.Run)
 			T.expectEqual(falls(course, RIGHT), true, "course")
 			fell, state = falls(course, NEUTRAL)
@@ -369,9 +369,9 @@ return function(T, Loader)
 		end)
 
 		T.it("fait tomber pendant un demi-tour et un demi-tour de course", function()
-			local turning = run(run(standing(LEDGE.right - 6.2, LEDGE.top), RIGHT, 8), LEFT, 6)
+			local turning = run(run(standing(LEDGE.right - 5.5, LEDGE.top), RIGHT, 8), LEFT, 6)
 			T.expectEqual(turning.grounded, false, "demi-tour")
-			local course = run(standing(LEDGE.right - 18, LEDGE.top), RIGHT, 29)
+			local course = run(standing(LEDGE.right - 16, LEDGE.top), RIGHT, 29)
 			T.expectEqual(course.name, States.Run)
 			local lowest = LEDGE.top
 			run(course, LEFT, 30, function(after)

@@ -25,7 +25,7 @@ BACK, INK, GROUND = (219, 224, 230), (25, 27, 32), (112, 102, 90)
 
 # Piste sans équivalent avant : celle que le jeu jouait à la place. Vitesses au sol en jeu et `groundSpeed` d'avant
 FALLBACK = {"JumpBack": "Jump", "AirJumpBack": "AirJump", "TurnRun": "RunStart"}
-SPEEDS = {"Walk": (18.77, 8.5), "Run": (34.41, 24.0)}
+SPEEDS = {"Walk": (16.75, 8.5), "Run": (30.71, 24.0)}
 # Instants des planches (images à 60 par seconde) ; les cycles sont comparés à la même fraction du cycle
 STEPS = {
     "Idle": [0, 7, 13, 19, 25, 31, 38, 44], "RunStart": [0, 1, 2, 4, 6, 8, 10, 13], "TurnRun": [0, 2, 4, 6, 7, 8, 10, 13], "Skid": [0, 1, 2, 3, 4, 6, 8, 11],

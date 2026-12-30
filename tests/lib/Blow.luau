@@ -2,9 +2,7 @@
 -- arrêt sur image (ticks) voulus. Chargé par Loader:require, rend une fonction qui reçoit le contexte de chargement du test.
 return function(loader)
 	local Ejection = loader:require("src/shared/Combat/Ejection")
-	local EjectionConfig = loader:require("src/shared/EjectionConfig")
-	local MovementConfig = loader:require("src/shared/MovementConfig")
-	local speedOfOne = EjectionConfig.STUDS_PER_UNIT * MovementConfig.TICK_RATE
+	local speedOfOne = loader:require("src/shared/ReferenceScale").speed(1)
 
 	-- Cette méthode permet de décrire une éjection de vitesse `vx`, `vy` ; l'étourdissement suit la force s'il n'est pas donné.
 	return function(vx: number, vy: number, hitstun: number?, hitlag: number?)

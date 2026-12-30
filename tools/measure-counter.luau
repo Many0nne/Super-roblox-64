@@ -1,4 +1,4 @@
--- Mesure le contre d'un personnage (issue #75) en rejouant la simulation de combat sur le stage de test : durées, ce que rend
+-- Mesure le contre d'un personnage (issue #75) en rejouant la simulation de combat sur le stage du jeu : durées, ce que rend
 -- la riposte pour plusieurs coups reçus (dégâts, éjection de l'attaquant à 0, 50 et 100 %), sa portée, et la chute avec et
 -- sans contre. Usage, depuis la racine du dépôt :
 --   lune run tools/measure-counter.luau [id]
@@ -28,7 +28,7 @@ if not move or not move.counter then
 	process.exit(1)
 end
 
-local STAGE = Stages.Test
+local STAGE = Stages.Main
 local TUNING = CombatConfig.TUNING
 local DT = MovementConfig.TICK_DURATION
 local ATTACKER = Characters.Novice
@@ -154,8 +154,8 @@ print("|---|---|---|---|---|---|")
 for _, start in
 	{
 		{ name = "au repos", vx = 0, vy = 0 },
-		{ name = "chute à 34,4 studs/s, dérive à 21,9", vx = 21.9, vy = -34.41 },
-		{ name = "saut haut qui part (+64), dérive à 21,9", vx = 21.9, vy = 64.12 },
+		{ name = "chute au plus vite, dérive d'un saut", vx = character.movement.jumpDriftSpeed, vy = -character.movement.maxFallSpeed },
+		{ name = "saut haut qui part, dérive d'un saut", vx = character.movement.jumpDriftSpeed, vy = character.movement.jumpSpeed },
 	}
 do
 	for _, mode in { "sans", "avec", "avec, second du même passage" } do

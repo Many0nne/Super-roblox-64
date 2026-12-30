@@ -15,7 +15,7 @@ return function(T, Loader)
 	local STATS = NOVICE.movement
 	local SET = Animations[NOVICE.animationSet]
 	local DEFAULT = Animations.DefaultR15
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local States = Movement.States
 
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false }
@@ -145,19 +145,20 @@ return function(T, Loader)
 	end)
 
 	T.describe("AnimationPlayback.rate", function()
-		T.it(
-			"lit la marche et la course à vitesse 1 quand le personnage est à sa vitesse de marche ou de course",
-			function()
-				for clipName, speed in { Walk = STATS.walkSpeed, Run = STATS.runSpeed } do
-					local clip = SET.clips[clipName]
-					local rate = AnimationPlayback.rate(SET, clip, SET.states[clipName], speed)
-					-- Cadence voulue (docs/animations.md, « Cadence des jambes ») : changer une vitesse du personnage sans
-					-- reprendre la piste la ferait dériver
-					T.expectNear(rate, 1, 0.01, clipName)
-					T.expect(rate > SET.minRate and rate < SET.maxRate, clipName .. " : vitesse de lecture bornée")
-				end
+		T.it("lit la marche à vitesse 1, et la course sans que le pied glisse, aux vitesses du personnage", function()
+			-- Recul du pied posé dans la piste de course publiée (tools/build-animations.luau) : il ne change pas avec le
+			-- personnage, sinon les pieds patinent
+			T.expectNear(SET.clips.Run.groundSpeed, 34.41, 0.01)
+			for clipName, case in { Walk = { STATS.walkSpeed, 1 }, Run = { STATS.runSpeed, STATS.runSpeed / 34.41 } } do
+				local clip = SET.clips[clipName]
+				local rate = AnimationPlayback.rate(SET, clip, SET.states[clipName], case[1])
+				-- Cadence voulue (docs/animations.md, « Cadence des jambes ») : changer une vitesse du personnage sans
+				-- reprendre la piste la ferait dériver
+				T.expectNear(rate, case[2], 0.01, clipName)
+				T.expect(rate > 0.85, clipName .. " : jambes au ralenti")
+				T.expect(rate > SET.minRate and rate < SET.maxRate, clipName .. " : vitesse de lecture bornée")
 			end
-		)
+		end)
 
 		T.it("suit la vitesse quel que soit le sens du déplacement", function()
 			local clip = SET.clips.Run

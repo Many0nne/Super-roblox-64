@@ -113,7 +113,7 @@ return function(T, Loader)
 				return hook
 			end
 		end
-		loader:require("src/client/PoseController").start(loader:require("src/shared/Stages").Test)
+		loader:require("src/client/PoseController").start(loader:require("src/shared/Stages").Main)
 
 		local self = { attributes = attributes, kit = kit }
 		-- Cette méthode permet de faire passer des images à 60 par seconde lorsqu'un test avance ; l'Animator remet chaque
@@ -130,7 +130,7 @@ return function(T, Loader)
 		end
 		-- Cette méthode permet de poser le combattant à une hauteur au-dessus du sol du stage lorsqu'un test en dépend.
 		function self.place(height: number)
-			local ground = loader:require("src/shared/Stages").Test.platforms[1].rect
+			local ground = loader:require("src/shared/Stages").Main.platforms[1].rect
 			local rootHeight = 3
 			attributes[loader:require("src/shared/MovementConfig").ROOT_HEIGHT_ATTRIBUTE] = rootHeight
 			parts.HumanoidRootPart = {
@@ -205,7 +205,7 @@ return function(T, Loader)
 		-- hauteur de son point le plus bas à l'image dessinée : la nouvelle place, avec les articulations de l'image d'avant.
 		function self.glide(height: number, vy: number): number
 			local root = parts.HumanoidRootPart
-			local ground = loader:require("src/shared/Stages").Test.platforms[1].rect
+			local ground = loader:require("src/shared/Stages").Main.platforms[1].rect
 			root.Position = Vector3.new(root.Position.X, ground.top + 3 + height, 0)
 			root.AssemblyLinearVelocity = Vector3.new(0, vy, 0)
 			local low = height + BodyPose.lowestBody(self.pose())
@@ -441,14 +441,14 @@ return function(T, Loader)
 		end)
 
 		T.it("lit l'éjection, pas le décalage, quand les deux s'affichent à la même image (issue #105)", function()
-			-- Décalé au dernier tick de la pause, de 2,19 studs vers l'attaquant, et déjà parti à l'opposé
+			-- Décalé au dernier tick de la pause vers l'attaquant, et déjà parti à l'opposé
 			local s = scene()
 			s.place(6)
 			s.advance(5)
 			s.attributes.CombatFreeze = "1:9"
 			s.attributes.CombatStun = "2:35"
 			s.advance(12)
-			s.shift(2.19, 0)
+			s.shift(Loader.new():require("src/shared/CombatConfig").PAUSE.nudgeDistance, 0)
 			s.drift(-0.5, 0.08, 8)
 			local gap = s.stateGap("Tumble", 17, { air = true })
 			T.expect(gap < 8, "parti en arrière, de face : " .. gap)

@@ -6,10 +6,10 @@ return function(T, Loader)
 	local Movement = loader:require("src/shared/Movement")
 	local MovementConfig = loader:require("src/shared/MovementConfig")
 	local Characters = loader:require("src/shared/Characters")
-	local Stages = loader:require("src/shared/Stages")
 
 	local STATS = Characters.Novice.movement
-	local STAGE = Stages.Test
+	local STAGE =
+		{ platforms = { { rect = { left = -500, right = 500, bottom = -10, top = 0 }, passThrough = false } } }
 	local DT = MovementConfig.TICK_DURATION
 	local QUIET = 12
 

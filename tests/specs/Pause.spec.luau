@@ -14,7 +14,7 @@ return function(T, Loader)
 	local Shield = loader:require("src/shared/Combat/Shield")
 	local StrikePause = loader:require("src/shared/Combat/StrikePause")
 
-	local STAGE = loader:require("src/shared/Stages").Test
+	local STAGE = loader:require("src/shared/Stages").Main
 	local NOVICE = Characters.Novice
 	local HALF_WIDTH = NOVICE.movement.bodyHalfWidth
 	local TUNING = CombatConfig.TUNING
@@ -47,7 +47,7 @@ return function(T, Loader)
 				T.expectEqual(Knockback.hitlag(damage, TUNING), ticks, "dégâts " .. damage)
 			end
 			T.expectEqual(Knockback.hitlag(5.5, TUNING), 6, "moitié à terre")
-			T.expectEqual(DISTANCE, 2.19)
+			T.expectNear(DISTANCE, 168 * 5.2 / 447, 1e-9, "168 unités")
 		end)
 
 		T.it("ne laisse aucune pause dans les coups des kits, sauf celle du petit coup du maintien", function()

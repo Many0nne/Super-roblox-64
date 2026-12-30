@@ -1,4 +1,4 @@
--- Mesure l'accroche au rebord (issue #22) en rejouant la simulation de combat (Shared.Combat) sur le stage de test :
+-- Mesure l'accroche au rebord (issue #22) en rejouant la simulation de combat (Shared.Combat) sur le stage du jeu :
 -- distance maximale au bord depuis laquelle un combattant revient sur le stage, sans accroche (comme avant l'issue)
 -- et avec le réglage en place (ou chaque préréglage d'un groupe « ledge » de Shared.CombatPresets, s'il en est
 -- déclaré un pour une nouvelle comparaison), puis les durées de chaque façon de quitter le rebord. Usage, depuis la racine du dépôt :
@@ -27,7 +27,7 @@ if not character then
 	process.exit(1)
 end
 
-local STAGE = Stages.Test
+local STAGE = Stages.Main
 local EDGE = STAGE.platforms[1].rect.right
 local TOP = STAGE.platforms[1].rect.top
 local DT = MovementConfig.TICK_DURATION

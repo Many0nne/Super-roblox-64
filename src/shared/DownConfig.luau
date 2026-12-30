@@ -1,7 +1,15 @@
 -- Réglages de la culbute, de la chute allongée, du relevé et du rattrapage (issue #103), communs à tous les personnages. Règles
--- et durées relevées dans la décompilation publique de Super Smash Bros. (Nintendo 64), distances converties (399 unités
--- pour 5,2 studs, docs/movement.md) ; aucun code repris. Le seuil qui met à terre est EjectionConfig.KNOCKDOWN_FORCE. Durées
+-- et durées relevées dans la décompilation publique de Super Smash Bros. (Nintendo 64), distances converties
+-- (Shared.ReferenceScale) ; aucun code repris. Le seuil qui met à terre est EjectionConfig.KNOCKDOWN_FORCE. Durées
 -- en ticks de simulation (1/60 s), distances en studs, angles en degrés. Voir docs/combat.md, « Mis à terre ».
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
+
+-- Distances des roulades : données par leurs animations, elles suivent la taille du modèle. 1 050 et 1 200 unités : 13,7 et 15,6 studs
+local DOWN_ROLL = ReferenceScale.animated(1050)
+local TECH_ROLL = ReferenceScale.animated(1200)
+
 local DownConfig = {
 	-- Sorte de situation, annoncée par le client et écrite sur le modèle : il culbute ; il s'écrase (puis reste allongé) ; il
 	-- se relève, roule devant ou derrière lui, attaque ; il se rattrape, sur place ou en roulant ; il n'est plus au sol
@@ -34,12 +42,12 @@ local DownConfig = {
 	-- L'attaque de relevé dure ce que dit le kit (emplacement `GetUpAttack`)
 	ACTIONS = table.freeze({
 		Stand = { ticks = 30, intangible = 22 },
-		RollForward = { ticks = 36, intangible = 20, distance = 13.7, from = 1, to = 25 },
-		RollBack = { ticks = 36, intangible = 20, distance = 13.7, from = 1, to = 28 },
+		RollForward = { ticks = 36, intangible = 20, distance = DOWN_ROLL, from = 1, to = 25 },
+		RollBack = { ticks = 36, intangible = 20, distance = DOWN_ROLL, from = 1, to = 28 },
 		Attack = { ticks = 50, intangible = 25 },
 		Tech = { ticks = 26, intangible = 24 },
-		TechForward = { ticks = 40, intangible = 20, distance = 15.6, from = 7, to = 30 },
-		TechBack = { ticks = 40, intangible = 20, distance = 15.6, from = 7, to = 30 },
+		TechForward = { ticks = 40, intangible = 20, distance = TECH_ROLL, from = 7, to = 30 },
+		TechBack = { ticks = 40, intangible = 20, distance = TECH_ROLL, from = 7, to = 30 },
 	}),
 
 	-- Rotation d'un corps qui culbute, comptée depuis l'impact : angle atteint au tick `at`, puis un tour en `turn` ticks. Elle

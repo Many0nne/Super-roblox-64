@@ -17,7 +17,9 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 	local STATS = NOVICE.movement
 	local MOVES = NOVICE.moves
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
+	local LOW, EDGE = STAGE.platforms[2].rect, STAGE.platforms[1].rect.right
+	local LOW_X = (LOW.left + LOW.right) / 2
 	local States = Fighter.States
 	local Slots = Moves.Slots
 	local TUNING = CombatConfig.TUNING
@@ -105,8 +107,8 @@ return function(T, Loader)
 				{ NEUTRAL, 60 },
 				{ input({ moveX = 0.5 }), 30 },
 			}
-			local fighter = Fighter.newState(-20, 12, 1, NOVICE, STAGE)
-			local body = Movement.newState(-20, 12, 1, STATS, STAGE)
+			local fighter = Fighter.newState(LOW_X, LOW.top, 1, NOVICE, STAGE)
+			local body = Movement.newState(LOW_X, LOW.top, 1, STATS, STAGE)
 			for _, entry in script do
 				for _ = 1, entry[2] do
 					fighter = Fighter.step(fighter, entry[1], NOVICE, STAGE)
@@ -183,7 +185,8 @@ return function(T, Loader)
 					end
 					T.expectEqual(state.body.vx, 0, "arrêté avant la fin du coup")
 					local travel = (state.body.x - startX) * side
-					T.expectNear(travel, 8.71, 0.05, string.format("avance de %.2f studs", travel))
+					-- 44 unités par image, la vitesse de course
+					T.expectNear(travel, 7.77, 0.05, string.format("avance de %.2f studs", travel))
 				end
 			end
 		end)
@@ -268,8 +271,8 @@ return function(T, Loader)
 		end)
 
 		T.it("abandonne un coup au sol quand l'élan emporte hors du bord", function()
-			local state = runUntil(standing(30, 0), RIGHT, function(s)
-				return s.body.x >= 39.4
+			local state = runUntil(standing(EDGE - 10, 0), RIGHT, function(s)
+				return s.body.x >= EDGE - 0.6
 			end)
 			state = Fighter.step(state, input({ moveX = 1, run = true, attack = true }), NOVICE, STAGE)
 			T.expectEqual(state.moveId, Slots.DashAttack)
@@ -642,7 +645,7 @@ return function(T, Loader)
 			end
 		end)
 
-		-- Hors du sol du stage de test (x de -40 à 40) : rien n'arrête la chute pendant plus de 130 studs
+		-- Hors du sol du stage : rien n'arrête la chute pendant plus de 130 studs
 		local CLEAR_X, CLEAR_Y = 60, 80
 
 		T.it("ne change pas de vitesse verticale d'un coup à la fin de l'étourdissement (issue #24)", function()

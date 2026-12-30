@@ -65,12 +65,17 @@ RIG = FlatRig(model.JOINTS, model.SOLE, model.ROOT_Z)
 
 
 # Cette méthode permet de lire les valeurs de mouvement du jeu lorsqu'on contrôle une durée ou qu'on simule une trajectoire :
-# pas de copie à tenir à jour. Le Chud n'a pas encore ses stats : ce sont celles du premier personnage.
+# pas de copie à tenir à jour. Le Chud n'a pas encore ses stats : ce sont celles du premier personnage. Celles de la référence y
+# sont écrites dans ses unités, `speed(44)` : converties comme le fait Shared.ReferenceScale, par image à 60 par seconde.
 def game_stats():
     shared = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared")
     with open(os.path.join(shared, "Characters", "Novice", "init.luau"), encoding="utf-8") as file:
         block = file.read().split("movement = {")[1].split("\n\t},")[0]
-    stats = {name: float(value) for name, value in re.findall(r"^\s*(\w+) = ([\d.]+),", block, re.M)}
+    body, units, size = (engine_setting("ReferenceScale", name) for name in ("BODY_STUDS", "BODY_UNITS", "MODEL_SIZE"))
+    scale = body / units
+    factors = {"": 1, "speed": scale * 60, "acceleration": scale * 3600, "animated": scale * size}
+    found = re.findall(r"^\s*(\w+) = (?:(\w+)\()?([\d.]+)\)?,", block, re.M)
+    stats = {name: float(value) * factors[unit] for name, unit, value in found}
     with open(os.path.join(shared, "MovementConfig.luau"), encoding="utf-8") as file:
         stats["turnTime"] = float(re.search(r"TURN_TIME = ([\d.]+)", file.read()).group(1))
     return stats
@@ -80,7 +85,7 @@ def game_stats():
 def engine_setting(module, name):
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared", module + ".luau")
     with open(path, encoding="utf-8") as file:
-        return float(re.search(rf"^\s*{name} = ([\d.]+),", file.read(), re.M).group(1))
+        return float(re.search(rf"^\s*(?:local )?{name} = ([\d.]+),?$", file.read(), re.M).group(1))
 
 
 # Prise en main. Longueurs du bras : épaule - coude, coude - milieu du poing (main dans le prolongement de l'avant-bras)

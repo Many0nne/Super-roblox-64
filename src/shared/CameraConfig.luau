@@ -1,23 +1,28 @@
 -- Réglages de la caméra de combat, transposés de la référence (Super Smash Bros., Nintendo 64 ; issue #114). Les longueurs
--- sont comptées en hauteurs de personnage, puis converties en studs : 447 unités de haut là-bas, 5,2 studs ici.
+-- sont écrites dans ses unités (Shared.ReferenceScale).
 -- Relevé complet et écarts : docs/stage-camera.md, « Règles de la référence ».
 
--- Hauteur d'un combattant debout (studs), l'unité des longueurs ci-dessous
-local BODY = 5.2
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
+
+local length = ReferenceScale.length
+-- Hauteur d'un combattant debout (studs)
+local BODY = ReferenceScale.BODY_STUDS
 
 local CameraConfig = {
 	-- Champ de vision vertical, en degrés
 	FIELD_OF_VIEW = 38,
 
 	-- Hauteur de cadre la plus serrée (un combattant y fait 26 % de l'image) et la plus large
-	MIN_FRAME_HEIGHT = 3.85 * BODY,
-	MAX_FRAME_HEIGHT = 46.2 * BODY,
+	MIN_FRAME_HEIGHT = length(1722),
+	MAX_FRAME_HEIGHT = length(20660),
 
 	-- Place gardée autour de chaque combattant, depuis le centre de son corps : devant son regard, derrière lui, et
 	-- au-dessus comme en dessous. Multipliée par MARGIN_BY_COUNT
-	MARGIN_AHEAD = 2.237 * BODY,
-	MARGIN_BEHIND = 1.566 * BODY,
-	MARGIN_VERTICAL = 1.566 * BODY,
+	MARGIN_AHEAD = length(1000),
+	MARGIN_BEHIND = length(700),
+	MARGIN_VERTICAL = length(700),
 	-- Multiplicateur des marges selon le nombre de combattants cadrés ; au-delà du dernier rang, le dernier vaut
 	MARGIN_BY_COUNT = { 1.5, 1.32, 1.16, 1 },
 
@@ -30,11 +35,11 @@ local CameraConfig = {
 	-- Cadre large : son centre descend vers le sol (y = 0) de cette part de sa hauteur. Rien tant que la plus grande
 	-- demi-étendue (marges comprises) est sous LOWERING_FROM, tout à partir de LOWERING_TO
 	LOWERING_SHARE = 0.1364,
-	LOWERING_FROM = 2.237 * BODY,
-	LOWERING_TO = 4.474 * BODY,
+	LOWERING_FROM = length(1000),
+	LOWERING_TO = length(2000),
 
 	-- Sans combattant à cadrer : hauteur du cadre, centré sur l'origine du stage
-	EMPTY_FRAME_HEIGHT = 8.95 * BODY,
+	EMPTY_FRAME_HEIGHT = length(4000),
 	-- Durée (secondes) pendant laquelle le point de sortie d'un combattant éjecté reste cadré
 	EXIT_HOLD = 0.75,
 	-- Durée (secondes) pendant laquelle la place d'un combattant absent sans être éjecté (changement de personnage,

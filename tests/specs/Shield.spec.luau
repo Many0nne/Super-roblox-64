@@ -15,7 +15,7 @@ return function(T, Loader)
 
 	local NOVICE = Characters.Novice
 	local MOVES = NOVICE.moves
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local States = Fighter.States
 	local TUNING = CombatConfig.TUNING
 	local STATS = TUNING.shield
