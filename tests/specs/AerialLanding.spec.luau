@@ -82,12 +82,16 @@ return function(T, Loader)
 				end
 			end)
 
-			T.it("rend la main dès le tick suivant après un atterrissage ordinaire", function()
+			T.it("ne doit que l'atterrissage ordinaire hors de la fenêtre du coup", function()
 				for _, slot in AERIALS do
 					local move = character.moves[slot]
 					for _, tick in { 1, move.landingWindow.to + 1 } do
 						local landed = Fighter.step(aboutToLand(character, slot, tick), NEUTRAL, character, STAGE)
 						local after = Fighter.step(landed, input({ attack = true }), character, STAGE)
+						for _ = 2, character.movement.landingTicks do
+							T.expectEqual(after.moveId, nil, slot .. " : encore posé")
+							after = Fighter.step(after, NEUTRAL, character, STAGE)
+						end
 						T.expectEqual(after.moveId, Slots.GroundNeutral, slot .. " tick " .. tick)
 					end
 				end
@@ -134,11 +138,10 @@ return function(T, Loader)
 					)
 					local held = fall(4, 99)
 					T.expectEqual(held.landingLag, 0)
-					T.expectEqual(
-						Fighter.step(held, SHIELD, character, STAGE).name,
-						States.Shield,
-						"tenu : il se lève"
-					)
+					for _ = 1, character.movement.landingTicks do
+						held = Fighter.step(held, SHIELD, character, STAGE)
+					end
+					T.expectEqual(held.name, States.Shield, "tenu : il se lève")
 				end
 			)
 
@@ -195,7 +198,7 @@ return function(T, Loader)
 					for _ = 1, move.landingLag do
 						state = Fighter.step(state, NEUTRAL, character, STAGE)
 						local moment = Gesture.ofState(state, gestures, CombatConfig.TUNING)
-						local shown = Choice.next(drawings, Choice.viewOf(state), Drawings.Chud)
+						local shown = Choice.next(drawings, Choice.viewOf(state), Drawings.Chud, character.movement)
 						gesture = gesture or moment.key == States.AttackLand
 						track = track or shown.track == "AttackLand"
 					end

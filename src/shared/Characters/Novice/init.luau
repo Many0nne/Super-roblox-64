@@ -28,20 +28,29 @@ local Novice: Types.Character = {
 		-- docs/movement.md, « Réglage du 2026-12-29 »
 		walkSpeed = 18.77,
 		runSpeed = 34.41,
-		-- La marche est atteinte en un tick ; lâchée, la course glisse 0,39 s
-		groundAcceleration = 1126,
-		groundDeceleration = 88,
-		turnDeceleration = 281.5,
+		walkDeceleration = 70.4,
+		groundDeceleration = 281.5,
 		-- Un coup ou un bouclier pris en pleine course glisse 2,1 studs
 		actionDeceleration = 281.5,
-		jumpSquatDeceleration = 88,
-		-- Départ de course : plus vite que la course dès le premier tick, puis la course au 14e
+		jumpSquatDeceleration = 281.5,
+		-- Déplacement au sol de la référence (issue #117) ; ses valeurs en unités sont dans docs/movement.md
 		dashSpeed = 42.23,
 		dashHoldTicks = 6,
-		dashTicks = 14,
 		dashDeceleration = 131.4,
-		-- Départ relâché tôt (appui bref) : choisi en jeu le 2026-12-29 parmi 88, 281,5 et 1126 (docs/movement.md)
-		dashReleaseDeceleration = 281.5,
+		dashTicks = 14,
+		dashEndTick = 23,
+		dashCarry = 0.75,
+		dashFirmTicks = 5,
+		dashActionTicks = 20,
+		turnFlipTick = 6,
+		turnTicks = 12,
+		turnRunDistance = 2.89,
+		turnRunPeak = 14,
+		turnRunFlipTick = 17,
+		turnRunTicks = 23,
+		brakeDeceleration = 88,
+		brakeTicks = 24,
+		brakeTurnTick = 5,
 
 		airMaxSpeed = 23.46,
 		airAcceleration = 93.8,
@@ -63,6 +72,7 @@ local Novice: Types.Character = {
 		airJumps = 1,
 
 		landingTicks = 4,
+		fastLandingTicks = 8,
 
 		-- Rig R15 en blocs vu de profil : 1 stud d'épaisseur, 5,2 studs de haut (mesuré en jeu)
 		bodyHalfWidth = 0.5,

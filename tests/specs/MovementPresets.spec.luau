@@ -34,9 +34,9 @@ return function(T, Loader)
 		T.it("applique un préréglage sur une copie des stats", function()
 			local base = Characters.Novice.movement
 			local copy = table.clone(base)
-			local preset = { id = "Z", label = "essai", overrides = { groundAcceleration = 1, airJumps = 7 } }
+			local preset = { id = "Z", label = "essai", overrides = { walkSpeed = 1, airJumps = 7 } }
 			local stats = MovementPresets.apply(base, preset)
-			T.expectEqual(stats.groundAcceleration, 1)
+			T.expectEqual(stats.walkSpeed, 1)
 			T.expectEqual(stats.airJumps, 7)
 			T.expectEqual(stats.runSpeed, base.runSpeed)
 			for key, value in copy do

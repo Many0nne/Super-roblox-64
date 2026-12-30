@@ -42,12 +42,16 @@ export type Signals = {
 	base: string?,
 	-- État d'où il vient, quand la piste le dit (piste d'entrée propre à une origine)
 	via: string?,
+	-- La piste est la suite de l'état (`late`), pas son début
+	late: boolean?,
+	-- Position de lecture (secondes) de la piste de déplacement, si elle ne boucle pas
+	position: number?,
 	backwards: boolean,
 	grounded: boolean,
 }
 
--- Ce que montre une piste de déplacement
-export type Movement = { state: string, via: string?, backwards: boolean }
+-- Ce que montre une piste de déplacement ; `late` : la suite d'un état déjà commencé
+export type Movement = { state: string, via: string?, backwards: boolean, late: boolean? }
 
 -- Suivi d'un combattant : dernières annonces lues, et compteurs en ticks. `moveTick` : tick du coup annoncé (1 : le premier ;
 -- nul ou négatif : il attend la fin d'un arrêt sur image) ; `flew` : il a quitté le sol depuis le début de ce coup ;
@@ -93,6 +97,9 @@ export type State = {
 	shownBase: string?,
 	via: string?,
 	helpless: boolean,
+	-- État de déplacement lu au tick précédent, et position de lecture de sa piste
+	base: string?,
+	position: number?,
 }
 
 local Remote = {}
@@ -101,6 +108,8 @@ local Remote = {}
 local FREE = {
 	[States.Walk] = true,
 	[States.Run] = true,
+	[States.Dash] = true,
+	[States.TurnRun] = true,
 	[States.JumpSquat] = true,
 	[States.Jump] = true,
 	[States.AirJump] = true,
@@ -152,6 +161,8 @@ function Remote.new(): State
 		shownBase = nil,
 		via = nil,
 		helpless = false,
+		base = nil,
+		position = nil,
 	}
 end
 
@@ -170,10 +181,22 @@ function Remote.movementTracks(set: AnimationTypes.AnimationSet): { [string]: Mo
 			result[clip.id].via = nil
 		end
 	end
+	-- Une piste qui sert à plusieurs états dit d'abord celui dont elle porte le nom (freinage, pris aussi par les demi-tours)
+	for _, own in { true, false } do
+		for _, name in Movement.States do
+			local entry = set.states[name]
+			if (entry.clip == name) == own then
+				add(entry.clip, name, false)
+				add(entry.backClip, name, true)
+			end
+		end
+	end
 	for _, name in Movement.States do
-		local entry = set.states[name]
-		add(entry.clip, name, false)
-		add(entry.backClip, name, true)
+		local late = set.states[name].late
+		local clip = if late then set.clips[late.clip] else nil
+		if clip and not result[clip.id] then
+			result[clip.id] = { state = name, backwards = false, late = true }
+		end
 	end
 	for _, name in Movement.States do
 		for from, lead in (set.states[name].leads or {}) :: { [string]: AnimationTypes.Lead } do
@@ -374,6 +397,15 @@ local function movementState(state: State, signals: Signals, landingTicks: numbe
 	return if state.landed > 0 then States.Land else States.Idle
 end
 
+-- Cette méthode permet de savoir si un déplacement recommence sans changer d'état lorsqu'un tick passe (départ relancé) : sa piste est
+-- lue plus près du début qu'au tick précédent.
+local function restarts(state: State, signals: Signals): boolean
+	local last, position = state.position, signals.position
+	local again = signals.base == state.base and last ~= nil and position ~= nil and position < last
+	state.base, state.position = signals.base, position
+	return again
+end
+
 -- Cette méthode permet de nommer l'état d'un combattant dont le coup annoncé se déroule encore ; nil s'il est fini. Un coup
 -- aérien s'arrête au sol, une esquive y passe à sa récupération.
 local function moveState(
@@ -476,6 +508,7 @@ function Remote.step(
 		end
 	end
 
+	local again = restarts(state, signals)
 	local base = movementState(state, signals, character.movement.landingTicks)
 	if FREE[base] then
 		state.shieldDrop, state.release = 0, 0
@@ -554,6 +587,8 @@ function Remote.step(
 		rebound = state.reboundTotal,
 		prone = state.prone,
 		downTick = downTick,
+		late = signals.late == true and name == signals.base,
+		restarted = again and name == signals.base,
 	}
 end
 

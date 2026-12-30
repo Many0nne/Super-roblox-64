@@ -345,7 +345,7 @@ end
 -- Cette méthode permet de choisir le coup et le sens du regard lorsque l'attaque est pressée : au sol ou en l'air,
 -- haut et bas l'emportent sur la direction horizontale. En l'air le regard ne change pas : direction devant soi le coup
 -- avant, dans le dos le coup arrière, quelle que soit la durée d'appui.
--- `running` : il courait au tick précédent ; avec la direction de sa course tenue, c'est la dash attack. `tap` :
+-- `running` : départ ou course en cours, c'est toujours la dash attack. `tap` :
 -- impulsion de direction faite avec l'attaque (dans la fenêtre du smash) ; au sol elle donne le smash de sa
 -- direction, quelles que soient les directions tenues ; en l'air, celle du stick d'attaque dirige le coup aérien.
 -- Les spéciaux ont leur bouton (Moves.selectSpecial).
@@ -358,7 +358,9 @@ function Moves.select(
 	running: boolean?,
 	tap: Types.Tap?
 ): (string, number)
-	if tap and grounded then
+	if running and grounded then
+		return Slots.DashAttack, facing
+	elseif tap and grounded then
 		local slot = Moves.SMASH_OF_TAP[tap.kind]
 		return slot, if tap.kind == Moves.TapKinds.Side then tap.sign else facing
 	elseif tap and tap.aim then
@@ -374,8 +376,6 @@ function Moves.select(
 			return Slots.TiltUp, turned
 		elseif down then
 			return Slots.TiltDown, turned
-		elseif running and direction == facing then
-			return Slots.DashAttack, facing
 		elseif direction ~= 0 then
 			return Slots.TiltForward, direction
 		end

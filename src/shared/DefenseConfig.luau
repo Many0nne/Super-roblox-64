@@ -51,6 +51,8 @@ local DefenseConfig = {
 	-- Au-delà de la durée de maintien donnée par le serveur, teneur et cible se libèrent d'eux-mêmes après ce nombre
 	-- de ticks : c'est le serveur qui libère, cette marge évite seulement de rester bloqué si son message se perd
 	HOLD_SAFETY_TICKS = 60,
+	-- Roulade : bouclier pressé au plus à ce tick d'un départ de course lancé de l'arrêt, il roule devant lui
+	DASH_ROLL_TICKS = 3,
 	-- Esquive aérienne : direction du stick sous laquelle un axe compte pour nul
 	AIR_DODGE_DEADZONE = 0.3,
 

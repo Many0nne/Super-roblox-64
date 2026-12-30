@@ -38,13 +38,10 @@ local InputConfig = {
 	-- n'utilise pas ; ceux-là partent tout seuls en donnant un smash
 	GAMEPAD_NEXT_CHARACTER = Enum.KeyCode.ButtonSelect,
 
-	-- Stick gauche : inclinaison (0 à 1) sous laquelle il est tenu pour relâché, à partir de laquelle on court
-	-- (entre les deux on marche, d'autant plus vite qu'il est incliné), et vers le bas ou vers le haut à partir de
-	-- laquelle « bas » ou « haut » est appuyé
+	-- Stick gauche : inclinaison (0 à 1) sous laquelle il est tenu pour relâché, et vers le bas ou vers le haut à partir
+	-- de laquelle « bas » ou « haut » est appuyé. Au-delà, l'inclinaison dose la marche ; départ, course et demi-tours ont
+	-- leurs seuils dans MovementConfig.STICK
 	STICK_DEADZONE = 0.25,
-	-- Part de la vitesse de marche (0 à 1) donnée dès la sortie de la zone morte
-	STICK_WALK_MIN = 0.2,
-	STICK_RUN_THRESHOLD = 0.8,
 	STICK_DOWN_THRESHOLD = 0.6,
 	STICK_UP_THRESHOLD = 0.6,
 	-- Impulsion du stick gauche (smash, issue #28) : passé de la zone morte à au moins STICK_FLICK_THRESHOLD en au

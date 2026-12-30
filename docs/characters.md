@@ -494,7 +494,7 @@ poste limite.
 | Glisse du pied posé à la vitesse du jeu, marche (18,77) / course (34,41 studs/s) | 8,8 / 10,5 studs/s, acceptée | aucune |
 | Pas par seconde, marche / course | 6,0 / 6,7 | aucune |
 | `Walk` | 20 images, 8 dessins, `groundSpeed` 10 ; écart du point d'appui 0,004 stud, recul pendant une tenue 0,33 | 8 dessins, 0,02 / 0,42 |
-| `Skid` | 2 dessins : tête lancée vers l'avant 3, puis rejetée en arrière, tenu (l'état dure environ 10 images) | 2 dessins |
+| `Skid` | 2 dessins : tête lancée vers l'avant 3, puis rejetée en arrière, tenu (le freinage dure 23 images ; il sert aussi au demi-tour et à la fin d'un départ) | 2 dessins |
 | `JumpSquat` / `Land` | 3 images, 1 dessin / 4 images, 2 dessins | durée de l'état |
 | `Jump` / `JumpBack` / `AirJump` / `AirJumpBack` | section « Sauts du Chud » | montée, 60° et 2,8 studs au plus |
 | `Fall` | boucle de 18 images, 4 dessins : bras aspirés vers le haut, jambes qui pédalent | 4 à 8 dessins |

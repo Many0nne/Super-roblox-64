@@ -307,11 +307,68 @@ return function(T, Loader)
 			end
 			T.expectEqual(known[set.clips.JumpBack.id].backwards, true)
 			T.expectEqual(known[set.clips.JumpBack.id].state, "Jump")
-			T.expectEqual(known[set.clips.TurnRun.id].state, "Run")
+			T.expectEqual(known[set.clips.TurnRun.id].state, "TurnRun")
+			T.expectEqual(known[set.clips.RunStart.id].state, "Dash")
 			T.expectEqual(known[set.clips.LandRecover.id].state, "Idle")
-			T.expectEqual(known[set.clips.TurnRun.id].via, "Skid")
-			T.expectEqual(known[set.clips.RunStart.id].via, nil, "plusieurs origines")
+			T.expectEqual(known[set.clips.LandRecover.id].via, "Land")
+			T.expectEqual(known[set.clips.SkidRecover.id].via, nil, "plusieurs origines")
 		end)
+
+		T.it(
+			"montre chez les autres la relance d'un demi-tour de course et un départ relancé (revue de #122)",
+			function()
+				local set = Animations[CHUD.animationSet]
+				local known = Remote.movementTracks(set)
+				local fighter, memory = watch(), Choice.newMemory()
+				-- Cette méthode permet de faire jouer une piste à l'Animator de l'autre joueur, `ticks` ticks, et de rendre le dernier dessin.
+				local function plays(clip: string, ticks: number): string
+					local movement = known[set.clips[clip].id]
+					fighter.signals.base, fighter.signals.via = movement.state, movement.via
+					fighter.signals.late = movement.late
+					local shown
+					for _ = 1, ticks do
+						shown = Choice.next(memory, fighter.run(1), SET, CHUD.movement)
+					end
+					return shown.track .. shown.frame
+				end
+				plays("Run", 20)
+				T.expectEqual(plays("Skid", 15), "Skid12", "il freine")
+				T.expectEqual(plays("TurnRun", 1), "RunStart1", "il repart dès que la piste arrive")
+				T.expectEqual(plays("TurnRun", 9), "RunStart10")
+				T.expectEqual(string.sub(plays("Run", 1), 1, 3), "Run")
+				T.expectEqual(plays("RunStart", 14), "RunStart14")
+				T.expectEqual(plays("Skid", 6), "Skid6")
+				T.expectEqual(plays("RunStart", 1), "RunStart1", "départ relancé")
+			end
+		)
+
+		T.it(
+			"voit un départ relancé à la piste qui repart du début, même sans autre piste entre les deux (revue de #122)",
+			function()
+				local fighter, memory = watch(), Choice.newMemory()
+				-- Cette méthode permet de faire passer `ticks` ticks, piste du départ à `position` secondes, et de rendre le dernier dessin.
+				local function at(position: number, ticks: number): string
+					fighter.signals.position = position
+					local shown
+					for _ = 1, ticks do
+						shown = Choice.next(memory, fighter.run(1), SET, CHUD.movement)
+					end
+					return shown.track .. shown.frame
+				end
+				fighter.signals.base = States.Dash
+				T.expectEqual(at(0.02, 4), "RunStart4")
+				at(0.12, 8)
+				T.expectEqual(at(0.22, 6), "Skid4")
+				-- Image de rendu lente : la même lecture vaut pour 4 ticks, le dessin ne repart qu'une fois
+				T.expectEqual(at(0.03, 4), "RunStart4", "relancé")
+				T.expectEqual(at(0.09, 4), "RunStart8")
+				-- Une autre piste, ou aucune position lue : rien à relancer
+				fighter.signals.base = States.Skid
+				T.expectEqual(at(0.01, 2), "Skid2")
+				fighter.signals.position = nil
+				T.expectEqual(Choice.next(memory, fighter.run(1), SET, CHUD.movement).frame, 3)
+			end
+		)
 
 		T.it("montre un demi-tour en course dont le freinage est passé entre deux images", function()
 			local fighter = watch()
@@ -358,8 +415,8 @@ return function(T, Loader)
 					fighter.announce("move", state.moveId)
 					released = true
 				end
-				local a = Choice.next(mine, Choice.viewOf(state), SET)
-				local b = Choice.next(theirs, fighter.run(1), SET)
+				local a = Choice.next(mine, Choice.viewOf(state), SET, CHUD.movement)
+				local b = Choice.next(theirs, fighter.run(1), SET, CHUD.movement)
 				total += 1
 				if Choice.poseOf(SET, a) ~= Choice.poseOf(SET, b) then
 					differences += 1

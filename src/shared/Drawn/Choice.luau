@@ -3,6 +3,7 @@
 -- serveur, Shared.Drawn.Remote). Voir docs/characters.md, « Du modèle au jeu ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
@@ -38,6 +39,10 @@ export type View = {
 	-- Mis à terre : sur le ventre, et tick dans la situation (issue #103)
 	prone: boolean?,
 	downTick: number?,
+	-- L'état recommence à ce tick sans avoir changé de nom (départ relancé)
+	restarted: boolean?,
+	-- Vu de loin, l'état en est déjà à sa suite : la piste qui l'annonce n'arrive qu'à ce moment
+	late: boolean?,
 }
 
 -- Dessin choisi : piste, image (à partir de 1), ticks de charge qui décident des pièces montrées (nil : toutes), et studs dont il
@@ -77,6 +82,14 @@ local JUMPS = { [States.Jump] = true, [States.AirJump] = true }
 
 -- Recul après une attaque annulée (issue #97) : le dessin d'une prise lâchée (il part à reculons, puis se rattrape), étiré
 local REBOUND_TRACK = States.GrabRelease
+
+-- Départ et demi-tours (issue #117), aucun dessin à eux : le départ de course puis le freinage s'il va à son terme ; le freinage
+-- pendant un demi-tour, puis le départ une fois retourné
+local GROUND_TRACKS: { [string]: { first: string, second: string? } } = {
+	[States.Dash] = { first = "RunStart", second = States.Skid },
+	[States.Turn] = { first = States.Skid },
+	[States.TurnRun] = { first = States.Skid, second = "RunStart" },
+}
 
 -- Mis à terre (issue #103), provisoire : aucun dessin à lui. Allongé : l'image couchée de sa culbute, posée au sol ; en roulant :
 -- la roulade ; relevé et rattrapage : la réception d'un coup aérien ; attaque : celle de la remontée, dont la frappe est au tick 5
@@ -123,7 +136,14 @@ function Choice.viewOf(state: Fighter.State): View
 		rebound = state.reboundTotal,
 		prone = state.prone,
 		downTick = state.downTick,
+		restarted = state.name == state.body.name and state.body.ticksInState == 0 and state.hitlag == 0,
 	}
+end
+
+-- Cette méthode permet de donner les ticks passés dans un état au sol avant que son second dessin prenne la suite, d'après les stats
+-- du personnage : fin du départ tenu, regard retourné.
+local function groundSplit(name: string, stats: CharacterTypes.MovementStats): number
+	return if name == States.Dash then stats.dashTicks else stats.turnRunFlipTick - 1
 end
 
 -- Cette méthode permet de donner le dessin d'un combattant mis à terre lorsqu'on n'en a pas de propre ; nil s'il ne l'est pas.
@@ -178,7 +198,9 @@ local function remember(memory: Memory, view: View)
 		memory.state = name
 	end
 	if name == memory.state then
-		if not view.frozen then
+		if view.restarted then
+			memory.ticks = 0
+		elseif not view.frozen then
 			memory.ticks += 1
 		end
 		return
@@ -196,8 +218,8 @@ local function remember(memory: Memory, view: View)
 end
 
 -- Cette méthode permet de choisir le dessin d'un tick lorsque l'on sait ce que fait le combattant ; à appeler une fois par
--- tick, `memory` retient le reste.
-function Choice.next(memory: Memory, view: View, set: Types.Set): Shown
+-- tick, `memory` retient le reste. `stats` : celles du personnage, dont dépendent les durées au sol.
+function Choice.next(memory: Memory, view: View, set: Types.Set, stats: CharacterTypes.MovementStats): Shown
 	local tracks = set.tracks
 	local move = moveShown(view, set)
 	if move then
@@ -233,6 +255,19 @@ function Choice.next(memory: Memory, view: View, set: Types.Set): Shown
 
 	local track = if tracks[name] then name else States.Idle
 	local ticks = memory.ticks
+	local ground = if tracks[name] then nil else GROUND_TRACKS[name]
+	if ground then
+		if name == States.Turn and memory.origin ~= States.Dash then
+			-- Depuis le repos ou la marche, il pivote sans se retenir
+			return at(set, States.Idle, 1)
+		elseif ground.second then
+			local split = if view.late then 0 else groundSplit(name, stats)
+			if ticks >= split then
+				return at(set, ground.second, ticks - split + 1)
+			end
+		end
+		return at(set, ground.first, ticks + 1)
+	end
 	if name == States.LedgeClimb and view.ledgeAttack then
 		-- Avant l'attaque du rebord, la montée est plus courte : la piste entière y tient
 		ticks = math.floor(ticks * LedgeConfig.LEDGE.climbTicks / LedgeConfig.LEDGE.attackClimbTicks)
@@ -253,7 +288,9 @@ function Choice.next(memory: Memory, view: View, set: Types.Set): Shown
 		ticks -= length
 	end
 	local leads = set.leads[name]
-	local lead = leads and (leads[memory.origin or ""] or leads["*"])
+	-- Un départ allé à son terme finit en freinant : il se redresse pareil
+	local origin = if name == States.Idle and memory.origin == States.Dash then States.Skid else memory.origin
+	local lead = leads and (leads[origin or ""] or leads["*"])
 	if lead then
 		local length = #tracks[lead].frames
 		if ticks < length then

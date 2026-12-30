@@ -22,7 +22,8 @@ return function(T, Loader)
 	-- Cette méthode permet de rejouer une suite d'entrées lorsqu'un test attend les effets qu'elle produit ; retourne
 	-- les effets dans l'ordre, chacun avec le tick où il part, et l'état final.
 	local function play(steps: { { input: any, ticks: number } }, from: any?)
-		local state = from or Fighter.newState(-20, 0, 1, NOVICE, STAGE)
+		-- Un tick au repos : une direction déjà tenue à l'apparition ne lance pas de départ
+		local state = from or Fighter.step(Fighter.newState(-20, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
 		local events, tick = {}, 0
 		for _, step in steps do
 			for _ = 1, step.ticks do
@@ -95,6 +96,20 @@ return function(T, Loader)
 		T.expectEqual(
 			summary(play({ { input = RIGHT, ticks = 30 }, { input = NEUTRAL, ticks = 40 } })),
 			"RunStart+ Brake+"
+		)
+	end)
+
+	T.it("la réception part du côté où va vraiment le corps, élan et poussée d'une éjection compris", function()
+		local state = Fighter.newState(0, 0.3, 1, NOVICE, STAGE)
+		state.body.grounded = false
+		state.body.vx, state.body.vy, state.body.pushX = 10, -30, -40
+		T.expectEqual(summary(play({ { input = NEUTRAL, ticks = 1 } }, state)), "Land-")
+	end)
+
+	T.it("un départ inversé ne lève de la poussière qu'à chaque départ", function()
+		T.expectEqual(
+			summary(play({ { input = RIGHT, ticks = 8 }, { input = LEFT, ticks = 8 }, { input = RIGHT, ticks = 8 } })),
+			"RunStart+ RunStart- RunStart+"
 		)
 	end)
 

@@ -168,6 +168,7 @@ return function(T, Loader)
 					local side = case[1]
 					local held = input({ moveX = side, run = true })
 					local state = Fighter.newState(-20 * side, 0, side, character, STAGE)
+					state = Fighter.step(state, NEUTRAL, character, STAGE)
 					for _ = 1, case[2] do
 						state = Fighter.step(state, held, character, STAGE)
 					end
@@ -190,7 +191,14 @@ return function(T, Loader)
 		T.it("freine toujours un autre coup au sol lancé en pleine course", function()
 			local state = run(standing(-20, 0), RIGHT, 30)
 			local startX = state.body.x
-			state = Fighter.step(state, input({ moveX = 1, run = true, up = true, attack = true }), NOVICE, STAGE)
+			-- En pleine course, un autre coup que la dash attack passe par la préparation d'un saut
+			state = Fighter.step(state, input({ moveX = 1, run = true, up = true, jump = true }), NOVICE, STAGE)
+			state = Fighter.step(
+				state,
+				input({ moveX = 1, run = true, up = true, jump = true, attack = true }),
+				NOVICE,
+				STAGE
+			)
 			T.expectEqual(state.moveId, Slots.TiltUp)
 			state = run(state, RIGHT, Moves.duration(MOVES.TiltUp) - 2)
 			T.expectEqual(state.body.vx, 0)
@@ -676,7 +684,8 @@ return function(T, Loader)
 				return s.hitstun == 0
 			end, 60)
 			state = run(state, RIGHT, 5)
-			T.expect(state.body.vx > 0 and state.name == States.Run, "contrôle rendu au sol")
+			-- Direction tenue depuis le vol : pas un coup sec, il marche
+			T.expect(state.body.vx > 0 and state.name == States.Walk, "contrôle rendu au sol")
 		end)
 
 		T.it("sort des limites à haut pourcentage et y perd une vie, pas à bas pourcentage", function()

@@ -294,10 +294,8 @@ do
 	)
 	print(
 		string.format(
-			"Contrôle air  : accélération %.0f studs/s², soit %.0f %% de celle du sol (%.0f)",
-			STATS.airAcceleration,
-			STATS.airAcceleration / STATS.groundAcceleration * 100,
-			STATS.groundAcceleration
+			"Contrôle air  : accélération %.0f studs/s²",
+			STATS.airAcceleration
 		)
 	)
 

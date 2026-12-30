@@ -313,8 +313,11 @@ Le contre demande un appui au bon moment : un clavier simulé à cadence fixe to
 - **Au sol, smash** : une impulsion de direction retenue avec l'appui (voir ci-dessous) donne le smash de sa
   direction, quelles que soient les directions tenues : de côté la Frappe lourde **vers ce côté**, haut le Coup de
   bélier, bas le Grand balayage.
-- **Au sol, sinon** : haut, puis bas, l'emportent sur la direction ; en pleine course (état `Run` au tick précédent),
-  la direction de la course donne la Ruée ; une autre direction donne le Coup d'élan **vers cette direction** (le
+- **En départ ou en course** : toujours la Ruée, quelles que soient les directions et les impulsions (issue #117, règle de la référence). Un autre
+  coup passe par la préparation d'un saut : haut se presse **avant** l'attaque, d'un à trois ticks (17 à 50 ms). Au même tick, c'est encore
+  la Ruée : la référence lit l'attaque avant le saut. Au tout début d'un départ, c'est le smash ; pendant un freinage ou un
+  demi-tour de course, rien. Tableau dans `docs/movement.md`, « Déplacement au sol ».
+- **Au sol, sinon** : haut, puis bas, l'emportent sur la direction ; une direction donne le Coup d'élan **vers cette direction** (le
   combattant se retourne), rien le Direct.
 - **En l'air** : haut, puis bas ; sans direction la Toupie ; direction devant soi la Fauchée, dans son dos la Ruade.
 - **Haut** : `Z`, `W`, flèche haut (pas `Espace`), croix vers le haut, stick au-delà de `STICK_UP_THRESHOLD`. Ces
@@ -333,6 +336,8 @@ Le contre demande un appui au bon moment : un clavier simulé à cadence fixe to
   l'attaque, et elle passe avant un coup pressé au même moment ; elle annule un saut en préparation. Le bouclier tenu
   + attaque (`L` + `J`, `L1`/`R1` + `X`) donne aussi la saisie, qu'il soit déjà levé ou pressé au même tick ; le stick
   droit dans le bouclier ne saisit pas. En l'air, la saisie ne fait rien.
+- **Roulade d'un départ** (issue #117) : bouclier pressé aux ticks 2 et 3 d'un départ lancé de l'arrêt (`DASH_ROLL_TICKS`), il roule devant lui. Le
+  bouclier est levé un tick d'abord : le serveur refuse une roulade sans bouclier.
 - **Roulade** : bouclier levé (état `Shield`, pas pendant un figement) + impulsion de côté (touche de direction
   fraîchement pressée, croix, stick gauche donné d'un coup, stick droit de côté). Une direction déjà tenue en levant
   le bouclier ne roule pas.
@@ -368,8 +373,8 @@ Décision de l'utilisateur du 2026-12-06 : **pas de bouton d'attaque forte** (`K
   (`HitValidation.checkStart`). Les deux touches pressées « ensemble » au clavier donnent ainsi le smash dans les deux
   ordres. Ces deux fenêtres sont dans `CombatConfig` : on les élargit si les smashes sont ratés, on les resserre
   s'ils sortent par accident.
-- **Tilt au clavier** : tenir une direction fait courir, et une attaque en pleine course donne la Ruée. Le Coup d'élan
-  se fait donc **en marchant** (`Maj` + direction + `J`), ou en se retournant pendant une course (état `Skid`). Le
+- **Tilt au clavier** : un appui sur une direction fait courir, et une attaque en course donne la Ruée. Le Coup d'élan se fait donc **en
+  marchant** (`Maj` + direction + `J`, ou direction tenue depuis un saut). Le
   Montant : `Maj` + `Z` + `J` (ou haut tenu au sol), le Balayage : `S` tenu puis `J`, ou `Maj` +
   `S` + `J`. La touche de marche joue le rôle du stick incliné doucement.
 - **Manette** : stick gauche incliné sans à-coup (marche) + `X` donne le tilt, donné d'un coup + `X` le smash, à fond
@@ -475,7 +480,7 @@ interrompt toujours le coup ; ce que cela coûte dépend du moment :
 | Posé avant ou après | atterrissage ordinaire | atterrissage ordinaire (`Land`) : libre au tick suivant |
 | Bouclier (Z) pressé au plus 10 images avant le sol | atterrissage ordinaire | pareil, `CombatConfig.SMOOTH_LANDING_TICKS` (10, ou au tick même) |
 | Glisse jusqu'au bord pendant la récupération | s'y arrête et reprend la main, s'il fait face au vide sans pousser la direction à fond ; sinon il tombe | pareil (`stepLanding`), quel que soit ce qui le déplace : élan ou poussée |
-| Posé très lentement (moins de 20 unités par image, 15,6 studs/s) | l'atterrissage ordinaire est sauté ; la récupération longue reste due | écarté : l'atterrissage ordinaire ne bloque déjà pas |
+| Posé très lentement (moins de 20 unités par image, 15,6 studs/s) | l'atterrissage ordinaire est sauté ; la récupération longue reste due | non repris : l'atterrissage ordinaire bloque toujours ses 4 ticks (issue #117) |
 
 **Fenêtres.** Dans la référence, le script d'animation de chaque coup ouvre et ferme la récupération longue. Pour le
 personnage moyen, ce sont exactement les images où le coup touche, sur ses cinq coups aériens ; chez dix autres personnages, 38
@@ -509,7 +514,8 @@ bouclier pressé juste avant, 0 partout (avant : aucun effet) :
   fait pas refuser la suite. Un coup annoncé fini ne touche plus, et un coup qui a touché n'a pas pu finir avant sa
   frappe et son arrêt sur image : répété au plus vite, il n'enchaîne pas plus qu'avant #96. Le serveur ne sait pas si le
   bouclier a été pressé : un client modifié qui annonce toujours 0 obtient ce qu'un joueur parfait obtient.
-- **Non repris :** l'atterrissage ordinaire de la référence bloque 4 images, 8 après une chute rapide. Le nôtre ne bloque pas.
+- **Atterrissage ordinaire :** il bloque 4 ticks, 8 après une chute rapide (issue #117), y compris après une attaque aérienne sans récupération.
+  Arrêté au bord pendant sa récupération, le combattant est libre aussitôt.
 
 ### Mis à terre (issue #103)
 

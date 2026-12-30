@@ -6,12 +6,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Animations.Types)
 
--- Départ de course : le buste plonge, posé presque sans fondu, puis la poussée mène au cycle ; il dure autant que le
--- départ de course de la simulation (dashTicks, 14 ticks)
-local RUN_START: Types.Lead = { clip = "RunStart", duration = 0.233, fade = 0.025, release = 0.06 }
--- Sortie de freinage : au demi-tour, le personnage glisse encore dos à son regard, il se retient puis bascule ; s'il repart
--- dans le même sens, c'est un départ de course
-local TURN_RUN: Types.Lead = { clip = "RunStart", backClip = "TurnRun", duration = 0.233, fade = 0.025, release = 0.06 }
+-- Redressement (6 dernières images de la remontée, sans la pose tenue) : un freinage ou un départ qui va à son terme finissent
+-- leur glisse dans leur propre état, il ne reste qu'à se relever
+local RISE: Types.Lead = { clip = "SkidRecover", offset = 11 / 60, duration = 6 / 60, fade = 0.03, release = 0.1 }
+-- Demi-tour en plein départ : il se retient sur ses talons le temps que le regard se retourne
+local HOLD_BACK: Types.Lead = { clip = "Skid", duration = 12 / 60, fade = 0.03, continues = true }
 
 local Novice: Types.AnimationSet = {
 	fade = 0.1,
@@ -47,34 +46,34 @@ local Novice: Types.AnimationSet = {
 	},
 
 	states = {
-		-- Après un freinage ou une réception, une remontée (rebond au-delà de la garde) précède la garde ; celle du
-		-- freinage tient d'abord sa pose, le temps que la glisse finisse
+		-- Après un freinage, un départ allé à son terme ou une réception, une remontée (rebond au-delà de la garde)
 		Idle = {
 			clip = "Idle",
 			fade = 0.15,
 			leads = {
-				Skid = {
-					clip = "SkidRecover",
-					duration = 0.283,
-					fade = 0.03,
-					release = 0.1,
-					-- Après un petit pas, la glisse est courte : seulement le redressement (6 images à partir de la
-					-- 11e), sans tenir la pose basse
-					brief = { clip = "SkidRecover", offset = 11 / 60, duration = 6 / 60, fade = 0.03, release = 0.1 },
-				},
+				Skid = RISE,
+				Dash = RISE,
 				Land = { clip = "LandRecover", duration = 0.15, fade = 0.03, release = 0.1 },
 			},
 		},
 		Walk = { clip = "Walk" },
-		-- Le départ de course remplace l'accélération : plus de jambes au ralenti au démarrage, et le demi-tour finit
-		-- sur cet accent. Au-delà, la vitesse de lecture ne descend pas sous 0,75 (course contre un mur).
+		-- Départ : le buste plonge, posé presque sans fondu, puis la poussée mène au cycle au 14e tick, où la course prend le relais.
+		-- Direction relâchée, il va à son terme : il finit en se retenant
+		Dash = { clip = "RunStart", fade = 0.025, late = { clip = "Skid", at = 14 / 60, fade = 0.05 } },
+		-- Demi-tour : il pivote debout, d'où qu'il vienne (repos, marche, coup, bouclier), sauf en plein départ
+		Turn = { clip = "Idle", fade = 0.05, leads = { Dash = HOLD_BACK } },
+		-- La vitesse de lecture ne descend pas sous 0,75 (course contre un mur). Après un demi-tour, la bascule finit d'abord
 		Run = {
 			clip = "Run",
 			minRate = 0.75,
-			leads = { Idle = RUN_START, Walk = RUN_START, Land = RUN_START, Skid = TURN_RUN },
+			fadeFrom = { Dash = 0.06 },
+			leads = {
+				TurnRun = { clip = "TurnRun", duration = 7 / 60, fade = 0.025, release = 0.06, continues = true },
+			},
 		},
-		-- Freinage et demi-tour : ramassé en arrière, jambe avant tendue, atteint en 0,03 s et tenu (l'état dure 3 ticks
-		-- au demi-tour, 10 au freinage)
+		-- Demi-tour de course : il freine, puis, quand le corps pivote, se retient dos à sa glisse et bascule vers l'autre côté
+		TurnRun = { clip = "Skid", fade = 0.02, late = { clip = "TurnRun", at = 15 / 60, fade = 0.025 } },
+		-- Freinage de course : ramassé en arrière, jambe avant tendue, atteint en 0,03 s et tenu
 		Skid = { clip = "Skid", fade = 0.02 },
 		-- Préparation : accroupi bras en arrière ; le saut repart toujours du début
 		JumpSquat = { clip = "JumpSquat", fade = 0.03, restart = true },

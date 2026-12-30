@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fighter = require(Shared.Combat.Fighter)
 local InputConfig = require(Shared.InputConfig)
+local KeyDirection = require(Shared.KeyDirection)
 local Nudge = require(Shared.Combat.Nudge)
 
 -- Entrées d'un tick : celles du combattant (déplacement, haut, attaque, spécial, bouclier, saisie, impulsions).
@@ -21,7 +22,7 @@ local GAMEPAD_BUTTONS = InputConfig.GAMEPAD
 
 -- Appuis survenus depuis la dernière lecture : un appui plus court qu'un tick, ou fait sur une seconde touche de
 -- saut alors que la première est tenue, n'est ainsi jamais perdu. `tapX`, `tapUp`, `tapDown` : impulsions de
--- direction faites au clavier ou à la croix
+-- direction faites au clavier ou à la croix ; `side` : dernier côté pressé, touche de marche tenue ou non
 local pressed = {
 	jump = false,
 	down = false,
@@ -32,8 +33,11 @@ local pressed = {
 	tapX = 0,
 	tapUp = false,
 	tapDown = false,
+	side = 0,
 }
 local stickWasDown = false
+-- Direction que donnent les touches de côté
+local sideKeys = KeyDirection.new()
 
 -- Stick gauche : numéro de la lecture en cours, dernière lecture où chaque axe était dans la zone morte, et axe déjà
 -- sorti au-delà du seuil d'impulsion (une impulsion par sortie). Stick droit : sorti au-delà de son seuil.
@@ -83,20 +87,6 @@ local function readStick(keyCode: Enum.KeyCode): (number, number)
 	return 0, 0
 end
 
--- Cette méthode permet de convertir l'inclinaison du stick en direction et en marche ou course lorsque les entrées
--- sont lues : sous la zone morte rien, puis une marche dosée par l'inclinaison, puis la course.
-local function stickMove(x: number): (number, boolean)
-	local tilt = math.abs(x)
-	if tilt < InputConfig.STICK_DEADZONE then
-		return 0, false
-	elseif tilt >= InputConfig.STICK_RUN_THRESHOLD then
-		return math.sign(x), true
-	end
-	local walk = (tilt - InputConfig.STICK_DEADZONE) / (InputConfig.STICK_RUN_THRESHOLD - InputConfig.STICK_DEADZONE)
-	-- Plancher : une inclinaison juste au-dessus de la zone morte fait déjà avancer
-	return math.sign(x) * math.max(walk, InputConfig.STICK_WALK_MIN), false
-end
-
 -- Cette méthode permet de savoir si un axe du stick gauche vient d'être donné d'un coup lorsque les entrées sont
 -- lues : passé de la zone morte au seuil d'impulsion en au plus STICK_FLICK_TICKS lectures. Retourne vrai à la
 -- lecture où le seuil est franchi, puis la dernière lecture neutre et l'état « déjà sorti » mis à jour.
@@ -111,10 +101,14 @@ local function flicked(value: number, lastNeutral: number, wasOut: boolean): (bo
 	return fresh, lastNeutral, true
 end
 
+-- Cette méthode permet de savoir si une direction est tenue, au clavier ou à la croix, lorsque les entrées sont lues.
+local function isHeld(name: string): boolean
+	return anyKeyDown(KEYBOARD_KEYS[name]) or anyButtonDown(GAMEPAD_BUTTONS[name])
+end
+
 -- Cette méthode permet de donner le sens de deux directions opposées lorsqu'elles sont tenues : -1, 0 ou 1.
 local function heldAxis(positive: string, negative: string): number
-	return (if anyKeyDown(KEYBOARD_KEYS[positive]) or anyButtonDown(GAMEPAD_BUTTONS[positive]) then 1 else 0)
-		- (if anyKeyDown(KEYBOARD_KEYS[negative]) or anyButtonDown(GAMEPAD_BUTTONS[negative]) then 1 else 0)
+	return (if isHeld(positive) then 1 else 0) - (if isHeld(negative) then 1 else 0)
 end
 
 -- Cette méthode permet d'oublier les appuis retenus lorsqu'aucun personnage n'est en jeu : un appui fait pendant
@@ -122,13 +116,18 @@ end
 function InputReader.clear()
 	pressed.jump, pressed.down, pressed.attack, pressed.grab = false, false, false, false
 	pressed.special, pressed.shield = false, false
-	pressed.tapX, pressed.tapUp, pressed.tapDown = 0, false, false
+	pressed.tapX, pressed.tapUp, pressed.tapDown, pressed.side = 0, false, false, 0
 end
 
 -- Cette méthode permet de retenir une impulsion de direction lorsqu'une touche de direction du clavier ou de la
 -- croix vient d'être pressée : au clavier, pas si la touche de marche est tenue (direction douce, donc tilt).
 local function noteTap(keyCode: Enum.KeyCode, keyboard: boolean)
 	local keys = if keyboard then KEYBOARD_KEYS else GAMEPAD_BUTTONS
+	if contains(keys.right, keyCode) then
+		pressed.side = 1
+	elseif contains(keys.left, keyCode) then
+		pressed.side = -1
+	end
 	if keyboard and anyKeyDown(KEYBOARD_KEYS.walk) then
 		return
 	end
@@ -177,7 +176,7 @@ function InputReader.read(): Input
 	local jumpPressed, downPressed, attackPressed, grabPressed =
 		pressed.jump, pressed.down, pressed.attack, pressed.grab
 	local specialPressed, shieldTapped = pressed.special, pressed.shield
-	local tapX, tapUp, tapDown = pressed.tapX, pressed.tapUp, pressed.tapDown
+	local tapX, tapUp, tapDown, side = pressed.tapX, pressed.tapUp, pressed.tapDown, pressed.side
 	InputReader.clear()
 	readCount += 1
 	if UserInputService:GetFocusedTextBox() then
@@ -236,16 +235,21 @@ function InputReader.read(): Input
 	end
 	aimWasOut = aimOut or (aimWasOut and aimHeld)
 
-	-- Clavier et croix : la direction fait courir, la touche de marche tenue fait marcher ; sinon le stick décide
-	local keyDirection = heldAxis("right", "left")
-	local moveX, run = stickMove(stickX)
+	-- Clavier et croix : une touche vaut le stick à fond, la touche de marche tenue interdit de courir ; sinon le stick, dont
+	-- la simulation lit l'inclinaison telle quelle
+	local keyDirection, heldX = KeyDirection.read(sideKeys, isHeld("left"), isHeld("right"), side)
+	local walking = anyKeyDown(KEYBOARD_KEYS.walk)
+	local moveX, run = if math.abs(stickX) < InputConfig.STICK_DEADZONE then 0 else stickX, true
 	if keyDirection ~= 0 then
-		moveX, run = keyDirection, not anyKeyDown(KEYBOARD_KEYS.walk)
+		moveX, run = keyDirection, not walking
+	elseif moveX ~= 0 then
+		heldX = 0
 	end
 
 	return {
 		moveX = moveX,
 		run = run,
+		heldX = if walking then 0 else heldX,
 		jump = anyKeyDown(KEYBOARD_KEYS.jump) or anyButtonDown(GAMEPAD_BUTTONS.jump),
 		down = anyKeyDown(KEYBOARD_KEYS.down) or anyButtonDown(GAMEPAD_BUTTONS.down) or stickDown,
 		jumpPressed = jumpPressed,

@@ -12,9 +12,9 @@ local TrackPlayer = {}
 local PRIORITY = Enum.AnimationPriority[AnimationConfig.TRACK_PRIORITY]
 
 -- Personnage en cours d'animation : ses pistes chargées (par nom de piste du jeu d'animations), la piste en cours,
--- l'état du mouvement à l'image précédente, l'état d'où il venait et l'heure (os.clock) d'entrée dans l'état en cours
--- (pistes d'entrée), s'il y est entré dos à son regard (variante arrière) ou après un départ relâché tôt (variante
--- courte), la vitesse de lecture, et si la piste est figée sur sa dernière pose.
+-- l'état du mouvement et son âge à l'image précédente, l'état d'où il venait et l'heure (os.clock) d'entrée dans l'état en cours
+-- (pistes d'entrée), s'il y est entré dos à son regard (variante arrière), la vitesse de lecture, et si la piste est figée sur
+-- sa dernière pose.
 export type Session = {
 	model: Model,
 	root: BasePart,
@@ -22,17 +22,16 @@ export type Session = {
 	tracks: { [string]: AnimationTrack },
 	playing: string?,
 	state: string?,
+	age: number,
 	from: string?,
 	since: number,
 	backward: boolean,
-	brief: boolean,
 	rate: number,
 	held: boolean,
 }
 
--- Déplacement en cours, relevé à son premier tick : commencé dos au regard, départ relâché tôt, et son âge (secondes) quand un
--- coup l'a recouvert
-export type Movement = { backward: boolean, brief: boolean, age: number }
+-- Déplacement en cours, relevé à son premier tick : commencé dos au regard, et son âge (secondes) quand un coup l'a recouvert
+export type Movement = { backward: boolean, age: number }
 
 -- Cette méthode permet de charger les pistes d'un personnage lorsqu'il vient d'apparaître ; retourne nil tant que
 -- son Animator n'est pas arrivé chez le client.
@@ -63,10 +62,10 @@ function TrackPlayer.begin(model: Model, set: AnimationTypes.AnimationSet): Sess
 		tracks = tracks,
 		playing = nil,
 		state = nil,
+		age = 0,
 		from = nil,
 		since = os.clock(),
 		backward = false,
-		brief = false,
 		rate = 1,
 		held = false,
 	}
@@ -136,14 +135,14 @@ end
 function TrackPlayer.update(session: Session, stateName: string, movement: Movement)
 	-- Vitesse de la simulation, posée sur la racine par MovementController juste avant dans la même image
 	local velocityX = session.root.AssemblyLinearVelocity.X
-	local entered = stateName ~= session.state
+	local entered = AnimationPlayback.isEntering(session.state, session.age, stateName, movement.age)
 	if entered then
 		session.from = session.state
 		session.since = os.clock()
 		session.backward = movement.backward
-		session.brief = movement.brief
 	end
 	session.state = stateName
+	session.age = movement.age
 	local elapsed = os.clock() - session.since
 	local current = if session.playing then session.tracks[session.playing] else nil
 	local step = AnimationPlayback.next(
@@ -156,8 +155,7 @@ function TrackPlayer.update(session: Session, stateName: string, movement: Movem
 		elapsed,
 		session.backward,
 		if entered then movement.age else nil,
-		if current then current.TimePosition else nil,
-		session.brief
+		if current then current.TimePosition else nil
 	)
 	if not step then
 		return

@@ -13,6 +13,7 @@ local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
+local GroundActions = require(ReplicatedStorage.Shared.Combat.GroundActions)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
@@ -111,8 +112,10 @@ export type State = {
 	grabBuffer: number,
 	-- Sens de la direction tenue au dernier tick (-1, 0 ou 1)
 	direction: number,
-	-- Roulade : sens du déplacement (1 vers +X, -1 vers -X)
+	-- Roulade : sens du déplacement (1 vers +X, -1 vers -X) ; et sens de celle que donne un bouclier pressé au tout début d'un
+	-- départ de course, due au tick suivant (0 : aucune)
 	rollDirection: number,
+	dashRoll: number,
 	-- Prise, côté teneur : cible tenue (identifiant), ticks de maintien, ticks au bout desquels il lâche de lui-même
 	-- (attente de la confirmation du serveur, puis durée donnée par le serveur plus une marge), direction tenue au
 	-- moment de la saisie (elle ne projette pas tant qu'elle reste tenue), tick du petit coup en cours (0 : aucun)
@@ -260,10 +263,7 @@ local function rollStats(stats: Stats): Stats
 		return cached
 	end
 	local roll = table.clone(stats)
-	roll.groundAcceleration = 0
 	roll.groundDeceleration = 0
-	roll.turnDeceleration = 0
-	roll.dashReleaseDeceleration = 0
 	rollCache[stats] = roll
 	return roll
 end
@@ -280,7 +280,6 @@ local function dodgeStats(stats: Stats): Stats
 	dodge.airAcceleration = 0
 	dodge.airDeceleration = 0
 	dodge.maxFallSpeed = math.huge
-	dodge.dashReleaseDeceleration = 0
 	dodgeCache[stats] = dodge
 	return dodge
 end
@@ -296,7 +295,6 @@ local function actionStats(stats: Stats): Stats
 	end
 	local action = table.clone(stats)
 	action.groundDeceleration = stats.actionDeceleration
-	action.dashReleaseDeceleration = 0
 	actionCache[stats] = action
 	return action
 end
@@ -323,10 +321,7 @@ local function motionStats(stats: Stats): Stats
 	motion.airAcceleration = 0
 	motion.airDeceleration = 0
 	motion.maxFallSpeed = math.huge
-	motion.groundAcceleration = 0
 	motion.groundDeceleration = 0
-	motion.turnDeceleration = 0
-	motion.dashReleaseDeceleration = 0
 	motionCache[stats] = motion
 	return motion
 end
@@ -366,6 +361,8 @@ local function lockedInput(input: Input): Movement.Input
 		down = input.down,
 		jumpPressed = false,
 		downPressed = false,
+		locked = true,
+		prepared = true,
 	}
 end
 
@@ -380,6 +377,7 @@ local function driftInput(input: Input, downLock: boolean): Movement.Input
 		down = input.down and not downLock,
 		jumpPressed = false,
 		downPressed = if downLock then false else input.downPressed,
+		prepared = true,
 	}
 end
 
@@ -396,6 +394,8 @@ local function freeInput(input: Input, downLock: boolean): Movement.Input
 		down = false,
 		jumpPressed = input.jumpPressed,
 		downPressed = false,
+		heldX = input.heldX,
+		prepared = true,
 	}
 end
 
@@ -407,6 +407,8 @@ local STUNNED_INPUT: Movement.Input = table.freeze({
 	down = false,
 	jumpPressed = false,
 	downPressed = false,
+	locked = true,
+	prepared = true,
 })
 
 -- Âge plafond d'une impulsion de direction ou d'un appui : au-delà, il ne compte plus pour rien
@@ -467,6 +469,9 @@ end
 -- haut, bas ou neutre selon les directions tenues, au sol comme en l'air ; pendant la préparation d'un saut, il
 -- annule le saut (spécial au sol). Un spécial dont l'objet « un seul à la fois » est encore en jeu ne part pas.
 local function tryStartSpecial(s: State, input: Input, character: Character)
+	if not GroundActions.special(s.body, input.down == true and input.up ~= true, character.movement) then
+		return
+	end
 	local slot, facing = Moves.selectSpecial(input.moveX, input.up == true, input.down == true, s.body.facing)
 	if character.moves[slot] and Fighter.canSpecial(s, character, slot) then
 		beginMove(s, input, character, slot, facing)
@@ -494,7 +499,7 @@ local function tryUpgradeSpecial(s: State, input: Input, character: Character, t
 end
 
 -- Cette méthode permet de lancer le coup demandé lorsqu'un appui sur attaque est à servir : elle choisit le coup
--- selon la situation, la course, l'impulsion retenue avec l'appui et les directions tenues, et oriente le
+-- selon la situation, l'état au sol, l'impulsion retenue avec l'appui et les directions tenues, et oriente le
 -- combattant. Pendant la préparation d'un saut, haut tenu (ou une impulsion de smash) annule le saut pour donner le
 -- coup au sol ; sinon l'appui attend le décollage. Un smash absent du kit laisse place au coup ordinaire.
 local function tryStartMove(s: State, input: Input, character: Character)
@@ -504,10 +509,18 @@ local function tryStartMove(s: State, input: Input, character: Character)
 	if body.grounded and body.jumpSquat > 0 and not up and not tap then
 		return
 	end
-	local running = body.name == Movement.States.Run
+	-- Ce que fait le déplacement décide de l'attaque possible ; refusée, elle attend dans son tampon
+	local sideTap = tap ~= nil and tap.kind == Moves.TapKinds.Side
+	local allowed, side = GroundActions.attack(body, input, sideTap, character.movement)
+	if not allowed then
+		return
+	elseif allowed == GroundActions.Attacks.Smash then
+		tap = { kind = Moves.TapKinds.Side, sign = side :: number, aim = false }
+	end
+	local running = allowed == GroundActions.Attacks.Dash
 	local slot, facing = Moves.select(body.grounded, input.moveX, up, input.down, body.facing, running, tap)
 	if not character.moves[slot] and tap then
-		slot, facing = Moves.select(body.grounded, input.moveX, up, input.down, body.facing, running)
+		slot, facing = Moves.select(body.grounded, input.moveX, up, input.down, body.facing, false)
 	end
 	if not character.moves[slot] then
 		return
@@ -621,11 +634,13 @@ local function stepLanding(s: State, input: Input, character: Character, stage: 
 	if s.attackLanding and not body.grounded then
 		-- Le côté par où il sort : son déplacement du tick, élan et poussée compris
 		local leaving = (body.x - before.x) * before.facing > 0
-		local pushing = input.run and input.moveX * before.facing > 0
+		local pushing = input.run and input.moveX * before.facing >= MovementConfig.STICK.EDGE
 		if leaving and not pushing then
 			body = table.clone(before)
 			body.vx = 0
 			body.pushX = 0
+			-- Libre aussitôt : l'atterrissage ordinaire ne le retient pas non plus
+			body.landing = 0
 		end
 	end
 	s.body = body
@@ -962,9 +977,13 @@ local function stepNudge(s: State, input: Input, character: Character, stage: St
 end
 
 -- Cette méthode permet de savoir si un combattant libre lève (ou garde) son bouclier à ce tick : bouclier tenu, au
--- sol, hors de la préparation d'un saut, et réserve non vide.
+-- sol, hors de la préparation d'un saut, réserve non vide, et déplacement qui le permet (ni freinage, ni atterrissage).
 local function wantsShield(s: State, input: Input): boolean
-	return input.shield == true and s.body.grounded and s.body.jumpSquat == 0 and s.shield > 0
+	return input.shield == true
+		and s.body.grounded
+		and s.body.jumpSquat == 0
+		and s.shield > 0
+		and GroundActions.guard(s.body)
 end
 
 -- Cette méthode permet d'avancer d'un tick un combattant sans contrôle mais posé (figé derrière son bouclier,
@@ -1278,6 +1297,7 @@ local function stepLedgeAction(
 	else
 		local standing = Movement.newState(x, ledge.y, facing, stats, stage)
 		standing.airJumpsLeft = stats.airJumps
+		standing.stickSide, standing.stickTicks = body.stickSide, body.stickTicks
 		s.body = standing
 		if kind == LedgeKinds.Attack and character.moves[Slots.LedgeAttack] then
 			beginMove(s, input, character, Slots.LedgeAttack, facing)
@@ -1405,6 +1425,7 @@ function Fighter.newState(
 		grabBuffer = 0,
 		direction = 0,
 		rollDirection = 0,
+		dashRoll = 0,
 		holding = nil,
 		holdTicks = 0,
 		holdLimit = 0,
@@ -1469,6 +1490,10 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	local dodgeTuning = tuned.dodge
 	local ledgeStats = tuned.ledge
 	s.shield = math.min(s.shield, shieldStats.max)
+	-- Le stick est suivi à chaque tick, même figé : une direction tenue pendant un coup n'est pas un coup sec à sa fin
+	s.body = Movement.readStick(s.body, input)
+	input = table.clone(input)
+	input.prepared = true
 
 	local pressed = input.attack == true and not state.attackHeld
 	if input.attackPressed ~= nil then
@@ -1624,6 +1649,12 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			end
 			local slot = s.moveId
 			local move = Fighter.currentMove(s, character)
+			if s.shieldDrop == 0 and not move and s.body.grounded then
+				-- Libre au sol : départ, demi-tour, freinage et atterrissage avancent avant que ses actions soient lues
+				s.body = Movement.advance(s.body, character.movement)
+			end
+			local dashRoll = s.dashRoll
+			s.dashRoll = 0
 			if s.shieldDrop > 0 then
 				stepLocked(s, input, character, stage)
 				s.shieldDrop = if s.body.grounded then s.shieldDrop - 1 else 0
@@ -1635,14 +1666,10 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				-- Bouclier levé : immobile (il glisse sur son élan) ; il peut sauter, rouler (impulsion de côté) ou
 				-- saisir (attaque ou touche de saisie). Glissé hors du bord, le bouclier tombe
 				local aimed = s.attackTap ~= nil and s.attackTap.aim
-				if
-					character.moves[Slots.DodgeRoll]
-					and state.name == States.Shield
-					and tap
-					and tap.kind == Moves.TapKinds.Side
-				then
-					beginMove(s, input, character, Slots.DodgeRoll, -tap.sign)
-					s.rollDirection = tap.sign
+				local rollSide = if tap and tap.kind == Moves.TapKinds.Side then tap.sign else dashRoll
+				if character.moves[Slots.DodgeRoll] and state.name == States.Shield and rollSide ~= 0 then
+					beginMove(s, input, character, Slots.DodgeRoll, -rollSide)
+					s.rollDirection = rollSide
 					stepMove(s, input, character, stage)
 					name = States.Roll
 				elseif character.moves[Slots.Grab] and (s.grabBuffer > 0 or (s.attackBuffer > 0 and not aimed)) then
@@ -1650,6 +1677,11 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 					stepMove(s, input, character, stage)
 					name = States.Grab
 				else
+					-- Pressé au tout début d'un départ, il donne la roulade avant ; le serveur doit voir le bouclier levé d'abord
+					local dash = s.body.ground == Movement.States.Dash and s.body.groundFlag
+					if dash and shieldPressed and s.body.groundTick <= DefenseConfig.DASH_ROLL_TICKS then
+						s.dashRoll = s.body.facing
+					end
 					stepLocked(s, input, character, stage)
 					name = if s.body.grounded then States.Shield else s.body.name
 				end
@@ -1661,7 +1693,8 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			else
 				-- Saut depuis le bouclier : le bouclier tombe sans délai, le saut part. La saisie passe avant un
 				-- coup pressé au même moment, le spécial aussi ; tous deux annulent un saut en préparation
-				if s.grabBuffer > 0 and s.body.grounded and character.moves[Slots.Grab] then
+				local grabs = s.grabBuffer > 0 and s.body.grounded and GroundActions.guard(s.body)
+				if grabs and character.moves[Slots.Grab] then
 					beginMove(s, input, character, Slots.Grab, s.body.facing)
 				elseif s.specialBuffer > 0 and not wasShielding then
 					tryStartSpecial(s, input, character)
