@@ -4,11 +4,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local Rebirth = require(ReplicatedStorage.Shared.Combat.Rebirth)
+local MoveTrack = require(ReplicatedStorage.Shared.Drawn.MoveTrack)
+local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Types = require(ReplicatedStorage.Shared.Drawings.Types)
 
 local States = Fighter.States
@@ -65,11 +68,8 @@ local Choice = {}
 
 -- Vitesse vers l'arrière (studs/s) à partir de laquelle un saut est un saut arrière
 Choice.BACK_SPEED = 1
--- Piste de charge d'un smash : son nom suivi de ce suffixe ; variante arrière d'un saut
-local CHARGE_SUFFIX, BACK_SUFFIX = "Charge", "Back"
--- Coup du kit -> piste, quand elle porte un autre nom ; le contre qui a pris joue sa riposte
-local ALIASES = { DodgeRoll = "Roll", SpecialDown = "CounterStance" }
-local RIPOSTE_TRACK = "CounterHit"
+-- Variante arrière d'un saut : son nom suivi de ce suffixe
+local BACK_SUFFIX = "Back"
 -- Coups reçus : ticks d'étourdissement jusqu'auxquels c'est un petit coup, et images du gros coup jouées en l'air avant de
 -- tournoyer
 local STRUCK = { [States.Tumble] = true, [States.Stunned] = true }
@@ -178,21 +178,37 @@ local function at(set: Types.Set, track: string, frame: number, charge: number?)
 	return { track = track, frame = math.clamp(frame, 1, #set.tracks[track].frames), charge = charge }
 end
 
+-- Cette méthode permet de donner où pend la proie d'un personnage dessiné (avance devant ses pieds, hauteur) lorsqu'il montre ce
+-- dessin : au point habituel de l'hameçon, ou là où sa piste l'emmène, derrière lui si le dessin est en miroir.
+function Choice.hookOf(set: Types.Set, shown: Shown): (number, number)
+	local span = MoveTrack.spanAt(set.tracks[shown.track].hooks, shown.frame)
+	local forward, height = set.hook[1], set.hook[2]
+	if span then
+		forward, height = span[3], span[4]
+	end
+	return if shown.mirrored then -forward else forward, height
+end
+
+-- Cette méthode permet de dire de quel côté de son regard un personnage dessiné a sa proie posée : devant (1), derrière (-1) une fois
+-- retourné par sa projection arrière, tant que le serveur ne l'a pas fait partir.
+function Choice.preySide(shown: Shown, moves: CombatTypes.MoveSet): number
+	local throw = Moves.Slots.ThrowBack
+	return if shown.track == throw and shown.frame > moves[throw].startup then -1 else 1
+end
+
 -- Cette méthode permet de choisir le dessin d'un coup qui a sa piste : l'image suit le tick du coup ; nil sinon.
 local function moveShown(view: View, set: Types.Set): Shown?
 	local moveId = view.moveId
 	if not moveId then
 		return nil
 	end
-	local track = if view.riposting then RIPOSTE_TRACK else ALIASES[moveId] or moveId
-	if view.charging and set.tracks[track .. CHARGE_SUFFIX] then
-		return at(set, track .. CHARGE_SUFFIX, view.charge)
-	elseif set.tracks[track] then
-		local shown = at(set, track, view.moveTick, math.max(view.charge - 1, 0))
-		shown.mirrored = view.moveTick <= (set.tracks[track].mirrored or 0)
-		return shown
+	local track, frame, mirrored = MoveTrack.at(set, moveId, view.moveTick, view.charge, view.charging, view.riposting)
+	if not track then
+		return nil
+	elseif view.charging then
+		return { track = track, frame = frame }
 	end
-	return nil
+	return { track = track, frame = frame, charge = math.max(view.charge - 1, 0), mirrored = mirrored }
 end
 
 -- Cette méthode permet de tenir la mémoire à jour lorsque l'état change (origine, sens du saut, force du coup reçu) ou dure

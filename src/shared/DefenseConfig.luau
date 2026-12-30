@@ -46,11 +46,16 @@ local DefenseConfig = {
 		airLandingLag = 10,
 	},
 
+	-- Saisie : images que met le teneur à tirer sa cible à lui, celle où il l'attrape comprise ; il projette ou frappe ensuite (8e image de
+	-- la saisie, comme dans la référence)
+	PULL_TICKS = 2,
 	-- Le teneur attend la confirmation du serveur au plus ce nombre de ticks, puis lâche (saisie ratée)
 	HOLD_CONFIRM_TICKS = 30,
 	-- Au-delà de la durée de maintien donnée par le serveur, teneur et cible se libèrent d'eux-mêmes après ce nombre
 	-- de ticks : c'est le serveur qui libère, cette marge évite seulement de rester bloqué si son message se perd
 	HOLD_SAFETY_TICKS = 60,
+	-- Ce que la cible attend en plus : la plus longue projection avant qu'elle parte (46 images), et les pauses des tiers que son corps frappe
+	HELD_THROW_TICKS = 80,
 	-- Roulade : bouclier pressé au plus à ce tick d'un départ de course lancé de l'arrêt, il roule devant lui
 	DASH_ROLL_TICKS = 3,
 	-- Esquive aérienne : direction du stick sous laquelle un axe compte pour nul

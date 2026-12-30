@@ -17,6 +17,7 @@ local Counter = require(Shared.Combat.Counter)
 local DefenseConfig = require(Shared.DefenseConfig)
 local DownConfig = require(Shared.DownConfig)
 local Downed = require(Shared.Combat.Downed)
+local DrawnConfig = require(Shared.DrawnConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local Gesture = require(Shared.Combat.Gesture)
@@ -46,7 +47,7 @@ local BLEND_TIME = 0.06
 -- Écart maximal (secondes) entre deux images dessinées dont on tient compte pour prévoir une chute
 local MAX_RENDER_STEP = 0.1
 -- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant distant est montré en l'air
-local AIRBORNE_HEIGHT = 0.25
+local AIRBORNE_HEIGHT = CombatConfig.AIRBORNE_HEIGHT
 -- Images d'avance prises sur la chute d'un corps annoncé à terre : une image plus longue que la précédente ne l'enfonce pas
 local LANDING_FRAMES = 2
 -- Combattant distant frappé : déplacement par image sous lequel son corps affiché est immobile, distance à partir de laquelle
@@ -57,13 +58,13 @@ local DEPART_DISTANCE = 0.15
 local READ_DISTANCE = 0.6
 -- Vitesse affichée (studs/s) sous laquelle un corps qui bouge se décale pendant son arrêt sur image (issue #105) : il n'est pas parti
 local NUDGE_SPEED = 5
--- Temps (secondes) avant et après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs)
--- entre la cible tenue et sa place devant son teneur
+-- Temps (secondes) avant et après le début d'un coup pendant lequel un demi-tour affiché en fait partie
 local TURN_EARLY = 0.05
 local TURN_LATE = 0.2
 -- Esquive aérienne lancée au ras du sol : ticks pendant lesquels le sol n'est pas encore une réception (l'annonce peut arriver
 -- avant la position)
 local DODGE_GRACE_TICKS = 10
+-- Écart toléré (studs) entre une cible et la place où son teneur la tenait, quand elle vient d'être frappée ou s'envole déjà
 local HOLD_TOLERANCE = 1.5
 
 local RENDER_STEP_NAME = "FighterGroundClearance"
@@ -83,6 +84,10 @@ type Playing = {
 	facing: number?,
 	-- Vrai : geste d'une cible tenue, mené par son teneur
 	held: boolean?,
+	-- Vrai : projection en cours
+	throwing: boolean?,
+	-- Ce qui sépare la place où ce client voit cette cible de celle où son teneur la tient (studs, monde)
+	apart: Vector3?,
 	-- Vrai : réaction à un coup reçu
 	hurt: boolean?,
 	-- Vrai : il culbute jusqu'au sol ; ses gestes d'écrasement, dont il prend la pose en arrivant
@@ -137,6 +142,11 @@ type Rig = {
 	-- Annonce qui a commencé le coup : la charge d'un smash et le coup qui la suit sont le même geste
 	moveSource: unknown,
 	moveStart: number,
+	-- Arrêts sur image de ce coup (issue #78) : temps déjà passé figé (secondes), fin de celui en cours, dernière annonce lue
+	movePaused: number,
+	pauseTill: number,
+	pauseRead: number,
+	freezeStamp: unknown,
 	stunTicks: number,
 	stunStamp: unknown,
 	stunStart: number,
@@ -186,6 +196,8 @@ type Rig = {
 	playing: Playing?,
 	-- Geste de cible tenue montré à l'image précédente, et ticks du fondu qui l'a suivi
 	victim: Types.MoveAnimation?,
+	-- Côté de son teneur où il a été pris (1 : vers +X), tant qu'il est tenu
+	heldSide: number?,
 	leaving: number,
 	-- Numéro du coup reçu qui l'a fait lâcher par son teneur, tant que dure ce fondu
 	released: number?,
@@ -249,6 +261,10 @@ local function rigOf(model: Model): Rig
 		moveStamp = nil,
 		moveSource = nil,
 		moveStart = 0,
+		movePaused = 0,
+		pauseTill = 0,
+		pauseRead = 0,
+		freezeStamp = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
 		stunTicks = 0,
 		stunStamp = nil,
 		stunStart = 0,
@@ -284,6 +300,7 @@ local function rigOf(model: Model): Rig
 		landingStamp = model:GetAttribute(CombatConfig.LANDING_ATTRIBUTE),
 		playing = nil,
 		victim = nil,
+		heldSide = nil,
 		leaving = 0,
 		released = nil,
 		exit = 0,
@@ -302,7 +319,8 @@ type Timed = {
 }
 
 -- Cette méthode permet de décrire l'animation à montrer lorsqu'un coup est en cours : ses circonstances (`flags`) choisissent
--- sa variante, et passer de l'une à l'autre est un fondu, comme d'un geste à un autre. `facing` : regard du combattant.
+-- sa variante, et passer de l'une à l'autre est un fondu, comme d'un geste à un autre. `facing` : regard du combattant avant qu'il
+-- ne se retourne pendant ce coup.
 local function play(
 	move: Types.Move,
 	animation: Types.MoveAnimation,
@@ -322,7 +340,8 @@ local function play(
 		duration = Moves.duration(move, charge),
 		source = if variant == animation then source else tostring(source) .. tostring(variant),
 		prop = move.prop,
-		facing = if variant.before then -facing else nil,
+		facing = if variant.before then facing else nil,
+		throwing = Moves.THROWS[move.id],
 	}
 end
 
@@ -402,11 +421,15 @@ local function localPose(
 				move,
 				move.animation,
 				moment.flags,
-				state.body.facing,
+				-- Une roulade se retourne au départ, une projection arrière quand elle lâche sa cible
+				if Moves.THROWS[move.id] and state.moveTick <= move.startup
+					then state.body.facing
+					else -state.body.facing,
 				state.moveTick,
 				state.charge,
 				state.charging,
-				state.moveSeq
+				-- Une projection refusée redevient la fin de la saisie sans nouveau départ : le geste change quand même
+				move.id .. state.moveSeq
 			)
 	elseif move and state.charging then
 		return move.chargePose or move.pose, 1
@@ -696,7 +719,21 @@ local function readMove(model: Model, rig: Rig, now: number)
 		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 		rig.riposteLag = Counter.parseSuffix(suffix)
 		rig.moveStart = now
+		rig.movePaused, rig.pauseTill, rig.pauseRead = 0, 0, now
 		rig.flown = false
+	end
+end
+
+-- Cette méthode permet de figer le coup d'un combattant distant lorsqu'il touche (issue #78) : son geste attend la fin de chaque arrêt sur
+-- image annoncé, un coup multiple en compte un par coup porté. Déjà figé, il ne l'est que plus longtemps, comme chez lui.
+local function readFreeze(model: Model, rig: Rig, now: number)
+	rig.movePaused += math.max(math.min(now, rig.pauseTill) - rig.pauseRead, 0)
+	rig.pauseRead = now
+	local freezeStamp = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE)
+	if freezeStamp ~= rig.freezeStamp then
+		rig.freezeStamp = freezeStamp
+		local ticks = tonumber(parse(freezeStamp)) or 0
+		rig.pauseTill = math.max(rig.pauseTill, now + ticks / MovementConfig.TICK_RATE)
 	end
 end
 
@@ -798,6 +835,7 @@ local function remotePose(
 	-- Avant le coup : celui qu'il a lancé depuis y met fin
 	readLanding(model, rig, now)
 	readMove(model, rig, now)
+	readFreeze(model, rig, now)
 	readLook(rig, root, now)
 	readGrab(model, rig, now)
 	readDown(model, rig, now)
@@ -888,19 +926,21 @@ local function remotePose(
 	local kitMove = if rig.move then character.moves[rig.move] else nil
 	local animation = if kitMove and not riposte then kitMove.animation else nil
 	if kitMove and animation then
-		local elapsed = (now - rig.moveStart) * tickRate
+		local elapsed = (now - rig.moveStart - (if rig.charging then 0 else rig.movePaused)) * tickRate
 		local duration = Moves.duration(kitMove, rig.charge)
 		local tick = if rig.charging then elapsed else rig.charge + elapsed + 1
 		if (rig.charging and elapsed < chargeLimit) or (not rig.charging and tick < duration) then
 			-- Roulade avant : son modèle fait volte-face au départ. L'élan ne le dit pas : il peut être celui d'avant
 			local turned = rig.lookAt > rig.moveStart - TURN_EARLY and rig.lookAt < rig.moveStart + TURN_LATE
+			-- Projection arrière : son modèle se retourne quand il lâche sa cible
+			local ahead = Moves.THROWS[kitMove.id] and rig.lookAt < rig.moveStart + TURN_LATE
 			return nil,
 				0,
 				play(
 					kitMove,
 					animation,
 					{ air = rig.clearance > AIRBORNE_HEIGHT, turned = turned, prone = rig.downProne },
-					rig.look,
+					if ahead then rig.look else -rig.look,
 					tick,
 					if rig.charging then tick else rig.charge,
 					rig.charging,
@@ -913,7 +953,9 @@ local function remotePose(
 	if move and rig.charging and (now - rig.moveStart) * tickRate < chargeLimit then
 		return chargePose or move.pose, 1
 	elseif move and not rig.charging then
-		local tick = math.max((now - rig.moveStart) * tickRate + 1 - (rig.riposteLag or 0), 0)
+		-- La riposte part après l'arrêt sur image du coup encaissé, déjà compté
+		local paused = if rig.riposteLag then rig.riposteLag else rig.movePaused * tickRate
+		local tick = math.max((now - rig.moveStart) * tickRate + 1 - paused, 0)
 		if tick <= move.startup + move.active + move.recovery then
 			return move.pose, moveWeight(move, tick)
 		end
@@ -952,7 +994,8 @@ local function remotePose(
 end
 
 -- Cette méthode permet de donner les transformations voulues lorsqu'une image est rendue : l'animation du coup, mêlée à
--- celle de fond selon son poids, et ce dont il décolle du sol. `root` : pièce racine du modèle, pour un geste décrit selon le regard d'avant.
+-- celle de fond selon son poids, et ce dont il décolle du sol. `root` : pièce racine du modèle, pour un geste décrit selon le regard d'avant
+-- ou une cible tenue.
 local function playingTarget(
 	playing: Playing,
 	shown: { [string]: CFrame },
@@ -979,6 +1022,9 @@ local function playingTarget(
 	local joints = BodyPose.solve(pose, animation.legs)
 	if playing.facing and root then
 		joints.Root = Gesture.facing(root.CFrame, playing.facing) * joints.Root
+	end
+	if playing.apart and root then
+		joints.Root = CFrame.new(root.CFrame:VectorToObjectSpace(playing.apart)) * joints.Root
 	end
 	for name, transform in joints do
 		local under = shown[name]
@@ -1078,7 +1124,7 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 		local stunned = playing.tick <= (playing.stunned or 0)
 		playing.left = if playing.tumbles then ticksToGround(model, rig.clearance, stunned) else nil
 		playing.prone = landingSide(rig, playing)
-		local root = if playing.facing then model:FindFirstChild("HumanoidRootPart") else nil
+		local root = if playing.facing or playing.apart then model:FindFirstChild("HumanoidRootPart") else nil
 		target, rig.rise = playingTarget(playing, shown, if root and root:IsA("BasePart") then root else nil)
 	end
 	local length = if playing
@@ -1187,25 +1233,44 @@ local function hangPose(model: Model, rig: Rig, character: CharacterTypes.Charac
 	return if rig.hang then character.poses.Hooked or pose else pose
 end
 
+-- Cette méthode permet de donner la hauteur de la racine d'un modèle au-dessus de ses pieds lorsqu'on compare deux combattants.
+local function heightOf(model: Model): number
+	local height = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
+	return if typeof(height) == "number" then height else 0
+end
+
 -- Cette méthode permet de donner le geste d'une cible tenue lorsque celui de son teneur le prévoit (`victim`) : les deux corps
--- suivent alors les mêmes ticks. Le teneur est celui devant qui elle se trouve, à sa distance de maintien.
+-- suivent alors les mêmes ticks. Le teneur est celui dont elle est le plus près de la place de maintien. La prise l'y met d'un coup, et ce
+-- déplacement arrive jusqu'à une demi-seconde plus tard chez les autres : l'écart est rendu (`apart`) pour la dessiner déjà dans ses mains.
 local function heldGesture(model: Model): Playing?
 	local root = model:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local best, found = HOLD_TOLERANCE, nil :: Playing?
+	local own = rigs[model]
+	-- Il s'envole déjà : la fin de la prise arrive après, il n'est plus ramené dans les mains
+	local leaves = root.AssemblyLinearVelocity.Magnitude > NUDGE_SPEED
+	local best, found = if leaves then HOLD_TOLERANCE else DrawnConfig.HOOK_REACH, nil :: Playing?
+	local kept = nil
 	for other, rig in rigs do
 		local playing = rig.playing
 		local victim = playing and playing.animation.victim
 		local holder = if victim and other ~= model then other:FindFirstChild("HumanoidRootPart") else nil
 		if playing and victim and holder and holder:IsA("BasePart") then
 			local grab = CharacterRegistry.of(other).moves[Moves.Slots.Grab]
-			local side = if holder.CFrame.LookVector.X < 0 then -1 else 1
-			local place = holder.Position.X + side * (grab and grab.holdDistance or 0)
-			local gap = math.abs(root.Position.X - place) + math.abs(root.Position.Y - holder.Position.Y)
+			-- Elle reste du côté où il l'a prise : il se retourne en la lâchant (projection arrière), et son modèle tourne en retard
+			local side = (own and own.heldSide) or (if root.Position.X < holder.Position.X then -1 else 1)
+			local hold = grab and grab.holdDistance or 0
+			-- De pieds à pieds : la racine n'est pas à la même hauteur chez tous
+			local heights = heightOf(model) - heightOf(other)
+			local apart = Vector3.new(
+				holder.Position.X + side * hold - root.Position.X,
+				holder.Position.Y - root.Position.Y + heights,
+				0
+			)
+			local gap = math.abs(apart.X) + math.abs(apart.Y)
 			if gap < best then
-				best = gap
+				best, kept = gap, side
 				found = {
 					animation = victim,
 					tick = playing.tick,
@@ -1216,11 +1281,38 @@ local function heldGesture(model: Model): Playing?
 					prop = nil,
 					facing = nil,
 					held = true,
+					throwing = playing.throwing,
+					apart = apart,
 				}
 			end
 		end
 	end
+	if own and kept then
+		own.heldSide = kept
+	end
 	return found
+end
+
+-- Cette méthode permet de donner la place d'une cible pendant qu'un corps articulé la projette lorsqu'elle est dessinée : avance et hauteur de
+-- ses hanches dans son repère, puis direction de son buste (avance, hauteur), et l'écart (studs, monde) entre sa place vue et celle où elle
+-- est tenue. Nil sinon.
+function PoseController.thrownBody(model: Model): (number?, number, number, number, Vector3)
+	if parse(model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)) ~= DefenseConfig.KIND_HELD then
+		return nil, 0, 0, 1, Vector3.zero
+	end
+	local playing = heldGesture(model)
+	if not playing or not playing.throwing then
+		return nil, 0, 0, 1, Vector3.zero
+	end
+	local animation = playing.animation
+	local joints = BodyPose.solve(MoveAnimation.sample(animation, playing.tick), animation.legs)
+	local chest = joints.Root * joints.Waist
+	-- Le rig regarde vers -Z ; ses hanches sont à HOOK_HIP_HEIGHT studs du sol
+	return -joints.Root.Position.Z,
+		joints.Root.Position.Y + DrawnConfig.HOOK_HIP_HEIGHT,
+		-chest.UpVector.Z,
+		chest.UpVector.Y,
+		playing.apart or Vector3.zero
 end
 
 -- Cette méthode permet de savoir si un combattant est tenu lorsqu'une image est rendue : son geste se lit après celui des
@@ -1254,6 +1346,9 @@ function PoseController.start(stage: StageTypes.Stage)
 		local function pose(model: Model, late: boolean)
 			local rig = rigOf(model)
 			local own = if model == localModel then localState else nil
+			if parse(model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)) ~= DefenseConfig.KIND_HELD then
+				rig.heldSide = nil
+			end
 			if next(rig.joints) == nil or (not own and model == player.Character) then
 				return
 			end

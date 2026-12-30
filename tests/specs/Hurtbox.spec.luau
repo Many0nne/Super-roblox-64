@@ -141,7 +141,12 @@ return function(T, Loader)
 					held[key] = value
 				end
 				local out = Fighter.step(state, held, NOVICE, STAGE)
-				expectBox(Fighter.hurtbox(out, NOVICE), Postures.Standing, 1, out.name)
+				if keys.attack then
+					-- L'attaque de relevé a la boîte de son geste (issue #133)
+					T.expect(Fighter.hurtbox(out, NOVICE).height > LYING_TOP, "plus couché")
+				else
+					expectBox(Fighter.hurtbox(out, NOVICE), Postures.Standing, 1, out.name)
+				end
 				T.expect(Fighter.isIntangible(out, NOVICE), out.name .. " : le passage est couvert")
 			end
 			expectBox(

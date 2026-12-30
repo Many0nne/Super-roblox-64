@@ -1,4 +1,5 @@
--- Zones et avance du corps des coups au sol, tirées de la référence (issue #128, lot 1) : GroundMoves.json les porte dans ses unités,
+-- Zones et avance du corps des coups au sol et aériens, des smashes et des prises, tirées de la référence (issue #128) : GroundMoves.json les
+-- porte dans ses unités,
 -- écrit par tools/reference/fit_hitboxes.py. Communes aux personnages : chacun garde ses noms, ses gestes et ses dessins.
 -- Voir docs/combat.md, « Zones tirées de la référence ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,8 +9,8 @@ local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 -- Zone d'un coup : premier et dernier tick, centre depuis les pieds, rayon (unités) ; `body` : zone du corps ou du passage du membre, pas
--- celle du membre qui frappe (seuls les contrôles des dessins la lisent)
-type Zone = { from: number, to: number, x: number, y: number, radius: number, body: boolean? }
+-- celle du membre qui frappe (seuls les contrôles des dessins la lisent) ; `group` : rang du coup, pour un coup multiple
+type Zone = { from: number, to: number, x: number, y: number, radius: number, body: boolean?, group: number? }
 type Source = { zones: { Zone }, advance: { number }? }
 
 local SOURCES = (GroundMoves :: any) :: { [string]: Source }
@@ -17,8 +18,8 @@ local SOURCES = (GroundMoves :: any) :: { [string]: Source }
 local ReferenceMoves = {}
 
 -- Cette méthode permet de donner les zones d'un coup, dans l'ordre de priorité, lorsqu'on écrit un kit. `hits` : ce qu'inflige une zone
--- plus faible que le coup, par numéro de zone.
-function ReferenceMoves.hitboxes(slot: string, hits: { [number]: Types.Hit }?): { Types.Hitbox }
+-- plus faible que le coup, par numéro de zone ; `all` : ce qu'inflige chaque zone d'une projection, à part de ce que prend la cible lancée.
+function ReferenceMoves.hitboxes(slot: string, hits: { [number]: Types.Hit }?, all: Types.Hit?): { Types.Hitbox }
 	local hitboxes = {}
 	for index, zone in SOURCES[slot].zones do
 		table.insert(hitboxes, {
@@ -28,10 +29,23 @@ function ReferenceMoves.hitboxes(slot: string, hits: { [number]: Types.Hit }?): 
 			radius = ReferenceScale.length(zone.radius),
 			from = zone.from,
 			to = zone.to,
-			hit = if hits then hits[index] else nil,
+			group = zone.group,
+			hit = if hits then hits[index] else all,
 		})
 	end
 	return hitboxes
+end
+
+-- Cette méthode permet de donner les zones d'un coup qui faiblit lorsqu'on écrit un kit : celles qui s'ouvrent au tick `from` ou après
+-- n'infligent que `hit`. Toutes restent du même groupe : la partie faible ne retouche pas une cible déjà touchée.
+function ReferenceMoves.fading(slot: string, from: number, hit: Types.Hit): { Types.Hitbox }
+	local hits = {}
+	for index, zone in SOURCES[slot].zones do
+		if zone.from >= from then
+			hits[index] = hit
+		end
+	end
+	return ReferenceMoves.hitboxes(slot, hits)
 end
 
 -- Cette méthode permet de donner le déplacement imposé par un coup lorsque la piste de la référence fait avancer le corps : un segment par

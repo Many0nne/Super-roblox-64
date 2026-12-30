@@ -24,6 +24,9 @@ local CombatConfig = {
 	-- nombre de ticks avant le sol (0 : au même tick). Valeur de Super Smash Bros. (Nintendo 64), choix de
 	-- l'utilisateur du 2026-12-30 (issue #96)
 	SMOOTH_LANDING_TICKS = 10,
+	-- Attaque aérienne : bas pressé pendant ses derniers ticks lance la chute rapide dès qu'elle finit, plus tôt il ne compte pas
+	-- (dans la référence, l'appui vaut 4 images)
+	FAST_FALL_BUFFER_TICKS = 3,
 
 	-- Smash (issue #28) : une impulsion de direction (touche fraîchement pressée, stick donné d'un coup, stick
 	-- droit) et l'attaque dans la même courte fenêtre donnent le smash de cette direction au sol ; sinon c'est un
@@ -56,6 +59,14 @@ local CombatConfig = {
 		reboundSpeedPerTick = ReferenceScale.speed(2),
 		windowTolerance = 3,
 		rangeTolerance = 0.5,
+		-- Départ arrivé après un coup déjà reçu (issue #135) : retard (ticks) mis au plus sur le compte d'une connexion plus lente que
+		-- celle de l'adversaire, d'après leurs pings
+		lateCredit = 6,
+		-- Il doit avoir appuyé avant d'être touché, à ce nombre de ticks près (irrégularité du réseau) : sinon le coup reste acquis
+		lateTolerance = 1,
+		-- Vol (ticks) que le client de la cible annule encore quand le serveur reprend le coup : la reprise a pu voyager plus
+		-- lentement que l'éjection
+		undoFlightTicks = 6,
 		-- Ticks cherchés au plus par image du serveur quand elle dure
 		maxStepsPerFrame = 12,
 		-- Âge (ticks) de l'objet qu'un client retire, comparé à celui que le serveur annule : un peu moins (irrégularité du
@@ -161,11 +172,20 @@ local CombatConfig = {
 	-- (studs) ajoutée aux zones pour juger la portée, et avance tolérée (ticks) pour enchaîner un coup sur le précédent
 	WINDOW_TOLERANCE_TICKS = 12,
 	RANGE_TOLERANCE = 8,
+	-- Coup multiple : jusqu'à cette marge (studs), un coup refusé a pu toucher à l'écran de son auteur, qui s'est figé ; le serveur compte
+	-- alors sa pause
+	REFUSED_RANGE_TOLERANCE = 16,
 	-- Un coup qui avance vite laisse le corps vu par le serveur loin derrière (8 à 11 studs pendant une Ruée, mesuré en Studio sans
 	-- latence ajoutée) : il ajoute la part de l'avance qu'il n'a pas encore vue (HitValidation.unseenAdvance). Retard (ticks) au-delà
 	-- duquel elle ne s'explique plus, et déplacement (studs) sous lequel il est tenu pour immobile
 	MOTION_LAG_TICKS = 18,
 	MOTION_SEEN_MIN = 0.5,
+	-- Vitesse d'un corps vue par le serveur : mesurée sur ce nombre de ticks, il reçoit les places par paliers de 3 à 6 ticks
+	SEEN_SPEED_TICKS = 5,
+	-- Ticks en arrière auxquels un attaquant a pu voir la boîte de sa cible : il la voit en retard, puis son annonce voyage
+	SEEN_PAST_TICKS = { 4, 8, 12 },
+	-- Hauteur (studs) au-dessus du sol à partir de laquelle un client montre un autre combattant en l'air
+	AIRBORNE_HEIGHT = 0.25,
 	START_TOLERANCE_TICKS = 6,
 	-- Charge d'un smash : le serveur la mesure lui-même (de "start" à "charge") et retient la plus petite de la
 	-- charge annoncée et de la sienne augmentée de cette marge (ticks), pour absorber l'irrégularité du réseau

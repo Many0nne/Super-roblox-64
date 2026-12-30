@@ -131,7 +131,9 @@ function EffectEvents.contact(
 	if not shape then
 		return if side > 0 then hurtbox.left else hurtbox.right, hurtbox.height * EffectsConfig.STRIKE_DEFAULT_HEIGHT
 	end
-	local rect = Hitboxes.hurtRect(x, y, hurtbox)
+	-- Le membre qu'il lance, si la zone n'atteint que lui
+	local rects = Hitboxes.hurtRects(x, y, hurtbox)
+	local rect = Hitboxes.struck(shape, rects) or rects[1]
 	local halfWidth = if shape.shape == "circle" then shape.radius else shape.halfWidth
 	local halfHeight = if shape.shape == "circle" then shape.radius else shape.halfHeight
 	-- Bornes ramenées dans la boîte : la portée tolérée par le serveur peut laisser un écart entre les deux

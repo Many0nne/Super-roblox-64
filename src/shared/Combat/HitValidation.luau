@@ -13,6 +13,7 @@ local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
@@ -176,28 +177,55 @@ function HitValidation.checkCharge(
 	return true, claimed, nil
 end
 
--- Cette méthode permet de donner la part de l'avance d'un coup que le serveur n'a pas encore vue lorsqu'il place son auteur :
--- `startX`, où il le voyait au départ du coup, `x`, où il le voit au tick `tick` (charge non comprise). Rien s'il l'a déjà vue en
--- entier, s'il ne l'a pas vu bouger, ou s'il devrait en avoir vu davantage malgré MOTION_LAG_TICKS de retard : il n'avance pas vraiment.
-function HitValidation.unseenAdvance(move: Types.Move, tick: number, facing: number, startX: number?, x: number): number
-	if not move.motion or not startX then
+-- Cette méthode permet de donner l'élan qu'un combattant avait déjà pris à l'appui sans que le serveur l'ait vu (studs, vers son
+-- regard) lorsqu'il annonce sa place avec son coup (`claimed`, issue #135) ; `startX` : où le serveur le voyait. Pas plus que ce qu'il
+-- a pu parcourir en MOTION_LAG_TICKS à la vitesse que le serveur lui a lui-même vue (`speed`, studs/s) : immobile, rien.
+function HitValidation.runLead(claimed: unknown, startX: number?, facing: number, speed: number): number
+	if typeof(claimed) ~= "number" or claimed ~= claimed or not startX then
+		return 0
+	end
+	local most = math.max(speed, 0) * CombatConfig.MOTION_LAG_TICKS * MovementConfig.TICK_DURATION
+	return math.clamp((claimed - startX) * facing, 0, most)
+end
+
+-- Cette méthode permet de donner la part du chemin d'un attaquant que le serveur n'a pas encore vue lorsqu'il le place : l'élan d'avant
+-- l'appui (`lead`, runLead) et l'avance du coup. `startX`, où il le voyait au départ du coup, `x`, où il le voit au tick `tick`
+-- (charge non comprise). Rien s'il a déjà tout vu, s'il ne l'a pas vu bouger, ou s'il devrait en avoir vu davantage malgré
+-- MOTION_LAG_TICKS de retard : il n'avance pas vraiment.
+function HitValidation.unseenAdvance(
+	move: Types.Move,
+	tick: number,
+	facing: number,
+	startX: number?,
+	x: number,
+	lead: number?
+): number
+	local run = lead or 0
+	if not startX or (not move.motion and run <= 0) then
 		return 0
 	end
 	local seen = (x - startX) * facing
 	local due = Moves.advance(move, tick - CombatConfig.MOTION_LAG_TICKS)
-	if seen < math.max(CombatConfig.MOTION_SEEN_MIN, due) then
+	if seen < due - 1e-6 or (run <= 0 and seen < CombatConfig.MOTION_SEEN_MIN) then
 		return 0
 	end
-	return math.max(Moves.advance(move, tick) - seen, 0)
+	return math.max(run + Moves.advance(move, tick) - seen, 0)
 end
+
+-- Place où une cible a pu être touchée, et sa boîte à ce moment-là
+export type Place = { x: number, hurtbox: Types.Hurtbox }
+
+-- Ce que le serveur n'a pas vu à temps d'un coup porté : `lead`, élan de l'attaquant avant l'appui (runLead) ; `others`, autres places et
+-- boîtes que l'attaquant a pu voir de la cible (le serveur la voit en retard, et son coup a pu finir entre-temps)
+export type Late = { lead: number?, others: { Place }? }
 
 -- Cette méthode permet de décider si un coup porté est plausible lorsque le serveur reçoit "hit". `elapsedTicks` :
 -- ticks écoulés depuis le départ du coup, arrêts sur image accordés déduits ; `attackerX`, `attackerY`, `targetX`,
 -- `targetY` : pieds vus par le serveur ; `facing` : regard annoncé par l'attaquant au départ du coup. La zone est
--- placée de ce côté, agrandie de la marge de portée, et aussi là où l'avance du coup pas
--- encore vue a mené l'attaquant (`startX` : où le serveur le voyait au départ du coup). `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
--- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. Retourne vrai, ou faux et
--- le motif.
+-- placée de ce côté, agrandie de la marge de portée, et aussi jusqu'où l'élan et l'avance pas encore vus ont mené l'attaquant
+-- (`startX`, `late.lead` : unseenAdvance) ; `late` : voir Late. `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
+-- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. `margin` : marge de portée
+-- (RANGE_TOLERANCE par défaut). Retourne vrai, ou faux et le motif.
 function HitValidation.checkHit(
 	move: Types.Move?,
 	hitboxIndex: unknown,
@@ -209,7 +237,9 @@ function HitValidation.checkHit(
 	targetY: number,
 	hurtbox: Types.Hurtbox,
 	charge: number?,
-	startX: number?
+	startX: number?,
+	late: Late?,
+	margin: number?
 ): (boolean, string?)
 	if not move then
 		return false, Reasons.NoMove
@@ -226,12 +256,20 @@ function HitValidation.checkHit(
 	if elapsedTicks < from - tolerance or elapsedTicks > to + tolerance then
 		return false, Reasons.OutOfWindow
 	end
-	local rect = Hitboxes.hurtRect(targetX, targetY, hurtbox)
-	-- Là où il voit l'attaquant, ou là où la suite de son avance l'a mené
-	local unseen = HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX)
-	for _, x in { attackerX, attackerX + facing * unseen } do
-		local shape = Hitboxes.place(hitbox, x, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
-		if Hitboxes.overlaps(shape, rect) then
+	local rects = Hitboxes.hurtRects(targetX, targetY, hurtbox)
+	local others: { Place }? = late and late.others
+	for _, place in others or {} :: { Place } do
+		for _, rect in Hitboxes.hurtRects(place.x, targetY, place.hurtbox) do
+			table.insert(rects, rect)
+		end
+	end
+	-- De là où il voit l'attaquant à là où la suite de son chemin l'a mené
+	local unseen =
+		HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX, late and late.lead)
+	for _, share in { 0, 0.5, 1 } do
+		local x = attackerX + facing * unseen * share
+		local shape = Hitboxes.place(hitbox, x, attackerY, facing, margin or CombatConfig.RANGE_TOLERANCE)
+		if Hitboxes.struck(shape, rects) then
 			return true, nil
 		end
 	end
@@ -310,7 +348,8 @@ end
 -- Cette méthode permet de décider si une saisie annoncée est plausible lorsque le serveur reçoit "grab" : le coup
 -- en cours est la saisie, l'heure du serveur tombe dans la fenêtre de sa zone et la cible est à portée, avec des
 -- marges plus serrées que pour un coup (GRAB_WINDOW_TOLERANCE_TICKS, GRAB_RANGE_TOLERANCE) : une saisie abusive
--- coûte plus cher. La zone suit la portée en vigueur (`rangeScale`). Mêmes arguments que `checkHit` sinon.
+-- coûte plus cher. La zone suit la portée en vigueur (`rangeScale`). `others` : comme pour `checkHit`, mais seul le corps se saisit.
+-- Mêmes arguments sinon.
 -- Retourne vrai, ou faux et le motif.
 function HitValidation.checkGrab(
 	move: Types.Move?,
@@ -322,7 +361,8 @@ function HitValidation.checkGrab(
 	targetX: number,
 	targetY: number,
 	hurtbox: Types.Hurtbox,
-	rangeScale: number
+	rangeScale: number,
+	others: { Place }?
 ): (boolean, string?)
 	if not move then
 		return false, Reasons.NoMove
@@ -338,10 +378,13 @@ function HitValidation.checkGrab(
 	if elapsedTicks < from - tolerance or elapsedTicks > to + tolerance then
 		return false, Reasons.OutOfWindow
 	end
-	local rect = Hitboxes.hurtRect(targetX, targetY, hurtbox)
+	local rects = { Hitboxes.hurtRect(targetX, targetY, hurtbox) }
+	for _, place in others or {} :: { Place } do
+		table.insert(rects, Hitboxes.hurtRect(place.x, targetY, place.hurtbox))
+	end
 	local placed = Defense.grabHitbox(hitbox, rangeScale)
 	local shape = Hitboxes.place(placed, attackerX, attackerY, facing, DefenseConfig.GRAB_RANGE_TOLERANCE)
-	if Hitboxes.overlaps(shape, rect) then
+	if Hitboxes.struck(shape, rects) then
 		return true, nil
 	end
 	return false, Reasons.OutOfRange

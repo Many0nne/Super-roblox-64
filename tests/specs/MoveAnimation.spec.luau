@@ -143,8 +143,8 @@ return function(T, Loader)
 	T.describe("Animations du kit", function()
 		-- Coups dont le membre met un tick à traverser une seconde zone au contact : la zone principale se juge ensuite
 		local PASSING = { TiltUp = 1, SmashUp = 1 }
-		-- Coup qui fait volte-face entre ses deux zones, devant puis derrière : son demi-tour en deux images est voulu
-		local ABOUT_TURN = { SmashDown = true }
+		-- Racine d'une cible tenue : devant le teneur, tournée vers lui
+		local HELD_ROOT = CFrame.new(Characters.Novice.moves.Grab.holdDistance, 3, 0) * CFrame.Angles(0, math.pi / 2, 0)
 
 		for id, character in Characters do
 			for slot, move in character.moves do
@@ -171,32 +171,39 @@ return function(T, Loader)
 					end
 				)
 
-				T.it(name .. " : le membre qui frappe est dans la zone à chaque tick actif", function()
-					for tick = move.startup + 1, move.startup + move.active do
+				T.it(name .. " : ce qui frappe est dans la zone à chaque tick actif", function()
+					-- Projection arrière : c'est la cible qui frappe, avant son départ
+					local swung = Moves.THROWS[slot] and animation.victim
+					for tick = 1, move.startup + move.active do
 						local index = Moves.activeHitboxes(move, tick)[1]
 						if index then
-							local gap = Body.cover(Body.place(posed(move, tick), Body.ROOT), move.hitboxes[index], slot)
-							local limit = if tick <= move.startup + (PASSING[slot] or 0) then 1 else 0.55
+							local frames = if swung
+								then Body.place(
+									BodyPose.solve(MoveAnimation.sample(swung, tick), swung.legs),
+									HELD_ROOT
+								)
+								else Body.place(posed(move, tick), Body.ROOT)
+							local gap = Body.cover(frames, move.hitboxes[index], slot)
+							-- Son corps tourne : aux bords de chaque fenêtre, il passe devant ou derrière lui
+							local limit = if swung
+								then 1.75
+								elseif tick <= move.startup + (PASSING[slot] or 0) then 1
+								else 0.55
 							T.expect(gap <= limit, string.format("tick %d : à %.2f stud du centre", tick, gap))
 						end
 					end
 				end)
 
-				if not ABOUT_TURN[slot] then
-					T.it(
-						name .. " : le corps ne tourne jamais de plus de 90 degrés d'une image à la suivante",
-						function()
-							local previous
-							for tick = 1, duration - 1 do
-								local frames = Body.place(posed(move, tick), Body.ROOT)
-								local body = { bassin = frames[1], buste = frames[2] }
-								local turned = if previous then turn(previous, body) else 0
-								T.expect(turned <= 90, string.format("tick %d : %.0f degrés", tick, turned))
-								previous = body
-							end
-						end
-					)
-				end
+				T.it(name .. " : le corps ne tourne jamais de plus de 90 degrés d'une image à la suivante", function()
+					local previous
+					for tick = 1, duration - 1 do
+						local frames = Body.place(posed(move, tick), Body.ROOT)
+						local body = { bassin = frames[1], buste = frames[2] }
+						local turned = if previous then turn(previous, body) else 0
+						T.expect(turned <= 90, string.format("tick %d : %.0f degrés", tick, turned))
+						previous = body
+					end
+				end)
 
 				local aloft = MoveAnimation.pick(animation, { air = true })
 				if aloft ~= animation then

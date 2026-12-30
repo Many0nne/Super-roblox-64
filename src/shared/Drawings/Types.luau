@@ -3,11 +3,16 @@
 -- jeu ».
 
 -- Pièce : un maillage publié. `owner` : la pièce du modèle dont elle vient (elle bouge avec) ; `center` : son centre dans le
--- repère du personnage au repos ; `tint` : elle prend la couleur du joueur ; `free` : sans corps (bombe, explosion, titre)
+-- repère du personnage au repos, `half` : sa demi-étendue ; `tint` : elle prend la couleur du joueur ; `free` : sans corps (bombe,
+-- explosion, titre). `body` : partie du corps qu'elle montre (CORE : tronc ou tête ; sinon un membre, « LeftArm »...), `tip` : le bout de
+-- ce membre ; un accessoire n'en a pas
 export type Piece = {
 	name: string,
 	owner: string,
 	center: { number },
+	half: { number },
+	body: string?,
+	tip: boolean?,
 	tint: string?,
 	free: boolean?,
 }
@@ -15,9 +20,9 @@ export type Piece = {
 -- Dessin : place de chaque pièce montrée (hauteur, recul, angle en radians autour de l'axe latéral) ; absente, elle est cachée
 export type Pose = { [string]: { number } }
 
--- Piste : numéro du dessin de chaque image (60 par seconde) ; `mirrored` : images du début montrées en miroir (coup qui frappe d'abord
--- derrière lui)
-export type Track = { loop: boolean, frames: { number }, mirrored: number? }
+-- Piste : numéro du dessin de chaque image (60 par seconde) ; `mirrored` : images (de, à) montrées en miroir (coup qui frappe derrière
+-- lui) ; `hooks` : images (de, à) où sa proie pend ailleurs qu'à `hook`, et où (avance, hauteur, avant miroir)
+export type Track = { loop: boolean, frames: { number }, mirrored: { { number } }?, hooks: { { number } }? }
 
 -- Pièce qui ne se montre qu'entre deux charges d'un smash (ticks, fin exclue ; sans fin : jusqu'au bout)
 export type ChargeLevel = { part: string, fromTick: number, untilTick: number? }
@@ -50,4 +55,4 @@ export type Set = {
 	meshes: { [string]: Mesh },
 }
 
-return {}
+return { CORE = "Core" }

@@ -131,8 +131,8 @@ Choix techniques qui en découlent :
 - **Combat** (issue #17 ; format, formules, mesures et pièges dans `docs/combat.md`) :
   - Un coup est une table de données (durées en images, zones, dégâts, angle, éjection) ; le kit de
     `Novice` donne à chaque coup un rôle : Direct (part à la 2e image, faible), Coup d'élan (coup de distance, fort), Montant
-    (anti-aérien), Balayage (le plus long, au ras du sol), Ruée (glissade qui traverse 11,7 studs), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
-    (verticale), Talon plongeant (vers le bas).
+    (anti-aérien), Balayage (le plus long, au ras du sol), Ruée (glissade qui traverse 11,7 studs), Toupie (tout autour, presque tout un saut), Fauchée (approche), Ruade (arrière, forte), Percée
+    (en arc au-dessus de lui, immédiate), Talon plongeant (huit petits coups qui accompagnent la cible vers le bas).
   - Un coup au sol immobilise (le combattant glisse sur son élan), sauf la Ruée, le Montant et le Balayage, qui avancent d'eux-mêmes ; un coup aérien garde l'élan et s'interrompt à
     l'atterrissage, avec une courte récupération.
   - Éjection : celle de Super Smash Bros. (Nintendo 64), choix de l'utilisateur du 2026-12-30 après comparaison en jeu (issue #112). La
@@ -143,10 +143,20 @@ Choix techniques qui en découlent :
     #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape.
     Allongée, elle ne se touche plus que par des coups bas, mais de plus loin : sa boîte est basse et longue (issue #109). Détail
     dans `docs/combat.md`, « Mis à terre ».
-  - Coups au sol, attaque en course, attaques de remontée et de relevé (issues #125 et #128, consigne de l'utilisateur du 2026-12-30 : « tu fais
+  - Coups au sol, attaque en course, attaques de remontée et de relevé, smashes, saisie et projections (issues #125 et #128, consigne de l'utilisateur du 2026-12-30 : « tu fais
     pareil que Smash ») : durées, portées, dégâts et avance du corps de Super Smash Bros. (Nintendo 64), les mêmes pour les deux personnages. Ils
-    touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. Pas de réglage à comparer. Smashes,
-    prises et coups aériens suivront. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
+    touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. La saisie, elle, ne coûte presque plus rien ratée, et la
+    projection arrière fait tournoyer la cible, dont le corps frappe les autres. Pas de réglage à comparer. La charge des smashes, absente de l'original, est gardée pour
+    l'instant. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
+  - Coups aériens (issue #128, lot 3, même consigne) : ceux de la référence aussi. Ils durent environ 40 images au lieu de 25, touchent
+    presque deux fois plus loin, forts au début puis plus faibles. Le Talon plongeant devient huit coups de 3 points : il ne tue plus sous le
+    stage, il entraîne sa cible. La chute rapide ne se lance plus pendant une attaque aérienne ; lancée avant, elle continue. Détail dans
+    `docs/combat.md`, « Coups aériens de la référence ».
+  - Un attaquant qui plonge s'expose (issue #133, même consigne) : pendant un coup, il se touche là où est son corps, et sur le bras ou la jambe
+    qu'il lance. Frapper de loin un adversaire qui vient de rater paie donc davantage ; on ne le saisit que par le corps. Vaut pour tous les coups.
+    Détail dans `docs/combat.md`, « Boîte touchée ».
+  - Deux attaques lancées au même instant s'annulent, connexion lente ou pas, et une Ruée lancée en pleine course aussi (issue #135). Avec du retard, on peut
+    voir un bref impact avant le recul. Détail dans `docs/combat.md`, « Attaques qui se croisent ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.

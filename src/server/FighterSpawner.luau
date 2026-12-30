@@ -290,6 +290,9 @@ local function addPlayer(player: Player, stage: Types.Stage)
 				end
 				return math.huge, math.huge
 			end,
+			ping = function()
+				return player:GetNetworkPing()
+			end,
 			launch = function(launch)
 				CombatService.sendLaunch(player, launch)
 			end,

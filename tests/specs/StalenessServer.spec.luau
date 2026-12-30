@@ -58,7 +58,8 @@ return function(T, Loader)
 				local kit = newServer().Characters[id].moves
 				for slot, move in kit do
 					-- L'attaque de remontée et celle de relevé demandent un rebord, un écrasement
-					local reachable = slot ~= "LedgeAttack" and slot ~= "GetUpAttack"
+					-- et une projection, une prise
+					local reachable = slot ~= "LedgeAttack" and slot ~= "GetUpAttack" and slot ~= "ThrowBack"
 					if move.hit and #move.hitboxes > 0 and reachable then
 						local server = newServer()
 						local a, b = server.join("A", id, 0), server.join("B", "Novice", 2)
@@ -329,10 +330,10 @@ return function(T, Loader)
 			local server, a, b = duel("Novice", 2)
 			server.percents.B = 50
 			local first, fresh = throw(server, a, b, "ThrowForward")
-			T.expectEqual(first, 59)
+			T.expectEqual(first, 62)
 			server.percents.B = 50
 			local second, worn = throw(server, a, b, "ThrowForward")
-			T.expectEqual(second, 57)
+			T.expectEqual(second, 59)
 			T.expectEqual(worn.vx, fresh.vx)
 			T.expectEqual(worn.vy, fresh.vy)
 			T.expectEqual(worn.hitstun, fresh.hitstun)

@@ -72,9 +72,9 @@ return function(T, Loader)
 		end)
 
 		T.it("n'attend pas d'un coup usé, sur une cible à terre, la pause d'un coup frais", function()
-			local move = NOVICE.moves.AirDown
-			-- 15 points : 12 usés, 6 à terre, donc 7 ticks au lieu de 10
-			T.expectEqual(HitValidation.landingEnd(move, 0, 0, true, TUNING), move.startup + 2 + 7)
+			local move = NOVICE.moves.AirForward
+			-- 10 points pour sa partie faible : 8 usés, 4 à terre, donc 6 ticks au lieu de 8
+			T.expectEqual(HitValidation.landingEnd(move, 0, 0, true, TUNING), move.startup + 2 + 6)
 		end)
 	end)
 
