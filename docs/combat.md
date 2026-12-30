@@ -581,6 +581,8 @@ touche encore, et la prend en récupération.
 **Ce qui se punit** : raté en l'air, après la dernière image de frappe, avant → maintenant : Toupie 12 → 13, Fauchée 16 → 13, Ruade 17 → 20, Percée
 14 → 28, Talon 20 → 6. Posé pendant la frappe : 14, 30, 15, 40 et 35 ticks, inchangés, mais la fenêtre où ils sont dus est bien plus longue.
 
+**Pas encore vérifié en jeu** (2026-12-30) : tout ce qui précède vient de la simulation, des tests et des planches.
+
 ### Atterrir pendant une attaque aérienne (issue #96)
 
 Règles de Super Smash Bros. (Nintendo 64), relevées le 2026-12-30 dans sa décompilation publique, aucun code repris. Se poser
