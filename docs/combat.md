@@ -491,6 +491,17 @@ l'autre d'un coup : tick, et quel pied ; l'autre doit rester fixe). Le même fic
 à 1,6 stud au plus de sa trajectoire, et leur portée devant baisse d'autant : 8,1 → 6,0 et 8,1 → 6,4 studs. Durées, dégâts et zones derrière
 inchangés. Les autres coups aériens n'ont pas été touchés : la Fauchée avance encore de 2,3 studs, en deux images.
 
+**Vérifié en jeu** (Studio, 2026-12-30, seul, touches simulées) :
+
+- Pieds lus sur le vrai personnage : 0,14 stud au plus en un tick (Novice) ; chez le Chud, un seul pied bouge par pas.
+- Coups touchés à la portée annoncée, ratés un stud plus loin : Balayage, Frappe lourde, Grand balayage ; Coup de souris, Fil de souris, All in, It's over.
+- Distance entre le centre de chaque zone et la pièce affichée la plus proche, huit coups par personnage (neutre, inclinés avant et bas, trois
+  smashes, Percée, Talon plongeant) : 0,54 stud au plus (Novice), 0,45 (Chud).
+- **Piège de mesure** : le corps articulé du Novice ne prend sa pose qu'au pas de simulation qui suit l'image. Jugée au rendu, la première image d'un coup
+  montre encore l'armé (3,8 studs d'écart à la Frappe lourde) ; lire les pièces après le `PostSimulation` suivant. Le Chud, dessiné, n'a pas ce retard.
+
+Non vérifié en jeu : deux joueurs, la manette, l'incliné haut et la Ruée depuis le recalage des zones.
+
 ### Chacun son modèle (issue #144)
 
 Un coup au sol ou un smash prend ses valeurs chez le personnage de Super Smash Bros. (Nintendo 64) qui frappe comme lui, pas chez le même pour tous.
