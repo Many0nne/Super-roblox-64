@@ -50,6 +50,15 @@ function Ejection.knocksDown(impulse: Types.Impulse): boolean
 	return impulse.force >= EjectionConfig.KNOCKDOWN_FORCE
 end
 
+-- Cette méthode permet de savoir si un coup fait rebondir sa cible lorsqu'elle est au sol : il l'y envoie assez fort pour la mettre à
+-- terre.
+function Ejection.bounces(impulse: Types.Impulse, grounded: boolean): boolean
+	local angle = math.rad(Ejection.angle(impulse.angle, impulse.force, grounded))
+	return grounded
+		and Ejection.knocksDown(impulse)
+		and math.sin(angle) < -math.sin(math.rad(EjectionConfig.REFLECT_BELOW))
+end
+
 -- Cette méthode permet de donner la vitesse de départ (studs/s) d'une éjection lorsque l'on sait si la cible est au sol : un coup
 -- vers le bas y rebondit s'il la met à terre, et la fait glisser sinon.
 function Ejection.aim(impulse: Types.Impulse, grounded: boolean): (number, number)
@@ -60,7 +69,7 @@ function Ejection.aim(impulse: Types.Impulse, grounded: boolean): (number, numbe
 		return vx, vy
 	elseif not Ejection.knocksDown(impulse) then
 		return vx, math.max(vy, 0)
-	elseif vy < -math.sin(math.rad(EjectionConfig.REFLECT_BELOW)) * speed then
+	elseif Ejection.bounces(impulse, grounded) then
 		vy = -vy * EjectionConfig.REFLECT
 	end
 	return vx, vy

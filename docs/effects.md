@@ -1,6 +1,6 @@
 # Effets visuels
 
-Poussière des déplacements (issue #58), éclats des coups, traînée des éjections et perte de vie (issue #68) : style,
+Poussière des déplacements (issue #58), éclats des coups, traînée des éjections et perte de vie (issue #68), tremblement de l'image (issue #120) : style,
 architecture, déclenchement, réseau, réglages, vérification et pièges. Effets fabriqués pour ce jeu : des pièces de
 Roblox, aucune texture, aucun effet repris d'ailleurs.
 
@@ -48,6 +48,28 @@ sont écrits dans les unités de la référence, comme l'éjection et la chute (
 **Nombre borné :** `MAX_PARTS` (240) pièces au plus, créées à la demande puis réutilisées ; au-delà, le plus ancien bloc
 est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie.
 
+## Tremblement
+
+Règles de Super Smash Bros. (Nintendo 64), relevées dans `efmanager.c`, `gmcamera.c` et les scripts de mouvement ; valeurs dans `Shared.QuakeConfig`,
+calcul pur dans `Shared.Quake`, ajout à la caméra dans `CameraController.quake`. **Un coup ordinaire ne fait jamais trembler, même fort.**
+
+| Force | Déclencheur | Durée | Premier sommet (vertical) | Décroissance |
+|---|---|---|---|---|
+| 0 | coup vers le bas qui fait rebondir une cible au sol (`Ejection.bounces`) | 18 images | 27 unités (0,31 stud) | aucune : de +27 à −21 jusqu'au bout |
+| 1 | corps qui s'écrase au sol, projection à son départ | 30 images | 96 (1,12 stud) | la moitié au 3e sommet, moins d'un tiers à partir du 4e ; horizontal jusqu'à 49 |
+| 2 | sortie par un côté ou par le bas, bouclier brisé | 30 images | 160 (1,87 stud) | comme la force 1 ; horizontal jusqu'à 98 |
+
+- **Courbe** : un point toutes les 2 images, en ligne droite entre deux. Au tick près, elle ne dépend pas de la cadence d'affichage.
+- **Taille** : fixe dans le monde jusqu'à une distance de 6 500 unités (un cadre de 52 studs de haut), puis fixe à l'écran. Au plus serré, la force 2
+  déplace l'image de 9 % de sa hauteur, 3,6 % à 52 studs et au-delà, sur téléphone comme sur grand écran.
+- **Plusieurs à la fois** : ils ne s'ajoutent pas. Le plus fort l'emporte, le dernier à force égale.
+- **Sortie par le haut : aucun.** Là-bas, cinq fois sur six, le combattant s'éloigne dans le ciel sans secouer l'image ; notre sortie par le haut n'a pas
+  encore cet effet (issue #150).
+- **Réduction des mouvements** : si le joueur l'a demandée à Roblox (`GuiService.ReducedMotionEnabled`), rien ne tremble.
+- **Pas repris** : coups propres à certains personnages (tarte de Donkey Kong, vol de Fox, coup de poing de Captain Falcon), choc contre un mur (issue
+  #106), seconde secousse quand un corps au bouclier brisé retombe : ici, il reste au sol.
+- Dans la référence, seules les projections avant et arrière existent ; les nôtres vers le haut et le bas tremblent pareil.
+
 ## Qui voit quoi
 
 `MoveState` n'est pas répliqué (`docs/movement.md`) : les autres clients ne peuvent pas déduire la poussière d'un joueur.
@@ -59,6 +81,9 @@ est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie.
 | Coup d'un joueur | L'attaquant : au tick où il touche, sans attendre le serveur (force estimée avec le pourcentage publié, bouclier d'après son annonce) | Annoncé par le serveur (`Effects`, `RemoteEvent`) quand il valide le coup |
 | Coup du mannequin, projection, petit coup, perte de vie | | Annoncé par le serveur à tous |
 | Attaques qui se croisent, fusée annulée | | Annoncé par le serveur à tous (`clash` : point du plan, dégâts) : lui seul en juge. Un éclat par croisement, d'après la plus forte des attaques annulées |
+| Tremblement : écrasement, bouclier brisé | Celui à qui cela arrive : tout de suite, d'après sa simulation | Annoncé par le serveur (`Effects`, `quake` : force) quand il l'accepte |
+| Tremblement : projection, rebond | | Annoncé par le serveur à tous |
+| Tremblement : perte de vie | | Déduit de l'annonce de la perte de vie (`Quake.ofExit`) |
 | Traînée | D'après sa simulation | Chaque client la déduit de `CombatStun` et du trajet affiché |
 
 - Le serveur refuse une annonce mal formée, à plus de 25 studs du combattant, ou au-delà de 12 par seconde (réserve
@@ -98,5 +123,7 @@ Poussière et fumée, trois styles comparés en jeu par l'utilisateur le 2026-12
 - **Perte de vie accrochée à l'écran :** le combattant est hors champ, et la caméra se resserre sur les
   survivants 0,75 s après (aussitôt avant l'issue #114) ; un effet fixe dans le décor sort alors de l'écran en 0,1 s. Les blocs suivent le cadre
   (`EffectMotion.reframe`) et passent **devant** la face avant du stage, qui cacherait une chute par le bas.
+- **Bouclier brisé, annoncé deux fois** pour le mannequin (par le coup, puis par sa simulation) : `announceShield` ne fait trembler que si le modèle
+  n'était pas déjà marqué brisé.
 - **Ordre des ticks :** `RunStart` se lit sur le premier tick de l'état au sol (`body.groundTick`), pas sur l'entrée dans `Run` : se recevoir en
   pleine course n'est pas un départ (faux nuage corrigé à la revue).

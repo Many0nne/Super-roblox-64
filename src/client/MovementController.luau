@@ -16,6 +16,7 @@ local FixedTimestep = require(Shared.FixedTimestep)
 local GameConfig = require(Shared.GameConfig)
 local Movement = require(Shared.Movement)
 local MovementConfig = require(Shared.MovementConfig)
+local RebirthConfig = require(Shared.RebirthConfig)
 local StageTypes = require(Shared.Stages.Types)
 
 local InputReader = require(script.Parent.InputReader)
@@ -84,7 +85,11 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 	if typeof(spawn) ~= "Vector3" or typeof(rootHeight) ~= "number" or not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local state = Fighter.newState(spawn.X, spawn.Y, spawn.Z, activeCharacter(model), stage, CombatTuning.current())
+	-- Revenu après une vie perdue, il commence sur son socle, en haut des limites
+	local character, tuning = activeCharacter(model), CombatTuning.current()
+	local state = if model:GetAttribute(RebirthConfig.ATTRIBUTE) ~= nil
+		then Fighter.newRebirth(spawn.X, spawn.Z, character, stage, tuning)
+		else Fighter.newState(spawn.X, spawn.Y, spawn.Z, character, stage, tuning)
 	return {
 		model = model,
 		root = root,
@@ -224,6 +229,10 @@ function MovementController.start(stage: StageTypes.Stage)
 				input.blockedLedges = ledgeBlocker(model)
 			end
 			local current = Fighter.step(previous, input, character, stage, tuning)
+			if previous.rebirthTick and not current.rebirthTick and drivenRemote then
+				-- Avant ce qu'annonce le combat : le spécial qui l'en fait partir vient après
+				drivenRemote:FireServer(model, RebirthConfig.LEFT)
+			end
 			for _, hook in tickHooks do
 				current = hook(previous, current, model) or current
 			end

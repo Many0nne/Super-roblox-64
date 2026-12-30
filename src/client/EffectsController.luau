@@ -15,15 +15,19 @@ local CombatTuning = require(Shared.CombatTuning)
 local EffectEvents = require(Shared.EffectEvents)
 local EffectMotion = require(Shared.EffectMotion)
 local EffectsConfig = require(Shared.EffectsConfig)
+local DownConfig = require(Shared.DownConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local Hitboxes = require(Shared.Combat.Hitboxes)
 local Knockback = require(Shared.Combat.Knockback)
 local Ledge = require(Shared.Combat.Ledge)
 local MovementConfig = require(Shared.MovementConfig)
+local Quake = require(Shared.Quake)
+local QuakeConfig = require(Shared.QuakeConfig)
 local ShieldConfig = require(Shared.ShieldConfig)
 local StageTypes = require(Shared.Stages.Types)
 
+local CameraController = require(script.Parent.CameraController)
 local CombatController = require(script.Parent.CombatController)
 local MovementController = require(script.Parent.MovementController)
 local ShieldDisplay = require(script.Parent.ShieldDisplay)
@@ -328,6 +332,12 @@ function EffectsController.start(stage: StageTypes.Stage)
 			playMotion(motion)
 			motionRemote:FireServer(motion.kind, motion.x, motion.y, motion.direction, motion.strength)
 		end
+		-- Ses propres tremblements, sans attendre le serveur, qui les annonce aux autres
+		if Fighter.downEvent(previous, current) == DownConfig.Kinds.Crash then
+			CameraController.quake(QuakeConfig.Forces.Crash)
+		elseif current.shieldBreak > 0 and previous.shieldBreak == 0 then
+			CameraController.quake(QuakeConfig.Forces.ShieldBreak)
+		end
 		return nil
 	end)
 	motionRemote.OnClientEvent:Connect(function(kind, x, y, direction, strength)
@@ -338,6 +348,9 @@ function EffectsController.start(stage: StageTypes.Stage)
 			playStrike(first, second, third, fourth, fifth, sixth)
 		elseif action == EffectsConfig.ACTION_KNOCK_OUT then
 			playKnockOut(first, second, third)
+			CameraController.quake(Quake.ofExit(stage, first, second))
+		elseif action == EffectsConfig.ACTION_QUAKE then
+			CameraController.quake(first)
 		elseif action == EffectsConfig.ACTION_CLASH then
 			play("Clash", { x = first, y = second, z = GameConfig.PLANE_Z, scale = EffectEvents.clashScale(third) })
 		end

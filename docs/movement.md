@@ -64,7 +64,8 @@ commence `TURN_LEAD_TICKS` (2) ticks plus tôt (`Movement.shownFacing`) : sinon 
 `Movement.States`, exposés par deux attributs du modèle du personnage, écrits par le client qui le simule :
 `MoveState` (chaîne) et `Facing` (1 vers +X, -1 vers -X). `state.ticksInState` compte les ticks passés dans l'état.
 `MoveState` porte aussi les états de combat (`Attack`, `AirAttack`, `AttackLand`, `Tumble`, `Stunned`,
-cf. `docs/combat.md`) et ceux du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`).
+cf. `docs/combat.md`), ceux du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`, `LedgeJump`) et ceux du socle de
+réapparition (`RebirthDown`, `RebirthStand`, `RebirthWait`).
 
 | État | Quand |
 |---|---|

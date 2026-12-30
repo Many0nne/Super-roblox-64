@@ -57,6 +57,14 @@ function EffectsService.knockOut(x: number, y: number, color: Color3)
 	end
 end
 
+-- Cette méthode permet de faire trembler l'image de tous les joueurs lorsqu'un évènement le demande (`force` : QuakeConfig.Forces).
+-- `except` : celui dont la simulation l'a déjà montré.
+function EffectsService.quake(force: number, except: Player?)
+	if remote then
+		broadcast(remote, except, EffectsConfig.ACTION_QUAKE, force)
+	end
+end
+
 -- Cette méthode permet d'annoncer un effet de déplacement lorsqu'un combattant simulé par le serveur (mannequin) le
 -- produit, ou de relayer celui d'un joueur aux autres (`except` : ce joueur).
 function EffectsService.motion(motion: EffectEvents.Motion, except: Player?)

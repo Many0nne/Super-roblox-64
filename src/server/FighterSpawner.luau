@@ -1,7 +1,7 @@
 -- Apparition des joueurs sur les points du stage, et réapparition après une sortie des limites ou une mort.
 -- Tous les joueurs reçoivent le même rig R15 en blocs (pas leur avatar), habillé selon l'apparence de leur personnage ;
 -- seul le haut du corps prend la couleur de leur point d'apparition.
--- Sortir des limites coûte une vie (Server.MatchService) : le joueur réapparaît invulnérable un court instant, ou
+-- Sortir des limites coûte une vie (Server.MatchService) : le joueur revient d'en haut, sur un socle (Server.RebirthService), ou
 -- reste spectateur jusqu'à la partie suivante s'il n'a plus de vie. Le personnage de chacun vient de Server.CharacterService.
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -16,6 +16,8 @@ local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
+local Rebirth = require(ReplicatedStorage.Shared.Combat.Rebirth)
+local RebirthConfig = require(ReplicatedStorage.Shared.RebirthConfig)
 local SelectionConfig = require(ReplicatedStorage.Shared.SelectionConfig)
 local SpawnGate = require(ReplicatedStorage.Shared.SpawnGate)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
@@ -24,6 +26,7 @@ local CharacterService = require(script.Parent.CharacterService)
 local CombatService = require(script.Parent.CombatService)
 local EffectsService = require(script.Parent.EffectsService)
 local MatchService = require(script.Parent.MatchService)
+local RebirthService = require(script.Parent.RebirthService)
 local RigBuilder = require(script.Parent.RigBuilder)
 
 local FighterSpawner = {}
@@ -40,8 +43,9 @@ local spawnedAt: { [Player]: number } = {}
 local driven: { [Player]: Model } = {}
 -- Joueurs dont le client s'est annoncé prêt à piloter
 local ready: { [Player]: boolean } = {}
--- Heure (os.clock) à laquelle finit l'invulnérabilité de réapparition, et depuis laquelle chaque joueur est posé sur un bloc
-local shieldedUntil: { [Player]: number } = {}
+-- Regard de chaque joueur quand il a perdu sa dernière vie (il revient tourné pareil), et heure (os.clock) depuis laquelle il est
+-- posé sur un bloc
+local exitFacing: { [Player]: number } = {}
 local groundedSince: { [Player]: number } = {}
 -- Combattant de chaque joueur, déclaré au combat
 local fighters: { [Player]: CombatService.Combatant } = {}
@@ -102,7 +106,7 @@ local function placeOnSpawn(
 end
 
 -- Cette méthode permet de retirer un combattant du jeu lorsqu'il sort des limites ou meurt : il perd une vie, puis
--- après le délai prévu réapparaît invulnérable, ou perd son personnage s'il est éliminé (spectateur). Pendant ce
+-- après le délai prévu revient d'en haut sur un socle, ou perd son personnage s'il est éliminé (spectateur). Pendant ce
 -- délai la caméra ne cadre plus que son point de sortie, un instant.
 local function knockOut(player: Player, stage: Types.Stage)
 	if respawning[player] then
@@ -114,11 +118,13 @@ local function knockOut(player: Player, stage: Types.Stage)
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then
 			character:SetAttribute(GameConfig.EXIT_ATTRIBUTE, Vector2.new(root.Position.X, root.Position.Y))
+			exitFacing[player] = if root.CFrame.LookVector.X < 0 then -1 else 1
 			EffectsService.knockOut(root.Position.X, root.Position.Y, slotColor(slots[player] or 1))
 		end
 		CollectionService:RemoveTag(character, GameConfig.FIGHTER_TAG)
 	end
 	groundedSince[player] = nil
+	RebirthService.forget(combatantId(player))
 	local respawns = MatchService.knockOut(combatantId(player))
 	CombatService.startLife(combatantId(player))
 	task.delay(GameConfig.RESPAWN_DELAY, function()
@@ -138,9 +144,9 @@ end
 
 -- Cette méthode permet de charger le rig d'un joueur et de le placer sur son point d'apparition lorsqu'il
 -- rejoint la partie ou réapparaît ; le tag Fighter, posé en dernier, donne la main à la simulation du client.
--- `shielded` : il est invulnérable un court instant (réapparition après une vie perdue) ; sinon il garde ce qui lui restait
+-- `reborn` : il revient après une vie perdue, sur un socle en haut des limites ; sinon il garde ce qui lui restait
 -- d'invulnérabilité, sans rien y gagner.
-function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: boolean?)
+function FighterSpawner.spawn(player: Player, stage: Types.Stage, reborn: boolean?)
 	-- Un seul chargement à la fois par joueur : une partie peut être relancée pendant qu'il change de personnage, et deux
 	-- chargements simultanés prépareraient deux fois le même personnage
 	if loading[player] then
@@ -165,22 +171,22 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	-- Habillé avant la préparation : les pièces ajoutées passent aussi dans le groupe de collision des combattants
 	RigBuilder.dress(character, appearance, slotColor(slot))
 	RigBuilder.prepare(character, humanoid, root)
-	placeOnSpawn(character, humanoid, root, stage.spawnPoints[slot], played.id)
+	local id = combatantId(player)
+	local spawn = stage.spawnPoints[slot]
+	if reborn then
+		local x = RebirthService.begin(id, character, stage)
+		spawn = { x = x, y = Rebirth.height(stage, 0), facing = exitFacing[player] or spawn.facing }
+	elseif RebirthService.remaining(id) > 0 then
+		CombatService.shield(character, RebirthService.remaining(id))
+	end
+	placeOnSpawn(character, humanoid, root, spawn, played.id)
 	-- Le serveur juge ses coups et sa boîte avec le personnage qui vient d'apparaître
 	local fighter = fighters[player]
 	if fighter then
 		CombatService.setCharacter(fighter, played)
 	end
-	character:SetAttribute(CombatConfig.COMBATANT_ATTRIBUTE, combatantId(player))
-	local now = os.clock()
-	if shielded then
-		shieldedUntil[player] = now + CombatConfig.RESPAWN_INVULNERABILITY
-	end
-	local protection = (shieldedUntil[player] or now) - now
-	if protection > 0 then
-		CombatService.shield(character, protection)
-	end
-	spawnedAt[player] = now
+	character:SetAttribute(CombatConfig.COMBATANT_ATTRIBUTE, id)
+	spawnedAt[player] = os.clock()
 	driven[player] = nil
 	groundedSince[player] = nil
 	CollectionService:AddTag(character, GameConfig.FIGHTER_TAG)
@@ -214,6 +220,15 @@ local function onDriven(player: Player, model: unknown)
 	driven[player] = character
 	root.Anchored = false
 	root:SetNetworkOwner(player)
+	RebirthService.drive(combatantId(player))
+end
+
+-- Cette méthode permet de retirer son socle à un joueur lorsque son client annonce l'avoir quitté : seulement pour le modèle qu'il
+-- pilote.
+local function onLeft(player: Player, model: unknown)
+	if model ~= nil and (driven[player] :: unknown) == model then
+		RebirthService.leave(combatantId(player))
+	end
 end
 
 -- Cette méthode permet de décrire la situation d'un joueur lorsqu'il demande un autre personnage (Shared.CharacterChoice). Un
@@ -241,6 +256,8 @@ local function respawnAs(player: Player, stage: Types.Stage)
 	if model and not loading[player] then
 		-- Hors jeu le temps du chargement : l'ancien personnage peut sortir des limites sans coûter de vie
 		CollectionService:RemoveTag(model, GameConfig.FIGHTER_TAG)
+		-- Changer de personnage sur son socle, c'est le quitter
+		RebirthService.leave(combatantId(player))
 		CombatService.reset(combatantId(player), player)
 		FighterSpawner.spawn(player, stage)
 	end
@@ -328,7 +345,10 @@ local function checkBlastZone(stage: Types.Stage)
 			-- Aux pieds, comme la simulation et le mannequin
 			local feet = root.Position.Y
 				- ((character :: Model):GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE) or 0)
-			local verdict = SpawnGate.judge(stage, root.Position.X, feet, sinceSpawn, driven[player] == character)
+			local id, x = combatantId(player), root.Position.X
+			local acted = CombatService.actedSince(player, RebirthService.drivenAt(id))
+			local onHalo = RebirthService.check(id, stage, x, feet, acted)
+			local verdict = SpawnGate.judge(stage, x, feet, sinceSpawn, driven[player] == character, onHalo)
 			if verdict == SpawnGate.Verdicts.Out or verdict == SpawnGate.Verdicts.Late then
 				knockOut(player, stage)
 			end
@@ -376,10 +396,12 @@ function FighterSpawner.start(stage: Types.Stage)
 
 	local drivenRemote = Instance.new("RemoteEvent")
 	drivenRemote.Name = GameConfig.DRIVEN_REMOTE
-	drivenRemote.OnServerEvent:Connect(function(player: Player, model: unknown)
+	drivenRemote.OnServerEvent:Connect(function(player: Player, model: unknown, event: unknown)
 		if model == nil and player.Parent then
 			ready[player] = true
 			admit(player, stage)
+		elseif event == RebirthConfig.LEFT then
+			onLeft(player, model)
 		else
 			onDriven(player, model)
 		end
@@ -401,9 +423,10 @@ function FighterSpawner.start(stage: Types.Stage)
 		spawnedAt[player] = nil
 		driven[player] = nil
 		ready[player] = nil
-		shieldedUntil[player] = nil
+		exitFacing[player] = nil
 		groundedSince[player] = nil
 		fighters[player] = nil
+		RebirthService.forget(id)
 		CharacterService.forget(player)
 		CombatService.unregister(id, player)
 		MatchService.leave(id)
@@ -416,7 +439,7 @@ function FighterSpawner.start(stage: Types.Stage)
 		-- Pas ceux qui chargent encore le jeu : ils entreront une fois prêts (admit)
 		for player in fighters do
 			CombatService.startLife(combatantId(player))
-			shieldedUntil[player] = nil
+			RebirthService.forget(combatantId(player))
 			task.spawn(FighterSpawner.spawn, player, stage)
 		end
 	end)

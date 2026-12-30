@@ -2,6 +2,7 @@
 -- Le calcul du cadre est dans Shared.CameraSubjects et Shared.CameraFraming (fonctions pures) ; ce module relève les
 -- combattants et applique le cadre à la caméra.
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -14,11 +15,14 @@ local CombatConfig = require(Shared.CombatConfig)
 local DefenseConfig = require(Shared.DefenseConfig)
 local DownConfig = require(Shared.DownConfig)
 local GameConfig = require(Shared.GameConfig)
+local Quake = require(Shared.Quake)
+local RebirthConfig = require(Shared.RebirthConfig)
 local LedgeConfig = require(Shared.LedgeConfig)
 local ShieldConfig = require(Shared.ShieldConfig)
 local Types = require(Shared.Stages.Types)
 
 local HudController = require(script.Parent.HudController)
+local RebirthDisplay = require(script.Parent.RebirthDisplay)
 
 local CameraController = {}
 
@@ -35,8 +39,19 @@ local BUSY_ATTRIBUTES = {
 
 -- Cadre montré à la dernière image
 local shownFrame: CameraFraming.Frame? = nil
+-- Tremblements en cours
+local shakes: { Quake.Shake } = {}
 
--- Cette méthode permet de donner le cadre montré lorsqu'un affichage s'y repère ; nil tant que la caméra n'a rien cadré.
+-- Cette méthode permet de faire trembler l'image lorsqu'un évènement le demande (`force` : QuakeConfig.Forces). Rien si le joueur a
+-- demandé à Roblox de réduire les mouvements.
+function CameraController.quake(force: unknown)
+	if not GuiService.ReducedMotionEnabled then
+		Quake.add(shakes, force, os.clock())
+	end
+end
+
+-- Cette méthode permet de donner le cadre montré lorsqu'un affichage s'y repère, sans le tremblement ; nil tant que la caméra n'a
+-- rien cadré.
 function CameraController.frame(): CameraFraming.Frame?
 	return shownFrame
 end
@@ -53,19 +68,23 @@ local function isBusy(model: Instance): boolean
 end
 
 -- Cette méthode permet de relever chaque combattant présent (centre du corps, regard, occupation) lorsque le cadre est
--- recalculé, par identifiant : il le garde en changeant de modèle, noté dans `models`. Sans HumanoidRootPart, il est ignoré.
+-- recalculé, par identifiant : il le garde en changeant de modèle, noté dans `models`. Sans HumanoidRootPart, il est ignoré ; au
+-- début de sa descente sur un socle aussi : l'image reste sur son point de sortie, puis sur les autres.
 local function sightFighters(models: { [any]: Instance }): { [any]: CameraSubjects.Sighting }
 	local sightings = {}
 	for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 		local root = model:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") and model:IsDescendantOf(Workspace) then
+		local reborn = RebirthDisplay.tickOf(model :: Model)
+		local followed = not reborn or reborn >= RebirthConfig.FOLLOW_TICK
+		if followed and root and root:IsA("BasePart") and model:IsDescendantOf(Workspace) then
 			local key = model:GetAttribute(CombatConfig.COMBATANT_ATTRIBUTE) or model
 			models[key] = model
 			sightings[key] = {
 				x = root.Position.X,
 				y = root.Position.Y,
 				facing = if root.CFrame.LookVector.X < 0 then -1 else 1,
-				busy = isBusy(model),
+				busy = reborn ~= nil or isBusy(model),
+				scale = if reborn then RebirthConfig.CAMERA_SCALE else nil,
 			}
 		end
 	end
@@ -132,7 +151,9 @@ function CameraController.start(stage: Types.Stage)
 		local frame = current.frame
 		shownFrame = frame
 		local distance = CameraFraming.distance(frame.halfHeight, CameraConfig.FIELD_OF_VIEW)
-		local focus = Vector3.new(frame.x, frame.y, GameConfig.PLANE_Z)
+		-- Ajouté après le cadre : ni le lissage ni la bulle hors de l'image ne le voient
+		local shakeX, shakeY = Quake.offset(shakes, os.clock(), distance)
+		local focus = Vector3.new(frame.x + shakeX, frame.y + shakeY, GameConfig.PLANE_Z)
 		camera.CFrame = CFrame.lookAt(focus + Vector3.new(0, 0, distance), focus)
 		camera.Focus = CFrame.new(focus)
 	end)

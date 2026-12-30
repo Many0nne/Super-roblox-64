@@ -38,6 +38,7 @@ local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local QuakeConfig = require(ReplicatedStorage.Shared.QuakeConfig)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
 local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
@@ -538,12 +539,27 @@ local function breakHoldOnHit(id: string)
 	end
 end
 
+-- Cette méthode permet de donner le joueur qui simule ce modèle lorsqu'un tremblement lui est déjà montré ; nil pour le mannequin.
+local function playerOf(model: Model): Player?
+	for player, id in playerIds do
+		local combatant = combatants[id]
+		if combatant and combatant.model() == model then
+			return player
+		end
+	end
+	return nil
+end
+
 -- Cette méthode permet d'annoncer sur le modèle d'un combattant l'état de son bouclier lorsqu'il change : levé
 -- (avec la réserve), cassé (avec la durée de l'étourdissement), ou baissé (nil). Les autres clients dessinent la
 -- bulle et jouent la pose.
 function CombatService.announceShield(model: Model?, kind: string?, value: number?)
 	if not model then
 		return
+	end
+	local broken = Shield.parseAnnouncement(model:GetAttribute(ShieldConfig.ATTRIBUTE)) == ShieldConfig.KIND_BREAK
+	if kind == ShieldConfig.KIND_BREAK and not broken then
+		EffectsService.quake(QuakeConfig.Forces.ShieldBreak, playerOf(model))
 	end
 	if kind then
 		stamp += 1
@@ -1118,6 +1134,9 @@ local function applyStrike(
 	pruneThrown(target.id, nowTicks(), true)
 	counters[target.id] = nil
 	announceStrike(target, model, hurtbox, side, launch.vx, launch.vy, false, effect)
+	if Ejection.bounces(launch.impulse, grounded) then
+		EffectsService.quake(QuakeConfig.Forces.Bounce)
+	end
 	target.launch(launch, described)
 	return Outcomes.Hit, launch.hitlag
 end
@@ -1981,6 +2000,7 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	if model then
 		announceStrike(target, model, hurtboxOf(target, nowTicks()), side, launch.vx, launch.vy, false, nil)
 	end
+	EffectsService.quake(QuakeConfig.Forces.Throw)
 	target.launch(launch, label)
 end
 
@@ -2086,6 +2106,9 @@ local function judgeDown(combatant: Combatant, stage: StageTypes.Stage, kind: un
 	local queue = downQueues[combatant.id]
 	setDown(combatant, following)
 	downQueues[combatant.id] = queue
+	if kind == DownConfig.Kinds.Crash then
+		EffectsService.quake(QuakeConfig.Forces.Crash, (attackOf(combatant.id)))
+	end
 	local late = if following then following.at - now else 0
 	probe(
 		string.format(
@@ -2248,6 +2271,13 @@ end
 -- coup ou une prise, donné ou reçu.
 function CombatService.isEngaged(id: string): boolean
 	return engaged[id] == true
+end
+
+-- Cette méthode permet de savoir si un joueur a lancé un coup depuis l'heure `since` (os.clock) lorsqu'on cherche s'il a quitté son
+-- socle de réapparition.
+function CombatService.actedSince(player: Player, since: number): boolean
+	local attack = attacks[player]
+	return attack ~= nil and attack.startedAt > since
 end
 
 -- Cette méthode permet de savoir si un objet lancé vole encore lorsqu'un joueur demande un autre personnage : le sien
