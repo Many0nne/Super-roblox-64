@@ -990,6 +990,20 @@ code repris. Règles pures : `Shared.Combat.StruckLook`.
 **Serveur :** il ne lit pas ce regard sur le corps que le client oriente. Couché, la boîte suit celui du coup qu'il a appliqué
 (`Downed.Record.facing`) : tourner son modèle ne la déplace pas.
 
+**Vérifié en jeu** (Studio, 2026-12-30). À deux joueurs, Novice et Chud frappés tour à tour, 15 cas (face et dos, au sol et en l'air, faible et fort,
+projections, bouclier, croisement, décalage vers le bas), sans latence puis à 125 ms de ping : regard, ventre ou dos et boîte identiques chez
+l'attaquant, la cible et le serveur, relevé et roulades du bon côté. Cible **en mouvement** avant le coup, images montrées à l'autre joueur pendant
+l'étourdissement :
+
+| Ping | Sans `StruckFacing` : à l'envers (dont en train de pivoter) | Avec |
+|---|---|---|
+| 125 ms | 5 à 7 images (1 ou 2) sur 7 à 11 | 0 |
+| 390 ms | 8 à 10 images (0 ou 1) sur 8 à 10 | 0 |
+
+Mannequin frappé et joueur frappé par le mannequin, seul au clavier : pareil. Coup d'élan, cible au sol décalée vers le bas : 0,0 stud de haut au lieu de
+1,1 ; Frappe lourde : elle part (3,0 studs). **Non vérifié en jeu :** la fusée à bout portant et la bombe (tests seulement), la manette, plus de 15
+images par seconde à deux fenêtres.
+
 ### Décalage et éjection
 
 La pause (« Pause à l'impact ») précède l'éjection. Un décalage n'en change ni la force, ni l'étourdissement ; la direction est fixée à
