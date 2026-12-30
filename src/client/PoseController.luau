@@ -49,12 +49,11 @@ local AIRBORNE_HEIGHT = 0.25
 -- Images d'avance prises sur la chute d'un corps annoncé à terre : une image plus longue que la précédente ne l'enfonce pas
 local LANDING_FRAMES = 2
 -- Combattant distant frappé : déplacement par image sous lequel son corps affiché est immobile, distance à partir de laquelle
--- l'éjection l'a fait partir (studs), et délai (ticks) laissé au réseau pour qu'elle se voie
+-- l'éjection l'a fait partir (studs)
 local STILL_STEP = 0.03
 local DEPART_DISTANCE = 0.15
 -- Distance (studs) à laquelle ce départ dit s'il monte tout droit
 local READ_DISTANCE = 0.6
-local LATE_TICKS = 12
 -- Vitesse affichée (studs/s) sous laquelle un corps qui bouge se décale pendant son arrêt sur image (issue #105) : il n'est pas parti
 local NUDGE_SPEED = 5
 -- Temps (secondes) avant et après le début d'un coup pendant lequel un demi-tour affiché en fait partie, et écart toléré (studs)
@@ -85,8 +84,8 @@ type Playing = {
 	held: boolean?,
 	-- Vrai : réaction à un coup reçu
 	hurt: boolean?,
-	-- Corps qui culbute jusqu'au sol : sens de sa rotation, et ses gestes d'écrasement, dont il prend la pose en arrivant
-	spin: number?,
+	-- Vrai : il culbute jusqu'au sol ; ses gestes d'écrasement, dont il prend la pose en arrivant
+	tumbles: boolean?,
 	crash: Types.MoveAnimation?,
 	-- Ticks avant le sol, et durée de l'étourdissement (une vrille bascule ensuite en culbute)
 	left: number?,
@@ -187,6 +186,8 @@ type Rig = {
 	-- Geste de cible tenue montré à l'image précédente, et ticks du fondu qui l'a suivi
 	victim: Types.MoveAnimation?,
 	leaving: number,
+	-- Numéro du coup reçu qui l'a fait lâcher par son teneur, tant que dure ce fondu
+	released: number?,
 	-- Ticks que prendra la sortie du geste d'état en cours ; vrai : la cible lâchée attend la fin de l'arrêt sur image
 	exit: number,
 	frozen: boolean,
@@ -283,6 +284,7 @@ local function rigOf(model: Model): Rig
 		playing = nil,
 		victim = nil,
 		leaving = 0,
+		released = nil,
 		exit = 0,
 		frozen = false,
 	}
@@ -345,8 +347,8 @@ local function show(character: CharacterTypes.Character, moment: Gesture.Moment)
 	local gesture = if character.animations then character.animations[moment.key] else nil
 	if gesture then
 		local playing = stand(gesture, moment)
-		if moment.spin and character.animations then
-			playing.spin = moment.spin
+		if moment.tumbles and character.animations then
+			playing.tumbles = true
 			playing.stunned = moment.stunned
 			playing.crash = character.animations[Fighter.States.Crash]
 		end
@@ -510,8 +512,8 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 		end
 		if way.Magnitude > READ_DISTANCE then
 			rig.hurtRead = true
-			-- Un décalage a pu s'ajouter à ce chemin (issue #105) : c'est la vitesse affichée qui compte. Il part dos à son regard
-			rig.hurt = Gesture.hurtFlags(rig.hurt.heavy, -math.abs(velocity.X) * rig.look, velocity.Y, rig.look)
+			-- Un décalage a pu s'ajouter à ce chemin (issue #105) : c'est la vitesse affichée qui compte
+			rig.hurt = Gesture.hurtFlags(rig.hurt.heavy, velocity.X, velocity.Y)
 		end
 	end
 end
@@ -539,7 +541,7 @@ local function hurtMoment(
 		rig.hurtRead = false
 		rig.memory.seq += 1
 		local heavy = rig.downKind == DownConfig.Kinds.Tumble
-		rig.hurt = Gesture.hurtFlags(heavy, 0, 0, rig.look)
+		rig.hurt = Gesture.hurtFlags(heavy, 0, 0)
 	end
 	local rate = MovementConfig.TICK_RATE
 	local elapsed = (now - rig.stunStart) * rate
@@ -548,7 +550,7 @@ local function hurtMoment(
 		followBody(rig, root, now)
 		if rig.departAt then
 			tick = rig.freeze + 1 + (now - rig.departAt) * rate
-		elseif elapsed < rig.stunTicks + LATE_TICKS then
+		elseif elapsed < rig.stunTicks + CombatConfig.BODY_LATE_TICKS then
 			tick = math.min(tick, rig.freeze + 1)
 		end
 		-- Ce qu'il fait ensuite est annoncé avant que son corps y arrive : l'étourdissement ne le cache pas
@@ -578,7 +580,7 @@ local function hurtMoment(
 		flags = flags,
 		seq = rig.memory.seq,
 		stunned = rig.stunTicks,
-		spin = if tumbling and airborne then (if rig.hurt.behind then 1 else -1) else nil,
+		tumbles = tumbling and airborne,
 	}
 end
 
@@ -952,17 +954,17 @@ local function playingTarget(
 	local weight = if playing.charging then 1 else MoveAnimation.weight(animation, playing.tick, playing.duration)
 	local target = {}
 	local since = playing.tick - (playing.stunned or math.huge)
-	if playing.spin and animation.fall and since > 0 then
+	if playing.tumbles and animation.fall and since > 0 then
 		-- Étourdissement fini : la vrille s'arrête là où elle en était et bascule dans la culbute
 		local upright = MoveAnimation.sample(animation, playing.tick - since)
 		local tumbling = MoveAnimation.sample(animation.fall, playing.tick)
-		pose = Downed.topple(upright, tumbling, playing.tick, since, playing.spin)
+		pose = Downed.topple(upright, tumbling, playing.tick, since)
 	end
-	if playing.spin and playing.crash and playing.left then
+	if playing.tumbles and playing.crash and playing.left then
 		-- Il culbute : près du sol, il se met à plat pour y arriver dans la première pose de son écrasement
 		local at = playing.tick + playing.left
 		local flat = MoveAnimation.pick(playing.crash, { prone = playing.prone == true }).keys[1].pose
-		local turn = playing.spin * (Downed.rotation(at) - Downed.rotation(playing.tick))
+		local turn = Downed.rotation(playing.tick) - Downed.rotation(at)
 		pose = Downed.settle(pose, flat, turn, playing.left)
 	end
 	local joints = BodyPose.solve(pose, animation.legs)
@@ -1009,13 +1011,13 @@ end
 -- Cette méthode permet de choisir le côté sur lequel un corps qui culbute se met à plat lorsqu'une image est rendue : celui que le
 -- serveur a annoncé si le corps affiché finit de tomber, sinon celui que donne sa rotation, prévu une fois et gardé.
 local function landingSide(rig: Rig, playing: Playing): boolean?
-	local spin, left = playing.spin, playing.left
-	if not spin or not left or left >= DownConfig.SETTLE_TICKS then
+	local left = playing.left
+	if not playing.tumbles or not left or left >= DownConfig.SETTLE_TICKS then
 		rig.landing = nil
 	elseif rig.downFalling then
 		rig.landing = rig.downProne
 	elseif rig.landing == nil then
-		rig.landing = Downed.isProne(playing.tick + left, spin)
+		rig.landing = Downed.isProne(playing.tick + left)
 	end
 	return rig.landing
 end
@@ -1050,7 +1052,7 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 		rig.aerial = playing.animation.legs == BodyPose.Legs.Air
 		rig.whole = playing.animation.whole == true
 		-- Un corps qui culbute arrive au sol comme il s'y écrase
-		rig.contact = playing.animation.contact or (if playing.spin then MoveAnimation.Contacts.Clear else nil)
+		rig.contact = playing.animation.contact or (if playing.tumbles then MoveAnimation.Contacts.Clear else nil)
 		if next(fade.shown) == nil then
 			-- Rien n'a été posé à l'image précédente : le corps quitte l'animation de fond
 			fade.shown = shown
@@ -1062,7 +1064,7 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	local target = shown
 	if playing then
 		local stunned = playing.tick <= (playing.stunned or 0)
-		playing.left = if playing.spin then ticksToGround(model, rig.clearance, stunned) else nil
+		playing.left = if playing.tumbles then ticksToGround(model, rig.clearance, stunned) else nil
 		playing.prone = landingSide(rig, playing)
 		local root = if playing.facing then model:FindFirstChild("HumanoidRootPart") else nil
 		target, rig.rise = playingTarget(playing, shown, if root and root:IsA("BasePart") then root else nil)
@@ -1074,15 +1076,19 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	-- d'où il la tenait. Un nouveau geste ne l'attend pas, sauf pour cette cible
 	local source = if playing then playing.source else nil
 	if source ~= fade.source then
-		rig.frozen = rig.victim ~= nil and (rig.victim.leave or 0) > 0 and playing ~= nil and playing.hurt == true
-		-- Lâchée, elle décolle avant la fin de ce fondu : il continue vers le geste en vol
-		local rest = if rig.leaving > 0
-				and fade.from
-				and playing
-				and playing.hurt
-			then fade.length - fade.elapsed
-			else 0
-		rig.leaving = if rig.victim then rig.victim.leave or 0 elseif not playing then rig.exit else rest
+		local hurt = playing ~= nil and playing.hurt == true
+		local held = if rig.victim then rig.victim.leave or 0 else nil
+		rig.frozen = held ~= nil and held > 0 and hurt
+		if held then
+			rig.leaving = held
+			rig.released = if hurt then rig.memory.seq else nil
+		elseif hurt and fade.from and rig.released == rig.memory.seq then
+			-- Lâchée, elle décolle avant la fin de ce fondu : il continue vers le geste en vol. Un autre coup, lui, se voit aussitôt
+			rig.leaving = fade.length - fade.elapsed
+		else
+			rig.leaving = if playing then 0 else rig.exit
+			rig.released = nil
+		end
 	end
 	length = math.max(length, rig.leaving)
 	rig.victim = if playing and playing.held then playing.animation else nil

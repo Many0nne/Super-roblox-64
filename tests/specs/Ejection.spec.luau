@@ -720,7 +720,7 @@ return function(T, Loader)
 							local _, vy = Movement.velocity(body)
 							local left = Downed.ticksToGround(height, vy, gravity, cap)
 							if left < DownConfig.SETTLE_TICKS then
-								guess = Downed.isProne(state.tumbleTick + left, state.tumbleSpin)
+								guess = Downed.isProne(state.tumbleTick + left)
 							end
 						end
 					until state.name == States.Crash or state.body.y < -5

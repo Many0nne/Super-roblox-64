@@ -504,6 +504,26 @@ return function(T, Loader)
 			end
 		)
 
+		T.it("montre l'impact d'un coup reçu pendant qu'il se redresse d'une culbute", function()
+			local s = scene()
+			s.place(0)
+			s.advance(5)
+			s.attributes.CombatFreeze = "1:4"
+			s.attributes.CombatDown = "2:Tumble:0"
+			s.attributes.CombatStun = "3:24:-1"
+			s.advance(5)
+			s.drift(0.5, 0.5, 26)
+			-- Libre : son corps met 14 ticks à quitter la culbute, un second coup arrive au quatrième
+			s.attributes.CombatDown = ""
+			s.advance(4)
+			T.expect(s.rest() > 20, "se redresse encore : " .. s.rest())
+			s.attributes.CombatFreeze = "4:8"
+			s.attributes.CombatStun = "5:30:-1"
+			s.advance(2)
+			local gap = s.stateGap("Tumble", 2, { air = true })
+			T.expect(gap < 1, "sur l'impact dès la deuxième image : " .. gap)
+		end)
+
 		T.it("ne cache pas ce qu'il fait après l'étourdissement, même si son corps affiché vole encore", function()
 			local s = scene()
 			s.place(6)

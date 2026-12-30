@@ -242,12 +242,46 @@ return function(T, Loader)
 				local a, b = server.join("a", "Novice", -20), server.join("b", "Novice", case[1])
 				local object = { x = 0, y = 3.4, vx = def.vx, vy = 0, facing = 1, def = def, ended = "hit" }
 				local use = server.service.newUse("a", Slots.SpecialNeutral)
-				server.service.serverExplosion(a.combatant, Slots.SpecialNeutral, object, use)
+				server.service.serverExplosion(
+					a.combatant,
+					Slots.SpecialNeutral,
+					object,
+					use,
+					if case[2] == 1 then "b" else nil
+				)
 				T.expectEqual(b.launch.impulse.direction, case[2], case[3])
 				local _, look = announced(b)
 				T.expectEqual(look, -case[2], case[3])
 			end
 		end)
+
+		T.it(
+			"fusée d'un joueur : seul celui qu'elle percute part dans le sens du vol, ses voisins s'éloignent du centre",
+			function()
+				local def = MOVES.SpecialNeutral.projectile
+				local age = 30
+				local center = def.x + def.vx * age / 60
+				-- Place des pieds de B par rapport au centre, B annoncé percuté ou non, côté attendu
+				for _, case in
+					{
+						{ -0.6, true, 1, "percuté, pieds derrière le centre" },
+						{ -0.6, false, -1, "fusée finie contre un mur, B à côté" },
+						{ -4.3, true, -1, "annoncé percuté, mais trop loin d'elle" },
+					}
+				do
+					local server = newServer()
+					local a, b, c =
+						server.join("a", "Novice", 0), server.join("b", "Novice", 0), server.join("c", "Novice", 0)
+					-- C est juste au-dessus d'elle : dans l'explosion, pas sur son trajet
+					b.x, c.x, c.y = center + case[1], center - 1, 4.5
+					a.send("start", Slots.SpecialNeutral, 1)
+					server.run(def.spawnTick - 1 + age)
+					a.send("explode", Slots.SpecialNeutral, age, { b.model, c.model }, if case[2] then b.model else nil)
+					T.expectEqual(b.launch.impulse.direction, case[3], case[4])
+					T.expectEqual(c.launch.impulse.direction, -1, case[4] .. " : le voisin s'éloigne du centre")
+				end
+			end
+		)
 
 		T.it("objet immobile (bombe) : loin du centre, son poseur compris", function()
 			local def = MOVES.SpecialDown.projectile
@@ -311,6 +345,17 @@ return function(T, Loader)
 				s.frame(1)
 			end
 			T.expectEqual(s.frame(1), nil)
+		end)
+
+		T.it("ne se fie pas à un regard livré qui date d'avant le coup", function()
+			-- Il regardait déjà du bon côté, puis s'est retourné juste avant d'être frappé : ce demi-tour est encore en route
+			local s = watch()
+			s.frame(-1)
+			s.stamp = "2:15:-1"
+			for tick = 1, 24 do
+				local late = if tick <= 8 then -1 elseif tick <= 21 then 1 else -1
+				T.expectEqual(s.frame(late), if tick < 22 then -1 else nil, "tick " .. tick)
+			end
 		end)
 
 		T.it("rend la main dès qu'il est relevé, pas quand son coup interrompu s'annonce fini", function()

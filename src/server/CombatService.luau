@@ -1554,8 +1554,9 @@ end
 -- en jeu et son trajet, rejoué depuis son départ, doit pouvoir finir là (explosionPoint). L'explosion est annoncée aux
 -- autres clients, puis chaque combattant signalé (EXPLOSION_MAX_TARGETS au plus) la prend s'il est en jeu, ni
 -- invulnérable ni intangible, et dans la zone vue par le serveur (RANGE_TOLERANCE près) ; le lanceur, si l'explosion le
--- touche aussi, la prend dès que le serveur le voit dans la zone, signalé ou non. Le lanceur n'est pas figé.
-local function onExplode(attacker: Combatant, slot: unknown, age: unknown, listed: unknown)
+-- touche aussi, la prend dès que le serveur le voit dans la zone, signalé ou non. Le lanceur n'est pas figé. `contact` : celui que
+-- l'objet a percuté, si le serveur le voit bien contre lui (CONTACT_TOLERANCE près) ; il part dans le sens du vol.
+local function onExplode(attacker: Combatant, slot: unknown, age: unknown, listed: unknown, contact: unknown)
 	local stage = currentStage
 	if typeof(slot) ~= "string" or typeof(age) ~= "number" or age ~= age or not stage or not modelInPlay(attacker) then
 		return
@@ -1601,6 +1602,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 		end
 	end
 	local label = string.format("%s de %s", def.label, attacker.name)
+	local reach = Projectile.rect(point, SpecialConfig.CONTACT_TOLERANCE)
 	for _, target in victims do
 		local model = modelInPlay(target)
 		local x, y = target.position()
@@ -1612,6 +1614,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 		elseif not Explosion.touches(point.x, point.y, explosion.radius, rect, CombatConfig.RANGE_TOLERANCE) then
 			probe(string.format("%s sur %s refusée : %s", label, target.name, HitValidation.Reasons.OutOfRange))
 		else
+			local struck = model == contact and Projectile.overlaps(reach, rect)
 			applyStrike(
 				attacker,
 				target,
@@ -1619,7 +1622,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 				explosion.hit,
 				object.use,
 				object.facing,
-				Explosion.sideOf(point, x, rect, SpecialConfig.CONTACT_TOLERANCE),
+				Explosion.sideOf(point, x, struck),
 				label,
 				{ quiet = true }
 			)
@@ -1681,8 +1684,14 @@ end
 
 -- Cette méthode permet de faire exploser l'objet d'un combattant simulé par le serveur (mannequin) lorsque sa simulation
 -- le voit finir : annoncé aux clients, il touche chaque combattant en jeu dans sa zone, ni invulnérable ni intangible. `use` :
--- l'exécution du coup qui l'a lancé.
-function CombatService.serverExplosion(attacker: Combatant, slot: string, object: Projectile.State, use: Staleness.Use)
+-- l'exécution du coup qui l'a lancé ; `contactId` : celui que l'objet a percuté.
+function CombatService.serverExplosion(
+	attacker: Combatant,
+	slot: string,
+	object: Projectile.State,
+	use: Staleness.Use,
+	contactId: string?
+)
 	local attackerModel = modelInPlay(attacker)
 	if not attackerModel then
 		return
@@ -1712,7 +1721,7 @@ function CombatService.serverExplosion(attacker: Combatant, slot: string, object
 					explosion.hit,
 					use,
 					object.facing,
-					Explosion.sideOf(object, x, rect),
+					Explosion.sideOf(object, x, target.id == contactId),
 					label,
 					{ quiet = true }
 				)
@@ -2448,7 +2457,7 @@ function CombatService.start(stage: StageTypes.Stage)
 	local event = Instance.new("RemoteEvent")
 	event.Name = CombatConfig.REMOTE
 	remote = event
-	event.OnServerEvent:Connect(function(player, action, first, second, third)
+	event.OnServerEvent:Connect(function(player, action, first, second, third, fourth)
 		local id = playerIds[player]
 		local attacker = if id then combatants[id] else nil
 		if not attacker then
@@ -2477,7 +2486,7 @@ function CombatService.start(stage: StageTypes.Stage)
 		elseif action == CombatConfig.ACTION_HELPLESS then
 			onHelpless(attacker, first)
 		elseif action == CombatConfig.ACTION_EXPLODE then
-			onExplode(attacker, first, second, third)
+			onExplode(attacker, first, second, third, fourth)
 		elseif action == CombatConfig.ACTION_END then
 			onEnd(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_RECOVERED then

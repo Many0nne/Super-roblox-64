@@ -1,15 +1,14 @@
 -- Regard d'un combattant frappé, en fonctions pures (issue #130) : il se tourne vers ce qui le frappe, donc dos à son éjection, en un
 -- tick. Règle partagée par la simulation, le serveur et les autres clients ; pour ces derniers, suivi d'un corps répliqué qui se
 -- tourne en retard. Voir docs/combat.md, « Regard d'un combattant frappé ».
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+
 local StruckLook = {}
 
--- Ticks laissés au réseau, étourdissement fini, pour que le corps répliqué se soit tourné
-local LATE_TICKS = 12
--- Part du regard (1 : tout à fait de profil) à partir de laquelle un corps répliqué a fini de se tourner
-local TURNED = 0.99
-
 -- Ce qu'un client retient du regard d'un autre combattant frappé : annonce lue, regard annoncé (nil : rien à montrer), heure (ticks) et
--- durée de l'étourdissement, ce qui était annoncé d'autre à ce moment-là ; `arrived` : le réseau a livré ce regard
+-- durée de l'étourdissement, ce qui était annoncé d'autre à ce moment-là ; `arrived` : le dernier regard livré par le réseau est celui-là
 export type Follow = {
 	stamp: unknown,
 	facing: number?,
@@ -64,14 +63,17 @@ function StruckLook.follow(
 	if not facing then
 		return nil
 	end
-	follow.arrived = follow.arrived or (delivered and look * facing > TURNED)
+	if delivered then
+		-- Le dernier livré compte : un regard d'avant le coup pouvait déjà être le bon, et changer encore
+		follow.arrived = look * facing > CombatConfig.TURNED_LOOK
+	end
 	local elapsed = now - follow.at
 	local free = elapsed >= follow.ticks
 	for name, value in others do
 		-- La fin d'un coup interrompu par celui-ci s'annonce après lui : une annonce vide ne le libère pas
 		free = free or (value ~= nil and value ~= "" and value ~= follow.others[name])
 	end
-	if (free and follow.arrived) or elapsed >= follow.ticks + LATE_TICKS then
+	if (free and follow.arrived) or elapsed >= follow.ticks + CombatConfig.BODY_LATE_TICKS then
 		follow.facing = nil
 	end
 	return follow.facing

@@ -173,13 +173,12 @@ export type State = {
 	riposte: number?,
 	counterAirSeq: number,
 	-- Mis à terre (issue #103) : sorte en cours (DownConfig.Kinds ; nil : rien) et son tick, compteur de ce que le client
-	-- annonce ; culbute : ticks depuis l'impact et sens de la rotation ; sur le ventre ou sur le dos ; roulade : son sens (1 vers
+	-- annonce ; culbute : ticks depuis l'impact ; sur le ventre ou sur le dos ; roulade : son sens (1 vers
 	-- +X) ; ticks pendant lesquels l'attaque de relevé reste demandée, et ticks intangibles restants
 	downKind: string?,
 	downTick: number,
 	downSeq: number,
 	tumbleTick: number,
-	tumbleSpin: number,
 	prone: boolean,
 	downDirection: number,
 	downBuffer: number,
@@ -782,7 +781,7 @@ local function landTumble(s: State): string
 	s.attackTap = nil
 	s.specialBuffer = 0
 	s.downBuffer = 0
-	s.prone = Downed.isProne(s.tumbleTick, s.tumbleSpin)
+	s.prone = Downed.isProne(s.tumbleTick)
 	local kind = DownKinds.Crash
 	if s.shieldAge < DownConfig.TECH_TICKS then
 		s.downDirection = s.direction
@@ -1470,7 +1469,6 @@ function Fighter.newState(
 		downTick = 0,
 		downSeq = 0,
 		tumbleTick = 0,
-		tumbleSpin = -1,
 		prone = false,
 		downDirection = 0,
 		downBuffer = 0,
@@ -1813,7 +1811,6 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 	if Ejection.knocksDown(launch.impulse) then
 		s.downKind = DownKinds.Tumble
 		s.tumbleTick = 1
-		s.tumbleSpin = Downed.spinOf(launch.vx, s.body.facing)
 	end
 	-- La direction se décide ici, à l'impact : le serveur voit la cible en retard, elle seule sait si elle est au sol
 	s.settled = false

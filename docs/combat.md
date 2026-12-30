@@ -975,8 +975,8 @@ code repris. Règles pures : `Shared.Combat.StruckLook`.
 
 - **Un seul sens de culbute**, en arrière. Ventre ou dos ne dépend plus que du moment où il touche le sol, pas du regard d'avant.
 - **À terre**, il regarde l'attaquant : boîte touchée, roulade « avant » vers lui, « arrière » à l'opposé, relevé et attaque de relevé.
-- **Geste de coup reçu : toujours celui de face.** La référence n'en a pas d'autre. Les variantes « de dos » du Novice (circonstance `behind`) ne
-  se voient plus ; elles sont restées dans les données. Les dessins du Chud n'avaient pas de sens : rien à changer.
+- **Geste de coup reçu : toujours celui de face.** La référence n'en a pas d'autre. Les gestes « de dos » du Novice, devenus inatteignables, sont
+  retirés (git les garde, avant la PR #137). Les dessins du Chud n'avaient pas de sens : rien à changer.
 - **Un demi-tour ou un départ en cours s'arrête** (`Movement.face`) : son regard affiché s'inverserait encore pendant la pause.
 
 **Sans pivot, sur tous les écrans.** Le corps se retourne en une image, jamais en tournant :
@@ -984,7 +984,8 @@ code repris. Règles pures : `Shared.Combat.StruckLook`.
 - **Chez lui**, le pivot affiché d'un demi-tour (`TURN_TIME`) est sauté tant qu'il est figé ou étourdi (`Fighter.isStruck`).
 - **Chez les autres**, le réseau livre ce demi-tour après un aller-retour et le moteur l'étale. Le serveur annonce donc le regard avec
   l'étourdissement (`CombatStun` = `numéro:ticks:regard`), et `Client.StruckFacing` tourne le corps en tête d'image. Il tient ce regard jusqu'à la
-  fin de l'étourdissement, ou à l'annonce suivante, puis jusqu'à ce que le réseau l'ait livré (12 ticks de plus au plus).
+  fin de l'étourdissement, ou à l'annonce suivante, puis tant que le **dernier** regard livré n'est pas celui-là (`BODY_LATE_TICKS`, 12 ticks de plus au
+  plus) : à grande latence, un regard d'avant le coup peut déjà être le bon, puis changer.
 - **Projection arrière** : le geste de la cible tenue se lit en miroir au moment où elle se retourne, sinon son corps sautait de 1,3 stud.
 
 **Serveur :** il ne lit pas ce regard sur le corps que le client oriente. Couché, la boîte suit celui du coup qu'il a appliqué
@@ -1544,7 +1545,7 @@ limites** (`Projectile.explodes`) ; le coup qui le lance n'a ni `hit` ni zone (`
 fusée et à la bombe et réutilisable : un cercle de rayon `radius` centré sur l'objet touche chaque combattant dont la
 boîte le recoupe (`Explosion.touches` : point de la boîte le plus proche du centre) ; le lanceur seulement si
 `hurtsOwner` (`Explosion.targets`). L'éjection (`hit`) part **loin du centre** (`Explosion.side`) ; pile au
-centre, dans le sens de l'objet. Celui que l'objet percute en vol part dans le sens du vol (`Explosion.sideOf`, issue #130) : à bout portant, la
+centre, dans le sens de l'objet. Celui que l'objet percute en vol, un seul, part dans le sens du vol (`Explosion.sideOf`, issue #130), ses voisins loin du centre : à bout portant, la
 fusée poussait sa cible derrière le tireur.
 
 | Explosion | Rayon | Touche son lanceur | Dégâts | Angle | Base + croissance |
@@ -1749,7 +1750,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `down` | mis à terre (issue #103) : sorte (`Crash`, `Stand`, `RollForward`, `RollBack`, `Attack`, `Tech`, `TechForward`, `TechBack`, `Free`), vrai sur le ventre |
 | client → serveur | `ledge` | accroche (`Hang`) ou façon de quitter le rebord (`Climb`, `Roll`, `Attack`, `Jump`, `Drop`), bloc, côté |
 | serveur → client | `ledgeRefused` | à celui qui s'est accroché à un rebord déjà tenu (annonces croisées) : bloc, côté |
-| client → serveur | `explode` | l'un de ses objets explose : emplacement du coup, âge de l'objet (ticks), combattants pris dans la zone (issue #29) |
+| client → serveur | `explode` | l'un de ses objets explose : emplacement du coup, âge de l'objet (ticks), combattants pris dans la zone (issue #29), celui qu'il a percuté (rien contre le stage ; contrôlé à `CONTACT_TOLERANCE`, 2 studs, près) |
 
 Déroulé : le client de l'attaquant simule son coup, cherche à chaque tick les cibles que recouvrent ses zones (là où
 il les voit), se fige tout de suite (arrêt sur image) et envoie `hit`. Le serveur valide, ajoute les dégâts, calcule
@@ -1926,7 +1927,7 @@ Issue #12, lot 3. Un état de combat sans coup (coup reçu, bouclier, prise, esq
 
 | Champ | Rôle |
 |---|---|
-| `cases` | Variantes : la première dont toutes les circonstances (`needs`) sont réunies. `air` : pas au sol ; `heavy` : coup qui met à terre (`EjectionConfig.KNOCKDOWN_FORCE`) ; `prone` : couché sur le ventre ; `backward` : roulade au sol ou rattrapage vers l'arrière ; `behind` : poussé dans le sens de son regard (ne se produit plus depuis l'issue #130) ; `upward` : envoyé vers le haut ; `turned` : roulade commencée en se retournant |
+| `cases` | Variantes : la première dont toutes les circonstances (`needs`) sont réunies. `air` : pas au sol ; `heavy` : coup qui met à terre (`EjectionConfig.KNOCKDOWN_FORCE`) ; `prone` : couché sur le ventre ; `backward` : roulade au sol ou rattrapage vers l'arrière ; `upward` : envoyé vers le haut ; `turned` : roulade commencée en se retournant |
 | `rise` (pose clé) | Hauteur (studs) du corps au-dessus du sol pour un geste à `contact` : le rebond de l'écrasement |
 | `fall` | Geste vers lequel il bascule une fois l'étourdissement fini (`Downed.topple`) : la vrille d'un envoi vers le haut |
 | `loop` | Geste sans fin : après la dernière pose clé, il reprend à ce tick, sur la même image (test) |
@@ -1942,8 +1943,8 @@ d'après les annonces existantes. **Un personnage sans `animations` garde ses `p
 
 | État | Geste | D'après |
 |---|---|---|
-| Petit coup | Le buste claque (−28° ; +34° de dos, plus montré), les pieds restent, retour en garde | `Damaged 1` et `3` |
-| Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière, vrille debout vers le haut (en avant, de dos : plus montré) | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
+| Petit coup | Le buste claque (−28°), les pieds restent, retour en garde | `Damaged 1` et `3` |
+| Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière, vrille debout vers le haut | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
 | Écrasement, allongé | À plat, il rebondit bras et jambes à la traîne, retombe, puis immobile ; il respire. Dos : genou levé, pieds devant. Ventre : tête et bras devant | `Down Bounce`, `Stun Land U` |
 | Relevé, roulades au sol, attaque | Assis ou à quatre pattes, accroupi, debout ; boule ; ramassé bas à l'opposé de la frappe (sur le dos : assis en boule ; sur le ventre : à genoux, buste rentré), puis balaie devant et derrière | `Down Stand`, `Down Forward`, `Down Back`, `Down Attack` |
 | Rattrapages | Appui renversé sur les mains ; ou boule | `Tech`, `Tech F`, `Tech B` |

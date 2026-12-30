@@ -54,7 +54,7 @@ return function(T, Loader)
 			T.expectEqual(moment.key, "Stunned", "figé au sol")
 			T.expectEqual(moment.tick, 1)
 			T.expectEqual(moment.duration, 16)
-			T.expect(not moment.flags.behind and not moment.flags.heavy, "petit coup de face")
+			T.expect(not moment.flags.heavy, "petit coup")
 			local seq = moment.seq
 			for _ = 1, 6 do
 				state =
@@ -67,8 +67,7 @@ return function(T, Loader)
 			state = Fighter.applyHit(state, blow(60, 5, 40, 4), TUNING)
 			moment = step(state, memory)
 			T.expect(moment.seq ~= seq and moment.tick == 1, "nouveau coup")
-			-- Frappé dans le dos, il s'est tourné : toujours le geste de face (issue #130)
-			T.expect(moment.flags.heavy and not moment.flags.behind, "gros coup, de face")
+			T.expect(moment.flags.heavy, "gros coup")
 		end)
 
 		T.it("garde le geste du coup reçu jusqu'au dernier tick de l'étourdissement", function()
@@ -78,7 +77,7 @@ return function(T, Loader)
 			local moment = step(state, memory)
 			local seen = 0
 			while state.name == "Tumble" do
-				T.expect(moment.flags.heavy and not moment.flags.behind, "même geste au tick " .. moment.tick)
+				T.expect(moment.flags.heavy, "même geste au tick " .. moment.tick)
 				T.expect(moment.tick > seen, "le geste avance")
 				seen = moment.tick
 				state =
@@ -102,7 +101,7 @@ return function(T, Loader)
 			local moment = step(state, memory)
 			T.expect(moment.seq ~= seq, "nouveau coup")
 			T.expectEqual(moment.tick, 1)
-			T.expect(not moment.flags.behind and not moment.flags.heavy, "petit coup, de face")
+			T.expect(not moment.flags.heavy, "petit coup")
 		end)
 
 		T.it("fait avancer l'esquive aérienne jusqu'à sa dernière image", function()
@@ -122,12 +121,11 @@ return function(T, Loader)
 			T.expectEqual(previous, TUNING.dodge.airDuration, "toute l'esquive")
 		end)
 
-		T.it("lit la force et le sens d'un coup d'après ce qu'il fait et sa poussée", function()
-			T.expect(Gesture.hurtFlags(true, -30, 10, 1).heavy)
-			T.expect(not Gesture.hurtFlags(false, -30, 10, 1).heavy)
-			T.expect(Gesture.hurtFlags(false, -30, 10, -1).behind, "poussé dans le sens de son regard")
-			T.expect(Gesture.hurtFlags(false, -5, 60, 1).upward)
-			T.expect(not Gesture.hurtFlags(false, -30, 40, 1).upward)
+		T.it("lit la force et la montée d'un coup d'après ce qu'il fait et sa poussée", function()
+			T.expect(Gesture.hurtFlags(true, -30, 10).heavy)
+			T.expect(not Gesture.hurtFlags(false, -30, 10).heavy)
+			T.expect(Gesture.hurtFlags(false, -5, 60).upward)
+			T.expect(not Gesture.hurtFlags(false, -30, 40).upward)
 		end)
 
 		T.it("sait qu'une roulade commence en se retournant", function()
@@ -190,11 +188,11 @@ return function(T, Loader)
 			c = {
 				legs = "air",
 				keys = {},
-				cases = { { needs = { "heavy", "behind" }, animation = a }, { needs = { "heavy" }, animation = b } },
+				cases = { { needs = { "heavy", "upward" }, animation = a }, { needs = { "heavy" }, animation = b } },
 			}
-			T.expect(MoveAnimation.pick(c, { heavy = true, behind = true }) == a)
+			T.expect(MoveAnimation.pick(c, { heavy = true, upward = true }) == a)
 			T.expect(MoveAnimation.pick(c, { heavy = true }) == b)
-			T.expect(MoveAnimation.pick(c, { behind = true }) == c)
+			T.expect(MoveAnimation.pick(c, { upward = true }) == c)
 		end)
 	end)
 

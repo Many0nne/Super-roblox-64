@@ -30,7 +30,7 @@ local SpecialConfig = {
 	-- Combattants qu'une explosion annoncée par un client peut toucher au plus (contrôle du serveur)
 	EXPLOSION_MAX_TARGETS = 8,
 	-- Vitesse de côté (studs/s ; 5 unités par image dans la référence) à partir de laquelle un objet éjecte celui qu'il percute dans
-	-- le sens de son vol, et marge (studs) du serveur, qui voit le corps percuté en retard
+	-- le sens de son vol, et marge (studs) du serveur, qui voit en retard le corps que le lanceur dit percuté
 	FLYING_SPEED = ReferenceScale.speed(5),
 	CONTACT_TOLERANCE = 2,
 

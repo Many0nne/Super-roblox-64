@@ -40,13 +40,10 @@ function Explosion.side(x: number, targetX: number, facing: number): number
 	return if facing < 0 then -1 else 1
 end
 
--- Cette méthode permet de donner le côté vers lequel un objet qui explose (`p`) éjecte un combattant (pieds en `targetX`, boîte
--- `rect`) lorsqu'il le touche : celui de son vol s'il l'a percuté en vol, sinon loin du centre (règle de la référence). `margin` : retard
--- du corps vu par le serveur.
-function Explosion.sideOf(p: Projectile.State, targetX: number, rect: Rect, margin: number?): number
-	local flying = math.abs(p.vx) >= SpecialConfig.FLYING_SPEED
-	local onFighter = p.ended == nil or p.ended == Projectile.Ends.Hit
-	if p.def.contact and flying and onFighter and Projectile.overlaps(Projectile.rect(p, margin), rect) then
+-- Cette méthode permet de donner le côté vers lequel un objet qui explose (`p`) éjecte un combattant (pieds en `targetX`) lorsqu'il le
+-- touche : dans le sens de son vol pour celui qu'il a percuté (`struck`, un seul), loin du centre pour les autres (règle de la référence).
+function Explosion.sideOf(p: Projectile.State, targetX: number, struck: boolean): number
+	if struck and p.def.contact and math.abs(p.vx) >= SpecialConfig.FLYING_SPEED then
 		return if p.vx < 0 then -1 else 1
 	end
 	return Explosion.side(p.x, targetX, p.facing)

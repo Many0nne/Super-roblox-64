@@ -74,17 +74,10 @@ function Downed.rotation(tick: number): number
 	return law.angle + 360 * (tick - law.at) / law.turn
 end
 
--- Cette méthode permet de savoir si un corps tombe sur le ventre lorsqu'il touche le sol au tick `tick` de sa culbute. `spin` :
--- sens de sa rotation (1 vers l'avant : frappé de dos ; -1 vers l'arrière : frappé de face).
-function Downed.isProne(tick: number, spin: number): boolean
-	local halfTurn = Downed.rotation(tick) % 360 < 180
-	return if spin > 0 then halfTurn else not halfTurn
-end
-
--- Cette méthode permet de donner le sens dans lequel un corps culbute lorsqu'il est éjecté : poussé dans le sens de son regard,
--- il part vers l'avant.
-function Downed.spinOf(vx: number, facing: number): number
-	return if vx * facing > 1 then 1 else -1
+-- Cette méthode permet de savoir si un corps tombe sur le ventre lorsqu'il touche le sol au tick `tick` de sa culbute. Il culbute
+-- toujours en arrière : frappé, il s'est tourné vers l'attaquant.
+function Downed.isProne(tick: number): boolean
+	return Downed.rotation(tick) % 360 >= 180
 end
 
 -- Cette méthode permet de donner la durée et l'intangibilité (ticks) d'une façon de quitter le sol ; 0, 0 pour une autre sorte.
@@ -165,22 +158,16 @@ local function nearest(angle: number, reference: number): number
 end
 
 -- Cette méthode permet de faire basculer un corps qui vrille debout dans la culbute commune lorsque son étourdissement finit.
--- `upright` : sa pose à ce moment-là ; `tumbling` : celle de la culbute au tick `tick` ; `since` : ticks passés depuis ;
--- `spin` : sens de la culbute. La vrille ralentit, le corps roule jusqu'à l'angle de la culbute, sans jamais s'arrêter.
-function Downed.topple(
-	upright: Types.BodyPose,
-	tumbling: Types.BodyPose,
-	tick: number,
-	since: number,
-	spin: number
-): Types.BodyPose
+-- `upright` : sa pose à ce moment-là ; `tumbling` : celle de la culbute au tick `tick` ; `since` : ticks passés depuis.
+-- La vrille ralentit, le corps roule jusqu'à l'angle de la culbute, sans jamais s'arrêter.
+function Downed.topple(upright: Types.BodyPose, tumbling: Types.BodyPose, tick: number, since: number): Types.BodyPose
 	local length = DownConfig.TOPPLE_TICKS
 	local progress = math.clamp(since / length, 0, 1)
 	-- Angle de la culbute à la fin de la bascule, ramené à moins d'un tour devant lui : il part surtout dans son sens
 	local final = Downed.rotation(tick + math.max(length - since, 0))
 	local turns = 360 * math.floor((final + 60) / 360)
 	local target = table.clone(tumbling)
-	target.roll = spin * (Downed.rotation(tick) - turns)
+	target.roll = turns - Downed.rotation(tick)
 	-- La vrille finit sur un tour entier, le plus souvent un peu plus loin
 	local whole = upright.spin or 0
 	target.spin = 360 * math.ceil((whole - 45) / 360)
