@@ -4,6 +4,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
+local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local Types = require(ReplicatedStorage.Shared.Drawings.Types)
 
@@ -33,10 +35,14 @@ export type View = {
 	backwards: boolean,
 	-- Durée (ticks) du recul en cours après une attaque annulée (issue #97)
 	rebound: number?,
+	-- Mis à terre : sur le ventre, et tick dans la situation (issue #103)
+	prone: boolean?,
+	downTick: number?,
 }
 
--- Dessin choisi : piste, image (à partir de 1), et ticks de charge qui décident des pièces montrées (nil : toutes)
-export type Shown = { track: string, frame: number, charge: number? }
+-- Dessin choisi : piste, image (à partir de 1), ticks de charge qui décident des pièces montrées (nil : toutes), et studs dont il
+-- est descendu (un dessin fait pour le vol, posé au sol)
+export type Shown = { track: string, frame: number, charge: number?, drop: number? }
 
 -- Ce qu'il faut retenir d'un tick à l'autre : état affiché, état d'où il venait, ticks passés dedans, sens du saut, piste du
 -- coup reçu, et dernier dessin du coup en cours
@@ -72,6 +78,28 @@ local JUMPS = { [States.Jump] = true, [States.AirJump] = true }
 -- Recul après une attaque annulée (issue #97) : le dessin d'une prise lâchée (il part à reculons, puis se rattrape), étiré
 local REBOUND_TRACK = States.GrabRelease
 
+-- Mis à terre (issue #103), provisoire : aucun dessin à lui. Allongé : l'image couchée de sa culbute, posée au sol ; en roulant :
+-- la roulade ; relevé et rattrapage : la réception d'un coup aérien ; attaque : celle de la remontée, dont la frappe est au tick 5
+local LYING = {
+	[false] = { track = States.Tumble, frame = 1, drop = 1.55 },
+	[true] = { track = States.Tumble, frame = 13, drop = 1.55 },
+}
+local DOWN_TRACKS = {
+	[States.GetUp] = States.AttackLand,
+	[States.DownRoll] = States.Roll,
+	[States.Tech] = States.AttackLand,
+	[States.TechRoll] = States.Roll,
+}
+local DOWN_LENGTHS = {
+	[States.GetUp] = DownConfig.ACTIONS.Stand.ticks,
+	[States.DownRoll] = DownConfig.ACTIONS.RollForward.ticks,
+	[States.Tech] = DownConfig.ACTIONS.Tech.ticks,
+	[States.TechRoll] = DownConfig.ACTIONS.TechForward.ticks,
+}
+-- Part du relevé pendant laquelle il est encore couché
+local STAND_LYING_TICKS = 8
+local GET_UP_ATTACK, GET_UP_TRACK, GET_UP_STARTUP = "GetUpAttack", "LedgeAttack", 4
+
 -- Cette méthode permet de créer la mémoire d'un combattant lorsqu'il apparaît.
 function Choice.newMemory(): Memory
 	return { state = States.Idle, origin = nil, ticks = 0, backwards = false, hit = LIGHT, move = nil }
@@ -93,7 +121,24 @@ function Choice.viewOf(state: Fighter.State): View
 		ledgeAttack = state.ledgeAction == LedgeConfig.Kinds.Attack,
 		backwards = state.body.vx * state.body.facing < -Choice.BACK_SPEED,
 		rebound = state.reboundTotal,
+		prone = state.prone,
+		downTick = state.downTick,
 	}
+end
+
+-- Cette méthode permet de donner le dessin d'un combattant mis à terre lorsqu'on n'en a pas de propre ; nil s'il ne l'est pas.
+local function downShown(view: View, set: Types.Set): Shown?
+	local name = view.name
+	local track, tick = DOWN_TRACKS[name], view.downTick or 1
+	local lying = name == States.Crash or name == States.Downed
+	if lying or (name == States.GetUp and tick <= STAND_LYING_TICKS) then
+		return LYING[view.prone == true]
+	elseif not track or not set.tracks[track] then
+		return nil
+	end
+	-- La piste s'étire sur la durée de l'état
+	local length = #set.tracks[track].frames
+	return { track = track, frame = math.clamp(math.ceil(tick * length / DOWN_LENGTHS[name]), 1, length) }
 end
 
 -- Cette méthode permet de borner une image à la longueur de sa piste lorsqu'on la choisit.
@@ -106,6 +151,14 @@ local function moveShown(view: View, set: Types.Set): Shown?
 	local moveId = view.moveId
 	if not moveId then
 		return nil
+	elseif moveId == GET_UP_ATTACK and not set.tracks[moveId] then
+		-- Même frappe, préparation plus longue
+		local tick = view.moveTick
+		local startup = DownConfig.ACTIONS.Attack.intangible - 5
+		local frame = if tick <= startup
+			then math.ceil(tick * GET_UP_STARTUP / startup)
+			else tick - startup + GET_UP_STARTUP
+		return at(set, GET_UP_TRACK, frame)
 	end
 	local track = if view.riposting then RIPOSTE_TRACK else ALIASES[moveId] or moveId
 	if view.charging and set.tracks[track .. CHARGE_SUFFIX] then
@@ -152,8 +205,18 @@ function Choice.next(memory: Memory, view: View, set: Types.Set): Shown
 		memory.move = move
 		return move
 	end
+	if view.name == Downed.States.TumbleFall then
+		-- La culbute continue, étourdissement fini
+		view = table.clone(view)
+		view.name = States.Tumble
+	end
 	remember(memory, view)
 	local name = view.name
+	local down = downShown(view, set)
+	if down then
+		memory.move = nil
+		return down
+	end
 	local finished = memory.move
 	memory.move = nil
 	if STAND_INS[name] then

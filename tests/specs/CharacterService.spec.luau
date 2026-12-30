@@ -287,6 +287,7 @@ return function(T, Loader)
 			fighter.model = {
 				isInstance = true,
 				SetAttribute = function() end,
+				GetAttribute = function() end,
 				FindFirstChild = function() end,
 				GetPivot = function()
 					return { LookVector = { X = 1 } }

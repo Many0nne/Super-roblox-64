@@ -10,6 +10,8 @@ local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Counter = require(ReplicatedStorage.Shared.Combat.Counter)
 local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
+local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
@@ -168,6 +170,18 @@ export type State = {
 	-- (`moveSeq`) du contre qui a ralenti la chute depuis le dernier passage au sol (0 : aucun)
 	riposte: number?,
 	counterAirSeq: number,
+	-- Mis à terre (issue #103) : sorte en cours (DownConfig.Kinds ; nil : rien) et son tick, compteur de ce que le client
+	-- annonce ; culbute : ticks depuis l'impact et sens de la rotation ; sur le ventre ou sur le dos ; roulade : son sens (1 vers
+	-- +X) ; ticks pendant lesquels l'attaque de relevé reste demandée, et ticks intangibles restants
+	downKind: string?,
+	downTick: number,
+	downSeq: number,
+	tumbleTick: number,
+	tumbleSpin: number,
+	prone: boolean,
+	downDirection: number,
+	downBuffer: number,
+	downIntangible: number,
 }
 
 -- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte. `grabbable` faux : une
@@ -223,10 +237,17 @@ states.LedgeJump = "LedgeJump"
 states.Helpless = "Helpless"
 -- Recul après une attaque annulée par une autre (issue #97)
 states.Rebound = "Rebound"
+-- Mis à terre (issue #103) : culbute une fois l'étourdissement fini, écrasement, allongé, relevé, roulade au sol, rattrapage sur
+-- place et en roulant
+for key, name in Downed.States do
+	states[key] = name
+end
 Fighter.States = table.freeze(states)
 local States = Fighter.States
 local Slots = Moves.Slots
 local LedgeKinds = LedgeConfig.Kinds
+local DownKinds = DownConfig.Kinds
+local DOWN_STATES = Downed.STATE_OF
 
 -- Stats de mouvement dérivées, par table de stats du personnage : roulade (rien ne freine l'élan imposé au sol) et
 -- déplacement d'une esquive aérienne (ni gravité, ni freinage, ni plafond de chute)
@@ -739,18 +760,182 @@ local function stepHelpless(s: State, input: Input, character: Character, stage:
 	return States.Helpless
 end
 
--- Cette méthode permet d'avancer d'un tick un combattant étourdi : son vol suit les stats d'éjection ; s'il touche
--- le sol assez vite il rebondit, sinon il s'y pose et finit son étourdissement en glissant.
-local function stepTumble(s: State, input: Input, character: Character, stage: Stage)
+-- Cette méthode permet de faire entrer un combattant dans une situation au sol (ou de l'en sortir, `kind` nil) lorsque la
+-- simulation le décide ; le client annonce chacune.
+local function setDown(s: State, kind: string?)
+	local _, intangible = Downed.timing(kind)
+	s.downKind = kind
+	s.downTick = 0
+	s.downSeq += 1
+	s.downIntangible = intangible
+end
+
+-- Cette méthode permet de décider comment un combattant étourdi ou en culbute touche le sol : bouclier pressé juste avant, il se
+-- rattrape (en roulant vers le côté tenu) ; sinon il s'écrase, sur le ventre ou le dos. Ce tick en est le premier.
+local function landTumble(s: State): string
+	s.hitstun = 0
+	s.launched = false
+	s.fallExcess = false
+	s.attackBuffer = 0
+	s.attackTap = nil
+	s.specialBuffer = 0
+	s.downBuffer = 0
+	s.prone = Downed.isProne(s.tumbleTick, s.tumbleSpin)
+	local kind = DownKinds.Crash
+	if s.shieldAge < DownConfig.TECH_TICKS then
+		s.downDirection = s.direction
+		kind = if s.direction == 0
+			then DownKinds.Tech
+			elseif s.direction == s.body.facing then DownKinds.TechForward
+			else DownKinds.TechBack
+	end
+	setDown(s, kind)
+	s.downTick = 1
+	return DOWN_STATES[kind] or States.Crash
+end
+
+-- Cette méthode permet d'avancer d'un tick un combattant en culbute, étourdissement fini : il tombe et dérive comme d'habitude.
+-- Saut en l'air, spécial ou attaque aérienne l'en sortent, pas la direction seule ; le bouclier arme le rattrapage.
+local function stepTumbleFall(
+	s: State,
+	input: Input,
+	character: Character,
+	stage: Stage,
+	jumpPressed: boolean,
+	tuned: Types.Tuning
+): string
+	if jumpPressed and s.body.airJumpsLeft > 0 then
+		setDown(s, nil)
+		s.body = Movement.step(s.body, freeInput(input, s.downLock), controlStats(s, character), stage)
+		return s.body.name
+	end
+	if s.specialBuffer > 0 then
+		tryStartSpecial(s, input, character)
+	elseif s.attackBuffer > 0 then
+		tryStartMove(s, input, character)
+	end
+	local move = Fighter.currentMove(s, character)
+	if move then
+		local slot = s.moveId :: string
+		setDown(s, nil)
+		stepMove(s, input, character, stage, tuned)
+		return moveStateName(slot, move, s.body)
+	end
+	s.tumbleTick += 1
+	s.body = Movement.step(s.body, driftInput(input, s.downLock), controlStats(s, character), stage)
+	return if s.body.grounded then landTumble(s) else States.TumbleFall
+end
+
+-- Cette méthode permet de choisir comment un combattant allongé se relève à ce tick : attaque de relevé (pressée, ou retenue
+-- depuis l'écrasement), roulade du côté tenu, ou relevé simple (`stand`). Retourne la sorte, ou nil s'il reste allongé.
+local function downExit(s: State, character: Character, attacks: boolean, stand: boolean): string?
+	if attacks or s.downBuffer > 0 then
+		return if character.moves[Slots.GetUpAttack] then DownKinds.Attack else DownKinds.Stand
+	elseif s.direction ~= 0 then
+		return if s.direction == s.body.facing then DownKinds.RollForward else DownKinds.RollBack
+	end
+	return if stand then DownKinds.Stand else nil
+end
+
+-- Cette méthode permet d'avancer d'un tick un combattant mis à terre : écrasé (aucun contrôle), allongé (jusqu'à une action, ou
+-- relevé seul), en train de se relever, de rouler ou de se rattraper. Retourne le nom de l'état.
+local function stepDown(
+	s: State,
+	input: Input,
+	character: Character,
+	stage: Stage,
+	attacks: boolean,
+	stands: boolean,
+	jumpPressed: boolean,
+	tuned: Types.Tuning
+): string
+	if s.downBuffer > 0 then
+		s.downBuffer -= 1
+	end
+	if s.downKind == DownKinds.Crash then
+		if attacks then
+			s.downBuffer = DownConfig.ATTACK_BUFFER_TICKS
+		end
+		local exit = nil
+		if s.downTick >= DownConfig.CRASH_TICKS then
+			exit = downExit(s, character, attacks, stands)
+			if s.downTick >= DownConfig.CRASH_TICKS + DownConfig.LIE_MAX_TICKS then
+				exit = exit or DownKinds.Stand
+			end
+		end
+		if exit then
+			s.downDirection = s.direction
+			setDown(s, exit)
+			if exit == DownKinds.Attack then
+				-- L'attaque de relevé est un coup du kit : elle se déroule comme les autres, intangible au début
+				s.downKind = nil
+				s.downBuffer = 0
+				beginMove(s, input, character, Slots.GetUpAttack, s.body.facing)
+				stepMove(s, input, character, stage, tuned)
+				return States.Attack
+			end
+		end
+	end
+	local kind = s.downKind :: string
+	local before = s.body
+	s.downTick += 1
+	-- Se relever : un saut, ou bas sur une plateforme traversable, l'écourte sur la fin
+	local leaves = jumpPressed or input.downPressed == true
+	if kind == DownKinds.Stand and s.downTick > DownConfig.STAND_CANCEL_TICK and leaves then
+		setDown(s, nil)
+		s.body = Movement.step(before, input, character.movement, stage)
+		return s.body.name
+	end
+	local speed = if kind == DownKinds.Crash then 0 else Downed.rollSpeed(kind, s.downTick)
+	if s.downDirection ~= 0 and (DOWN_STATES[kind] == States.DownRoll or DOWN_STATES[kind] == States.TechRoll) then
+		-- Roulade : elle s'arrête au bord au lieu d'en tomber
+		local moving = table.clone(before)
+		moving.vx = s.downDirection * speed
+		local body = Movement.step(moving, lockedInput(input), rollStats(character.movement), stage)
+		if not body.grounded then
+			body = table.clone(before)
+		end
+		body.vx = if body.grounded and body.x ~= before.x then body.vx else 0
+		s.body = body
+	else
+		s.body = Movement.step(before, lockedInput(input), actionStats(character.movement), stage)
+		if not s.body.grounded then
+			-- Glissé hors du bord : il tombe, libre
+			setDown(s, nil)
+			return s.body.name
+		end
+	end
+	if kind == DownKinds.Crash then
+		return if s.downTick <= DownConfig.CRASH_TICKS then States.Crash else States.Downed
+	end
+	if s.downTick >= Downed.timing(kind) then
+		s.downKind = nil
+	end
+	return DOWN_STATES[kind]
+end
+
+-- Cette méthode permet d'avancer d'un tick un combattant étourdi : son vol suit les stats d'éjection. Au sol, un coup qui met à
+-- terre l'y laisse ou il se rattrape (issue #103) ; un coup plus faible le fait rebondir s'il tombe assez vite, sinon il se
+-- pose et finit son étourdissement en glissant. Retourne le nom de l'état s'il vient de toucher le sol en culbute.
+local function stepTumble(s: State, input: Input, character: Character, stage: Stage): string?
 	local before = s.body
 	local stats = Knockback.tumbleStats(character.movement)
 	local body = Movement.step(before, tumbleInput(input, before.grounded), stats, stage)
-	if not before.grounded and body.grounded and -before.vy >= CombatConfig.BOUNCE_MIN_SPEED then
+	local landed = not before.grounded and body.grounded
+	local tumbling = s.downKind == DownKinds.Tumble
+	if landed and not tumbling and -before.vy >= CombatConfig.BOUNCE_MIN_SPEED then
 		body =
 			Movement.launch(body, body.vx * CombatConfig.BOUNCE_FRICTION, -before.vy * CombatConfig.BOUNCE_RESTITUTION)
 	end
 	s.body = body
 	s.hitstun -= 1
+	if tumbling then
+		s.tumbleTick += 1
+		if landed then
+			return landTumble(s)
+		end
+	end
+	return nil
 end
 
 -- Cette méthode permet d'avancer d'un tick un combattant libre de ses mouvements.
@@ -985,7 +1170,13 @@ local function canCatch(s: State, input: Input, name: string, character: Charact
 		and s.hitstun == 0
 		and not s.held
 		and s.holding == nil
-		and (name == body.name or name == States.AirDodge or name == States.Helpless or moveCatches)
+		and (
+			name == body.name
+			or name == States.AirDodge
+			or name == States.Helpless
+			or name == States.TumbleFall
+			or moveCatches
+		)
 end
 
 -- Cette méthode permet d'accrocher un combattant à un rebord lorsqu'il passe à portée en tombant : placé contre le
@@ -995,6 +1186,9 @@ end
 local function grabLedge(s: State, ledge: Ledge.Ledge, character: Character, ledgeStats: Types.LedgeStats)
 	local stats = character.movement
 	endMove(s)
+	if s.downKind then
+		setDown(s, nil)
+	end
 	s.helpless = false
 	s.helplessSlot = nil
 	s.specialBuffer = 0
@@ -1237,6 +1431,15 @@ function Fighter.newState(
 		reboundVx = nil,
 		riposte = nil,
 		counterAirSeq = 0,
+		downKind = nil,
+		downTick = 0,
+		downSeq = 0,
+		tumbleTick = 0,
+		tumbleSpin = -1,
+		prone = false,
+		downDirection = 0,
+		downBuffer = 0,
+		downIntangible = 0,
 	}
 end
 
@@ -1246,7 +1449,8 @@ end
 -- du bouclier, coup en cours, bouclier (roulade, saisie), esquive aérienne, saisie, nouveau coup, sinon déplacement
 -- libre ; rebord : accroché (ou en train de le quitter) après la prise, et accroche au rebord
 -- quand un combattant libre passe à portée en tombant. L'état porte le nom de ce que le tick a simulé : un coup de N ticks est nommé
--- « coup » pendant N ticks exactement. `tuning` : réglages en vigueur (CombatConfig.TUNING par défaut).
+-- « coup » pendant N ticks exactement. Mis à terre (issue #103) : culbute, écrasé, allongé ou en train de se relever, juste après
+-- le rebord. `tuning` : réglages en vigueur (CombatConfig.TUNING par défaut).
 function Fighter.step(state: State, input: Input, character: Character, stage: Stage, tuning: Types.Tuning?): State
 	local s = table.clone(state)
 	local name = state.name
@@ -1320,6 +1524,9 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	if s.hitlag > 0 then
 		-- Arrêt sur image : tout est figé (l'attaquant garde le nom de son coup), et l'éjection reçue part à la fin
 		s.hitlag -= 1
+		if s.downKind == DownKinds.Tumble then
+			s.tumbleTick += 1
+		end
 		if s.pending then
 			name = States.Tumble
 			if s.hitlag == 0 then
@@ -1339,6 +1546,9 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		if s.ledgeIntangible > 0 then
 			s.ledgeIntangible -= 1
 		end
+		if s.downIntangible > 0 then
+			s.downIntangible -= 1
+		end
 		if s.ledgeCooldown > 0 and s.ledgePlatform == nil then
 			s.ledgeCooldown -= 1
 		end
@@ -1349,8 +1559,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			jumpPressed = input.jumpPressed
 		end
 		if s.hitstun > 0 then
-			stepTumble(s, input, character, stage)
-			name = stunName(s)
+			name = stepTumble(s, input, character, stage) or stunName(s)
 		elseif s.held then
 			stepHeld(s, mashPressed(input, pressed, jumpPressed, shieldPressed, grabPressed, tap), grabStats)
 			name = if s.held then States.Held else States.GrabRelease
@@ -1363,6 +1572,11 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			name = stepHold(s, input, character, stage, pressed, tap, grabStats)
 		elseif s.ledgePlatform ~= nil then
 			name = stepLedge(s, input, character, stage, ledgeStats, pressed, jumpPressed, shieldPressed)
+		elseif s.downKind == DownKinds.Tumble then
+			name = stepTumbleFall(s, input, character, stage, jumpPressed, tuned)
+		elseif s.downKind ~= nil then
+			local stands = input.up == true or shieldPressed or jumpPressed
+			name = stepDown(s, input, character, stage, pressed or specialPressed, stands, jumpPressed, tuned)
 		elseif s.rebound > 0 then
 			-- Repoussé par l'attaque croisée, sans contrôle ; poussé hors du bord, il tombe
 			stepLocked(s, input, character, stage)
@@ -1518,6 +1732,10 @@ local function interrupt(s: State)
 	clearLedge(s)
 	s.ledgeIntangible = 0
 	s.ledgeCooldown = 0
+	-- Au sol ou en culbute : un coup reçu l'y remet s'il est assez fort
+	s.downKind = nil
+	s.downBuffer = 0
+	s.downIntangible = 0
 	-- Spéciaux : la chute impuissante s'arrête (le spécial haut est rendu)
 	s.helpless = false
 	s.helplessSlot = nil
@@ -1546,6 +1764,12 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 	s.shieldDrop = 0
 	s.shieldBreak = 0
 	local vy = launch.vy
+	-- Assez fort, il l'envoie en l'air : il culbutera jusqu'au sol (avant le renvoi d'un coup vers le bas, plus faible)
+	if Downed.knocksDown(launch.vx, launch.vy) then
+		s.downKind = DownKinds.Tumble
+		s.tumbleTick = 1
+		s.tumbleSpin = Downed.spinOf(launch.vx, s.body.facing)
+	end
 	if s.body.grounded and vy < 0 then
 		vy = -vy * CombatConfig.GROUND_REFLECT
 	end
@@ -1641,6 +1865,8 @@ function Fighter.applyCounter(
 	s.shieldDrop = 0
 	s.helpless = false
 	s.helplessSlot = nil
+	s.downKind = nil
+	s.downIntangible = 0
 	local body = table.clone(s.body)
 	body.facing = if facing < 0 then -1 else 1
 	body.jumpSquat = 0
@@ -1906,11 +2132,11 @@ function Fighter.applyRelease(state: State, vx: number, lag: number): State
 end
 
 -- Cette méthode permet de savoir si un combattant est intangible lorsqu'un coup ou une saisie le vise : accroche au
--- rebord ou façon de le quitter, fenêtre active de sa roulade, fenêtre intangible de son esquive aérienne, ou riposte
+-- rebord ou façon de le quitter, relevé ou rattrapage, fenêtre active de sa roulade, fenêtre intangible de son esquive aérienne, ou riposte
 -- jusqu'à la fin de sa fenêtre active (`tuning` : réglages en vigueur).
 function Fighter.isIntangible(state: State, character: Character, tuning: Types.Tuning?): boolean
 	local stats = (tuning or CombatConfig.TUNING).dodge
-	if state.ledgeIntangible > 0 then
+	if state.ledgeIntangible > 0 or state.downIntangible > 0 then
 		return true
 	elseif state.riposte then
 		local riposte = Fighter.currentMove(state, character)
@@ -2005,6 +2231,18 @@ function Fighter.ledgeEvent(previous: State, current: State): (string?, number?,
 		end
 	end
 	return nil, nil, nil
+end
+
+-- Cette méthode permet de savoir ce qu'un combattant mis à terre vient de faire lorsque son client (ou le serveur pour le
+-- mannequin) suit sa simulation tick par tick : la sorte à annoncer (DownConfig.Kinds) et vrai sur le ventre, ou nil. Le coup
+-- qui l'a mis à terre, décidé par le serveur, ne s'annonce pas.
+function Fighter.downEvent(previous: State, current: State): (string?, boolean)
+	if current.downSeq == previous.downSeq then
+		return nil, false
+	elseif current.moveId == Slots.GetUpAttack then
+		return DownKinds.Attack, current.prone
+	end
+	return current.downKind or DownKinds.Free, current.prone
 end
 
 -- Cette méthode permet de donner le rebord auquel pend un combattant (Ledge.key) lorsque l'on bloque ce rebord aux

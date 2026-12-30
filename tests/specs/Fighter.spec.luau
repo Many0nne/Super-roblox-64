@@ -737,10 +737,10 @@ return function(T, Loader)
 			T.expectEqual(inAir.body.vy, -50)
 		end)
 
-		T.it("rebondit sur le sol quand elle y arrive vite pendant l'étourdissement", function()
+		T.it("rebondit sur le sol quand un coup trop faible pour mettre à terre l'y envoie vite", function()
 			local state = Fighter.applyHit(Fighter.newState(0, 15, 1, NOVICE, STAGE), {
 				vx = 20,
-				vy = -70,
+				vy = -40,
 				hitstun = 120,
 				hitlag = 0,
 			})

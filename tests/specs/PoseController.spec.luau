@@ -380,6 +380,7 @@ return function(T, Loader)
 				s.place(0)
 				s.advance(5)
 				s.attributes.CombatFreeze = "1:10"
+				s.attributes.CombatDown = "3:Tumble:0"
 				s.attributes.CombatStun = "2:40"
 				s.advance(11 + late)
 				local held = s.stateGap("Stunned", 11, { heavy = true })
@@ -387,7 +388,11 @@ return function(T, Loader)
 				s.drift(-0.6, 0.4, 20)
 				local gap = s.stateGap("Tumble", 30, { heavy = true, air = true })
 				T.expect(gap < 12, "en vol, retard " .. late .. " : " .. gap)
+				-- Étourdissement fini, il culbute encore ; reparti par un saut, il est libre
 				s.drift(-0.3, 0.05, 40)
+				T.expect(s.rest() > 20, "culbute encore : " .. s.rest())
+				s.attributes.CombatDown = ""
+				s.advance(20)
 				T.expect(s.rest() < 0.5, "puis libre : " .. s.rest())
 			end
 		end)

@@ -11,6 +11,8 @@ local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
 local Counter = require(ReplicatedStorage.Shared.Combat.Counter)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
+local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
@@ -36,6 +38,7 @@ export type Signals = {
 	freeze: unknown,
 	rebound: unknown,
 	landing: unknown,
+	down: unknown,
 	base: string?,
 	-- État d'où il vient, quand la piste le dit (piste d'entrée propre à une origine)
 	via: string?,
@@ -79,6 +82,11 @@ export type State = {
 	-- Recul après une attaque annulée (issue #97) : ticks restants, durée
 	rebound: number,
 	reboundTotal: number,
+	-- Mis à terre (issue #103) : sorte annoncée, sur le ventre, tick, et ticks pendant lesquels il finit encore de tomber
+	down: string?,
+	prone: boolean,
+	downTick: number,
+	downWait: number,
 	airborne: boolean,
 	landed: number,
 	-- Dernier état de déplacement montré, dernière origine lue sur une piste ; chute impuissante au tick précédent
@@ -135,6 +143,10 @@ function Remote.new(): State
 		release = 0,
 		rebound = 0,
 		reboundTotal = 0,
+		down = nil,
+		prone = false,
+		downTick = 0,
+		downWait = 0,
 		airborne = false,
 		landed = 0,
 		shownBase = nil,
@@ -209,6 +221,24 @@ local function readLanding(state: State, signals: Signals)
 	if changed(state, "landing", signals.landing) then
 		state.landing, state.landingState = tonumber(valueOf(signals.landing)) or 0, States.AttackLand
 		state.landingWait = if signals.grounded then 0 else CombatConfig.LANDING_WAIT_TICKS
+	end
+end
+
+-- Cette méthode permet de lire la situation au sol lorsqu'elle est annoncée, et de la faire avancer d'un tick : elle devance le
+-- corps affiché, qui finit d'abord de tomber.
+local function readDown(state: State, signals: Signals)
+	if changed(state, "down", signals.down) then
+		local was = state.down
+		state.down, state.prone = Downed.parse(signals.down)
+		state.downTick = 0
+		local falls = was == DownConfig.Kinds.Tumble and state.down ~= was and not signals.grounded
+		state.downWait = if falls then CombatConfig.LANDING_WAIT_TICKS else 0
+	end
+	if state.downWait > 0 then
+		state.downWait = if signals.grounded then 0 else state.downWait - 1
+	end
+	if state.downWait == 0 then
+		state.downTick += 1
 	end
 end
 
@@ -417,6 +447,7 @@ function Remote.step(
 	-- Avant le reste : un coup reçu ou lancé depuis y met fin
 	readLanding(state, signals)
 	readStrike(state, signals)
+	readDown(state, signals)
 	readMove(state, signals)
 	readRebound(state, signals)
 	readShield(state, signals, tuning.shield)
@@ -426,6 +457,7 @@ function Remote.step(
 		state.move, state.charging, state.riposting = nil, false, false
 		state.stun, state.frozen, state.shieldBreak, state.release, state.rebound = 0, 0, 0, 0, 0
 		state.landing = 0
+		state.down = nil
 	end
 
 	if signals.helpless == true then
@@ -457,8 +489,20 @@ function Remote.step(
 		state.rebound = 0
 	end
 
+	local kind = state.down
+	local tumbling = kind == DownConfig.Kinds.Tumble or (kind ~= nil and state.downWait > 0)
+	local downName, downTick = nil, state.downTick
+	if kind and not tumbling then
+		downName, downTick = Downed.shown(kind, state.downTick)
+	end
+
 	local name
-	if state.stun > 0 then
+	if downName then
+		name = downName
+		state.stun = 0
+	elseif tumbling and state.stun <= 0 then
+		name = States.TumbleFall
+	elseif state.stun > 0 then
 		name = if signals.grounded and state.frozen <= 0 then States.Stunned else States.Tumble
 	elseif state.shieldBreak > 0 then
 		name = States.ShieldBreak
@@ -503,6 +547,8 @@ function Remote.step(
 		ledgeAttack = state.ledge == LedgeKinds.Attack,
 		backwards = signals.backwards,
 		rebound = state.reboundTotal,
+		prone = state.prone,
+		downTick = downTick,
 	}
 end
 

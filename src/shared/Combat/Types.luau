@@ -166,6 +166,9 @@ export type MoveAnimation = {
 	victim: MoveAnimation?,
 	-- Vrai : tout le corps reste au-dessus du sol, pas seulement les pieds (corps qui culbute, `legs = "air"`)
 	whole: boolean?,
+	-- Contact de toutes les pièces du corps avec le sol (issue #103) : "clear" : aucune n'y entre (corps qui s'écrase) ; "laid" : en
+	-- plus, la plus basse y repose toujours (corps couché, qui roule ou se relève)
+	contact: string?,
 	-- Vrai : poses décrites selon le regard d'avant, quand le combattant s'est retourné au début du geste
 	before: boolean?,
 }

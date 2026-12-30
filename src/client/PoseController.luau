@@ -15,6 +15,8 @@ local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local Counter = require(Shared.Combat.Counter)
 local DefenseConfig = require(Shared.DefenseConfig)
+local DownConfig = require(Shared.DownConfig)
+local Downed = require(Shared.Combat.Downed)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local Gesture = require(Shared.Combat.Gesture)
@@ -80,6 +82,11 @@ type Playing = {
 	held: boolean?,
 	-- Vrai : réaction à un coup reçu
 	hurt: boolean?,
+	-- Corps qui culbute jusqu'au sol : sens de sa rotation, et ses gestes d'écrasement, dont il prend la pose en arrivant
+	spin: number?,
+	crash: Types.MoveAnimation?,
+	-- Ticks avant le sol
+	left: number?,
 }
 
 -- Pose en cours d'un modèle : ses articulations (par nom), la pose jouée et son poids (0 : animation seule, 1 :
@@ -103,8 +110,19 @@ type Rig = {
 	aerial: boolean,
 	-- Vrai : c'est tout son corps qui ne doit pas y entrer (Types.MoveAnimation.whole)
 	whole: boolean,
+	-- Façon dont tout son corps touche le sol (Types.MoveAnimation.contact)
+	contact: string?,
 	-- Hauteur prévue au-dessus du sol à la prochaine image dessinée
 	clearance: number,
+	-- Mis à terre (issue #103) : annonce, sorte, sur le ventre, début affiché ; `falling` : son corps affiché n'a pas encore touché
+	-- le sol
+	downStamp: unknown,
+	downKind: string?,
+	downProne: boolean,
+	downAt: number,
+	downFalling: boolean,
+	-- Vrai : le corps affiché a quitté le sol depuis le coup qui l'a mis à terre
+	downFlown: boolean,
 	moveStamp: unknown,
 	-- Annonce qui a commencé le coup : la charge d'un smash et le coup qui la suit sont le même geste
 	moveSource: unknown,
@@ -201,7 +219,14 @@ local function rigOf(model: Model): Rig
 		fade = MoveAnimation.newFade(),
 		aerial = false,
 		whole = false,
+		contact = nil,
 		clearance = math.huge,
+		downStamp = nil,
+		downKind = nil,
+		downProne = false,
+		downAt = 0,
+		downFalling = false,
+		downFlown = false,
 		moveStamp = nil,
 		moveSource = nil,
 		moveStart = 0,
@@ -301,7 +326,12 @@ end
 local function show(character: CharacterTypes.Character, moment: Gesture.Moment): (Types.Pose?, number, Playing?)
 	local gesture = if character.animations then character.animations[moment.key] else nil
 	if gesture then
-		return nil, 0, stand(gesture, moment)
+		local playing = stand(gesture, moment)
+		if moment.spin and character.animations then
+			playing.spin = moment.spin
+			playing.crash = character.animations[Fighter.States.Crash]
+		end
+		return nil, 0, playing
 	end
 	return character.poses[moment.key], 1
 end
@@ -477,7 +507,7 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 			rig.hurtRead = true
 			local behind = rig.hurt.behind
 			local push = way.Unit * PUSH_SPEED
-			rig.hurt = Gesture.hurtFlags(rig.stunTicks, push.X, push.Y, rig.look)
+			rig.hurt = Gesture.hurtFlags(rig.hurt.heavy, push.X, push.Y, rig.look)
 			if math.abs(way.X) < SIDE_DISTANCE then
 				rig.hurt.behind = behind
 			end
@@ -505,7 +535,8 @@ local function hurtMoment(
 		rig.hurtPosition, rig.stillPosition, rig.departAt = nil, nil, nil
 		rig.hurtRead = false
 		rig.memory.seq += 1
-		rig.hurt = Gesture.hurtFlags(rig.stunTicks, pushedFrom(model, root) * PUSH_SPEED, 0, rig.look)
+		local heavy = rig.downKind == DownConfig.Kinds.Tumble
+		rig.hurt = Gesture.hurtFlags(heavy, pushedFrom(model, root) * PUSH_SPEED, 0, rig.look)
 	end
 	local rate = MovementConfig.TICK_RATE
 	local elapsed = (now - rig.stunStart) * rate
@@ -518,14 +549,23 @@ local function hurtMoment(
 			tick = math.min(tick, rig.freeze + 1)
 		end
 		-- Ce qu'il fait ensuite est annoncé avant que son corps y arrive : l'étourdissement ne le cache pas
-		if elapsed >= rig.stunTicks and math.max(rig.moveStart, rig.ledgeStart, rig.shieldStart) > rig.stunStart then
+		if
+			elapsed >= rig.stunTicks
+			and not rig.downFalling
+			and math.max(rig.moveStart, rig.ledgeStart, rig.shieldStart) > rig.stunStart
+		then
 			return nil
 		end
 	end
-	if rig.stunTicks <= 0 or tick >= rig.stunTicks + 1 then
+	-- Mis à terre : il culbute jusqu'au sol, étourdissement fini compris
+	local tumbling = character.animations ~= nil and (rig.downKind == DownConfig.Kinds.Tumble or rig.downFalling)
+	if rig.stunTicks <= 0 or (tick >= rig.stunTicks + 1 and not tumbling) then
 		return nil
 	end
+	-- Parti en culbute, il y reste jusqu'à l'annonce de sa chute, même au ras du sol
 	local airborne = rig.clearance > AIRBORNE_HEIGHT
+	rig.downFlown = tumbling and (rig.downFlown or airborne)
+	airborne = airborne or rig.downFlown
 	local flags = table.clone(rig.hurt)
 	flags.air = airborne
 	return {
@@ -534,7 +574,43 @@ local function hurtMoment(
 		duration = rig.stunTicks,
 		flags = flags,
 		seq = rig.memory.seq,
+		spin = if tumbling and airborne then (if rig.hurt.behind then 1 else -1) else nil,
 	}
+end
+
+-- Cette méthode permet de retenir la situation au sol annoncée par le serveur pour un combattant distant lorsqu'une image est
+-- rendue. Elle devance le corps affiché : il finit d'abord de tomber (LANDING_WAIT_TICKS au plus).
+local function readDown(model: Model, rig: Rig, now: number)
+	local value = model:GetAttribute(DownConfig.ATTRIBUTE)
+	if value ~= rig.downStamp then
+		local was = rig.downKind
+		rig.downStamp = value
+		rig.downKind, rig.downProne = Downed.parse(value)
+		rig.downAt = now
+		rig.downFlown = rig.downFlown and rig.downKind ~= DownConfig.Kinds.Tumble
+		rig.downFalling = was == DownConfig.Kinds.Tumble and rig.downKind ~= nil and rig.downKind ~= was
+	end
+	if rig.downFalling then
+		local waited = (now - rig.downAt) * MovementConfig.TICK_RATE
+		if rig.clearance < AIRBORNE_HEIGHT or waited > CombatConfig.LANDING_WAIT_TICKS then
+			rig.downFalling, rig.downAt = false, now
+		end
+	end
+end
+
+-- Cette méthode permet de donner le moment d'un combattant distant mis à terre lorsqu'une image est rendue : écrasé, allongé, ou en
+-- train de se relever. Nil s'il ne l'est pas, culbute encore, ou attaque en se relevant.
+local function downMoment(rig: Rig, now: number): Gesture.Moment?
+	local kind = rig.downKind
+	if not kind or kind == DownConfig.Kinds.Tumble or rig.downFalling then
+		return nil
+	end
+	local key, tick, duration = Downed.shown(kind, (now - rig.downAt) * MovementConfig.TICK_RATE + 1)
+	if not key then
+		return nil
+	end
+	local flags = { prone = rig.downProne, backward = Downed.BACKWARD[kind] == true }
+	return { key = key, tick = tick, duration = duration, flags = flags, seq = rig.downStamp }
 end
 
 -- Cette méthode permet de retenir la récupération d'un combattant distant lorsqu'une annonce prend fin : le serveur ne la dit
@@ -717,18 +793,22 @@ local function remotePose(
 	readMove(model, rig, now)
 	readLook(rig, root, now)
 	readGrab(model, rig, now)
-	local hurt = hurtMoment(model, rig, character, root, now)
+	readDown(model, rig, now)
+	local down = if character.animations then downMoment(rig, now) else nil
+	local hurt = if down then nil else hurtMoment(model, rig, character, root, now)
 	local shield = shieldMoment(model, rig, character, now)
 	local rebound = reboundMoment(model, rig, now)
 	if character.animations then
-		readEnds(model, rig, hurt ~= nil, now)
+		readEnds(model, rig, hurt ~= nil or down ~= nil, now)
 	end
 	local grab = parse(rig.grabStamp)
 	local grabbed = grab == DefenseConfig.KIND_HOLD or grab == DefenseConfig.KIND_HELD
-	if hurt or shield then
+	if hurt or shield or down then
 		rig.after = nil
 	end
-	if hurt then
+	if down then
+		return show(character, down)
+	elseif hurt then
 		-- Sans gestes, un combattant étourdi n'a qu'une pose, au sol comme en l'air
 		if not character.animations then
 			hurt.key = Fighter.States.Tumble
@@ -804,7 +884,7 @@ local function remotePose(
 				play(
 					kitMove,
 					animation,
-					{ air = rig.clearance > AIRBORNE_HEIGHT, turned = turned },
+					{ air = rig.clearance > AIRBORNE_HEIGHT, turned = turned, prone = rig.downProne },
 					rig.look,
 					tick,
 					if rig.charging then tick else rig.charge,
@@ -863,6 +943,14 @@ local function playingTarget(playing: Playing, shown: { [string]: CFrame }, root
 	local pose = MoveAnimation.sample(animation, playing.tick, playing.charge, playing.charging)
 	local weight = if playing.charging then 1 else MoveAnimation.weight(animation, playing.tick, playing.duration)
 	local target = {}
+	if playing.spin and playing.crash and playing.left then
+		-- Il culbute : près du sol, il se met à plat pour y arriver dans la première pose de son écrasement
+		local at = playing.tick + playing.left
+		local prone = Downed.isProne(at, playing.spin)
+		local flat = MoveAnimation.pick(playing.crash, { prone = prone }).keys[1].pose
+		local turn = playing.spin * (Downed.rotation(at) - Downed.rotation(playing.tick))
+		pose = Downed.settle(pose, flat, turn, playing.left)
+	end
 	local joints = BodyPose.solve(pose, animation.legs)
 	if playing.facing and root then
 		joints.Root = Gesture.facing(root.CFrame, playing.facing) * joints.Root
@@ -887,6 +975,17 @@ local function clearanceOf(model: Model, stage: StageTypes.Stage, step: number):
 	return MoveAnimation.clearanceAhead(height, root.AssemblyLinearVelocity.Y, step)
 end
 
+-- Cette méthode permet de prévoir dans combien de ticks un corps qui culbute touchera le sol lorsqu'une image est rendue, d'après la
+-- place et la vitesse qu'il montre.
+local function ticksToGround(model: Model, clearance: number): number?
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return nil
+	end
+	local gravity = CharacterRegistry.of(model).movement.gravity
+	return Downed.ticksToGround(clearance, root.AssemblyLinearVelocity.Y, gravity)
+end
+
 -- Cette méthode permet de mener les fondus d'un modèle lorsqu'une image est rendue : une animation de coup remplace la pose
 -- provisoire et part de la dernière image affichée, ce qui la suit aussi. Sans animation ni fondu en cours, rien n'est lu.
 local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Model)
@@ -902,6 +1001,8 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 		rig.pose, rig.weight = nil, 0
 		rig.aerial = playing.animation.legs == BodyPose.Legs.Air
 		rig.whole = playing.animation.whole == true
+		-- Un corps qui culbute arrive au sol comme il s'y écrase
+		rig.contact = playing.animation.contact or (if playing.spin then MoveAnimation.Contacts.Clear else nil)
 		if next(fade.shown) == nil then
 			-- Rien n'a été posé à l'image précédente : le corps quitte l'animation de fond
 			fade.shown = shown
@@ -909,6 +1010,7 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	end
 	local target = shown
 	if playing then
+		playing.left = if playing.spin then ticksToGround(model, rig.clearance) else nil
 		local root = if playing.facing then model:FindFirstChild("HumanoidRootPart") else nil
 		target = playingTarget(playing, shown, if root and root:IsA("BasePart") then root else nil)
 	end
@@ -939,7 +1041,9 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	end
 	local image = MoveAnimation.fade(fade, source, target, length, ticks)
 	-- Pendant un fondu aussi : entre des jambes libres et des pieds posés, le mélange plonge
-	if rig.aerial or fade.from then
+	if rig.contact then
+		image = MoveAnimation.onGround(image, rig.clearance, rig.contact)
+	elseif rig.aerial or fade.from then
 		image = MoveAnimation.aboveGround(image, rig.clearance, rig.whole)
 	end
 	for name, transform in image do
@@ -950,6 +1054,7 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 	end
 	if not playing and not fade.from then
 		fade.shown = {}
+		rig.contact = nil
 	end
 end
 

@@ -6,7 +6,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
+local GroundAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GroundAnimations)
 local LedgeAnimations = require(ReplicatedStorage.Shared.Characters.Novice.LedgeAnimations)
 local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.SpecialAnimations)
 local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
@@ -16,6 +18,8 @@ type Pose = Types.BodyPose
 
 local GUARD, FALL = Stances.GUARD, Stances.FALL
 local with, aloft = Stances.with, Stances.aloft
+-- Rotation d'un corps qui culbute : la simulation la suit pour savoir s'il tombe sur le ventre ou sur le dos
+local ROTATION = DownConfig.ROTATION
 
 -- Coup reçu. Petit : le buste claque, les pieds restent. Gros : tout le corps se casse autour du choc, les membres traînent
 -- derrière. De face, le buste part en arrière ; de dos, le ventre part en avant.
@@ -234,21 +238,21 @@ local FLIGHT: Types.MoveAnimation = {
 	enter = 2,
 	leave = 14,
 	whole = true,
-	loop = 16,
+	loop = ROTATION.at,
 	keys = flight(
 		{
 			{ at = 1, pose = with(THROWN, { roll = -12, lean = 30 }) },
 			{ at = 7, pose = THROWN },
-			{ at = 16, pose = with(THROWN, { roll = -78 }), ease = "out" },
+			{ at = ROTATION.at, pose = with(THROWN, { roll = -ROTATION.angle }), ease = "out" },
 		},
 		tumbling(
-			with(THROWN, { roll = -78 }),
+			with(THROWN, { roll = -ROTATION.angle }),
 			with(THROWN, { la = 78, ra = 116, lt = 46, lk = 40, rt = 76, rk = 24, lean = 4 }),
 			"roll",
-			-78,
+			-ROTATION.angle,
 			-360,
-			16,
-			44
+			ROTATION.at,
+			ROTATION.turn
 		)
 	),
 }
@@ -257,21 +261,21 @@ local FLIGHT_BEHIND: Types.MoveAnimation = {
 	enter = 2,
 	leave = 14,
 	whole = true,
-	loop = 16,
+	loop = ROTATION.at,
 	keys = flight(
 		{
 			{ at = 1, pose = with(THROWN_BEHIND, { roll = 8, lean = -40 }) },
 			{ at = 7, pose = THROWN_BEHIND },
-			{ at = 16, pose = with(THROWN_BEHIND, { roll = 74 }), ease = "out" },
+			{ at = ROTATION.at, pose = with(THROWN_BEHIND, { roll = ROTATION.angle }), ease = "out" },
 		},
 		tumbling(
-			with(THROWN_BEHIND, { roll = 74 }),
+			with(THROWN_BEHIND, { roll = ROTATION.angle }),
 			with(THROWN_BEHIND, { la = -84, ra = -46, lt = -52, lk = 24, rt = -22, rk = 48 }),
 			"roll",
-			74,
+			ROTATION.angle,
 			360,
-			16,
-			44
+			ROTATION.at,
+			ROTATION.turn
 		)
 	),
 }
@@ -431,5 +435,8 @@ for state, animation in LedgeAnimations do
 	StateAnimations[state] = animation
 end
 StateAnimations.Helpless = SpecialAnimations.Helpless
+for state, animation in GroundAnimations.states do
+	StateAnimations[state] = animation
+end
 
 return StateAnimations

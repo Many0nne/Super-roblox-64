@@ -166,6 +166,45 @@ function BodyPose.lowest(joints: { [string]: CFrame }): number
 	return lowest
 end
 
+-- Pièces du corps, dans l'ordre où elles s'accrochent : articulation, articulation parente, attache dans la pièce parente et
+-- dans la pièce (y ; x pour l'épaule), demi-tailles (mêmes mesures que tests/lib/Body.luau ; tête : cheveux compris)
+local PIECES = {
+	{ "Waist", "Root", 0, 0.4, 0, 0.8, 1, 0.8, 0.5 },
+	{ "Neck", "Waist", 0, 1.6, 0, 0.6, 0.62, 0.62, 0.62 },
+	{ "LeftShoulder", "Waist", -1, 1.363, -0.5, -0.394, 0.5, 0.585, 0.5 },
+	{ "LeftElbow", "LeftShoulder", -0.5, -0.728, 0, -0.259, 0.5, 0.526, 0.5 },
+	{ "LeftWrist", "LeftElbow", 0, -0.76, 0, -0.125, 0.5, 0.15, 0.5 },
+	{ "RightShoulder", "Waist", 1, 1.363, 0.5, -0.394, 0.5, 0.585, 0.5 },
+	{ "RightElbow", "RightShoulder", 0.5, -0.728, 0, -0.259, 0.5, 0.526, 0.5 },
+	{ "RightWrist", "RightElbow", 0, -0.76, 0, -0.125, 0.5, 0.15, 0.5 },
+	{ "LeftHip", "Root", -0.5, 0, 0, -0.421, 0.5, 0.609, 0.5 },
+	{ "LeftKnee", "LeftHip", 0, -THIGH, 0, -0.379, 0.5, 0.597, 0.5 },
+	{ "LeftAnkle", "LeftKnee", 0, -SHIN, 0, -0.102, 0.5, 0.15, 0.5 },
+	{ "RightHip", "Root", 0.5, 0, 0, -0.421, 0.5, 0.609, 0.5 },
+	{ "RightKnee", "RightHip", 0, -THIGH, 0, -0.379, 0.5, 0.597, 0.5 },
+	{ "RightAnkle", "RightKnee", 0, -SHIN, 0, -0.102, 0.5, 0.15, 0.5 },
+}
+
+-- Cette méthode permet de donner la hauteur du point le plus bas de tout le corps, torse, bras et jambes compris (0 : la semelle
+-- d'un corps debout), lorsqu'il est couché ou s'écrase. `joints` : les transformations affichées.
+function BodyPose.lowestBody(joints: { [string]: CFrame }): number
+	-- Repère de chaque articulation, tournée : la pièce qu'elle porte s'y accroche
+	local frames: { [string]: CFrame } = { Root = CFrame.new(0, HIP_HEIGHT, 0) * (joints.Root or CFrame.new()) }
+	local lowest = math.huge
+	-- Cette méthode permet de retenir le point le plus bas d'une boîte lorsqu'elle est placée.
+	local function add(at: CFrame, x: number, y: number, z: number)
+		local reach = math.abs(at.RightVector.Y) * x + math.abs(at.UpVector.Y) * y + math.abs(at.LookVector.Y) * z
+		lowest = math.min(lowest, at.Position.Y - reach)
+	end
+	add(frames.Root * CFrame.new(0, 0.2, 0), 1, 0.2, 0.5)
+	for _, piece in PIECES :: { any } do
+		local frame = frames[piece[2]] * CFrame.new(piece[3], piece[4], 0) * (joints[piece[1]] or CFrame.new())
+		frames[piece[1]] = frame
+		add(frame * CFrame.new(piece[5], piece[6], 0), piece[7], piece[8], piece[9])
+	end
+	return lowest
+end
+
 -- Cette méthode permet de mélanger deux poses lorsqu'un geste passe de l'une à l'autre (`alpha` de 0 à 1) ; une clé
 -- absente d'une pose y vaut 0.
 function BodyPose.blend(a: Types.BodyPose, b: Types.BodyPose, alpha: number): Types.BodyPose

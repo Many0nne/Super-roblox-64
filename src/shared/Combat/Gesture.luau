@@ -5,6 +5,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AnimationConfig = require(ReplicatedStorage.Shared.AnimationConfig)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
+local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -17,8 +19,8 @@ local States = Fighter.States
 export type Flags = { [string]: boolean }
 
 -- Moment à montrer : clé du geste (nom d'état), tick depuis son début (1 = premier), durée si elle est connue, circonstances,
--- et numéro qui change quand le même geste recommence
-export type Moment = { key: string, tick: number, duration: number?, flags: Flags, seq: unknown }
+-- et numéro qui change quand le même geste recommence. `spin` : il culbute jusqu'au sol, dans ce sens (il s'y mettra à plat)
+export type Moment = { key: string, tick: number, duration: number?, flags: Flags, seq: unknown, spin: number? }
 
 -- Ce qu'il faut retenir d'une image à l'autre : dernier coup reçu (ticks restants et total, circonstances, numéro), façon de
 -- quitter le rebord, regard au tick précédent, coup en cours et s'il a commencé en se retournant
@@ -53,11 +55,11 @@ function Gesture.newMemory(): Memory
 	}
 end
 
--- Cette méthode permet de décrire un coup reçu lorsqu'on choisit son geste. `ticks` : arrêt sur image et étourdissement ;
+-- Cette méthode permet de décrire un coup reçu lorsqu'on choisit son geste. `heavy` : il met à terre (Downed.knocksDown) ;
 -- `vx`, `vy` : éjection (studs/s) ; `facing` : regard de la cible. Poussée dans le sens de son regard, elle est prise de dos.
-function Gesture.hurtFlags(ticks: number, vx: number, vy: number, facing: number): Flags
+function Gesture.hurtFlags(heavy: boolean, vx: number, vy: number, facing: number): Flags
 	return {
-		heavy = ticks >= AnimationConfig.HEAVY_STUN_TICKS,
+		heavy = heavy,
 		behind = vx * facing > 1,
 		upward = vy > math.abs(vx) * AnimationConfig.UPWARD_RATIO,
 	}
@@ -75,7 +77,7 @@ local function followHurt(state: Fighter.State, memory: Memory): boolean
 		memory.seq += 1
 		local body = state.body
 		memory.hurt = Gesture.hurtFlags(
-			remaining,
+			state.downKind == DownConfig.Kinds.Tumble,
 			if pending then pending.vx else body.vx,
 			if pending then pending.vy else body.vy,
 			body.facing
@@ -103,12 +105,28 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 	end
 	memory.facing = body.facing
 	flags.turned = memory.turned
+	flags.prone = state.prone
+	local spin: number? = nil
 	local pummel = memory.pummel
 	memory.pummel = state.pummelTick
 	if state.ledgeAction then
 		memory.ledge = state.ledgeAction
 	end
-	if followHurt(state, memory) then
+	local hurt = followHurt(state, memory)
+	if state.downKind == DownConfig.Kinds.Tumble then
+		-- La culbute continue jusqu'au sol, étourdissement fini compris
+		name = if body.grounded then States.Stunned else States.Tumble
+		tick = state.tumbleTick
+		-- Encore au sol pendant l'arrêt sur image, il n'a pas à s'y mettre à plat
+		spin = if body.grounded then nil else state.tumbleSpin
+		for flag, value in memory.hurt do
+			flags[flag] = value
+		end
+	elseif state.downKind then
+		tick = state.downTick - (if name == States.Downed then DownConfig.CRASH_TICKS else 0)
+		duration = if name == States.Downed then nil else Downed.timing(state.downKind)
+		flags.backward = Downed.BACKWARD[state.downKind] == true
+	elseif hurt then
 		name = if body.grounded then States.Stunned else States.Tumble
 		tick = memory.total - memory.remaining + 1
 		duration = memory.total
@@ -135,7 +153,7 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 	elseif LEDGE_ACTIONS[name] and memory.ledge then
 		duration = Ledge.actionTicks(memory.ledge, tuning.ledge)
 	end
-	return { key = name, tick = tick, duration = duration, flags = flags, seq = memory.seq }
+	return { key = name, tick = tick, duration = duration, flags = flags, seq = memory.seq, spin = spin }
 end
 
 -- Cette méthode permet de tourner tout un corps vers son regard d'avant lorsque son modèle s'est retourné au début du geste

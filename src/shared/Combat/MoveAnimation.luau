@@ -36,8 +36,16 @@ local EASES: { [string]: (number) -> number } = {
 MoveAnimation.EASES = table.freeze(EASES)
 
 -- Circonstances qui choisissent une variante (Types.MoveAnimation.cases) : en l'air ; coup reçu fort, reçu dans le dos, reçu
--- vers le haut ; coup commencé en se retournant
-MoveAnimation.FLAGS = table.freeze({ air = true, heavy = true, behind = true, upward = true, turned = true })
+-- vers le haut ; coup commencé en se retournant ; au sol, sur le ventre, et roulade vers l'arrière
+MoveAnimation.FLAGS = table.freeze({
+	air = true,
+	heavy = true,
+	behind = true,
+	upward = true,
+	turned = true,
+	prone = true,
+	backward = true,
+})
 
 -- Cette méthode permet de lire une suite de poses clés à un tick donné lorsqu'on déroule un geste ; avant la première et
 -- après la dernière, la pose tient. `first` : pose d'où part le geste au tick 0 (celle de la charge), s'il y en a une.
@@ -142,6 +150,23 @@ function MoveAnimation.aboveGround(
 	local raised = table.clone(joints)
 	raised.Root = CFrame.new(0, lift, 0) * (joints.Root or CFrame.new())
 	return raised
+end
+
+-- Façons de toucher le sol de tout le corps (Types.MoveAnimation.contact)
+MoveAnimation.Contacts = table.freeze({ Clear = "clear", Laid = "laid" })
+-- Hauteur au-dessus du sol en dessous de laquelle un corps couché y est posé
+local LAID_HEIGHT = 0.3
+
+-- Cette méthode permet de poser tout un corps sur le sol lorsqu'il s'écrase, est couché ou roule : aucune pièce n'y entre, et
+-- couché (`laid`), la plus basse y touche. `clearance` : hauteur du combattant au-dessus du sol.
+function MoveAnimation.onGround(joints: { [string]: CFrame }, clearance: number, contact: string): { [string]: CFrame }
+	local lift = -clearance - BodyPose.lowestBody(joints)
+	if lift <= 0 and (contact ~= MoveAnimation.Contacts.Laid or clearance > LAID_HEIGHT) then
+		return joints
+	end
+	local placed = table.clone(joints)
+	placed.Root = CFrame.new(0, lift, 0) * (joints.Root or CFrame.new())
+	return placed
 end
 
 -- Fondu entre deux occupations du corps : les dernières transformations affichées, ce qui les a produites, et le fondu en

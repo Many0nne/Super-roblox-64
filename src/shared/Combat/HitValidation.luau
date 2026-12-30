@@ -48,6 +48,8 @@ HitValidation.Reasons = table.freeze({
 	Shielding = "bouclier levé",
 	OnLedge = "accroché au rebord",
 	Rebounding = "en recul",
+	Down = "mis à terre",
+	GetUpAttackStanding = "attaque de relevé sans être allongé",
 })
 
 -- Fenêtre intangible d'un combattant vue par le serveur (heures en ticks, bornes comprises)

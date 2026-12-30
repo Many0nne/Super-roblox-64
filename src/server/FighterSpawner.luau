@@ -8,7 +8,6 @@ local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
 local CharacterChoice = require(ReplicatedStorage.Shared.CharacterChoice)
 local CharacterRegistry = require(ReplicatedStorage.Shared.CharacterRegistry)
@@ -25,6 +24,7 @@ local CharacterService = require(script.Parent.CharacterService)
 local CombatService = require(script.Parent.CombatService)
 local EffectsService = require(script.Parent.EffectsService)
 local MatchService = require(script.Parent.MatchService)
+local RigBuilder = require(script.Parent.RigBuilder)
 
 local FighterSpawner = {}
 
@@ -45,13 +45,6 @@ local shieldedUntil: { [Player]: number } = {}
 local groundedSince: { [Player]: number } = {}
 -- Combattant de chaque joueur, déclaré au combat
 local fighters: { [Player]: CombatService.Combatant } = {}
-
--- Nom de l'attache et de la force qui annulent la gravité du moteur sur un personnage
-local ANTI_GRAVITY_NAME = "AntiGravity"
--- Tête classique : pièce de 2 × 1 × 1 et maillage « Head » de Roblox, à la taille de la tête du rig (1,2 stud)
-local CLASSIC_HEAD_NAME = "ClassicHead"
-local CLASSIC_HEAD_SIZE = Vector3.new(2, 1, 1)
-local CLASSIC_HEAD_MESH_SCALE = Vector3.new(1.2, 1.2, 1.2)
 
 -- Cette méthode permet de donner l'identifiant de combattant d'un joueur lorsque la partie ou le combat le désigne.
 local function combatantId(player: Player): string
@@ -83,127 +76,6 @@ local function slotColor(slot: number): Color3
 	local colors = GameConfig.PLAYER_COLORS
 	local rgb = colors[(slot - 1) % #colors + 1]
 	return Color3.fromRGB(rgb[1], rgb[2], rgb[3])
-end
-
--- Cette méthode permet de convertir une couleur des données (RVB 0-255) lorsqu'elle est appliquée au rig.
-local function rgb(values: { number }): Color3
-	return Color3.fromRGB(values[1], values[2], values[3])
-end
-
--- Cette méthode permet de décrire le rig d'un personnage lorsqu'il va être chargé : R15 en blocs aux proportions
--- fixes, avec les accessoires, le pantalon et les couleurs de son apparence (les mêmes pour tous les joueurs).
-local function buildDescription(appearance: CharacterTypes.Appearance): HumanoidDescription
-	local description = Instance.new("HumanoidDescription")
-	-- Proportions fixées plutôt que laissées aux valeurs par défaut du moteur : mêmes hitbox pour tous
-	local scales = GameConfig.RIG_SCALES
-	description.HeightScale = scales.height
-	description.WidthScale = scales.width
-	description.DepthScale = scales.depth
-	description.HeadScale = scales.head
-	description.BodyTypeScale = scales.bodyType
-	description.ProportionScale = scales.proportion
-	description.HairAccessory = appearance.hairAccessory or ""
-	description.Pants = appearance.pants or 0
-	local skin, legs = rgb(appearance.skinColor), rgb(appearance.legColor)
-	description.HeadColor = skin
-	description.LeftArmColor = skin
-	description.RightArmColor = skin
-	-- Le bas du torse est sous le pantalon ; le haut prend la couleur du joueur (dressRig)
-	description.TorsoColor = legs
-	description.LeftLegColor = legs
-	description.RightLegColor = legs
-	return description
-end
-
--- Cette méthode permet de poser une tête classique (forme arrondie, visage en décalque) sur la tête du rig lorsque
--- l'apparence donne un visage classique : la tête dynamique du rig ignore ces visages, elle devient invisible et
--- garde ses attaches (cheveux) et son articulation.
-local function addClassicHead(head: BasePart, face: string)
-	local classic = Instance.new("Part")
-	classic.Name = CLASSIC_HEAD_NAME
-	classic.Size = CLASSIC_HEAD_SIZE
-	classic.Color = head.Color
-	classic.CanCollide = false
-	classic.CanQuery = false
-	classic.CanTouch = false
-	classic.Massless = true
-	classic.CFrame = head.CFrame
-
-	local mesh = Instance.new("SpecialMesh")
-	mesh.MeshType = Enum.MeshType.Head
-	mesh.Scale = CLASSIC_HEAD_MESH_SCALE
-	mesh.Parent = classic
-
-	local decal = Instance.new("Decal")
-	decal.Name = "face"
-	decal.Texture = face
-	decal.Face = Enum.NormalId.Front
-	decal.Parent = classic
-
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = head
-	weld.Part1 = classic
-	weld.Parent = classic
-
-	head.Transparency = 1
-	classic.Parent = head.Parent
-end
-
--- Cette méthode permet d'habiller un personnage lorsqu'il vient d'être chargé : haut du corps à la couleur du
--- joueur, tête classique si l'apparence a un visage classique.
-local function dressRig(character: Model, appearance: CharacterTypes.Appearance, color: Color3)
-	for _, name in appearance.playerColorParts do
-		local part = character:FindFirstChild(name)
-		if part and part:IsA("BasePart") then
-			part.Color = color
-		end
-	end
-	local head = character:FindFirstChild("Head")
-	if appearance.classicFace and head and head:IsA("BasePart") then
-		addClassicHead(head, appearance.classicFace)
-	end
-end
-
--- Cette méthode permet de mettre une pièce du personnage dans le groupe de collision des combattants lorsqu'elle
--- est créée : le moteur physique ne la fait buter ni sur le stage ni sur les autres combattants.
-local function setCollisionGroup(instance: Instance)
-	if instance:IsA("BasePart") then
-		instance.CollisionGroup = MovementConfig.COLLISION_GROUP
-	end
-end
-
--- Cette méthode permet d'annuler la gravité du moteur physique sur un personnage lorsqu'il vient d'être chargé :
--- une force égale à son poids le porte, sinon les autres joueurs le voient s'enfoncer sous le niveau du sol.
-local function cancelGravity(root: BasePart)
-	-- Une seule force par personnage : deux forces le pousseraient vers le haut avec la valeur de la gravité
-	if root:FindFirstChild(ANTI_GRAVITY_NAME) then
-		return
-	end
-	local attachment = Instance.new("Attachment")
-	attachment.Name = ANTI_GRAVITY_NAME
-	attachment.Parent = root
-
-	local force = Instance.new("VectorForce")
-	force.Name = ANTI_GRAVITY_NAME
-	force.Attachment0 = attachment
-	force.RelativeTo = Enum.ActuatorRelativeTo.World
-	force.ApplyAtCenterOfMass = true
-	force.Force = Vector3.new(0, root.AssemblyMass * Workspace.Gravity, 0)
-	force.Parent = root
-end
-
--- Cette méthode permet de retirer le personnage à la physique de Roblox lorsqu'il vient d'être chargé : machine à
--- états du Humanoid coupée, pièces qui ne butent sur rien, gravité annulée. C'est la simulation du client qui le place.
-local function prepareRig(character: Model, humanoid: Humanoid, root: BasePart)
-	if humanoid.RigType ~= Enum.HumanoidRigType.R15 then
-		warn("Rig R15 attendu : régler le type d'avatar de l'expérience sur R15 (Paramètres du jeu > Avatar)")
-	end
-	humanoid.EvaluateStateMachine = false
-	for _, descendant in character:GetDescendants() do
-		setCollisionGroup(descendant)
-	end
-	character.DescendantAdded:Connect(setCollisionGroup)
-	cancelGravity(root)
 end
 
 -- Cette méthode permet de poser un personnage sur un point d'apparition (pieds sur le point, tourné dans le sens
@@ -278,7 +150,7 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 	local played = CharacterService.take(player)
 	local appearance = played.appearance
 	-- Le chargement échoue si le joueur part pendant qu'il dure
-	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, buildDescription(appearance))
+	local ok = pcall(player.LoadCharacterWithHumanoidDescriptionAsync, player, RigBuilder.description(appearance))
 	loading[player] = nil
 	if not player.Parent then
 		return
@@ -290,8 +162,8 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, shielded: bool
 		return
 	end
 	-- Habillé avant la préparation : les pièces ajoutées passent aussi dans le groupe de collision des combattants
-	dressRig(character, appearance, slotColor(slot))
-	prepareRig(character, humanoid, root)
+	RigBuilder.dress(character, appearance, slotColor(slot))
+	RigBuilder.prepare(character, humanoid, root)
 	placeOnSpawn(character, humanoid, root, stage.spawnPoints[slot], played.id)
 	-- Le serveur juge ses coups et sa boîte avec le personnage qui vient d'apparaître
 	local fighter = fighters[player]

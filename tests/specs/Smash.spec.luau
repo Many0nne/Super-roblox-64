@@ -152,8 +152,9 @@ return function(T, Loader)
 					end
 					return low
 				end
-				-- Seuils sans charge validés par l'utilisateur sur #17 et #28, à quelques points près
-				local REFERENCE = { SmashForward = 81, SmashUp = 126, SmashDown = 96 }
+				-- Seuils sans charge validés par l'utilisateur sur #17 et #28, à quelques points près. Celui du smash bas est
+				-- passé de 92 à 102 avec la fin du rebond (issue #103) : la cible s'écrase au lieu de repartir
+				local REFERENCE = { SmashForward = 81, SmashUp = 126, SmashDown = 102 }
 				for slot, expected in REFERENCE do
 					local hit = MOVES[slot].hit
 					local plain = threshold(hit)

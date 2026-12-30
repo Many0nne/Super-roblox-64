@@ -1,20 +1,25 @@
 -- Mannequin de test (Studio seulement) : un deuxième combattant sans entrées, simulé par le serveur avec la même
 -- machine à états que les joueurs (Shared.Combat.Fighter). Il encaisse les coups, est éjecté, sort des limites et
 -- réapparaît ; la caméra le cadre. On le pilote par ses attributs (PlanePosition, Enabled, DebugPercent,
--- Participant, DebugShield, DebugBehavior) ou par les touches de debug du client. Il peut aussi attaquer de
+-- Participant, DebugShield, DebugBehavior, DebugRecovery) ou par les touches de debug du client. Il peut aussi attaquer de
 -- lui-même (DebugBehavior, issue #29) : ses coups et ses objets sont simulés et appliqués par le serveur. Voir
 -- docs/stage-camera.md et docs/combat.md. Pour essayer le contre (issue #75), il sait aussi tirer son spécial neutre, et
 -- contrer lui-même (il joue alors le personnage qui a un contre). Pour les attaques qui se croisent (issue #97), il répond aux
 -- coups au sol du joueur pour que les deux frappent en même temps.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local AnimationPlayback = require(ReplicatedStorage.Shared.AnimationPlayback)
+local Animations = require(ReplicatedStorage.Shared.Animations)
+local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local Characters = require(ReplicatedStorage.Shared.Characters)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local CombatTuning = require(ReplicatedStorage.Shared.CombatTuning)
 local DebugConfig = require(ReplicatedStorage.Shared.DebugConfig)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local EffectEvents = require(ReplicatedStorage.Shared.EffectEvents)
 local EjectionMeter = require(ReplicatedStorage.Shared.Combat.EjectionMeter)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
@@ -27,22 +32,21 @@ local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
+local TrackPlayer = require(ReplicatedStorage.Shared.TrackPlayer)
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
 local CombatService = require(script.Parent.Parent.CombatService)
 local EffectsService = require(script.Parent.Parent.EffectsService)
 local MatchService = require(script.Parent.Parent.MatchService)
+local RigBuilder = require(script.Parent.Parent.RigBuilder)
 
 local TestDummy = {}
 
 local COMBATANT_ID = "Dummy"
 local DISPLAY_NAME = "Mannequin"
--- Hauteur du centre du corps au-dessus des pieds (studs), comme un R15 standard
-local ROOT_HEIGHT = 3
 local BODY_COLOR = Color3.fromRGB(226, 88, 88)
--- Couleur du mannequin pendant la fenêtre de son contre : sans rig, il ne peut pas montrer de pose
+-- Couleur du mannequin pendant la fenêtre de son contre
 local COUNTER_COLOR = Color3.fromRGB(255, 255, 255)
-local ANTI_GRAVITY_NAME = "AntiGravity"
 -- Rang du mannequin au HUD : après les joueurs
 local HUD_ORDER = 1000
 -- Le mannequin ne tient aucune touche, sauf le bouclier quand on le lui demande (attribut DebugShield)
@@ -60,67 +64,36 @@ local ANSWERS: { [string]: { [string]: any } } = {
 	SmashDown = { tapDown = true },
 }
 
--- Blocs de la silhouette : taille et position par rapport au centre du corps, de face vers -Z comme un rig (le
--- modèle est tourné vers son regard : la caméra le voit de profil)
-local BODY_PARTS = {
-	{ name = "Torso", size = Vector3.new(2, 2, 1), offset = Vector3.new(0, 0, 0) },
-	{ name = "Head", size = Vector3.new(1.2, 1.2, 1.2), offset = Vector3.new(0, 1.6, 0) },
-	{ name = "LeftArm", size = Vector3.new(1, 2, 1), offset = Vector3.new(-1.5, 0, 0) },
-	{ name = "RightArm", size = Vector3.new(1, 2, 1), offset = Vector3.new(1.5, 0, 0) },
-	{ name = "LeftLeg", size = Vector3.new(1, 2, 1), offset = Vector3.new(-0.5, -2, 0) },
-	{ name = "RightLeg", size = Vector3.new(1, 2, 1), offset = Vector3.new(0.5, -2, 0) },
+-- Façon de quitter le sol de chaque réglage de debug (attribut DebugRecovery) : ticks depuis l'écrasement où il agit, et touches
+local RECOVERIES: { [string]: { [string]: any } } = {
+	stand = { up = true },
+	forward = { side = 1 },
+	back = { side = -1 },
+	attack = { attackPressed = true },
 }
+-- Ticks qu'il reste allongé avant d'agir
+local RECOVERY_DELAY_TICKS = 20
 
--- Cette méthode permet de créer un bloc du mannequin lorsque sa silhouette est assemblée : libre (c'est le serveur
--- qui le place à chaque image), sans collision, dans le groupe des combattants.
-local function createPart(name: string, size: Vector3, offset: Vector3, transparency: number): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Size = size
-	part.Position = offset
-	part.Anchored = false
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.Massless = name ~= "HumanoidRootPart"
-	part.CollisionGroup = MovementConfig.COLLISION_GROUP
-	part.Material = Enum.Material.SmoothPlastic
-	part.Color = BODY_COLOR
-	part.Transparency = transparency
-	return part
-end
-
--- Cette méthode permet d'assembler le modèle du mannequin (silhouette de la taille d'un R15, soudée à une racine
--- invisible) lorsque le serveur démarre dans Studio ; la racine est le point que la caméra cadre.
-local function createModel(): (Model, Part)
-	local model = Instance.new("Model")
-	model.Name = DebugConfig.DUMMY_NAME
-	local root = createPart("HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.zero, 1)
-	root.Parent = model
-	model.PrimaryPart = root
-	for _, body in BODY_PARTS do
-		local part = createPart(body.name, body.size, body.offset, 0)
-		-- Une soudure à décalage : un client peut le pendre à un hameçon (Client.HookedPrey)
-		local weld = Instance.new("Weld")
-		weld.Part0 = root
-		weld.Part1 = part
-		weld.C0 = CFrame.new(body.offset)
-		weld.Parent = part
-		part.Parent = model
+-- Cette méthode permet de créer le corps du mannequin lorsque le serveur démarre dans Studio : le même rig que les joueurs, habillé
+-- comme le personnage par défaut, haut du corps rouge. Le chargement demande le réseau : nil s'il échoue.
+local function createModel(character: CharacterTypes.Character): (Model?, BasePart?, Humanoid?)
+	local appearance = character.appearance
+	local ok, model = pcall(function()
+		return Players:CreateHumanoidModelFromDescriptionAsync(
+			RigBuilder.description(appearance),
+			Enum.HumanoidRigType.R15
+		)
+	end)
+	local humanoid = if ok then model:FindFirstChildOfClass("Humanoid") else nil
+	local root = if ok then model:FindFirstChild("HumanoidRootPart") else nil
+	if not humanoid or not root or not root:IsA("BasePart") then
+		warn("[mannequin] corps non chargé : " .. tostring(model))
+		return nil, nil, nil
 	end
-
-	-- Comme pour les joueurs : la gravité du moteur est annulée, la simulation décide seule de la position
-	local attachment = Instance.new("Attachment")
-	attachment.Name = ANTI_GRAVITY_NAME
-	attachment.Parent = root
-	local force = Instance.new("VectorForce")
-	force.Name = ANTI_GRAVITY_NAME
-	force.Attachment0 = attachment
-	force.RelativeTo = Enum.ActuatorRelativeTo.World
-	force.ApplyAtCenterOfMass = true
-	force.Force = Vector3.new(0, root:GetMass() * Workspace.Gravity, 0)
-	force.Parent = root
-	return model, root
+	model.Name = DebugConfig.DUMMY_NAME
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	RigBuilder.dress(model, appearance, BODY_COLOR)
+	return model, root, humanoid
 end
 
 -- Cette méthode permet de créer le mannequin, de le faire entrer dans la partie et de simuler son combattant à
@@ -129,7 +102,15 @@ function TestDummy.start(stage: Types.Stage)
 	local character = Characters[GameConfig.DEFAULT_CHARACTER]
 	-- Deuxième point d'apparition : face au premier joueur, près du centre du stage
 	local spawn = stage.spawnPoints[math.min(2, #stage.spawnPoints)]
-	local model, root = createModel()
+	local model, root, humanoid = createModel(character)
+	if not model or not root or not humanoid then
+		return
+	end
+	-- Hauteur du centre du corps au-dessus des pieds (studs)
+	local ROOT_HEIGHT = humanoid.HipHeight + root.Size.Y / 2
+	-- Pistes de déplacement, jouées par le serveur : les clients posent coups et gestes par-dessus, comme pour un joueur
+	local tracks: TrackPlayer.Session? = nil
+	local movement: TrackPlayer.Movement = { backward = false, brief = false, age = 0 }
 	local state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
 	local accumulator = 0
 	-- Ticks simulés depuis le départ : cadence des actions de son comportement de debug
@@ -157,6 +138,7 @@ function TestDummy.start(stage: Types.Stage)
 	model:SetAttribute(DebugConfig.DUMMY_PERCENT_ATTRIBUTE, 0)
 	model:SetAttribute(DebugConfig.DUMMY_SHIELD_ATTRIBUTE, false)
 	model:SetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE, "")
+	model:SetAttribute(DebugConfig.DUMMY_RECOVERY_ATTRIBUTE, "")
 	model:SetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE, ROOT_HEIGHT)
 	model:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, character.id)
 	model:SetAttribute(CombatConfig.COMBATANT_ATTRIBUTE, COMBATANT_ID)
@@ -166,14 +148,20 @@ function TestDummy.start(stage: Types.Stage)
 		return model:GetAttribute(DebugConfig.DUMMY_ENABLED_ATTRIBUTE) == true
 	end
 
+	-- Transparence de chaque pièce quand il est en jeu : la tête du rig est cachée sous une tête classique
+	local shownTransparency: { [BasePart | Decal]: number } = {}
+	for _, part in model:GetDescendants() do
+		if (part:IsA("BasePart") and part ~= root) or part:IsA("Decal") then
+			shownTransparency[part] = part.Transparency
+		end
+	end
+
 	-- Cette méthode permet de montrer ou cacher le mannequin lorsque sa présence en jeu change : hors du jeu il est
 	-- invisible et la caméra ne le cadre plus.
 	local function refreshPresence()
 		local present = isEnabled() and not down and not eliminated
-		for _, part in model:GetChildren() do
-			if part:IsA("BasePart") and part ~= root then
-				part.Transparency = if present then 0 else 1
-			end
+		for part, transparency in shownTransparency do
+			part.Transparency = if present then transparency else 1
 		end
 		if present then
 			CollectionService:AddTag(model, GameConfig.FIGHTER_TAG)
@@ -190,6 +178,13 @@ function TestDummy.start(stage: Types.Stage)
 		root.CFrame = CFrame.lookAt(position, position + Vector3.new(body.facing, 0, 0))
 		root.AssemblyLinearVelocity = if state.hitlag > 0 then Vector3.zero else Vector3.new(body.vx, body.vy, 0)
 		root.AssemblyAngularVelocity = Vector3.zero
+		if model:GetAttribute(MovementConfig.STATE_ATTRIBUTE) ~= state.name then
+			model:SetAttribute(MovementConfig.STATE_ATTRIBUTE, state.name)
+		end
+		tracks = tracks or TrackPlayer.begin(model, Animations[character.animationSet])
+		if tracks then
+			TrackPlayer.update(tracks, state.name, movement)
+		end
 	end
 
 	-- Cette méthode permet de remettre le mannequin sur son point d'apparition lorsqu'il réapparaît ou qu'une
@@ -198,6 +193,9 @@ function TestDummy.start(stage: Types.Stage)
 		state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
 		meter.record = nil
 		table.clear(projectiles)
+		if combatant then
+			CombatService.standUp(combatant)
+		end
 		down = false
 		refreshPresence()
 		render()
@@ -348,6 +346,12 @@ function TestDummy.start(stage: Types.Stage)
 			local following = behaviors[index % #behaviors + 1]
 			model:SetAttribute(DebugConfig.DUMMY_BEHAVIOR_ATTRIBUTE, following)
 			print(string.format("[mannequin] comportement : %s", if following == "" then "rien" else following))
+		elseif action == "recovery" then
+			local recoveries = DebugConfig.DUMMY_RECOVERIES
+			local index = table.find(recoveries, model:GetAttribute(DebugConfig.DUMMY_RECOVERY_ATTRIBUTE)) or 1
+			local following = recoveries[index % #recoveries + 1]
+			model:SetAttribute(DebugConfig.DUMMY_RECOVERY_ATTRIBUTE, following)
+			print(string.format("[mannequin] à terre : %s", if following == "" then "se relève seul" else following))
 		end
 	end
 
@@ -422,6 +426,29 @@ function TestDummy.start(stage: Types.Stage)
 		end
 	end
 
+	-- Cette méthode permet d'ajouter aux entrées du mannequin sa façon de quitter le sol (attribut de debug) lorsqu'il est mis à
+	-- terre : bouclier pressé juste avant le sol (rattrapage), ou une action après un court moment allongé.
+	local function addRecovery(input: any)
+		local recovery = model:GetAttribute(DebugConfig.DUMMY_RECOVERY_ATTRIBUTE)
+		local kind = state.downKind
+		if not kind or typeof(recovery) ~= "string" or recovery == "" then
+			return
+		end
+		local facing = state.body.facing
+		local tech = string.match(recovery, "^tech(%a*)$")
+		if tech and kind == DownConfig.Kinds.Tumble then
+			input.shieldTapped = true
+			input.moveX = if tech == "forward" then facing elseif tech == "back" then -facing else 0
+			return
+		end
+		local keys = RECOVERIES[recovery]
+		if keys and state.name == Fighter.States.Downed and state.ticksInState >= RECOVERY_DELAY_TICKS then
+			input.up = keys.up == true
+			input.attackPressed = keys.attackPressed == true
+			input.moveX = (keys.side or 0) * facing
+		end
+	end
+
 	-- Cette méthode permet de faire porter au mannequin les coups que sa simulation voit toucher lorsqu'un tick est simulé : le
 	-- serveur les applique, il se fige. Annulée par l'attaque de la cible, jugée avant, la sienne s'arrête là.
 	local function strike(tuning)
@@ -483,8 +510,9 @@ function TestDummy.start(stage: Types.Stage)
 			return
 		end
 		shownColor = color
-		for _, part in model:GetChildren() do
-			if part:IsA("BasePart") then
+		for _, name in character.appearance.playerColorParts do
+			local part = model:FindFirstChild(name)
+			if part and part:IsA("BasePart") then
 				part.Color = color
 			end
 		end
@@ -532,6 +560,7 @@ function TestDummy.start(stage: Types.Stage)
 			return
 		end
 		character = played
+		tracks = nil
 		model:SetAttribute(CombatConfig.CHARACTER_ATTRIBUTE, character.id)
 		if isEnabled() then
 			-- Il repart de zéro là où il est : prise, coup et objets de l'ancien personnage sont oubliés
@@ -557,6 +586,9 @@ function TestDummy.start(stage: Types.Stage)
 				CombatTuning.current()
 			)
 			meter.record = nil
+			if combatant then
+				CombatService.standUp(combatant)
+			end
 		end
 	end)
 	model:GetAttributeChangedSignal(DebugConfig.DUMMY_PERCENT_ATTRIBUTE):Connect(function()
@@ -567,6 +599,8 @@ function TestDummy.start(stage: Types.Stage)
 	end)
 
 	model.Parent = Workspace
+	-- Dans l'espace de travail : la force qui annule la gravité dépend de la masse assemblée
+	RigBuilder.prepare(model, humanoid, root)
 	-- Le serveur garde la main sur la physique du mannequin : sans cela elle serait confiée au client le plus proche
 	root:SetNetworkOwner(nil)
 	join()
@@ -599,6 +633,7 @@ function TestDummy.start(stage: Types.Stage)
 			local input = table.clone(held) :: any
 			input.blockedLedges = blocked
 			addBehavior(input, simulated)
+			addRecovery(input)
 			state = Fighter.step(state, input, character, stage, tuning)
 			if catchUp > 0 and state.moveSeq ~= previous.moveSeq then
 				state.moveTick += catchUp
@@ -618,6 +653,18 @@ function TestDummy.start(stage: Types.Stage)
 			end
 			strike(tuning)
 			fly(previous, tuning)
+			-- Déplacement montré : relevé à son premier tick, comme le fait le client d'un joueur
+			local body = state.body
+			if body.name ~= previous.body.name or body.ticksInState == 0 then
+				movement.backward = AnimationPlayback.isBackward(body.vx, body.facing)
+				movement.brief = previous.body.releaseBraking > 0 or body.releaseBraking > 0
+			end
+			movement.age = if body.name == state.name then body.ticksInState * MovementConfig.TICK_DURATION else 0
+			-- Mis à terre : annoncé au combat, comme le ferait un joueur
+			local downKind, prone = Fighter.downEvent(previous, state)
+			if downKind and combatant then
+				CombatService.down(combatant, downKind, prone)
+			end
 			-- Rebord : accroche et lâcher annoncés au combat, qui tient l'occupant de chaque rebord
 			local kind, platform, side = Fighter.ledgeEvent(previous, state)
 			if kind and combatant then

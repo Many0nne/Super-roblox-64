@@ -41,6 +41,9 @@ local Characters = lib:require("src/shared/Characters")
 local Clash = lib:require("src/shared/Combat/Clash")
 local CombatConfig = lib:require("src/shared/CombatConfig")
 local DefenseConfig = lib:require("src/shared/DefenseConfig")
+-- Absents d'une arborescence d'avant l'issue #103
+local DownConfig = if fs.isFile("src/shared/DownConfig.luau") then lib:require("src/shared/DownConfig") else nil
+local Downed = if DownConfig then lib:require("src/shared/Combat/Downed") else nil
 local Fighter = lib:require("src/shared/Combat/Fighter")
 local Hitboxes = lib:require("src/shared/Combat/Hitboxes")
 local Knockback = lib:require("src/shared/Combat/Knockback")
@@ -294,6 +297,13 @@ local function broadcast(actor: any, previous: any)
 	elseif was and not up then
 		announce(actor, ShieldConfig.ATTRIBUTE, nil)
 	end
+	if DownConfig then
+		local down, prone = Fighter.downEvent(previous, state)
+		if down then
+			local free = down == DownConfig.Kinds.Free
+			announce(actor, DownConfig.ATTRIBUTE, if free then nil else down .. ":" .. (if prone then 1 else 0))
+		end
+	end
 	local kind = Fighter.ledgeEvent(previous, state)
 	if kind then
 		announce(actor, LedgeConfig.ATTRIBUTE, kind .. ":0:")
@@ -372,6 +382,10 @@ local function export(scene: any)
 				target.state = Fighter.applyHit(target.state, launch, TUNING)
 				if CombatConfig.FREEZE_ATTRIBUTE then
 					announce(target, CombatConfig.FREEZE_ATTRIBUTE, tostring(launch.hitlag))
+				end
+				if DownConfig then
+					local knocked = Downed.knocksDown(launch.vx, launch.vy)
+					announce(target, DownConfig.ATTRIBUTE, if knocked then DownConfig.Kinds.Tumble .. ":0" else nil)
 				end
 				announce(target, CombatConfig.STUN_ATTRIBUTE, tostring(launch.hitlag + launch.hitstun))
 				announce(target, CombatConfig.MOVE_ATTRIBUTE, nil)
