@@ -21,6 +21,8 @@ local Counter = require(Shared.Combat.Counter)
 local DebugConfig = require(Shared.DebugConfig)
 local Defense = require(Shared.Combat.Defense)
 local DefenseConfig = require(Shared.DefenseConfig)
+local DownConfig = require(Shared.DownConfig)
+local Downed = require(Shared.Combat.Downed)
 local EjectionMeter = require(Shared.Combat.EjectionMeter)
 local Explosion = require(Shared.Combat.Explosion)
 local Fighter = require(Shared.Combat.Fighter)
@@ -156,6 +158,27 @@ local function ledgeStatus(model: Model, now: number): (string?, boolean)
 	return seen.kind, (now - seen.at) * MovementConfig.TICK_RATE < seen.ticks
 end
 
+-- Situation au sol annoncée par le serveur sur le modèle d'un autre combattant (issue #103), et heure locale de sa réception
+local downSeen: { [Model]: { stamp: unknown, kind: string?, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Cette méthode permet de lire si un autre combattant mis à terre est intangible, et s'il est allongé, vus par ce client, lorsqu'on
+-- cherche des cibles.
+local function downStatus(model: Model, now: number): (boolean, boolean)
+	local value = model:GetAttribute(DownConfig.ATTRIBUTE)
+	local seen = downSeen[model]
+	if not seen then
+		-- Annoncé avant que ce client voie le modèle : commencé on ne sait quand, il n'est plus tenu pour intangible
+		seen = { stamp = value, kind = (Downed.parse(value)), at = -math.huge }
+		downSeen[model] = seen
+	elseif seen.stamp ~= value then
+		seen = { stamp = value, kind = (Downed.parse(value)), at = now }
+		downSeen[model] = seen
+	end
+	local ticks = (now - seen.at) * MovementConfig.TICK_RATE
+	local _, intangible = Downed.timing(seen.kind)
+	return ticks < intangible, seen.kind == DownConfig.Kinds.Crash and ticks >= DownConfig.CRASH_TICKS
+end
+
 -- Cette méthode permet de lister les rebords que tiennent les autres combattants, d'après les annonces du serveur,
 -- lorsque la simulation du joueur local avance d'un tick : un rebord tenu ne s'attrape pas.
 local function blockedLedges(own: Model): { [string]: boolean }
@@ -182,6 +205,7 @@ local function watchAnnouncements(own: Model)
 		if model ~= own then
 			seemsIntangible(model, now)
 			ledgeStatus(model, now)
+			downStatus(model, now)
 		end
 	end
 end
@@ -224,6 +248,10 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 		if not excluded and ledgeIntangible then
 			excluded = "rebord intangible"
 		end
+		local downIntangible, lying = downStatus(model, now)
+		if not excluded and downIntangible then
+			excluded = "relevé ou rattrapage intangible"
+		end
 		if report then
 			local seen = ledgeSeen[model]
 			table.insert(
@@ -247,7 +275,9 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 				x = x,
 				y = y,
 				hurtbox = CharacterRegistry.of(model).hurtbox,
-				grabbable = not (typeof(grab) == "string" and grab ~= "") and ledgeKind ~= LedgeConfig.Kinds.Hang,
+				grabbable = not (typeof(grab) == "string" and grab ~= "")
+					and ledgeKind ~= LedgeConfig.Kinds.Hang
+					and not lying,
 			})
 		end
 	end
@@ -411,6 +441,11 @@ function CombatController.start(stage: StageTypes.Stage)
 		local ledgeKind, ledgePlatform, ledgeSide = Fighter.ledgeEvent(previous, current)
 		if ledgeKind then
 			remote:FireServer(CombatConfig.ACTION_LEDGE, ledgeKind, ledgePlatform, ledgeSide)
+		end
+		-- Mis à terre : écrasement, rattrapage, relevé, ou fin de la culbute ; avant le coup qui l'en sort
+		local downKind, prone = Fighter.downEvent(previous, current)
+		if downKind then
+			remote:FireServer(CombatConfig.ACTION_DOWN, downKind, prone)
 		end
 		-- Chute impuissante : entrée ou sortie, annoncée pour que les autres clients en jouent la pose
 		if state.helpless ~= previous.helpless then

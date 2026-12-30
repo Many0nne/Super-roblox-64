@@ -13,9 +13,8 @@ local AnimationConfig = {
 	-- au-dessus d'un tick de contrôle aérien (saut depuis le rebord, lancé sans élan), en dessous d'un saut donné par un
 	-- stick à peine incliné
 	BACKWARD_SPEED = 3,
-	-- Coup reçu : arrêt sur image et étourdissement (ticks) à partir desquels il se montre comme un gros coup, et part
-	-- verticale de l'éjection (vitesse verticale / horizontale) à partir de laquelle il se montre comme reçu vers le haut
-	HEAVY_STUN_TICKS = 32,
+	-- Coup reçu : part verticale de l'éjection (vitesse verticale / horizontale) à partir de laquelle il se montre comme reçu vers
+	-- le haut. Gros coup : celui qui met à terre (CombatConfig.KNOCKDOWN_SPEED)
 	UPWARD_RATIO = 2.5,
 }
 

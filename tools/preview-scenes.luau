@@ -247,6 +247,191 @@ return function(novice: any, _fighter: any): { any }
 		})
 	end
 
+	-- Cette méthode permet de décrire un combattant mis à terre (issue #103) par une frappe qui l'envoie en l'air, puis une façon
+	-- d'en sortir. `press` : touches pendant des ticks comptés depuis l'écrasement ; `before` : tenues avant le sol
+	local function downed(
+		name: string,
+		title: string,
+		hit: any,
+		from: number,
+		percent: number,
+		keys: { number },
+		more: any?
+	)
+		local extra = more or {}
+		local landed = nil
+		local exits = extra.press or {}
+		return {
+			name = name,
+			title = title,
+			ticks = extra.ticks or 150,
+			keys = keys,
+			follow = true,
+			A = {
+				x = 60,
+				facing = 1,
+				percent = percent,
+				input = function(tick: number, state: any)
+					if state.name == "Crash" and not landed then
+						landed = tick - 1
+					end
+					local input = {}
+					if extra.before and state.name ~= "Idle" and tick > idle and not landed then
+						for key, value in extra.before do
+							input[key] = value
+						end
+					end
+					for _, step in exits do
+						local since = if landed then tick - landed else -1
+						if since >= step[1] and since <= step[2] then
+							for key, value in step[3] do
+								input[key] = value
+							end
+						end
+					end
+					return input
+				end,
+			},
+			events = { [idle] = { A = { hit = hit, from = from } } },
+		}
+	end
+	local spike = { damage = 13, angle = 60, baseKnockback = 40, knockbackGrowth = 30, hitlag = 8 }
+	local flat = moves.SmashForward.hit
+	local held = { moveX = 1, run = false }
+	local away = { moveX = -1, run = false }
+	local strike = { attack = true, attackPressed = true }
+	for _, scene in
+		{
+			downed(
+				"sol_dos",
+				"Envol, culbute, écrasement, allongé, relevé : frappé de face",
+				spike,
+				-1,
+				40,
+				{ 24, 62, 74, 77, 81, 86, 91, 96, 102 },
+				{
+					press = { { 60, 60, { up = true } } },
+					ticks = 190,
+				}
+			),
+			downed(
+				"sol_ventre",
+				"Le même, frappé dans le dos",
+				spike,
+				1,
+				40,
+				{ 24, 62, 74, 77, 81, 86, 91, 96, 102 },
+				{
+					press = { { 60, 60, { up = true } } },
+					ticks = 190,
+				}
+			),
+			downed(
+				"sol_plat",
+				"Frappe lourde de face, allongé, relevé",
+				flat,
+				-1,
+				40,
+				{ 9, 20, 30, 40, 44, 50, 60, 80, 100 },
+				{
+					press = { { 40, 40, { up = true } } },
+				}
+			),
+			downed(
+				"sol_haut",
+				"Envoyé vers le haut, écrasement",
+				launcher,
+				-1,
+				40,
+				{ 24, 52, 58, 62, 66, 70, 76, 100, 127 },
+				{ ticks = 170 }
+			),
+			downed(
+				"roulade_sol_avant",
+				"Allongé, roulade avant",
+				spike,
+				-1,
+				40,
+				{ 70, 95, 100, 104, 108, 114, 120, 126, 134 },
+				{ press = { { 30, 34, held } } }
+			),
+			downed(
+				"roulade_sol_arriere",
+				"Allongé, roulade arrière",
+				spike,
+				-1,
+				40,
+				{ 70, 95, 100, 104, 108, 114, 120, 126, 134 },
+				{ press = { { 30, 34, away } } }
+			),
+			downed(
+				"roulade_ventre_avant",
+				"Sur le ventre, roulade avant",
+				spike,
+				1,
+				40,
+				{ 70, 95, 100, 104, 108, 114, 120, 126, 134 },
+				{ press = { { 30, 34, held } } }
+			),
+			downed(
+				"roulade_ventre_arriere",
+				"Sur le ventre, roulade arrière",
+				spike,
+				1,
+				40,
+				{ 70, 95, 100, 104, 108, 114, 120, 126, 134 },
+				{ press = { { 30, 34, away } } }
+			),
+			downed(
+				"attaque_dos",
+				"Attaque de relevé, sur le dos",
+				spike,
+				-1,
+				40,
+				{ 103, 110, 115, 122, 126, 127, 130, 132, 138 },
+				{ press = { { 30, 30, strike } }, ticks = 170 }
+			),
+			downed(
+				"attaque_ventre",
+				"Attaque de relevé, sur le ventre",
+				spike,
+				1,
+				40,
+				{ 103, 110, 115, 122, 126, 127, 130, 132, 138 },
+				{ press = { { 30, 30, strike } }, ticks = 170 }
+			),
+			downed(
+				"rattrapage",
+				"Rattrapage sur place",
+				spike,
+				-1,
+				40,
+				{ 44, 60, 64, 67, 70, 74, 78, 82, 88 },
+				{ before = { shieldTapped = true }, ticks = 110 }
+			),
+			downed(
+				"rattrapage_avant",
+				"Rattrapage en roulant vers l'avant",
+				spike,
+				-1,
+				40,
+				{ 44, 60, 64, 67, 70, 76, 82, 90, 98 },
+				{ before = { shieldTapped = true, moveX = 1 }, ticks = 120 }
+			),
+			downed(
+				"rattrapage_arriere",
+				"Rattrapage en roulant vers l'arrière",
+				spike,
+				-1,
+				40,
+				{ 44, 60, 64, 67, 70, 76, 82, 90, 98 },
+				{ before = { shieldTapped = true, moveX = -1 }, ticks = 120 }
+			),
+		}
+	do
+		table.insert(list, scene)
+	end
+
 	-- Séquence de combat à deux : B (rouge) prend une frappe lourde, vole hors du stage, revient par le coil et le rebord,
 	-- bloque un coup, saisit A (bleu), le frappe du genou et le projette hors du stage. Chacun réagit à ce qu'il voit
 	local step, since = 1, 0

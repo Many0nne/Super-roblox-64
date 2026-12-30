@@ -24,6 +24,8 @@ local Counter = require(ReplicatedStorage.Shared.Combat.Counter)
 local DebugConfig = require(ReplicatedStorage.Shared.DebugConfig)
 local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
+local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local EffectEvents = require(ReplicatedStorage.Shared.EffectEvents)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
@@ -146,6 +148,12 @@ local ledgeHeld: { [string]: string } = {}
 local ledgeGrabs: { [string]: number } = {}
 local ledgeWindows: { [string]: HitValidation.Window } = {}
 local ledgeAttackAt: { [string]: number } = {}
+-- Mis à terre (issue #103) : ce que le serveur retient de chaque combattant depuis le coup qui l'a envoyé en l'air, le modèle auquel
+-- il se rapporte, et la fenêtre intangible de son relevé ou de son rattrapage
+local downs: { [string]: { record: Downed.Record, model: Model? } } = {}
+local downWindows: { [string]: HitValidation.Window } = {}
+-- Annonces au sol que le serveur ne peut pas encore accepter, dans l'ordre d'arrivée (il voit le corps en retard)
+local downQueues: { [string]: { { kind: unknown, prone: boolean } } } = {}
 -- Combattants dont la vie en cours est entamée : un coup ou une prise, donné ou reçu (issue #83)
 local engaged: { [string]: boolean } = {}
 -- Spéciaux (issue #29) : objets lancés par chaque combattant
@@ -245,6 +253,41 @@ local function isIntangible(combatant: Combatant, now: number): boolean
 	end
 	return HitValidation.isIntangible(dodges[combatant.id], now)
 		or HitValidation.isIntangible(ledgeWindows[combatant.id], now)
+		or HitValidation.isIntangible(downWindows[combatant.id], now)
+end
+
+-- Cette méthode permet de lire ce que le serveur retient d'un combattant mis à terre lorsqu'il le juge ; rien s'il est debout, ou
+-- réapparu depuis.
+local function downOf(combatant: Combatant): Downed.Record?
+	local entry = downs[combatant.id]
+	return if entry and entry.model == combatant.model() then entry.record else nil
+end
+
+-- Cette méthode permet de retenir et d'annoncer la situation au sol d'un combattant lorsqu'elle change (`record` nil : il n'est
+-- plus mis à terre). Les autres clients jouent le geste.
+local function setDown(combatant: Combatant, record: Downed.Record?, prone: boolean?)
+	local model = combatant.model()
+	downQueues[combatant.id] = nil
+	if record then
+		downs[combatant.id] = { record = record, model = model }
+	else
+		downs[combatant.id] = nil
+	end
+	if not model then
+		return
+	elseif record then
+		stamp += 1
+		model:SetAttribute(DownConfig.ATTRIBUTE, string.format("%d:%s:%d", stamp, record.kind, if prone then 1 else 0))
+	elseif model:GetAttribute(DownConfig.ATTRIBUTE) then
+		model:SetAttribute(DownConfig.ATTRIBUTE, "")
+	end
+end
+
+-- Cette méthode permet de mettre à terre (ou de remettre debout) un combattant lorsque le serveur lui applique une éjection : assez
+-- forte, il culbutera jusqu'au sol. À annoncer avant l'étourdissement, dont elle dit la force.
+local function knockDown(target: Combatant, launch: Types.Launch)
+	downWindows[target.id] = nil
+	setDown(target, if Downed.knocksDown(launch.vx, launch.vy) then Downed.newRecord(nowTicks(), launch) else nil)
 end
 
 -- Cette méthode permet de retrouver le joueur qui tient un combattant et son dernier coup lorsque le serveur le juge ; nil
@@ -453,6 +496,9 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 	elseif kind == CombatConfig.SHIELD_UP and isRebounding(defender, now) then
 		probe(string.format("bouclier refusé à %s : %s", defender.name, HitValidation.Reasons.Rebounding))
 		return
+	elseif kind == CombatConfig.SHIELD_UP and Downed.isBusy(downOf(defender), now) then
+		probe(string.format("bouclier refusé à %s : %s", defender.name, HitValidation.Reasons.Down))
+		return
 	elseif kind == CombatConfig.SHIELD_UP then
 		local attack = attacks[player]
 		local elapsed = if attack then (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE else 0
@@ -622,6 +668,16 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	if ok and (facing ~= 1 and facing ~= -1) then
 		ok, reason = false, "regard invalide"
 	end
+	-- Mis à terre : rien avant d'être relevé, sauf l'attaque de relevé, une fois, quand il vient de l'annoncer
+	local down = downOf(attacker)
+	if ok and moveId == Moves.Slots.GetUpAttack then
+		ok, reason = down ~= nil and down.attack, Reasons.GetUpAttackStanding
+		if down then
+			down.attack = false
+		end
+	elseif ok and Downed.isBusy(down, nowTicks()) then
+		ok, reason = false, Reasons.Down
+	end
 	if ok and isRebounding(attacker, nowTicks()) then
 		ok, reason = false, Reasons.Rebounding
 	elseif ok and heldBy[attacker.id] then
@@ -684,10 +740,12 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		fromTick = math.max(fromTick, earliest)
 		counters[attacker.id] = Counter.window(fromTick, moveId :: string, move, model)
 	end
+	-- Attaque de relevé arrivée trop tôt : elle part au premier tick permis, comme son intangibilité
+	local early = if down and moveId == Moves.Slots.GetUpAttack then math.max(down.at - nowTicks(), 0) else 0
 	attacks[player] = {
 		moveId = moveId :: string,
 		facing = facing :: number,
-		startedAt = now,
+		startedAt = now + early / MovementConfig.TICK_RATE,
 		hitlag = 0,
 		struck = {},
 		charge = nil,
@@ -918,6 +976,12 @@ local function applyStrike(
 		return Outcomes.Blocked, block.hitlag
 	end
 
+	-- Écrasé ou allongé, il encaisse moitié moins (issue #103)
+	local scale = Downed.damageScale(downOf(target), nowTicks())
+	if scale ~= 1 then
+		hit = table.clone(hit)
+		hit.damage *= scale
+	end
 	local before = MatchService.percent(target.id)
 	local percent = Knockback.percentAfter(before, hit)
 	local launch = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning)
@@ -931,6 +995,7 @@ local function applyStrike(
 	end
 	MatchService.setPercent(target.id, percent)
 	announceFreeze(model, launch.hitlag)
+	knockDown(target, launch)
 	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local described = string.format("%s sur %s à %d %%", label, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", described, before, percent, launch.hitstun))
@@ -1545,7 +1610,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	elseif heldBy[attacker.id] then
 		refuse(Reasons.Held)
 		return
-	elseif holds[target.id] or heldBy[target.id] or ledgeHeld[target.id] then
+	elseif holds[target.id] or heldBy[target.id] or ledgeHeld[target.id] or Downed.isLying(downOf(target), now) then
 		refuse(Reasons.NotGrabbable)
 		return
 	elseif isIntangible(target, now) then
@@ -1608,6 +1673,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	-- La saisie passe au travers du contre
 	counters[target.id] = nil
 	stopAttack(target.id, model)
+	setDown(target, nil)
 	target.grabbed(x, y, -attack.facing, limit)
 end
 
@@ -1680,7 +1746,9 @@ local function onAirDodge(player: Player, combatant: Combatant, directed: unknow
 		if attack then attack.charge else nil,
 		if attack then attack.freeAt else nil
 	)
-	if ok and (holds[combatant.id] or heldBy[combatant.id]) then
+	if ok and Downed.isBusy(downOf(combatant), now) then
+		ok, reason = false, HitValidation.Reasons.Down
+	elseif ok and (holds[combatant.id] or heldBy[combatant.id]) then
 		ok, reason = false, HitValidation.Reasons.Holding
 	end
 	if not ok then
@@ -1717,6 +1785,7 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	MatchService.setPercent(target.id, percent)
 	announceFreeze(holder.model(), launch.hitlag)
 	announceFreeze(target.model(), launch.hitlag)
+	knockDown(target, launch)
 	announce(target.model(), CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local label = string.format("%s de %s sur %s à %d %%", move.label, holder.name, target.name, before)
 	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
@@ -1766,6 +1835,7 @@ function CombatService.ledge(combatant: Combatant, kind: unknown, platform: unkn
 			return
 		end
 		announceHelpless(model, false)
+		setDown(combatant, nil)
 		releaseLedge(id)
 		counters[id] = nil
 		ledgeOccupants[key] = id
@@ -1806,6 +1876,109 @@ function CombatService.ledge(combatant: Combatant, kind: unknown, platform: unkn
 	end
 	announceLedge(model, kind, ticks, key)
 	probe(string.format("%s quitte le rebord %s : %s, intangible %d ticks", combatant.name, key, kind, ticks))
+end
+
+-- Cette méthode permet de juger la plus ancienne annonce au sol d'un combattant : acceptée, elle est retenue, montrée aux autres et
+-- donne son intangibilité. Retourne faux si elle attend encore.
+local function judgeDown(combatant: Combatant, stage: StageTypes.Stage, kind: unknown, prone: boolean): boolean
+	local now = nowTicks()
+	local x, y = combatant.position()
+	local verdict, following, reason = Downed.judge(downOf(combatant), kind, now, stage, x, y)
+	if verdict == Downed.Verdicts.Waiting then
+		return false
+	elseif verdict == Downed.Verdicts.Refused then
+		probe(string.format("%s au sol, %s refusé : %s", combatant.name, tostring(kind), reason or "?"))
+		return true
+	end
+	local _, intangible = Downed.timing(kind :: string)
+	if intangible > 0 and following then
+		downWindows[combatant.id] = { from = following.at, to = following.at + intangible }
+	else
+		downWindows[combatant.id] = nil
+	end
+	-- La suite de la file reste valable : seule une autre cause de changement la vide (setDown)
+	local queue = downQueues[combatant.id]
+	setDown(combatant, following, prone)
+	downQueues[combatant.id] = queue
+	local late = if following then following.at - now else 0
+	probe(
+		string.format(
+			"%s au sol : %s dans %.0f ticks, intangible %d ticks",
+			combatant.name,
+			kind :: string,
+			late,
+			intangible
+		)
+	)
+	return true
+end
+
+-- Cette méthode permet de juger dans l'ordre les annonces au sol en attente d'un combattant, jusqu'à la première qui doit encore
+-- attendre ; plus rien n'attend s'il n'est plus mis à terre.
+local function drainDowns(combatant: Combatant, stage: StageTypes.Stage)
+	local queue = downQueues[combatant.id]
+	while queue and queue[1] and downOf(combatant) and judgeDown(combatant, stage, queue[1].kind, queue[1].prone) do
+		table.remove(queue, 1)
+	end
+	if not queue or #queue == 0 or not downOf(combatant) then
+		downQueues[combatant.id] = nil
+	end
+end
+
+-- Cette méthode permet de traiter ce qu'un combattant mis à terre annonce (ou que le mannequin simule) : écrasement, rattrapage,
+-- relevé, roulade, attaque, ou fin. Ce que le serveur ne voit pas encore (corps en retard) attend son tour, dans l'ordre.
+function CombatService.down(combatant: Combatant, kind: unknown, prone: unknown)
+	local stage = currentStage
+	if not modelInPlay(combatant) or not stage then
+		return
+	elseif not downOf(combatant) then
+		-- Déjà relevé pour le serveur (rebord, prise), ou jamais mis à terre
+		if kind ~= DownConfig.Kinds.Free then
+			probe(string.format("%s au sol, %s refusé : pas mis à terre", combatant.name, tostring(kind)))
+		end
+		return
+	end
+	local queue = downQueues[combatant.id] or {}
+	-- Une fin encore en attente ne bloque pas la suite : l'annonce la plus récente dit mieux où il en est
+	if queue[1] and queue[#queue].kind == DownConfig.Kinds.Free then
+		table.remove(queue)
+	end
+	if #queue < DownConfig.QUEUE_MAX then
+		table.insert(queue, { kind = kind, prone = prone == true })
+	end
+	downQueues[combatant.id] = queue
+	drainDowns(combatant, stage)
+end
+
+-- Cette méthode permet de rejuger les annonces au sol en attente à chaque image serveur, et d'effacer du modèle celle d'un
+-- combattant relevé depuis assez longtemps.
+local function updateDowns()
+	local stage = currentStage
+	if not stage then
+		return
+	end
+	for id in downQueues do
+		local combatant = combatants[id]
+		if combatant and modelInPlay(combatant) then
+			drainDowns(combatant, stage)
+		else
+			downQueues[id] = nil
+		end
+	end
+	for id, entry in downs do
+		local combatant = combatants[id]
+		if not combatant then
+			downs[id] = nil
+		elseif Downed.isOver(entry.record, nowTicks()) then
+			setDown(combatant, nil)
+		end
+	end
+end
+
+-- Cette méthode permet d'oublier qu'un combattant simulé par le serveur (mannequin) est à terre lorsqu'on le replace debout.
+function CombatService.standUp(combatant: Combatant)
+	downWindows[combatant.id] = nil
+	setDown(combatant, nil)
 end
 
 -- Cette méthode permet de suivre les rebords à chaque image serveur : un combattant vu posé sur un bloc repart de
@@ -1917,6 +2090,8 @@ function CombatService.occupation(id: string, player: Player): string?
 		return "rebord"
 	elseif now < (rebounds[id] or now) then
 		return "recul"
+	elseif Downed.isBusy(downOf(combatant), now) then
+		return "au sol"
 	end
 	local entry = guards[id]
 	if entry and entry.model == combatant.model() then
@@ -1960,6 +2135,10 @@ function CombatService.reset(id: string, player: Player?)
 	ledgeAttackAt[id] = nil
 	thrown[id] = nil
 	rebounds[id] = nil
+	downWindows[id] = nil
+	if combatants[id] then
+		setDown(combatants[id], nil)
+	end
 	if player then
 		attacks[player] = nil
 	end
@@ -2120,6 +2299,8 @@ function CombatService.start(stage: StageTypes.Stage)
 			onAirDodge(player, attacker, first)
 		elseif action == CombatConfig.ACTION_LEDGE then
 			CombatService.ledge(attacker, first, second, third)
+		elseif action == CombatConfig.ACTION_DOWN then
+			CombatService.down(attacker, first, second)
 		elseif action == CombatConfig.ACTION_HELPLESS then
 			onHelpless(attacker, first)
 		elseif action == CombatConfig.ACTION_EXPLODE then
@@ -2137,6 +2318,7 @@ function CombatService.start(stage: StageTypes.Stage)
 	end)
 	RunService.Heartbeat:Connect(updateHolds)
 	RunService.Heartbeat:Connect(updateLedges)
+	RunService.Heartbeat:Connect(updateDowns)
 	RunService.Heartbeat:Connect(updateClashes)
 end
 

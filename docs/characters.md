@@ -134,7 +134,10 @@ se retouche sans rien republier.
 - **Joueur local :** le dessin suit sa simulation. **Autres joueurs :** le rig, caché, joue toujours les pistes du `Novice`, que
   l'`Animator` réplique : la piste dit l'état de déplacement (`Remote.movementTracks`), donc **le jeu d'animations du
   personnage doit donner un asset distinct à chaque état**. Le reste vient des attributs du serveur (`docs/combat.md`, « Réseau »).
-  **Mannequin :** sans `Animator`, repos, chute et réception se lisent à ses pieds.
+  **Mannequin :** il a un `Animator` depuis l'issue #103 (le serveur y joue les pistes) ; sans `Animator`, repos, chute et
+  réception se lisent aux pieds.
+- **Mis à terre (issue #103), provisoire :** pas de dessin à lui. Allongé, l'image couchée de `Tumble` descendue au sol (`drop`) ;
+  relevé et rattrapage : `AttackLand` ; roulades : `Roll` ; attaque de relevé : `LedgeAttack` (`Shared.Drawn.Choice`).
 - **Déduit, pas annoncé :** figement d'un coup bloqué (d'après la réserve perdue), récupération d'une esquive qui touche le sol,
   baisse du bouclier, libération d'une prise. Un déplacement libre y met fin. La récupération d'un coup aérien, elle, est
   annoncée (`CombatLanding`) : elle dépend du tick exact et de l'appui sur le bouclier.

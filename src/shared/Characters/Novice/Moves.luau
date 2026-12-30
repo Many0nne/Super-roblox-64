@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
+local GroundAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GroundAnimations)
 local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
 local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAnimations)
 local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.SpecialAnimations)
@@ -433,6 +434,31 @@ local Moves: Types.MoveSet = {
 			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1 },
 		},
 		animation = MoveAnimations.LedgeAttack,
+	},
+	-- Attaque de relevé (issue #103) : allongé, il balaie devant lui puis derrière. Dégâts, éjection fixe et fenêtres relevés
+	-- dans la référence ; zones : celle de l'attaque de remontée, des deux côtés.
+	GetUpAttack = {
+		id = "GetUpAttack",
+		label = "Attaque de relevé",
+		air = false,
+		steady = true,
+		startup = 20,
+		active = 7,
+		recovery = 23,
+		hit = {
+			damage = 6,
+			angle = 44,
+			baseKnockback = 0,
+			knockbackGrowth = 0,
+			setKnockback = 64.4,
+			hitlag = 5,
+			away = true,
+		},
+		hitboxes = {
+			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 21, to = 22 },
+			{ shape = "box", x = -1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 26, to = 27 },
+		},
+		animation = GroundAnimations.GetUpAttack,
 	},
 }
 

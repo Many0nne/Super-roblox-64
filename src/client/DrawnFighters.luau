@@ -17,6 +17,7 @@ local CombatTuning = require(Shared.CombatTuning)
 local DefenseConfig = require(Shared.DefenseConfig)
 local DrawingTypes = require(Shared.Drawings.Types)
 local Drawings = require(Shared.Drawings)
+local DownConfig = require(Shared.DownConfig)
 local DrawnConfig = require(Shared.DrawnConfig)
 local Fighter = require(Shared.Combat.Fighter)
 local FixedTimestep = require(Shared.FixedTimestep)
@@ -217,6 +218,7 @@ local function signalsOf(entry: Shown, height: number, rise: number): Remote.Sig
 		freeze = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
 		rebound = model:GetAttribute(CombatConfig.REBOUND_ATTRIBUTE),
 		landing = model:GetAttribute(CombatConfig.LANDING_ATTRIBUTE),
+		down = model:GetAttribute(DownConfig.ATTRIBUTE),
 		base = if movement then movement.state else nil,
 		via = if movement then movement.via else nil,
 		backwards = movement ~= nil and movement.backwards,
@@ -350,7 +352,7 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 			paint(entry, bank)
 			place(entry, bank, HookedPrey.hookOf(model) ~= nil)
 			local z = GameConfig.PLANE_Z - entry.plane * DrawnConfig.DEPTH_STEP
-			local position = Vector3.new(x, y, z)
+			local position = Vector3.new(x, y - (entry.drawing.drop or 0), z)
 			local feet = CFrame.lookAt(position, position + Vector3.new(facing, 0, 0))
 			for index, at in entry.placed do
 				table.insert(parts, entry.copy.parts[index])

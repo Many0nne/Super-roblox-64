@@ -563,6 +563,39 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { -40, 0, 0 },
 		},
 	},
+	-- Clavier au sol : l'attaque de relevé (issue #103), mêmes valeurs que le Novice ; dessin provisoire, celui de la remontée.
+	GetUpAttack = {
+		id = "GetUpAttack",
+		label = "Clavier au sol",
+		air = false,
+		steady = true,
+		startup = 20,
+		active = 7,
+		recovery = 23,
+		hit = {
+			damage = 6,
+			angle = 44,
+			baseKnockback = 0,
+			knockbackGrowth = 0,
+			setKnockback = 64.4,
+			hitlag = 5,
+			away = true,
+		},
+		hitboxes = {
+			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 21, to = 22 },
+			{ shape = "box", x = -1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 26, to = 27 },
+		},
+		pose = {
+			Root = { 0, 0, 0, 0, -0.6, 0 },
+			Waist = { -20, 0, 0 },
+			RightHip = { 95, 0, 0 },
+			RightKnee = { -10, 0, 0 },
+			LeftHip = { -15, 0, 0 },
+			LeftKnee = { -60, 0, 0 },
+			LeftShoulder = { -40, 0, 0 },
+			RightShoulder = { -40, 0, 0 },
+		},
+	},
 }
 
 return Moves

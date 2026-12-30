@@ -73,6 +73,14 @@ local DefaultR15: Types.AnimationSet = {
 		Helpless = { clip = "Fall", fade = 0.1 },
 		-- Recul après une attaque annulée (issue #97) : geste ou pose par-dessus le repos
 		Rebound = { clip = "Idle", fade = 0.05 },
+		-- Mis à terre (issue #103) : gestes par-dessus la chute (culbute), puis le repos
+		TumbleFall = { clip = "Fall", fade = 0.05, rate = 1.6 },
+		Crash = { clip = "Idle", fade = 0.05 },
+		Downed = { clip = "Idle", fade = 0.05 },
+		GetUp = { clip = "Idle", fade = 0.08 },
+		DownRoll = { clip = "Idle", fade = 0.05 },
+		Tech = { clip = "Idle", fade = 0.05 },
+		TechRoll = { clip = "Idle", fade = 0.05 },
 	},
 }
 

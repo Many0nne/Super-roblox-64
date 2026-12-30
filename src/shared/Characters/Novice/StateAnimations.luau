@@ -6,7 +6,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseAnimations = require(ReplicatedStorage.Shared.Characters.Novice.DefenseAnimations)
+local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
+local GroundAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GroundAnimations)
 local LedgeAnimations = require(ReplicatedStorage.Shared.Characters.Novice.LedgeAnimations)
 local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.SpecialAnimations)
 local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
@@ -16,6 +18,8 @@ type Pose = Types.BodyPose
 
 local GUARD, FALL = Stances.GUARD, Stances.FALL
 local with, aloft = Stances.with, Stances.aloft
+-- Rotation d'un corps qui culbute : la simulation la suit pour savoir s'il tombe sur le ventre ou sur le dos
+local ROTATION = DownConfig.ROTATION
 
 -- Coup reçu. Petit : le buste claque, les pieds restent. Gros : tout le corps se casse autour du choc, les membres traînent
 -- derrière. De face, le buste part en arrière ; de dos, le ventre part en avant.
@@ -234,21 +238,21 @@ local FLIGHT: Types.MoveAnimation = {
 	enter = 2,
 	leave = 14,
 	whole = true,
-	loop = 16,
+	loop = ROTATION.at,
 	keys = flight(
 		{
 			{ at = 1, pose = with(THROWN, { roll = -12, lean = 30 }) },
 			{ at = 7, pose = THROWN },
-			{ at = 16, pose = with(THROWN, { roll = -78 }), ease = "out" },
+			{ at = ROTATION.at, pose = with(THROWN, { roll = -ROTATION.angle }), ease = "out" },
 		},
 		tumbling(
-			with(THROWN, { roll = -78 }),
+			with(THROWN, { roll = -ROTATION.angle }),
 			with(THROWN, { la = 78, ra = 116, lt = 46, lk = 40, rt = 76, rk = 24, lean = 4 }),
 			"roll",
-			-78,
+			-ROTATION.angle,
 			-360,
-			16,
-			44
+			ROTATION.at,
+			ROTATION.turn
 		)
 	),
 }
@@ -257,25 +261,27 @@ local FLIGHT_BEHIND: Types.MoveAnimation = {
 	enter = 2,
 	leave = 14,
 	whole = true,
-	loop = 16,
+	loop = ROTATION.at,
 	keys = flight(
 		{
 			{ at = 1, pose = with(THROWN_BEHIND, { roll = 8, lean = -40 }) },
 			{ at = 7, pose = THROWN_BEHIND },
-			{ at = 16, pose = with(THROWN_BEHIND, { roll = 74 }), ease = "out" },
+			{ at = ROTATION.at, pose = with(THROWN_BEHIND, { roll = ROTATION.angle }), ease = "out" },
 		},
 		tumbling(
-			with(THROWN_BEHIND, { roll = 74 }),
+			with(THROWN_BEHIND, { roll = ROTATION.angle }),
 			with(THROWN_BEHIND, { la = -84, ra = -46, lt = -52, lk = 24, rt = -22, rk = 48 }),
 			"roll",
-			74,
+			ROTATION.angle,
 			360,
-			16,
-			44
+			ROTATION.at,
+			ROTATION.turn
 		)
 	),
 }
+-- Envoyé vers le haut : la vrille ne dure que l'étourdissement, puis il culbute comme les autres (`fall`)
 local FLIGHT_UP: Types.MoveAnimation = {
+	fall = FLIGHT,
 	legs = "air",
 	enter = 3,
 	leave = 14,
@@ -290,6 +296,8 @@ local FLIGHT_UP: Types.MoveAnimation = {
 	}, tumbling(SPINNING, with(SPINNING, { la = -10, ra = 20, lt = -14, rt = 14 }), "spin", 60, 360, 8, 20)),
 }
 
+local FLIGHT_UP_BEHIND = table.clone(FLIGHT_UP)
+FLIGHT_UP_BEHIND.fall = FLIGHT_BEHIND
 local StateAnimations: { [string]: Types.MoveAnimation } = {
 	-- Touché au sol (et figé par l'arrêt sur image), ou retombé avant la fin de son étourdissement
 	Stunned = {
@@ -386,6 +394,7 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 20, pose = with(FALL, { lean = 14, look = -14, la = 80, ra = -40, lt = 6, rt = 50 }) },
 		},
 		cases = {
+			{ needs = { "heavy", "upward", "behind" }, animation = FLIGHT_UP_BEHIND },
 			{ needs = { "heavy", "upward" }, animation = FLIGHT_UP },
 			{ needs = { "heavy", "behind" }, animation = FLIGHT_BEHIND },
 			{ needs = { "heavy" }, animation = FLIGHT },
@@ -431,5 +440,8 @@ for state, animation in LedgeAnimations do
 	StateAnimations[state] = animation
 end
 StateAnimations.Helpless = SpecialAnimations.Helpless
+for state, animation in GroundAnimations.states do
+	StateAnimations[state] = animation
+end
 
 return StateAnimations

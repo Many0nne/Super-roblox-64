@@ -144,11 +144,14 @@ return function(T, Loader)
 			"laisse les coups aériens, le gravity coil, la saisie, les projections et les objets hors de la règle",
 			function()
 				for _, slot in Moves.filledSlots(KIT) do
-					local ground = Moves.CATEGORY_OF[slot] == Moves.Categories.Ground or slot == "LedgeAttack"
+					local ground = Moves.CATEGORY_OF[slot] == Moves.Categories.Ground
+						or slot == "LedgeAttack"
+						or slot == "GetUpAttack"
 					T.expectEqual(Clash.isGrounded(KIT[slot]), ground, slot)
 				end
 				for id, character in Characters do
 					T.expectEqual(character.moves.LedgeAttack.steady, true, id .. " : attaque de remontée sans recul")
+					T.expectEqual(character.moves.GetUpAttack.steady, true, id .. " : attaque de relevé sans recul")
 				end
 				T.expectEqual(KIT.SpecialDown.projectile.ignoresClash, true, "bombe")
 				T.expect(not KIT.SpecialNeutral.projectile.ignoresClash, "fusée")

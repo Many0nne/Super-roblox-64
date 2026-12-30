@@ -138,7 +138,7 @@ Sur cette fenêtre très large, la largeur du cadre du stage (140 studs) plafonn
 
 `Server.Debug.TestDummy` crée `Workspace.TestDummy`, un deuxième combattant sans entrées que la caméra cadre. Depuis
 le combat (issue #17) il est simulé par le serveur avec la même machine à états que les joueurs : il encaisse les
-coups, est éjecté, sort des limites et réapparaît (`docs/combat.md`). Il apparaît sur le deuxième point du stage,
+coups, est éjecté, sort des limites et réapparaît (`docs/combat.md`). Il a le corps articulé d'un joueur (issue #103). Il apparaît sur le deuxième point du stage,
 face au premier joueur.
 
 - En jeu : `T` le téléporte sous la souris, `Y` le retire ou le remet, `U` fait défiler son pourcentage de dégâts.

@@ -17,7 +17,8 @@ le rebord (lot 3, « Gestes des états »). Le jeu provisoire `DefaultR15` (pist
 | `tools/animations/` | Sources des pistes : mesures du rig (`Rig`), fabrication (`Builder`), poses d'un jeu (`Novice`) |
 | `Shared.AnimationPlayback` | Logique pure : état + vitesse au sol + jeu → piste, vitesse de lecture, fondu |
 | `Shared.AnimationConfig` | Réglages communs de la lecture : priorité des pistes, seuils techniques |
-| `Client.AnimationController` | Applique ce choix à l'`Animator` du personnage du joueur local, à chaque image |
+| `Shared.TrackPlayer` | Applique ce choix à un `Animator` : joueur local, et mannequin de test sur le serveur |
+| `Client.AnimationController` | Mène `TrackPlayer` pour le personnage du joueur local, à chaque image |
 | `src/character/Animate.client.luau` | Script vide qui remplace le script `Animate` de Roblox (voir les pièges) |
 | `Client.Debug.AnimationProbe` | Sonde Studio : glissement des pieds en marche et en course |
 
@@ -97,9 +98,10 @@ personnages (`Clang Recoil`), étirées sur la durée du recul : renversé jambe
 | `Land` | `Idle` | 0,08 s | 1 |
 | `Attack`, `AttackLand`, `Stunned` | `Idle` | 0,05 à 0,08 s | 1 |
 | `AirAttack` | `Fall` | 0,05 s | 1 |
-| `Tumble` | `Fall` | 0,05 s | 1,6 |
+| `Tumble`, `TumbleFall` | `Fall` | 0,05 s | 1,6 |
+| `Crash`, `Downed`, `GetUp`, `DownRoll`, `Tech`, `TechRoll` | `Idle` | 0,05 à 0,08 s | 1 |
 
-Les cinq dernières lignes sont les états de combat (`Fighter.States`, issue #17) : la piste n'y sert que de fond. La
+Les six dernières lignes sont les états de combat (`Fighter.States`, issue #17) : la piste n'y sert que de fond. La
 pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articulations par-dessus
 (`Client.PoseController`, cf. `docs/combat.md`) ; les articulations que la pose ne nomme pas gardent la piste.
 

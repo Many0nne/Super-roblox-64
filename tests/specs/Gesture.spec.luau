@@ -2,7 +2,6 @@
 -- étirement (Shared.Combat.MoveAnimation), et gestes de chaque personnage (sol, rotations, boucles sans à-coup).
 return function(T, Loader)
 	local loader = Loader.new()
-	local AnimationConfig = loader:require("src/shared/AnimationConfig")
 	local Body = loader:require("tests/lib/Body")
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
@@ -121,13 +120,12 @@ return function(T, Loader)
 			T.expectEqual(previous, TUNING.dodge.airDuration, "toute l'esquive")
 		end)
 
-		T.it("lit la force et le sens d'un coup d'après sa durée et sa poussée", function()
-			local heavy = AnimationConfig.HEAVY_STUN_TICKS
-			T.expect(Gesture.hurtFlags(heavy, -30, 10, 1).heavy)
-			T.expect(not Gesture.hurtFlags(heavy - 1, -30, 10, 1).heavy)
-			T.expect(Gesture.hurtFlags(20, -30, 10, -1).behind, "poussé dans le sens de son regard")
-			T.expect(Gesture.hurtFlags(20, -5, 60, 1).upward)
-			T.expect(not Gesture.hurtFlags(20, -30, 40, 1).upward)
+		T.it("lit la force et le sens d'un coup d'après ce qu'il fait et sa poussée", function()
+			T.expect(Gesture.hurtFlags(true, -30, 10, 1).heavy)
+			T.expect(not Gesture.hurtFlags(false, -30, 10, 1).heavy)
+			T.expect(Gesture.hurtFlags(false, -30, 10, -1).behind, "poussé dans le sens de son regard")
+			T.expect(Gesture.hurtFlags(false, -5, 60, 1).upward)
+			T.expect(not Gesture.hurtFlags(false, -30, 40, 1).upward)
 		end)
 
 		T.it("sait qu'une roulade commence en se retournant", function()

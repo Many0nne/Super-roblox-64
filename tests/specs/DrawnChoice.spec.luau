@@ -5,6 +5,7 @@ return function(T, Loader)
 	local Characters = loader:require("src/shared/Characters")
 	local Choice = loader:require("src/shared/Drawn/Choice")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
+	local Downed = loader:require("src/shared/Combat/Downed")
 	local Drawings = loader:require("src/shared/Drawings")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local LedgeConfig = loader:require("src/shared/LedgeConfig")
@@ -143,7 +144,11 @@ return function(T, Loader)
 				local shown = hold(Choice.newMemory(), 3, name, { pummelTick = 3 })
 				T.expect(SET.poses[Choice.poseOf(SET, shown)] ~= nil, name)
 				local ownTrack = name ~= States.Attack and name ~= States.AirAttack and name ~= States.Throw
-				local borrowed = name == States.Grab or name == States.Rebound
+				-- Mis à terre (issue #103) : dessins provisoires, empruntés
+				local borrowed = name == States.Grab or name == States.Rebound or Downed.States[name] ~= nil
+				if Downed.States[name] then
+					T.expect(shown.track ~= "Idle", name .. " : debout")
+				end
 				T.expect(not ownTrack or SET.tracks[name] ~= nil or borrowed, name .. " : sans piste")
 			end
 			for slot in CHUD.moves do

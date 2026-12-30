@@ -57,6 +57,9 @@ local CombatConfig = {
 	-- Étourdissement : une base, plus une part proportionnelle à la vitesse d'éjection
 	HITSTUN_BASE_TICKS = 8,
 	HITSTUN_TICKS_PER_SPEED = 0.42,
+	-- Vitesse d'éjection (studs/s, au départ) à partir de laquelle un coup envoie en l'air et met à terre, et se montre comme un
+	-- gros coup (issue #103) : quatrième niveau de la référence, 60 unités par image, converti (docs/movement.md)
+	KNOCKDOWN_SPEED = 46.9,
 	-- Vol pendant l'étourdissement : part de la gravité du personnage, frottement horizontal (studs/s²), influence de
 	-- la direction tenue (studs/s² ajoutés au frottement quand on tient contre l'élan) et vitesse de dérive (studs/s)
 	-- que la direction tenue peut donner à un combattant éjecté à la verticale
@@ -71,7 +74,7 @@ local CombatConfig = {
 	TUMBLE_DRAG = 40,
 	TUMBLE_CONTROL = 14,
 	TUMBLE_DRIFT_SPEED = 8,
-	-- Sol touché pendant l'étourdissement : au-dessus de cette vitesse de chute on rebondit (part de la vitesse
+	-- Sol touché étourdi par un coup trop faible pour mettre à terre : au-dessus de cette vitesse de chute on rebondit (part de la vitesse
 	-- verticale rendue, part de la vitesse horizontale gardée), en dessous on se pose et on finit l'étourdissement au sol
 	BOUNCE_MIN_SPEED = 30,
 	BOUNCE_RESTITUTION = 0.55,
@@ -155,6 +158,9 @@ local CombatConfig = {
 	ACTION_RELEASE = "release",
 	ACTION_LEDGE = "ledge",
 	ACTION_LEDGE_REFUSED = "ledgeRefused",
+	-- Au sol (issue #103) : le client annonce "down" (sorte de DownConfig.Kinds, vrai sur le ventre) quand il s'écrase, se rattrape,
+	-- se relève, roule, attaque, ou quitte sa culbute ou le sol autrement
+	ACTION_DOWN = "down",
 	ACTION_EXPLODE = "explode",
 	-- Chute impuissante (issue #48) : le client annonce "helpless" (vrai à l'entrée, faux à la sortie : sol), le serveur
 	-- l'écrit dans l'attribut HELPLESS_ATTRIBUTE du modèle (booléen) et l'efface au rebord, sur un coup reçu, à la mort

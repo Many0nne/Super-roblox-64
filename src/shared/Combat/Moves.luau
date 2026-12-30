@@ -45,6 +45,8 @@ Moves.Slots = table.freeze({
 	ThrowBack = "ThrowBack",
 	-- Rebord : attaque de remontée (issue #22), donnée par le moteur à la fin de la remontée
 	LedgeAttack = "LedgeAttack",
+	-- Allongé : attaque de relevé (issue #103), donnée par le moteur
+	GetUpAttack = "GetUpAttack",
 })
 local Slots = Moves.Slots
 
@@ -55,6 +57,7 @@ Moves.Categories = table.freeze({
 	Special = "Special",
 	Defense = "Defense",
 	Ledge = "Ledge",
+	Down = "Down",
 })
 
 -- Phases d'un coup. `Charge` précède la préparation des coups chargeables (smashes) : sa durée dépend du joueur
@@ -121,6 +124,9 @@ Moves.BY_CATEGORY = table.freeze({
 	Ledge = table.freeze({
 		Slots.LedgeAttack,
 	}),
+	Down = table.freeze({
+		Slots.GetUpAttack,
+	}),
 })
 
 -- Ordre des catégories, puis tous les emplacements à plat dans cet ordre, et la catégorie de chacun
@@ -130,6 +136,7 @@ Moves.CATEGORY_ORDER = table.freeze({
 	Moves.Categories.Special,
 	Moves.Categories.Defense,
 	Moves.Categories.Ledge,
+	Moves.Categories.Down,
 })
 
 local order = {}
@@ -153,7 +160,7 @@ Moves.THROWS = table.freeze({
 -- et aériennes, les trois spéciaux (issue #29), la roulade, la saisie et les deux projections (issue #30). Le bouclier (`Shield`) n'est pas un coup du kit : c'est une action commune du
 -- moteur (Shared.Combat.Fighter, réglages dans Shared.ShieldConfig), comme l'esquive aérienne
 -- (Shared.DefenseConfig), qui n'a pas d'emplacement. L'attaque de remontée (issue #22) est exigée : chaque
--- personnage peut s'accrocher au rebord.
+-- personnage peut s'accrocher au rebord. L'attaque de relevé (issue #103) aussi : chacun peut être mis à terre.
 Moves.REQUIRED = table.freeze({
 	Slots.GroundNeutral,
 	Slots.TiltForward,
@@ -176,6 +183,7 @@ Moves.REQUIRED = table.freeze({
 	Slots.ThrowForward,
 	Slots.ThrowBack,
 	Slots.LedgeAttack,
+	Slots.GetUpAttack,
 })
 
 -- Cette méthode permet de savoir si un coup frappe avec ses zones lorsqu'on cherche des cibles ou qu'on le mesure :
@@ -458,6 +466,10 @@ end
 local function validateGesture(problems: { string }, name: string, animation: Types.MoveAnimation, last: number)
 	if animation.legs ~= BodyPose.Legs.Ground and animation.legs ~= BodyPose.Legs.Air then
 		table.insert(problems, name .. " : jambes inconnues " .. tostring(animation.legs))
+	end
+	local contact = animation.contact
+	if contact and contact ~= MoveAnimation.Contacts.Clear and contact ~= MoveAnimation.Contacts.Laid then
+		table.insert(problems, name .. " : contact inconnu " .. contact)
 	end
 	validateKeys(problems, name .. " animation", animation.keys, last)
 	local keys = animation.keys

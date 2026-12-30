@@ -32,6 +32,7 @@ local AIR_STATES = {
 	-- États de combat en l'air : un coup aérien ou une éjection ne coupent pas le relevé d'un passage en l'air
 	[Fighter.States.AirAttack] = true,
 	[Fighter.States.Tumble] = true,
+	[Fighter.States.TumbleFall] = true,
 }
 
 -- Cette méthode permet de brancher le relevé d'inertie lorsque la sonde démarre : chaque changement de vitesse et

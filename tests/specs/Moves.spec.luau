@@ -9,8 +9,8 @@ return function(T, Loader)
 	local Phases = Moves.Phases
 
 	T.describe("Moves", function()
-		T.it("tient une structure de moveset commune : 22 emplacements en 5 catégories", function()
-			local counts = { Ground = 8, Air = 5, Special = 3, Defense = 5, Ledge = 1 }
+		T.it("tient une structure de moveset commune : 23 emplacements en 6 catégories", function()
+			local counts = { Ground = 8, Air = 5, Special = 3, Defense = 5, Ledge = 1, Down = 1 }
 			local total = 0
 			for category, expected in counts do
 				T.expectEqual(#Moves.BY_CATEGORY[category], expected, "emplacements de " .. category)
@@ -91,8 +91,10 @@ return function(T, Loader)
 						T.expect(tick >= from and tick <= to, slot .. " : zone active hors de sa fenêtre")
 					end
 				end
-				-- Au moins une zone touche à chaque tick de la fenêtre active (sauf roulade et projections, sans zone)
-				for tick = move.startup + 1, if #move.hitboxes > 0 then move.startup + move.active else 0 do
+				-- Au moins une zone touche à chaque tick de la fenêtre active (sauf roulade et projections, sans zone, et
+				-- l'attaque de relevé, qui frappe devant puis derrière)
+				local strikes = #move.hitboxes > 0 and slot ~= Slots.GetUpAttack
+				for tick = move.startup + 1, if strikes then move.startup + move.active else 0 do
 					T.expect(
 						#Moves.activeHitboxes(move, tick) > 0,
 						string.format("%s tick %d : rien ne touche", slot, tick)

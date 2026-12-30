@@ -161,6 +161,7 @@ return function(T, Loader)
 			script = {
 				Parent = {
 					CharacterService = "src/server/CharacterService",
+					RigBuilder = "src/server/RigBuilder",
 					CombatService = "src/server/CombatService",
 					EffectsService = "src/server/EffectsService",
 					MatchService = "src/server/MatchService",
