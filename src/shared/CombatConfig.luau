@@ -61,6 +61,9 @@ local CombatConfig = {
 		lateCredit = 6,
 		-- Il doit avoir appuyé avant d'être touché, à ce nombre de ticks près (irrégularité du réseau) : sinon le coup reste acquis
 		lateTolerance = 1,
+		-- Vol (ticks) que le client de la cible annule encore quand le serveur reprend le coup : la reprise a pu voyager plus
+		-- lentement que l'éjection
+		undoFlightTicks = 6,
 		-- Ticks cherchés au plus par image du serveur quand elle dure
 		maxStepsPerFrame = 12,
 		-- Âge (ticks) de l'objet qu'un client retire, comparé à celui que le serveur annule : un peu moins (irrégularité du
@@ -171,6 +174,12 @@ local CombatConfig = {
 	-- duquel elle ne s'explique plus, et déplacement (studs) sous lequel il est tenu pour immobile
 	MOTION_LAG_TICKS = 18,
 	MOTION_SEEN_MIN = 0.5,
+	-- Vitesse d'un corps vue par le serveur : mesurée sur ce nombre de ticks, il reçoit les places par paliers de 3 à 6 ticks
+	SEEN_SPEED_TICKS = 5,
+	-- Ticks en arrière auxquels un attaquant a pu voir la boîte de sa cible : il la voit en retard, puis son annonce voyage
+	SEEN_PAST_TICKS = { 4, 8, 12 },
+	-- Hauteur (studs) au-dessus du sol à partir de laquelle un client montre un autre combattant en l'air
+	AIRBORNE_HEIGHT = 0.25,
 	START_TOLERANCE_TICKS = 6,
 	-- Charge d'un smash : le serveur la mesure lui-même (de "start" à "charge") et retient la plus petite de la
 	-- charge annoncée et de la sienne augmentée de cette marge (ticks), pour absorber l'irrégularité du réseau

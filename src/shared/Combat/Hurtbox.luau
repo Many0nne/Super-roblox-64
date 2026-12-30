@@ -96,9 +96,10 @@ end
 -- Cette méthode permet de placer le corps d'un personnage dessiné lorsque le coup a sa piste : ses pièces du corps, sans ses
 -- accessoires ; nil sans piste.
 local function drawnBody(set: DrawingTypes.Set, moment: Moment): Body?
-	local own = math.floor(moment.tick) - moment.charge
-	local track, frame, mirrored =
-		MoveTrack.at(set, moment.move.id, own, moment.charge, moment.charging, moment.riposting)
+	-- Un combattant distant est minuté en fractions de tick ; un dessin, non
+	local charge = math.floor(moment.charge)
+	local own = math.floor(moment.tick - charge)
+	local track, frame, mirrored = MoveTrack.at(set, moment.move.id, own, charge, moment.charging, moment.riposting)
 	if not track then
 		return nil
 	end

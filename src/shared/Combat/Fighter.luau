@@ -184,6 +184,8 @@ export type State = {
 	downDirection: number,
 	downBuffer: number,
 	downIntangible: number,
+	-- Dernier coup reçu (issue #135) : le corps juste avant, et l'étourdissement donné, pour le reprendre s'il en croisait un autre
+	struckFrom: { body: Movement.State, hitstun: number }?,
 }
 
 -- Cible possible d'un coup : identifiant libre (modèle, nom), position des pieds et boîte (Shared.Combat.Hurtbox). `grabbable` faux : une
@@ -1814,6 +1816,7 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 	end
 	-- La direction se décide ici, à l'impact : le serveur voit la cible en retard, elle seule sait si elle est au sol
 	s.settled = false
+	s.struckFrom = { body = state.body, hitstun = launch.hitstun }
 	local pending: Types.Launch = table.clone(launch)
 	pending.vx, pending.vy = Ejection.aim(launch.impulse, s.body.grounded)
 	if launch.hitlag > 0 then
@@ -2053,11 +2056,21 @@ end
 
 -- Cette méthode permet de faire reculer un combattant lorsque le serveur juge son attaque annulée (issue #97) : pause, puis
 -- glisse. Sans recul demandé, pause seule et le coup continue sans toucher `opponent`. Sans effet s'il est éjecté ou pris, sauf pour
--- reprendre le coup reçu de cette attaque tant qu'il en est encore figé (`undo`, issue #135) : il n'est pas parti.
+-- reprendre le coup reçu de cette attaque (`undo`, issue #135) tant qu'il en est figé, ou parti depuis CLASH.undoFlightTicks au plus :
+-- il revient alors où il a été touché.
 function Fighter.applyRebound(state: State, character: Character, opponent: any, rebound: Types.Rebound): State
-	if rebound.undo and state.pending ~= nil then
+	local from = state.struckFrom
+	local flown = if state.pending
+		then 0
+		elseif from and state.hitstun > 0 then from.hitstun - state.hitstun
+		else math.huge
+	if rebound.undo and flown <= CombatConfig.CLASH.undoFlightTicks then
 		state = table.clone(state)
+		if not state.pending and from then
+			state.body = from.body
+		end
 		state.pending = nil
+		state.hitstun = 0
 		state.hitlag = 0
 		state.downKind = nil
 		-- Une attaque qui en croise une autre ne retourne personne, un coup reçu si

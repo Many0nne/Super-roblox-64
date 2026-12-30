@@ -45,7 +45,7 @@ local BLEND_TIME = 0.06
 -- Écart maximal (secondes) entre deux images dessinées dont on tient compte pour prévoir une chute
 local MAX_RENDER_STEP = 0.1
 -- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant distant est montré en l'air
-local AIRBORNE_HEIGHT = 0.25
+local AIRBORNE_HEIGHT = CombatConfig.AIRBORNE_HEIGHT
 -- Images d'avance prises sur la chute d'un corps annoncé à terre : une image plus longue que la précédente ne l'enfonce pas
 local LANDING_FRAMES = 2
 -- Combattant distant frappé : déplacement par image sous lequel son corps affiché est immobile, distance à partir de laquelle

@@ -44,9 +44,6 @@ local MovementController = require(script.Parent.MovementController)
 
 local CombatController = {}
 
--- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant est affiché en l'air (la même que Client.PoseController)
-local AIRBORNE_HEIGHT = 0.25
-
 -- Explosion vue par ce client : centre, définition, heure locale (os.clock) où elle a eu lieu
 export type Blast = {
 	x: number,
@@ -119,7 +116,8 @@ local function announcedMove(model: Model, now: number): Announced
 		end
 		local charge = 0
 		if seen and seen.suffix == CombatConfig.MOVE_CHARGE_SUFFIX and seen.slot == slot then
-			charge = math.clamp((now - seen.at) * MovementConfig.TICK_RATE, 0, CombatConfig.SMASH_CHARGE_MAX_TICKS)
+			local ticks = math.floor((now - seen.at) * MovementConfig.TICK_RATE)
+			charge = math.clamp(ticks, 0, CombatConfig.SMASH_CHARGE_MAX_TICKS)
 		end
 		seen = {
 			stamp = value,
@@ -226,7 +224,8 @@ local function seemsAirborne(model: Model, character: CharacterTypes.Character):
 		return false
 	end
 	local x, y = root.Position.X, root.Position.Y - rootHeight
-	return StageGeometry.heightAbove(currentStage, x, y, character.movement.bodyHalfWidth) > AIRBORNE_HEIGHT
+	return StageGeometry.heightAbove(currentStage, x, y, character.movement.bodyHalfWidth)
+		> CombatConfig.AIRBORNE_HEIGHT
 end
 
 -- Cette méthode permet de donner le coup en cours d'un autre combattant, vu par ce client, lorsqu'on place sa boîte : au tick que
@@ -237,7 +236,8 @@ local function seenMoment(model: Model, character: CharacterTypes.Character, now
 	local grab = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
 	if not base or seen.stun ~= model:GetAttribute(CombatConfig.STUN_ATTRIBUTE) then
 		return nil
-	elseif typeof(grab) == "string" and grab ~= "" then
+	elseif typeof(grab) == "string" and grab ~= "" and not Moves.THROWS[seen.slot :: string] then
+		-- Pris, ou il tient sa cible debout ; une projection, elle, a son geste
 		return nil
 	end
 	local lag = Counter.parseSuffix(seen.suffix)
@@ -514,9 +514,10 @@ function CombatController.start(stage: StageTypes.Stage)
 			local slot = if typeof(fifth) == "string" then fifth else nil
 			local undo = if sixth == 1 or sixth == -1 then sixth :: number else nil
 			local rebound = { hitlag = second, ticks = third, vx = fourth, slot = slot, undo = undo }
-			if rebound.undo then
-				-- Le coup repris est le dernier reçu : arrivé dans la même image, il n'est pas encore appliqué
+			if rebound.undo and #launches > 0 then
+				-- Le coup repris est le dernier reçu : arrivé dans la même image, il n'est pas encore appliqué, rien à défaire
 				table.remove(launches)
+				rebound.undo = nil
 			end
 			table.insert(rebounds, { opponent = first, rebound = rebound })
 		elseif

@@ -138,6 +138,44 @@ return function(T, Loader)
 			T.expectEqual(b.rebounds, 0)
 		end)
 
+		T.it("vaut aussi pour un coup porté arrivé avant ou après l'heure du serveur", function()
+			for late = -1, 4 do
+				local server, a, b = duel()
+				a.send("start", "GroundNeutral", 1, a.x)
+				server.run(1 + late)
+				a.send("hit", b.model, 1, 1)
+				T.expectEqual(server.percents.B, 2)
+				b.send("start", "GroundNeutral", -1, b.x)
+				T.expectEqual(server.percents.B, 0, late .. " ticks")
+			end
+		end)
+
+		T.it("vaut pour le dernier impact d'un coup multiple", function()
+			local server, a, b = duel(nil, 7)
+			-- Un coup qui touche deux fois, aux ticks 2 et 6
+			local character = table.clone(NOVICE)
+			character.moves = table.clone(NOVICE.moves)
+			local move = table.clone(NOVICE.moves.GroundNeutral)
+			local zone = NOVICE.moves.GroundNeutral.hitboxes[1]
+			move.active, move.hitboxes = 8, {}
+			for group, at in { 2, 6 } do
+				local hitbox = table.clone(zone)
+				hitbox.from, hitbox.to, hitbox.group = at, at + 1, group
+				table.insert(move.hitboxes, hitbox)
+			end
+			character.moves.GroundNeutral = move
+			a.combatant.character = character
+			strikeFirst(server, a, b)
+			T.expectEqual(server.percents.B, 2)
+			-- Figé 5 ticks par le premier impact, il touche encore au tick 6
+			server.run(9)
+			a.send("hit", b.model, 2, 2)
+			T.expectEqual(server.percents.B, 4)
+			b.send("start", "GroundNeutral", -1, b.x)
+			T.expectEqual(server.percents.B, 2, "seul le dernier est repris")
+			T.expectEqual(a.rebounds + b.rebounds, 2)
+		end)
+
 		T.it("chez la cible, remplace l'éjection tant que la pause dure, pas une fois partie", function()
 			local state = Fighter.step(Fighter.newState(0, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
 			local rebound = { hitlag = 5, ticks = 8, vx = 10, slot = "GroundNeutral", undo = 1 }
@@ -155,7 +193,7 @@ return function(T, Loader)
 			local plain = table.clone(rebound)
 			plain.undo = nil
 			T.expectEqual(Fighter.applyRebound(struck, NOVICE, "A", plain), struck, "sans reprise, le coup l'emporte")
-			for _ = 1, 8 do
+			for _ = 1, 6 + CombatConfig.CLASH.undoFlightTicks + 2 do
 				struck = Fighter.step(struck, NEUTRAL, NOVICE, STAGE)
 			end
 			T.expectEqual(Fighter.applyRebound(struck, NOVICE, "A", rebound), struck, "déjà parti")
@@ -249,6 +287,45 @@ return function(T, Loader)
 			T.expect(judge(16, true), "vu 8,5 studs trop loin")
 			T.expect(not judge(16, false), "immobile, sa place annoncée ne vaut rien")
 			T.expect(not judge(30, true), "hors d'atteinte même en courant")
+		end)
+
+		T.it("n'étend pas une Ruée dont l'auteur était immobile, même s'il suit ensuite son avance", function()
+			-- Cette méthode permet de dire si une Ruée touche à `distance` studs, son auteur immobile à l'appui puis vu avancer comme le
+			-- coup le veut ; `claimed` : la place qu'il annonce.
+			local function lands(distance: number, claimed: number?): boolean
+				local server, a, b = duel(nil, distance)
+				server.run(20)
+				a.send("start", "DashAttack", 1, claimed)
+				for tick = 1, 10 do
+					a.x = Moves.advance(DASH, tick)
+					server.run(1)
+				end
+				a.send("hit", b.model, 1, 1)
+				return b.launches > 0
+			end
+			for distance = 14, 34 do
+				T.expectEqual(
+					lands(distance, 30),
+					lands(distance),
+					distance .. " studs : sa place inventée n'ajoute rien"
+				)
+			end
+			T.expect(lands(14) and not lands(30))
+		end)
+
+		T.it("ne prête plus d'avance à une Ruée finie", function()
+			local server, a, b = duel(nil, 60)
+			runUp(server, b, 15, -RUN)
+			b.send("start", "DashAttack", -1, b.x - 8)
+			for _ = 1, Moves.duration(DASH) + 6 do
+				b.x -= Moves.advance(DASH, 40) / Moves.duration(DASH)
+				server.run(1)
+			end
+			a.x = b.x - 18
+			a.send("start", "GroundNeutral", 1, a.x)
+			server.run(1)
+			a.send("hit", b.model, 1, 1)
+			T.expectEqual(b.launches, 0, "à 18 studs de là où il est")
 		end)
 
 		T.it("ne refuse plus un coup vu juste sur une cible qui court vers lui", function()

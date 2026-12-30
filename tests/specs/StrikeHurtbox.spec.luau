@@ -202,6 +202,28 @@ return function(T, Loader)
 			T.expect(not Projectile.meets(rocket, rects), "au-dessus du bras, à côté du corps")
 		end)
 
+		T.it("accepte une charge et un tick fractionnaires, pour les deux personnages", function()
+			for _, character in { NOVICE, CHUD } do
+				for _, slot in { Slots.SmashForward, Slots.SmashUp, Slots.SmashDown } do
+					local move = character.moves[slot]
+					for tick = 0.3, Moves.duration(move, 7.4) + 1, 0.45 do
+						for _, charging in { true, false } do
+							local moment = {
+								move = move,
+								tick = tick,
+								charge = 7.4,
+								charging = charging,
+								riposting = false,
+								flags = {},
+							}
+							local box = Hurtbox.of(character, nil, 1, moment)
+							T.expect(box.right > box.left and box.height > 0, slot)
+						end
+					end
+				end
+			end
+		end)
+
 		T.it("suit la charge d'un smash", function()
 			local move = NOVICE.moves.SmashForward
 			local moment = { move = move, tick = 60, charge = 60, charging = true, riposting = false, flags = {} }
@@ -241,6 +263,84 @@ return function(T, Loader)
 			b.send("start", Slots.GroundNeutral, -1)
 			server.wait(18)
 			T.expectEqual(boxOf(server).left, rest.left, "coup fini")
+		end)
+
+		T.it("accepte une saisie vue juste sur un corps qui plongeait, par le corps seulement", function()
+			-- Cette méthode permet de saisir B à `distance`, qui vient d'interrompre son Coup d'élan (`dives`) ou n'a rien fait.
+			local function grabbed(distance: number, dives: boolean): boolean
+				local server = newServer()
+				local a, b = server.join("A", "Novice", 0), server.join("B", "Novice", distance)
+				b.facing = -1
+				if dives then
+					b.send("start", Slots.TiltForward, -1)
+				end
+				server.wait(4)
+				a.send("start", Slots.Grab, 1)
+				server.wait(NOVICE.moves.Grab.startup)
+				if dives then
+					b.send("end", 0, 11)
+				end
+				server.wait(1)
+				a.send("grab", b.model, 1)
+				return b.grabbed == true
+			end
+			local move = NOVICE.moves.Grab
+			local zone = move.hitboxes[1]
+			local reach = zone.x + (zone.halfWidth or zone.radius) + 3
+			local diving = boxAt(NOVICE, Slots.TiltForward, 9)
+			T.expect(not grabbed(reach + 2.5, false), "debout, trop loin")
+			T.expect(grabbed(reach + 2.5, true), "il plongeait")
+			T.expect(not grabbed(reach + diving.right + 1, true), "sa jambe ne se saisit pas")
+		end)
+
+		T.it("garde les boîtes passées d'un attaquant aérien qui vient de se poser", function()
+			local reach = NOVICE.moves.GroundNeutral.hitboxes[1].x
+				+ NOVICE.moves.GroundNeutral.hitboxes[1].radius
+				+ CombatConfig.RANGE_TOLERANCE
+			local leg = 0
+			local kick = Moves.strikesFrom(NOVICE.moves.AirForward) + 1
+			for _, limb in boxAt(NOVICE, Slots.AirForward, kick).limbs do
+				leg = math.max(leg, limb.right)
+			end
+			for distance, landed in { [reach + leg - 0.5] = 1, [reach + leg + 2] = 0 } do
+				local server = newServer()
+				local a, b = server.join("A", "Novice", 0), server.join("B", "Novice", distance)
+				b.facing, b.y = -1, 1
+				b.send("start", Slots.AirForward, -1)
+				server.wait(kick + 1)
+				b.y = 0
+				b.send("end", 0, kick + 1)
+				a.send("start", Slots.GroundNeutral, 1)
+				server.wait(1)
+				a.send("hit", b.model, 1, 1)
+				T.expectEqual(b.launches, landed, "à " .. distance)
+			end
+		end)
+
+		T.it("suit le geste de celui qui projette, pas celui qui tient ou est tenu", function()
+			local server = newServer()
+			local a, b = server.join("A", "Novice", 0), server.join("B", "Novice", 2.5)
+			b.facing = -1
+			a.send("start", Slots.Grab, 1)
+			server.wait(NOVICE.moves.Grab.startup + 1)
+			a.send("grab", b.model, 1)
+			T.expect(b.grabbed, "saisi")
+			-- Cette méthode permet de lire la boîte de A telle que le serveur la juge.
+			local function boxOfA()
+				for _, target in server.service.targetsFor("B") do
+					if target.id == "A" then
+						return target.hurtbox
+					end
+				end
+				error("A n'est pas une cible")
+			end
+			T.expectNear(boxOfA().right, NOVICE.hurtboxes.Standing.front, 1e-6, "il tient")
+			a.send("start", Slots.ThrowBack, 1)
+			local move = NOVICE.moves.ThrowBack
+			server.wait(math.floor(move.startup / 2))
+			local expected = boxAt(NOVICE, Slots.ThrowBack, math.floor(move.startup / 2) + 1)
+			T.expectNear(boxOfA().left, expected.left, 0.05, "il projette")
+			T.expect(math.abs(expected.left + NOVICE.hurtboxes.Standing.back) > 0.1, "son corps bouge")
 		end)
 
 		T.it("ne refuse pas un coup vu juste sur un corps qui plongeait et s'est redressé depuis", function()

@@ -343,7 +343,8 @@ end
 -- Cette méthode permet de décider si une saisie annoncée est plausible lorsque le serveur reçoit "grab" : le coup
 -- en cours est la saisie, l'heure du serveur tombe dans la fenêtre de sa zone et la cible est à portée, avec des
 -- marges plus serrées que pour un coup (GRAB_WINDOW_TOLERANCE_TICKS, GRAB_RANGE_TOLERANCE) : une saisie abusive
--- coûte plus cher. La zone suit la portée en vigueur (`rangeScale`). Mêmes arguments que `checkHit` sinon.
+-- coûte plus cher. La zone suit la portée en vigueur (`rangeScale`). `others` : comme pour `checkHit`, mais seul le corps se saisit.
+-- Mêmes arguments sinon.
 -- Retourne vrai, ou faux et le motif.
 function HitValidation.checkGrab(
 	move: Types.Move?,
@@ -355,7 +356,8 @@ function HitValidation.checkGrab(
 	targetX: number,
 	targetY: number,
 	hurtbox: Types.Hurtbox,
-	rangeScale: number
+	rangeScale: number,
+	others: { Place }?
 ): (boolean, string?)
 	if not move then
 		return false, Reasons.NoMove
@@ -371,10 +373,13 @@ function HitValidation.checkGrab(
 	if elapsedTicks < from - tolerance or elapsedTicks > to + tolerance then
 		return false, Reasons.OutOfWindow
 	end
-	local rect = Hitboxes.hurtRect(targetX, targetY, hurtbox)
+	local rects = { Hitboxes.hurtRect(targetX, targetY, hurtbox) }
+	for _, place in others or {} :: { Place } do
+		table.insert(rects, Hitboxes.hurtRect(place.x, targetY, place.hurtbox))
+	end
 	local placed = Defense.grabHitbox(hitbox, rangeScale)
 	local shape = Hitboxes.place(placed, attackerX, attackerY, facing, DefenseConfig.GRAB_RANGE_TOLERANCE)
-	if Hitboxes.overlaps(shape, rect) then
+	if Hitboxes.struck(shape, rects) then
 		return true, nil
 	end
 	return false, Reasons.OutOfRange

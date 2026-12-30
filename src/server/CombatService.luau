@@ -102,14 +102,14 @@ export type Flying = { p: Projectile.State, slot: string, use: Staleness.Use }
 -- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas ; `frozenTill` :
 -- fin de cet arrêt (ticks) ; `lead` : retard de l'annonce de son départ (ticks), pour les croisements seulement. `use` : son
 -- exécution, pour l'usure (issue #104). `startX` : où le serveur le voyait au départ, `claimedX` : où il dit qu'il était (issue
--- #135) ; `prone` : attaque de relevé partie du ventre ; `overTick` : tick où il a été interrompu.
+-- #135), `runLead` : l'élan qu'il lui accorde (leadAt) ; `prone` : attaque de relevé partie du ventre ; `overTick` : tick où il a été interrompu.
 type Attack = {
 	moveId: string,
 	use: Staleness.Use,
 	facing: number,
 	startedAt: number,
 	startX: number?,
-	claimedX: unknown,
+	runLead: number?,
 	prone: boolean?,
 	hitlag: number,
 	struck: { [string]: { [number]: boolean } },
@@ -155,11 +155,10 @@ local dodges: { [string]: HitValidation.Window } = {}
 local lastAirDodge: { [string]: number } = {}
 -- Fenêtre du contre en cours de chaque combattant tenu par un client
 local counters: { [string]: Counter.Window } = {}
--- Places récentes de chaque combattant vues par le serveur (ticks, studs), et sa vitesse sur les SPEED_TICKS précédents (studs/s) :
+-- Places récentes de chaque combattant vues par le serveur (ticks, studs), et sa vitesse sur les SEEN_SPEED_TICKS précédents (studs/s) :
 -- disent s'il courait avant son appui (issue #135)
 type Trail = { at: number, x: number, speed: number }
 local trails: { [string]: { Trail } } = {}
-local SPEED_TICKS = 5
 -- Dernier coup encaissé par chaque combattant, tant qu'un départ parti avant peut encore arriver (issue #135) : son auteur,
 -- l'attaque telle qu'elle était, quand (ticks), sa pause, et de quoi le reprendre
 type Taken = {
@@ -436,7 +435,10 @@ end
 -- Cette méthode permet de donner le coup accepté d'un joueur, tel qu'il était il y a `ago` ticks, lorsqu'on place sa boîte ; nil s'il
 -- n'en avait pas, ou plus.
 local function momentOf(combatant: Combatant, attack: Attack?, ago: number): Hurtbox.Moment?
-	if not attack or attack.freeAt or holds[combatant.id] or heldBy[combatant.id] then
+	if not attack then
+		return nil
+	elseif (holds[combatant.id] or heldBy[combatant.id]) and not Moves.THROWS[attack.moveId] then
+		-- Pris, ou il tient sa cible debout ; une projection, elle, a son geste
 		return nil
 	end
 	local tick = elapsedOf(attack) + 1 - ago
@@ -451,7 +453,8 @@ local function momentOf(combatant: Combatant, attack: Attack?, ago: number): Hur
 		charge = if charging then math.floor(tick) else attack.charge or 0,
 		charging = charging,
 		riposting = attack.riposte ~= nil,
-		flags = { air = not isGrounded(combatant), prone = attack.prone == true },
+		-- Un coup aérien l'était, même vu maintenant posé
+		flags = { air = move.air or not isGrounded(combatant), prone = attack.prone == true },
 	}
 end
 
@@ -473,18 +476,18 @@ local function hurtboxOf(combatant: Combatant, now: number, ago: number?): Types
 	return Hurtbox.of(combatant.character, Downed.postureOf(down, now), facing, moment)
 end
 
--- Cette méthode permet de donner l'élan que le serveur accorde à une attaque lorsqu'il place son auteur : sa place annoncée à l'appui,
--- bornée par la vitesse qu'il lui a vue autour de ce moment, jamais plus que celle d'un départ.
-local function leadOf(combatant: Combatant, attack: Attack): number
-	local since = attack.startedAt * MovementConfig.TICK_RATE - CombatConfig.MOTION_LAG_TICKS
+-- Cette méthode permet de donner l'élan que le serveur accorde à une attaque lorsqu'elle part (`now`, ticks) : la place qu'annonce son
+-- auteur, bornée par la vitesse qu'il lui a vue **avant** ce moment, jamais plus que celle d'un départ. Ce qu'il voit ensuite est le
+-- déplacement du coup lui-même : un client modifié immobile s'en servirait.
+local function leadAt(combatant: Combatant, claimed: unknown, startX: number, facing: number, now: number): number
 	local speed = 0
 	for _, sample in trails[combatant.id] or {} :: { Trail } do
-		if sample.at >= since then
-			speed = math.max(speed, sample.speed * attack.facing)
+		if sample.at >= now - CombatConfig.MOTION_LAG_TICKS then
+			speed = math.max(speed, sample.speed * facing)
 		end
 	end
 	speed = math.min(speed, combatant.character.movement.dashSpeed)
-	return HitValidation.runLead(attack.claimedX, attack.startX, attack.facing, speed)
+	return HitValidation.runLead(claimed, startX, facing, speed)
 end
 
 -- Cette méthode permet de donner la place d'un joueur lorsqu'on cherche ce que son attaque croise ou touche : celle que voit le serveur,
@@ -496,12 +499,12 @@ local function placeOf(combatant: Combatant, attack: Attack?): number
 	end
 	local move = kitOf(combatant, attack)[attack.moveId]
 	local tick = elapsedOf(attack) - (attack.charge or 0) + 1
-	local lead = leadOf(combatant, attack)
-	return x + attack.facing * HitValidation.unseenAdvance(move, tick, attack.facing, attack.startX, x, lead)
+	if tick > Moves.duration(move) then
+		-- Fini : il est reparti, seul ce que voit le serveur compte
+		return x
+	end
+	return x + attack.facing * HitValidation.unseenAdvance(move, tick, attack.facing, attack.startX, x, attack.runLead)
 end
-
--- Ticks en arrière auxquels l'attaquant a pu voir la boîte de sa cible : il la voit en retard, puis son annonce voyage
-local PAST_TICKS = { 4, 8, 12 }
 
 -- Cette méthode permet de lister les autres places et boîtes que l'attaquant a pu voir d'une cible lorsque le serveur juge un coup
 -- porté : un coup vu juste sur un corps qui plongeait n'est pas refusé parce qu'il s'est redressé depuis.
@@ -516,7 +519,7 @@ local function otherPlaces(target: Combatant, now: number): { HitValidation.Plac
 	if ahead ~= x then
 		table.insert(places, { x = ahead, hurtbox = hurtboxOf(target, now) })
 	end
-	for _, ago in PAST_TICKS do
+	for _, ago in CombatConfig.SEEN_PAST_TICKS do
 		if momentOf(target, attack, ago) then
 			table.insert(places, { x = x, hurtbox = hurtboxOf(target, now, ago) })
 		end
@@ -951,7 +954,7 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		facing = facing :: number,
 		startedAt = now + early / MovementConfig.TICK_RATE,
 		startX = startX,
-		claimedX = x,
+		runLead = leadAt(attacker, x, startX, facing :: number, nowTicks()),
 		prone = down ~= nil and down.prone,
 		hitlag = 0,
 		struck = {},
@@ -1586,7 +1589,7 @@ end
 -- Cette méthode permet de retenir où le serveur voit chaque combattant lorsqu'une image passe, et à quelle vitesse il l'a vu aller.
 local function updateTrails()
 	local now = nowTicks()
-	local kept = 2 * CombatConfig.MOTION_LAG_TICKS + CombatConfig.WINDOW_TOLERANCE_TICKS
+	local kept = CombatConfig.MOTION_LAG_TICKS + CombatConfig.SEEN_SPEED_TICKS
 	for id in trails do
 		if not combatants[id] then
 			trails[id] = nil
@@ -1605,7 +1608,7 @@ local function updateTrails()
 		end
 		local before: Trail? = nil
 		for index = #trail, 1, -1 do
-			if now - trail[index].at >= SPEED_TICKS then
+			if now - trail[index].at >= CombatConfig.SEEN_SPEED_TICKS then
 				before = trail[index]
 				break
 			end
@@ -1705,7 +1708,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		hurtbox,
 		attack.charge,
 		attack.startX,
-		leadOf(attacker, attack),
+		attack.runLead,
 		otherPlaces(target, nowTicks())
 	)
 	-- Le croisement passe avant les corps. Plausible, le coup dit aussi où était son auteur : au contact de sa cible
@@ -1714,7 +1717,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		local _, against = attackOf(target.id)
 		swing =
 			Clash.touching(swing, hitboxIndex :: number, Hitboxes.hurtRects(placeOf(target, against), targetY, hurtbox))
+		-- Telle qu'elle est avant ce coup : ses groupes déjà touchés sont copiés aussi (coup multiple)
 		swing.struck = table.clone(swing.struck)
+		swing.struck[target.id] = table.clone(swing.struck[target.id] or {})
 	end
 	if clashBeforeHit(attacker, target, swing) then
 		probe(string.format("coup porté de %s sur %s refusé : attaque annulée", attacker.name, target.name))
@@ -1754,6 +1759,10 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local effect = { predictedBy = player, shape = shape }
 	local side = Explosion.side(attackerX, targetX, attack.facing)
 	local _, hitlag, undo = applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect)
+	if swing then
+		-- Ce coup prouve que sa zone était active, même arrivé un peu avant ou après elle sur l'horloge du serveur
+		swing.tick = math.clamp(swing.tick, Moves.window(move, hitbox))
+	end
 	rememberTaken(attacker, target, swing, attack.use, hitlag, undo)
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
@@ -2059,7 +2068,8 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 		targetX,
 		targetY,
 		hurtboxOf(target, now),
-		tuning.grab.rangeScale
+		tuning.grab.rangeScale,
+		otherPlaces(target, now)
 	)
 	if not ok then
 		refuse(reason or "?")
