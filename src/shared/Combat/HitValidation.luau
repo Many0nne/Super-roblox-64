@@ -116,7 +116,7 @@ end
 -- Cette méthode permet de décider si un coup annoncé peut commencer lorsque le serveur reçoit "start" : il doit
 -- exister dans le kit, et le coup précédent (son emplacement, les ticks écoulés depuis son départ, sa charge
 -- retenue, `previousEnd` : sa fin annoncée s'il a été écourté, `landingEnd`) doit avoir pu se terminer. Exception :
--- un Direct encore en préparation et qui n'a rien touché (`previousStruck` faux) peut être remplacé par un smash
+-- un Direct tout juste parti et qui n'a rien touché (`previousStruck` faux) peut être remplacé par un smash
 -- (attaque pressée juste avant l'impulsion de direction). Retourne vrai, ou faux et le motif.
 function HitValidation.checkStart(
 	moves: Types.MoveSet,
@@ -136,7 +136,7 @@ function HitValidation.checkStart(
 		previous
 		and Moves.canUpgrade(previousId :: string, moveId)
 		and not previousStruck
-		and elapsedTicks < previous.startup + tolerance
+		and elapsedTicks < math.max(previous.startup, CombatConfig.SMASH_LATE_TICKS) + tolerance
 	then
 		return true, nil
 	end

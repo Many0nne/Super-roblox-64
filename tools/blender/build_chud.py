@@ -436,19 +436,28 @@ for name in attacks.STRIKES:
     for number, zone in enumerate(move["zones"]):
         area = (zone["x"], zone["y"], zone["radius"]) if zone["shape"] == "circle" else (zone["x"], zone["y"], zone["halfWidth"], zone["halfHeight"])
         first, last = int(zone["from"]) - 1, int(zone["to"]) - 1
-        shares = {}
+        shares, away = {}, []
         for ticks in (0, anims.CHARGE_MAX) if name in attacks.CHARGES else (0,):
             kinds = []
             for frame in [f for f in starts if first < f <= last] + [max(f for f in starts if f <= first)]:
                 scene.frame_set(frame)
                 kinds.append(raster(charged(ticks), 1) > 0)
+                if frame < attacks.MIRRORED.get(name, 0):
+                    # Lu en miroir dans le jeu : c'est la zone qu'on retourne
+                    area = (abs(area[0]), *area[1:])
+                away.append(nearest(kinds[-1], area[0], area[1]))
             shares[ticks] = {"least": min(covered(kind, area) for kind in kinds), "swept": covered(np.any(kinds, axis=0), area)}
-        entry["zones"].append({"ticks": [first + 1, last + 1], "early": number > 0 and last < move["startup"] + move["active"] - 1, "shares": shares})
+        entry["zones"].append({"ticks": [first + 1, last + 1], "root": number == len(move["zones"]) - 1 and move["reference"], "early": number > 0 and last < move["startup"] + move["active"] - 1, "shares": shares, "away": round(max(away), 2)})
     strikes[name] = entry
 
 
-# Cette méthode permet de juger la couverture d'un coup : 60 % à chaque dessin actif, ou sur toute la rotation s'il tourne.
+# Cette méthode permet de juger la couverture d'un coup : 60 % à chaque dessin actif, ou sur toute la rotation s'il tourne. Un coup aux
+# zones de la référence en change pendant sa frappe, parfois sous le sol : le dessin doit toucher le centre de la première zone, celle qui
+# décide, à un demi-stud près (même règle que le Novice, MoveAnimation.spec).
 def covers(name):
+    if attacks.MOVES[name]["reference"]:
+        first = [zone for number, zone in enumerate(strikes[name]["zones"]) if number == 0 or not zone["root"]]
+        return all(zone["away"] <= 0.55 for zone in first)
     key = "swept" if name == "AirNeutral" else "least"
     return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())
 
@@ -487,9 +496,8 @@ CHECKS = {
     **{f"{name} : {label}": passed for name, checks in charge_checks.items() for label, passed in checks.items()},
     **{f"{name} : durées du kit": tracks[name]["frames"] == sum(attacks.MOVES[name][key] for key in ("startup", "active", "recovery")) for name in attacks.STRIKES},
     **{f"{name} : impact au premier tick actif": strikes[name]["impactFrom"] == strikes[name]["startup"] for name in attacks.STRIKES},
-    # Le direct n'a que 9 images de récupération : il garde 4 images pour son retour
     **{f"{name} : impact figé 8 à 15 images après la fenêtre active": min(8, attacks.MOVES[name]["recovery"] - 4) <= strikes[name]["heldAfterActive"] <= 15 for name in attacks.STRIKES if name != "AirNeutral"},
-    **{f"{name} : zone de frappe couverte à 60 %": covers(name) for name in attacks.STRIKES},
+    **{f"{name} : zone de frappe couverte": covers(name) for name in attacks.STRIKES},
     **{f"{name} : 25 % de silhouette changée à chaque dessin": min(c for key, value in changes.items() if name in key.replace(" sans charge", "").split(" -> ") for c in (value if isinstance(value, list) else [value])) >= 0.25 for name in attacks.STRIKES},
     "coups en l'air : finis sur le premier dessin de la chute": all(anims.TRACKS[name][-1][1] == anims.FALLING[0] for name in attacks.STRIKES if attacks.MOVES[name]["air"]),
     **{f"{name} : durée du kit": tracks[name]["frames"] == states.kit_length(name) for name in states.FROM_KIT},

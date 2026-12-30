@@ -203,6 +203,10 @@ local function render(
 	local result = background
 	if animation then
 		local pose = BodyPose.solve(MoveAnimation.sample(animation, tick, charge, charging), animation.legs)
+		if animation.contact then
+			-- Corps couché ou en appui sur les mains : posé sur le sol, comme en jeu
+			pose = MoveAnimation.onGround(pose, 0, animation.contact)
+		end
 		local share = MoveAnimation.weight(animation, tick, Moves.duration(move, charge))
 		result = {}
 		for joint, transform in pose do
@@ -257,6 +261,7 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 	local frames = {}
 	local keys = keyTicks(move, charge)
 	local worst = { before = { 0, -math.huge }, after = { 0, -math.huge } }
+	local advance = 0
 	local statePose = if slot == "LedgeAttack" then NOVICE.poses.LedgeClimb else nil
 	for index = -LEAD, duration + TAIL do
 		local background = track(clip, (index + LEAD) * DT)
@@ -268,6 +273,9 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 		local b = render(after, background, if playing then move else nil, slot, index, done, charging, pose, airborne)
 		local framesA, framesB = Body.place(a, root), Body.place(b, root)
 		local zones = {}
+		-- Avance du corps depuis l'appui (studs) : les pièces et les zones restent données depuis ses pieds
+		local segment = if playing and not charging then Moves.motionAt(move, index - done) else nil
+		advance += if segment then (segment.vx or 0) * DT else 0
 		if playing and not charging then
 			for _, number in Moves.activeHitboxes(move, index, charge) do
 				local hitbox = move.hitboxes[number]
@@ -302,6 +310,7 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 			zones = zones,
 			before = partsA,
 			after = partsB,
+			advance = round(advance),
 		})
 	end
 	table.insert(exported.moves, {

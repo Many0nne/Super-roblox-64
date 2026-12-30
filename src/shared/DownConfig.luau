@@ -44,7 +44,7 @@ local DownConfig = {
 		Stand = { ticks = 30, intangible = 22 },
 		RollForward = { ticks = 36, intangible = 20, distance = DOWN_ROLL, from = 1, to = 25 },
 		RollBack = { ticks = 36, intangible = 20, distance = DOWN_ROLL, from = 1, to = 28 },
-		Attack = { ticks = 50, intangible = 25 },
+		Attack = { ticks = 49, intangible = 24 },
 		Tech = { ticks = 26, intangible = 24 },
 		TechForward = { ticks = 40, intangible = 20, distance = TECH_ROLL, from = 7, to = 30 },
 		TechBack = { ticks = 40, intangible = 20, distance = TECH_ROLL, from = 7, to = 30 },

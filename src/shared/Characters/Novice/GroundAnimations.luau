@@ -313,40 +313,46 @@ local TUCKED: Pose = {
 	rk = 134,
 	rp = 0,
 }
+-- La frappe : en appui sur les mains, dos au sol, les deux jambes tendues à hauteur de hanche. `spin` dit de quel côté
 local SCISSOR: Pose = {
-	px = 0.8,
-	py = -1.02,
-	hip = -56,
-	lean = -62,
-	look = -16,
-	la = -20,
+	px = 1.7,
+	py = 0.2,
+	hip = -76,
+	lean = -104,
+	look = -60,
+	la = -6,
 	lz = 14,
-	ra = -10,
+	ra = 4,
 	rz = 14,
-	lt = 92,
-	lk = 4,
-	lp = 74,
+	llx = 0.5,
+	rlx = 0.6,
+	lt = 112,
+	lk = 3,
+	lp = 84,
 	lo = 6,
-	rt = 82,
-	rk = 6,
-	rp = 84,
+	rt = 106,
+	rk = 3,
+	rp = 90,
 	ro = 6,
 }
 
--- Cette méthode permet de décrire l'attaque de relevé lorsque l'on sait d'où il part : `prepared`, ses poses jusqu'à la frappe ; la
--- suite est commune.
+-- Cette méthode permet de décrire l'attaque de relevé lorsque l'on sait d'où il part : `prepared`, ses poses jusqu'à la frappe, déjà
+-- tournées vers l'arrière ; la suite est commune : derrière, puis devant (ordre de la référence, issue #128).
 local function sweep(prepared: { Types.PoseKey }): Types.MoveAnimation
 	local keys = table.clone(prepared)
 	for _, key in
 		{
-			{ at = 21, pose = SCISSOR },
-			{ at = 22, pose = with(SCISSOR, { px = 0.9 }) },
-			{ at = 24, pose = with(TUCKED, { px = -0.1, lean = -14, la = -26, ra = -18, spin = 90 }) },
-			{ at = 26, pose = with(SCISSOR, { spin = 180 }) },
-			{ at = 29, pose = with(SCISSOR, { px = 0.9, spin = 184 }), ease = "out" },
-			{ at = 37, pose = with(RISING, { spin = 300 }) },
-			{ at = 44, pose = with(TALL, { spin = 360 }) },
-			{ at = 50, pose = with(STANDING, { spin = 360 }) },
+			{ at = 20, pose = with(SCISSOR, { spin = 180 }) },
+			{ at = 21, pose = with(SCISSOR, { px = 1.75, spin = 186 }) },
+			{
+				at = 23,
+				pose = with(SCISSOR, { px = 1.2, llx = 0, rlx = 0, lt = 134, lk = 70, rt = 126, rk = 76, spin = 270 }),
+			},
+			{ at = 25, pose = with(SCISSOR, { spin = 360 }) },
+			{ at = 29, pose = with(SCISSOR, { px = 1.75, spin = 364 }), ease = "out" },
+			{ at = 36, pose = with(RISING, { spin = 366 }) },
+			{ at = 43, pose = with(TALL, { spin = 360 }) },
+			{ at = 49, pose = with(STANDING, { spin = 360 }) },
 		} :: { Types.PoseKey }
 	do
 		table.insert(keys, key)
@@ -441,16 +447,16 @@ return {
 	GetUpAttack = sided(
 		sweep({
 			{ at = 1, pose = BACK },
-			{ at = 9, pose = with(COILED_BACK, { lean = -68, hip = -56, lt = 128, rt = 116 }) },
-			{ at = 16, pose = COILED_BACK },
-			{ at = 20, pose = with(COILED_BACK, { px = -0.7, lean = -82, lt = 156, rt = 146 }) },
+			{ at = 8, pose = with(COILED_BACK, { lean = -68, hip = -56, lt = 128, rt = 116, spin = 20 }) },
+			{ at = 15, pose = with(COILED_BACK, { spin = 110 }) },
+			{ at = 19, pose = with(COILED_BACK, { py = -0.9, lean = -92, lt = 156, rt = 146, spin = 176 }) },
 		}),
 		sweep({
 			{ at = 1, pose = PRONE },
-			{ at = 9, pose = with(COILED_PRONE, { px = -0.3, hip = 76, lt = 50, lk = 110, rt = 30, rk = 96 }) },
-			{ at = 16, pose = COILED_PRONE },
-			{ at = 19, pose = with(COILED_PRONE, { px = -0.9, hip = 44, lean = 62 }) },
-			{ at = 20, pose = TUCKED },
+			{ at = 8, pose = with(COILED_PRONE, { px = -0.3, hip = 76, lt = 50, lk = 110, rt = 30, rk = 96 }) },
+			{ at = 13, pose = with(COILED_PRONE, { spin = 50 }) },
+			{ at = 16, pose = with(TUCKED, { spin = 120 }) },
+			{ at = 19, pose = with(COILED_BACK, { py = -0.9, lean = -92, lt = 156, rt = 146, spin = 176 }) },
 		})
 	),
 }

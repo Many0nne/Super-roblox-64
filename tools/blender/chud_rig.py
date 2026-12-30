@@ -42,6 +42,12 @@ class FlatRig(Rig):
             turn = Matrix.Translation(Vector((0, g("spin_ty", SPIN_AT[0]), g("spin_tz", SPIN_AT[1])))) @ rot("X", g("spin")).to_4x4() @ Matrix.Translation(Vector((0, -g("spin_cy"), -g("spin_cz"))))
             for part in (*model.BODY, "Tear", "HeadBig", "Chair", "LineUp"):
                 world[part] = turn @ world[part]
+        # Dessin entier déplacé (`go_f`, `go_h` : avance et montée) et basculé autour de ses pieds (`go_r`, degrés, positif vers
+        # l'arrière), accessoires compris : un coup qui porte plus loin que lui
+        if g("go_f") or g("go_h") or g("go_r"):
+            go = Matrix.Translation(Vector((0, g("go_f"), g("go_h")))) @ rot("X", g("go_r")).to_4x4()
+            for part in {*model.BODY, "Tear", "HeadBig", *model.PROPS}:
+                world[part] = go @ world[part]
 
     # Cette méthode permet de poser l'armature et de cacher les accessoires absents (os réduit à rien) lorsqu'on rend ou
     # enregistre une image. Dans le jeu, cette visibilité se pilotera par la transparence (rig.json, « props »).

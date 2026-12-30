@@ -4,41 +4,36 @@
 -- docs/combat.md, « Kit du Chud ». Poses provisoires : le modèle dessiné n'est pas publié.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
+local ReferenceMoves = require(ReplicatedStorage.Shared.Characters.ReferenceMoves)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Moves: Types.MoveSet = {
-	-- Coup de souris : petit coup sec, le plus rapide du kit. Interrompt et ouvre un enchaînement.
+	-- Coup de souris : petit coup sec, il part à la 2e image. Interrompt ; raté, il laisse 14 images.
 	GroundNeutral = {
 		id = "GroundNeutral",
 		label = "Coup de souris",
 		air = false,
-		startup = 3,
-		active = 3,
-		recovery = 9,
-		hit = { damage = 3, push = { angle = 361, growth = 50, base = 8 } },
-		hitboxes = {
-			{ shape = "circle", x = 1.9, y = 3.6, radius = 1.2 },
-		},
+		startup = 1,
+		active = 2,
+		recovery = 14,
+		hit = { damage = 2, push = { angle = 361, growth = 50, base = 8 }, away = true },
+		hitboxes = ReferenceMoves.hitboxes("GroundNeutral"),
 		pose = {
 			RightShoulder = { 95, 0, 0 },
 			LeftShoulder = { -30, 0, 0 },
 			Waist = { -5, -20, 0 },
 		},
 	},
-	-- Clavier : frappé comme une batte, lent et fort, grande portée. Le coup qui sort du stage à haut pourcentage.
+	-- Clavier : frappé comme une batte, le coup de distance, dangereux 10 images.
 	TiltForward = {
 		id = "TiltForward",
 		label = "Clavier",
 		air = false,
-		startup = 14,
-		active = 4,
-		recovery = 22,
-		hit = { damage = 13, push = { angle = 361, growth = 100, base = 10 } },
-		hitboxes = {
-			{ shape = "circle", x = 2.9, y = 3.1, radius = 1.6 },
-			{ shape = "circle", x = 1.2, y = 3.1, radius = 1.2 },
-		},
+		startup = 7,
+		active = 10,
+		recovery = 25,
+		hit = { damage = 13, push = { angle = 361, growth = 100, base = 10 }, away = true },
+		hitboxes = ReferenceMoves.hitboxes("TiltForward"),
 		pose = {
 			RightShoulder = { 100, 0, 0 },
 			LeftShoulder = { 100, 0, 0 },
@@ -48,19 +43,18 @@ local Moves: Types.MoveSet = {
 			RightHip = { -30, 0, 0 },
 		},
 	},
-	-- Écran : hissé au-dessus de la tête, anti-aérien, envoie à la verticale. Rien devant lui : le dessin va droit vers le
-	-- haut, la zone de contact que le Novice y a pendant deux ticks est retirée (issue #75).
+	-- Écran : hissé au-dessus de la tête, anti-aérien, envoie à la verticale. Mêmes zones que le Montant du Novice : devant lui les deux
+	-- premières images, puis au-dessus.
 	TiltUp = {
 		id = "TiltUp",
 		label = "Écran",
 		air = false,
-		startup = 6,
-		active = 5,
-		recovery = 15,
-		hit = { damage = 10, push = { angle = 86, growth = 150, base = 0 } },
-		hitboxes = {
-			{ shape = "circle", x = 0.5, y = 6.3, radius = 1.6 },
-		},
+		startup = 4,
+		active = 12,
+		recovery = 25,
+		motion = ReferenceMoves.motion("TiltUp"),
+		hit = { damage = 10, push = { angle = 86, growth = 150, base = 0 }, away = true },
+		hitboxes = ReferenceMoves.hitboxes("TiltUp"),
 		pose = {
 			RightShoulder = { 175, 0, 0 },
 			LeftShoulder = { -25, 0, 0 },
@@ -68,18 +62,17 @@ local Moves: Types.MoveSet = {
 			Neck = { 18, 0, 0 },
 		},
 	},
-	-- Fil de souris : fouetté au ras du sol, loin devant ; la cible glisse, ou décolle une fois abîmée.
+	-- Fil de souris : fouetté au ras du sol, le plus long coup au sol ; il avance de 2,3 studs, puis revient.
 	TiltDown = {
 		id = "TiltDown",
 		label = "Fil de souris",
 		air = false,
-		startup = 5,
-		active = 4,
-		recovery = 14,
-		hit = { damage = 10, push = { angle = 361, growth = 100, base = 0 } },
-		hitboxes = {
-			{ shape = "box", x = 2.1, y = 0.8, halfWidth = 2.1, halfHeight = 0.8 },
-		},
+		startup = 4,
+		active = 7,
+		recovery = 28,
+		motion = ReferenceMoves.motion("TiltDown"),
+		hit = { damage = 12, push = { angle = 361, growth = 100, base = 0 }, away = true },
+		hitboxes = ReferenceMoves.hitboxes("TiltDown"),
 		pose = {
 			Root = { 0, 0, 0, 0, -1, 0 },
 			Waist = { -25, 0, 0 },
@@ -90,31 +83,20 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { -40, 0, 0 },
 		},
 	},
-	-- Chaise à roulettes : la dash attack. Il s'y jette tête en avant et roule pendant toute la frappe ; longue récupération.
+	-- Chaise à roulettes : la dash attack. Il s'y jette tête en avant et traverse 11,7 studs ; plus faible après 4 images.
 	DashAttack = {
 		id = "DashAttack",
 		label = "Chaise à roulettes",
 		air = false,
-		startup = 6,
-		active = 6,
-		recovery = 22,
-		-- Le coup pousse son auteur à la vitesse de course jusqu'à la fin de la frappe, puis il freine (issue #47)
-		motion = {
-			{ from = 1, to = 12, vx = ReferenceScale.speed(44) },
-		},
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 } },
-		hitboxes = {
-			{ shape = "circle", x = 1.8, y = 2.8, radius = 1.6 },
-			{
-				shape = "circle",
-				x = 1.6,
-				y = 2.8,
-				radius = 1.4,
-				from = 10,
-				to = 12,
-				hit = { damage = 9, push = { angle = 361, growth = 100, base = 10 } },
-			},
-		},
+		startup = 7,
+		active = 21,
+		recovery = 12,
+		motion = ReferenceMoves.motion("DashAttack"),
+		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 }, away = true, shieldDamage = 1 },
+		hitboxes = ReferenceMoves.hitboxes("DashAttack", {
+			-- Fin de la fenêtre : le coup touche moins fort
+			[2] = { damage = 10, push = { angle = 361, growth = 100, base = 10 }, away = true, shieldDamage = 1 },
+		}),
 		pose = {
 			Waist = { -25, 0, 0 },
 			LeftShoulder = { 70, 0, 0 },
@@ -547,12 +529,11 @@ local Moves: Types.MoveSet = {
 		air = false,
 		steady = true,
 		startup = 4,
-		active = 4,
-		recovery = 22,
-		hit = { damage = 9, push = { angle = 361, growth = 100, base = 0, fixed = 100 } },
-		hitboxes = {
-			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1 },
-		},
+		active = 6,
+		recovery = 28,
+		motion = ReferenceMoves.motion("LedgeAttack"),
+		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 100 }, away = true },
+		hitboxes = ReferenceMoves.hitboxes("LedgeAttack"),
 		pose = {
 			Root = { 0, 0, 0, 0, -0.6, 0 },
 			Waist = { -20, 0, 0 },
@@ -564,20 +545,17 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { -40, 0, 0 },
 		},
 	},
-	-- Clavier au sol : l'attaque de relevé (issue #103), mêmes valeurs que le Novice ; dessin provisoire, celui de la remontée.
+	-- Clavier au sol : l'attaque de relevé (issue #103), derrière lui puis devant ; dessin provisoire, celui de la remontée.
 	GetUpAttack = {
 		id = "GetUpAttack",
 		label = "Clavier au sol",
 		air = false,
 		steady = true,
-		startup = 20,
+		startup = 19,
 		active = 7,
 		recovery = 23,
-		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, away = true },
-		hitboxes = {
-			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 21, to = 22 },
-			{ shape = "box", x = -1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 26, to = 27 },
-		},
+		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, away = true, shieldDamage = 1 },
+		hitboxes = ReferenceMoves.hitboxes("GetUpAttack"),
 		pose = {
 			Root = { 0, 0, 0, 0, -0.6, 0 },
 			Waist = { -20, 0, 0 },

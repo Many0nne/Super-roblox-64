@@ -22,12 +22,12 @@ export type Guard = {
 local Shield = {}
 
 -- Cette méthode permet de calculer ce que fait un coup qui frappe un bouclier lorsque le serveur le résout : la
--- réserve perd les dégâts du coup (multipliés), le défenseur est poussé du côté opposé à l'attaquant (`side` : côté
--- où il se trouve, 1 vers +X) et figé ; si la réserve tombe à zéro, le bouclier casse et le figement devient
+-- réserve perd les dégâts du coup et ce qu'il a en plus contre un bouclier (multipliés), le défenseur est poussé du côté
+-- opposé à l'attaquant (`side` : côté où il se trouve, 1 vers +X) et figé ; si la réserve tombe à zéro, le bouclier casse et le figement devient
 -- l'étourdissement de casse. Ni dégâts ni éjection dans tous les cas.
 function Shield.block(hit: Types.Hit, reserve: number, side: number, tuning: Types.Tuning): Types.Block
 	local stats = tuning.shield
-	local after = reserve - hit.damage * stats.damageScale
+	local after = reserve - (hit.damage + (hit.shieldDamage or 0)) * stats.damageScale
 	local hitlag = Knockback.hitlag(hit.damage, tuning)
 	if after <= 0 then
 		return { vx = 0, stun = stats.breakStun, hitlag = hitlag, shield = 0, broken = true }

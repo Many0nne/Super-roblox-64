@@ -8,11 +8,11 @@
 --   buste    lean (penché vers l'avant), twist (épaule droite vers l'avant), tilt (épaule droite vers le haut)
 --   tête     look (regard vers le haut), looky (côté droit du visage vers l'avant : regard dos à la caméra), lookz
 --   bras     la, ra (0 pendant, 90 devant, 180 en l'air, négatif derrière), lz, rz (écarté du corps), lel, rel (coude),
---            lwr, rwr (poignet)
+--            lwr, rwr (poignet) ; lax, rax (bras allongé, studs)
 --   jambes   posées (`legs = "ground"`) : lf, lh, lp (avance de la cheville, hauteur du point le plus bas du pied au-dessus
 --            du sol, pointe vers le haut), idem rf, rh, rp ; hanche, genou et cheville en découlent, le pied ne glisse pas
 --            libres (`legs = "air"`) : lt (cuisse, comme un bras), lk (genou plié), lp (pied, pointe vers le haut),
---            lo (écartée), idem rt, rk, rp, ro
+--            lo (écartée), idem rt, rk, rp, ro ; dans les deux cas llx, rlx (jambe allongée, studs)
 --   corps    spin (tour sur soi vers la gauche), roll (roulé vers l'avant), autour du point cf, cy (depuis les hanches) ;
 --            rise (geste posé au sol, `contact` : hauteur de son point le plus bas, appliquée par MoveAnimation.onGround)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,11 +29,17 @@ local SHIN = 0.9262
 local ANKLE_TO_SOLE = 0.2519
 local FOOT_HALF_LENGTH = 0.5
 
+-- Membre allongé le temps d'une frappe (issue #128) : là où la référence grossit le poing ou le pied, le nôtre s'étire en écartant ses
+-- pièces, qui se recouvrent assez pour ne pas laisser de jour. Part prise à l'épaule ou à la hanche (le reste au coude ou au genou),
+-- et allongement au plus (studs)
+local ARM_ROOT_SHARE, LEG_ROOT_SHARE = 0.45, 0.3
+BodyPose.ARM_STRETCH_MAX, BodyPose.LEG_STRETCH_MAX = 0.9, 0.6
+
 -- Clés comprises par `solve` : une autre est une faute de frappe (contrôlée par Moves.validate)
 local CHANNELS = {}
 for name in
 	string.gmatch(
-		"px py hip hipy hipz lean twist tilt look looky lookz la lz lel lwr ra rz rel rwr lf lh lp rf rh rp lt lk lo rt rk ro spin roll cf cy rise",
+		"px py hip hipy hipz lean twist tilt look looky lookz la lz lel lwr ra rz rel rwr lf lh lp rf rh rp lt lk lo rt rk ro lax rax llx rlx spin roll cf cy rise",
 		"%a+"
 	)
 do
@@ -57,8 +63,10 @@ local function ankleHeight(pitch: number): number
 end
 
 -- Cette méthode permet de trouver l'angle de la cuisse et le pli du genou lorsque la cheville doit atteindre un point du
--- plan de profil (avance et hauteur depuis la hanche), genou vers l'avant ; hors de portée, la jambe est tendue vers lui.
-local function solveLeg(forward: number, up: number): (number, number)
+-- plan de profil (avance et hauteur depuis la hanche), genou vers l'avant ; hors de portée, la jambe est tendue vers lui. `stretch` :
+-- allongement de la cuisse.
+local function solveLeg(forward: number, up: number, stretch: number): (number, number)
+	local THIGH = THIGH + stretch
 	local distance = math.sqrt(forward * forward + up * up)
 	local reach = math.clamp(distance, math.abs(THIGH - SHIN) + 1e-4, (THIGH + SHIN) * 0.9999)
 	local direction = math.atan2(forward, -up)
@@ -78,15 +86,19 @@ function BodyPose.solve(pose: Types.BodyPose, legs: string): { [string]: CFrame 
 	local pelvis = angles(-v("hip"), v("hipy"), v("hipz"))
 	local torso = angles(-v("lean"), v("twist"), v("tilt"))
 	local inPelvis, inTorso = pelvis:Inverse(), torso:Inverse()
+	-- Cette méthode permet d'écarter une pièce de celle qui la porte, le long du membre, lorsqu'il s'allonge.
+	local function along(key: string, share: number): CFrame
+		return CFrame.new(0, -v(key) * share, 0)
+	end
 	local joints = {
 		Root = whole * CFrame.new(0, v("py"), -v("px")) * pelvis,
 		Waist = inPelvis * torso,
 		Neck = inTorso * angles(v("look"), v("looky"), v("lookz")),
-		LeftShoulder = inTorso * angles(v("la"), 0, -v("lz")),
-		LeftElbow = angles(v("lel"), 0, 0),
+		LeftShoulder = inTorso * angles(v("la"), 0, -v("lz")) * along("lax", ARM_ROOT_SHARE),
+		LeftElbow = along("lax", 1 - ARM_ROOT_SHARE) * angles(v("lel"), 0, 0),
 		LeftWrist = angles(v("lwr"), 0, 0),
-		RightShoulder = inTorso * angles(v("ra"), 0, v("rz")),
-		RightElbow = angles(v("rel"), 0, 0),
+		RightShoulder = inTorso * angles(v("ra"), 0, v("rz")) * along("rax", ARM_ROOT_SHARE),
+		RightElbow = along("rax", 1 - ARM_ROOT_SHARE) * angles(v("rel"), 0, 0),
 		RightWrist = angles(v("rwr"), 0, 0),
 	}
 	for side, prefix in { Left = "l", Right = "r" } do
@@ -96,7 +108,8 @@ function BodyPose.solve(pose: Types.BodyPose, legs: string): { [string]: CFrame 
 			local hip = pelvis * Vector3.new(if side == "Left" then -HIP_X else HIP_X, 0, 0)
 			thighAngle, knee = solveLeg(
 				v(prefix .. "f") - v("px") + hip.Z,
-				v(prefix .. "h") + ankleHeight(pitch) - HIP_HEIGHT - v("py") - hip.Y
+				v(prefix .. "h") + ankleHeight(pitch) - HIP_HEIGHT - v("py") - hip.Y,
+				v(prefix .. "lx")
 			)
 			outward = 0
 		else
@@ -105,8 +118,8 @@ function BodyPose.solve(pose: Types.BodyPose, legs: string): { [string]: CFrame 
 		end
 		local thigh = angles(thighAngle, 0, outward)
 		local bend = angles(-knee, 0, 0)
-		joints[side .. "Hip"] = inPelvis * thigh
-		joints[side .. "Knee"] = bend
+		joints[side .. "Hip"] = inPelvis * thigh * along(prefix .. "lx", LEG_ROOT_SHARE)
+		joints[side .. "Knee"] = along(prefix .. "lx", 1 - LEG_ROOT_SHARE) * bend
 		joints[side .. "Ankle"] = (thigh * bend):Inverse() * angles(pitch, 0, outward)
 	end
 	return joints

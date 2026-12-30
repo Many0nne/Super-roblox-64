@@ -29,7 +29,7 @@ local CombatConfig = {
 	-- droit) et l'attaque dans la même courte fenêtre donnent le smash de cette direction au sol ; sinon c'est un
 	-- tilt. Décision de l'utilisateur du 2026-12-06 : pas de bouton d'attaque forte dédié. Impulsion puis attaque :
 	-- jusqu'à SMASH_INPUT_WINDOW_TICKS ticks d'écart (impulsion comprise) ; attaque puis impulsion : jusqu'à
-	-- SMASH_LATE_TICKS ticks, tant que le Direct qu'elle a lancé est encore en préparation. C'est cette fenêtre qu'on
+	-- SMASH_LATE_TICKS ticks, tant que le Direct qu'elle a lancé n'a rien touché. C'est cette fenêtre qu'on
 	-- élargit si les smashes sont ratés, qu'on resserre s'ils sortent par accident en se mettant à courir.
 	SMASH_INPUT_WINDOW_TICKS = 4,
 	SMASH_LATE_TICKS = 2,

@@ -104,7 +104,7 @@ STATS = anims.game_stats()
 # Hauteur des pieds du Chud et places du mannequin (avance depuis le Chud au premier tick actif, hauteur de ses pieds)
 SCENES = {
     "GroundNeutral": (0, [(2.9, 0)]), "TiltForward": (0, [(3.9, 0)]), "TiltUp": (0, [(0.5, 5.9)]), "TiltDown": (0, [(3.7, 0)]), "DashAttack": (0, [(3.2, 0)]),
-    "SmashUp": (0, [(0.3, 6.1)]), "SmashDown": (0, [(3.5, 0), (-3.5, 0)]), "SmashForward": (0, [(4.4, 0)]), "LedgeAttack": (0, [(3.4, 0)]),
+    "SmashUp": (0, [(0.3, 6.1)]), "SmashDown": (0, [(3.5, 0), (-3.5, 0)]), "SmashForward": (0, [(4.4, 0)]), "LedgeAttack": (0, [(3.4, 0)]), "GetUpAttack": (0, [(4.4, 0), (-4.4, 0)]),
     "AirNeutral": (2.0, [(2.8, 0), (-2.8, 0)]), "AirForward": (2.4, [(3.6, 0)]), "AirBack": (2.4, [(-3.6, 0)]), "AirUp": (1.6, [(0.3, 7.3)]), "AirDown": (6.2, [(0.3, 0)]),
 }
 
@@ -179,6 +179,10 @@ for name in WANTED:
         for ticks in passes:
             poses = [attacks.at_charge(pose, ticks) if move else pose for _, pose in starts]
             for (start, _), end, sprite in zip(starts, [at for at, _ in starts[1:]] + [length], FRAME.sprites(poses)):
+                if start < attacks.MIRRORED.get(name, 0):
+                    # En miroir autour de ses pieds
+                    shift = round((FRAME.width - 2 * FRAME.root_x) * SCALE)
+                    sprite = np.roll(sprite[:, ::-1], -shift, axis=1)
                 zones = [zone for zone in (move["zones"] if move else ()) if start < zone["to"] and end >= zone["from"]]
                 if zones:
                     print("COUVERTURE", name, f"charge {ticks}", f"{start}-{end - 1}", [(round(share, 2), {k: float(v) for k, v in over.items()}) for share, over in (covered(sprite, zone) for zone in zones)])

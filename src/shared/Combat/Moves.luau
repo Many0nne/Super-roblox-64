@@ -275,7 +275,7 @@ function Moves.chargedHit(hit: Types.Hit, charge: number?): Types.Hit
 end
 
 -- Cette méthode permet de savoir si un coup déjà lancé peut être remplacé par un autre lorsqu'une impulsion de
--- direction arrive juste après l'attaque : le Direct, encore en préparation, devient le smash de cette direction ;
+-- direction arrive juste après l'attaque : le Direct, tout juste parti et qui n'a rien touché, devient le smash de cette direction ;
 -- le spécial neutre devient le spécial haut ou bas (issue #29 : au clavier, haut est aussi le saut).
 function Moves.canUpgrade(fromSlot: string, toSlot: string): boolean
 	if fromSlot == Slots.SpecialNeutral then
@@ -395,7 +395,7 @@ end
 
 -- Cette méthode permet de noter les incohérences de ce qu'inflige un coup lorsqu'un kit est contrôlé.
 local function validateHit(problems: { string }, name: string, hit: Types.Hit)
-	if hit.damage < 0 then
+	if hit.damage < 0 or (hit.shieldDamage or 0) < 0 then
 		table.insert(problems, name .. " : dégâts négatifs")
 	end
 	local push = hit.push

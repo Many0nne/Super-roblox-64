@@ -11,6 +11,8 @@ export type Hit = {
 	-- Vrai : la cible part du côté où elle se trouve par rapport à l'attaquant, plutôt que selon son regard
 	-- (coup qui frappe tout autour)
 	away: boolean?,
+	-- Ce qu'il retire à la réserve d'un bouclier en plus de ses dégâts (points, avant le facteur du bouclier), règle de la référence
+	shieldDamage: number?,
 }
 
 -- Paramètres d'éjection d'un coup (issue #112, Shared.Combat.Ejection), dans les unités de la référence (Shared.EjectionConfig). `angle` : degrés, 0 devant, 90 vers le
