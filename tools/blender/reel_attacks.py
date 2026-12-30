@@ -169,17 +169,18 @@ for name in WANTED:
             print("COUVERTURE", one, round(covered(sprite, zone)[0], 2))
         colored = [(cell(sprite, [zone] if one.startswith("Blast") else (), ground=False), one) for one, sprite in zip(shown, sprites)]
         board("objets_planche", colored + [(cell(sprite, black=True, ground=False), "") for sprite in sprites], len(shown))
-    elif name in attacks.TRACKS or name in states.TRACKS:
+    elif name in attacks.TRACKS or name in states.TRACKS or name == "SmashForward":
         # Un dessin par changement de pose : couleur, zone de frappe pendant la fenêtre active, et silhouette dessous
         starts, length = anims.keys(name)
         move = attacks.MOVES.get(name)
         # Smash : sans charge, puis à pleine charge
-        passes = (0, attacks.CHARGE_MAX) if name in attacks.CHARGES else (0,)
+        passes = (0, attacks.CHARGE_MAX) if name in SMASHES else (0,)
+        level = anims.at_level if name == "SmashForward" else attacks.at_charge
         cells, dark = [], []
         for ticks in passes:
-            poses = [attacks.at_charge(pose, ticks) if move else pose for _, pose in starts]
+            poses = [level(pose, ticks) if move else pose for _, pose in starts]
             for (start, _), end, sprite in zip(starts, [at for at, _ in starts[1:]] + [length], FRAME.sprites(poses)):
-                if start < attacks.MIRRORED.get(name, 0):
+                if states.is_mirrored(name, start):
                     # En miroir autour de ses pieds
                     shift = round((FRAME.width - 2 * FRAME.root_x) * SCALE)
                     sprite = np.roll(sprite[:, ::-1], -shift, axis=1)

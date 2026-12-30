@@ -138,10 +138,11 @@ Choix techniques qui en découlent :
     #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape.
     Allongée, elle ne se touche plus que par des coups bas, mais de plus loin : sa boîte est basse et longue (issue #109). Détail
     dans `docs/combat.md`, « Mis à terre ».
-  - Coups au sol, attaque en course, attaques de remontée et de relevé (issues #125 et #128, consigne de l'utilisateur du 2026-12-30 : « tu fais
+  - Coups au sol, attaque en course, attaques de remontée et de relevé, smashes, saisie et projections (issues #125 et #128, consigne de l'utilisateur du 2026-12-30 : « tu fais
     pareil que Smash ») : durées, portées, dégâts et avance du corps de Super Smash Bros. (Nintendo 64), les mêmes pour les deux personnages. Ils
-    touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. Pas de réglage à comparer. Smashes,
-    prises et coups aériens suivront. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
+    touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. La saisie, elle, ne coûte presque plus rien ratée, et la
+    projection arrière fait tournoyer la cible, dont le corps frappe les autres. Pas de réglage à comparer. La charge des smashes, absente de l'original, est gardée pour
+    l'instant. Les coups aériens suivront. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.

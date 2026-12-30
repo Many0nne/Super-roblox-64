@@ -1,4 +1,4 @@
-# Tire les zones et l'avance du corps de nos coups au sol des mesures de la référence, dans ses unités (Shared.ReferenceScale).
+# Tire les zones et l'avance du corps de nos coups au sol, smashes et prises des mesures de la référence, dans ses unités (Shared.ReferenceScale).
 # uv run --no-project --python 3.13 --with numpy python -I tools/reference/fit_hitboxes.py <references/coups> [--verifier]
 # Entrée, hors du dépôt : scripts/ et data/mesure.json du relevé (zones, pose et avance image par image). Sortie :
 # src/shared/Characters/GroundMoves.json, lu par les deux kits et par les outils du Chud. `--verifier` n'écrit rien.
@@ -47,7 +47,19 @@ MOVES = {
     "DashAttack": ("DashAttack", [(8, 11, 0), (12, 28, 0)]),
     "LedgeAttack": ("CliffAttackQuick2", [(5, 6, 0), (7, 10, 0), (5, 10, 1, BODY)]),
     "GetUpAttack": ("DownAttackD", [(20, 20, 0), (21, 21, 0), (25, 25, 0), (26, 26, 0)]),
+    "SmashForward": ("FSmash", [(16, 17, 1), (18, 18, 1), (19, 19, 1), (20, 20, 1), (16, 20, 0, BODY)]),
+    "SmashUp": ("USmash", [(8, 11, 0), (12, 15, 0), (7, 8, 0, BODY)]),
+    # Un seul balayage : la jambe devant, elle passe près du corps, puis derrière
+    "SmashDown": (
+        "DSmash",
+        [(8, 8, 3), (9, 11, 1), (12, 16, 1), (8, 16, 0, BODY), (17, 20, 0, BODY), (19, 23, 3), (24, 27, 1), (28, 29, 1), (21, 29, 0, BODY)],
+    ),
+    "Grab": ("Catch", [(6, 6, 0)]),
+    # Le corps de la cible qui tourne : dans le dos, devant, dans le dos, devant, puis au-dessus
+    "ThrowBack": ("ThrowB", [(18, 20, 0), (23, 28, 0), (29, 35, 0), (37, 41, 0), (42, 45, 0)]),
 }
+# La saisie ne prend que la tête et le tronc de sa cible
+GRABS = ("Grab",)
 
 
 # Cette fonction permet de rejouer un coup de la référence : ses images, avec le trajet de chaque zone depuis l'image d'avant.
@@ -114,9 +126,9 @@ def score(zones, images, truth, weight, advance):
 
 # Cette fonction permet de caler les zones d'un coup : départ sur la zone relevée, puis recherche pas à pas de la position qui touche
 # les mêmes cibles. Le rayon relevé est gardé à 15 % près, le centre à 120 unités de côté et 60 de haut.
-def fit(rows, layout):
+def fit(rows, layout, grab):
     active = [row for row in rows if row["zones"]]
-    stand = ms.target(fg.play(fg.DECOMP / f"{MOTIONS['Wait'][0]}.c", 0)[0][0])
+    stand = ms.target(fg.play(fg.DECOMP / f"{MOTIONS['Wait'][0]}.c", 0)[0][0], grab)
     images = [row["image"] for row in active]
     # Attaquant sous la cible de `h` : la cible est à la hauteur h de ses pieds
     truth = [ms.reach(row["zones"], stand, DX, -DY) for row in active]
@@ -161,7 +173,7 @@ def main():
     data = {}
     for slot, (key, layout) in MOVES.items():
         rows = played(key)
-        zones, images, truth = fit(rows, layout)
+        zones, images, truth = fit(rows, layout, slot in GRABS)
         entry = {
             "zones": [{"from": a, "to": b, "x": round(x), "y": round(y), "radius": round(r)} for a, b, x, y, r in zones],
         }

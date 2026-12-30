@@ -127,14 +127,14 @@ return function(novice: any, _fighter: any): { any }
 			name = "saisie_vide",
 			title = "Saisie dans le vide",
 			ticks = 60,
-			keys = { 4, 7, 10, 11, 13, 18, 26, 36, 50 },
+			keys = { 4, 7, 9, 10, 11, 13, 15, 18, 26 },
 			A = { x = 0, facing = 1, input = press({ { 5, 5, { grab = true, grabPressed = true } } }) },
 		},
 		{
 			name = "projection_avant",
 			title = "Saisie, maintien, petit coup, projection avant",
 			ticks = 150,
-			keys = { 11, 14, 30, 53, 55, 80, 86, 91, 100 },
+			keys = { 10, 12, 30, 53, 55, 80, 87, 94, 102 },
 			cx = 2,
 			A = {
 				x = 0,
@@ -150,8 +150,8 @@ return function(novice: any, _fighter: any): { any }
 		{
 			name = "projection_arriere",
 			title = "Projection arrière",
-			ticks = 105,
-			keys = { 14, 30, 42, 46, 50, 53, 57, 62, 76 },
+			ticks = 120,
+			keys = { 34, 44, 50, 57, 64, 71, 77, 84, 92 },
 			cx = 0,
 			A = {
 				x = 0,

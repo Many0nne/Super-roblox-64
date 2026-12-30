@@ -116,7 +116,7 @@ function CombatController.seemsCountering(model: Model, now: number): boolean
 end
 
 -- Cette méthode permet de savoir si un autre combattant est intangible, vu par ce client, lorsqu'on cherche des
--- cibles : sa roulade, son esquive aérienne ou la riposte de son contre, minutée depuis la réception de l'annonce.
+-- cibles : sa roulade, son esquive aérienne, le début de sa projection ou la riposte de son contre, minutée depuis la réception de l'annonce.
 -- Sans cela l'attaquant se figerait sur un coup que le serveur refusera.
 local function seemsIntangible(model: Model, now: number): boolean
 	local seen = announcedMove(model, now)
@@ -128,11 +128,11 @@ local function seemsIntangible(model: Model, now: number): boolean
 		return true
 	end
 	local airDodge = slot == DefenseConfig.AIR_DODGE_MOVE or slot == DefenseConfig.AIR_DODGE_DIRECTED_MOVE
-	if slot ~= Moves.Slots.DodgeRoll and not airDodge then
+	local move = if slot then character.moves[slot] else nil
+	if slot ~= Moves.Slots.DodgeRoll and not airDodge and not (move and move.intangible) then
 		return false
 	end
-	local roll = if slot == Moves.Slots.DodgeRoll then character.moves[Moves.Slots.DodgeRoll] else nil
-	local from, to = Defense.intangibleWindow(roll, CombatTuning.current().dodge)
+	local from, to = Defense.intangibleWindow(move, CombatTuning.current().dodge)
 	return ticks + 1 >= from and ticks + 1 <= to
 end
 

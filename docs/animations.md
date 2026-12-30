@@ -229,9 +229,9 @@ sur le poste dans `references/novice/releve-attaques.md`.
 |---|---|---|
 | Premier jab : image de frappe, part du retour | 3,5 sur 20, 72 % | frappe au tick 2 sur 17, 82 % (durées du personnage moyen, issue #128) |
 | Tilts : frappe, tenue | image 8, 3 à 6 images | tenue pendant toute la fenêtre active (7 à 12 ticks), puis retour long |
-| Smash avant : armé, frappe, retour | 10, 16, 57 % de la piste | armé tenu 5 ticks, frappe au tick 16, tenue 12 |
-| Smash haut | le corps quitte le sol chez 7 sur 11 (un modèle illisible) | décolle de 0,9 stud |
-| Passage de l'armé à la frappe | 1 ou 2 images, jamais interpolé mollement | 1 tick, 2 pour les smashes et le Coup d'élan |
+| Smash avant : armé, frappe, retour | 10, 16, 57 % de la piste | armé tenu 6 ticks, frappe au tick 16, 62 % (durées du personnage moyen, issue #128) |
+| Smash haut | le corps quitte le sol chez 7 sur 11 (un modèle illisible) | décolle de 0,9 stud, retour de 44 ticks dont une vingtaine plié en deux |
+| Passage de l'armé à la frappe | 1 ou 2 images, jamais interpolé mollement | 1 tick, 2 pour les smashes et le Coup d'élan ; le Coup de bélier en prend 3 |
 | Membre qui frappe | grossi pour au moins un coup chez 11 sur 12, jusqu'à ×6 | allongé de 0,45 stud au plus, et le corps plonge (`docs/combat.md`, « Le geste de chaque coup ») |
 
 ### Les 12 personnages du jeu de référence

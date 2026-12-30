@@ -112,8 +112,8 @@ return function(T, Loader)
 				DashAttack = { 15, 61 },
 				DashAttack2 = { 29, 82 },
 				SmashForward = { 0, 27 },
-				SmashUp = { 0, 79 },
-				SmashDown = { 2, 38 },
+				SmashUp = { 0, 73 },
+				SmashDown = { 0, 34 },
 				AirNeutral = { 27, 85 },
 				AirForward = { 21, 67 },
 				AirBack = { 15, 55 },
@@ -122,6 +122,8 @@ return function(T, Loader)
 				SpecialNeutral = { 20, 75 },
 				SpecialUp = { 34, 301 },
 				SpecialDown = { 17, 79 },
+				-- Le corps que fait tourner la projection arrière
+				ThrowBack1 = { 14, 81 },
 				LedgeAttack = { 0, 301 },
 				GetUpAttack = { 0, 301 },
 			}
@@ -800,21 +802,21 @@ return function(T, Loader)
 			server.run(kit.ThrowForward.startup + 1)
 			local launch = target.launch
 			T.expectEqual(launch.hitlag, 0)
-			T.expectNear(launch.impulse.force, 124.401)
-			T.expectEqual(launch.hitstun, 66)
+			T.expectNear(launch.impulse.force, 135.132)
+			T.expectEqual(launch.hitstun, 72)
 			local held = Fighter.applyHeld(at(0, 0), 2, 0, -1, 60)
 			local state = Fighter.applyHit(held, launch)
 			T.expectEqual(state.pending, nil, "il part au tick même")
-			T.expectNear(state.body.pushX, 124.401 * SPEED * math.cos(math.rad(45)))
-			T.expectNear(state.body.pushY, 124.401 * SPEED * math.sin(math.rad(45)))
-			T.expectEqual(state.hitstun, 66)
+			T.expectNear(state.body.pushX, 135.132 * SPEED * math.cos(math.rad(45)))
+			T.expectNear(state.body.pushY, 135.132 * SPEED * math.sin(math.rad(45)))
+			T.expectEqual(state.hitstun, 72)
 		end)
 
 		T.it("projette avec les dégâts pleins, un coup usé moins fort", function()
 			local hit = NOVICE.moves.ThrowForward.hit
-			local fresh = Knockback.launch(hit, 59, 100, 1, 1, TUNING, false)
-			-- ((5,9 + 26,55) × 1,4 + 18) × 0,7 + 80
-			T.expectNear(fresh.impulse.force, 124.401)
+			local fresh = Knockback.launch(hit, 62, 100, 1, 1, TUNING, false)
+			-- ((6,2 + 37,2) × 1,4 + 18) × 0,7 + 80
+			T.expectNear(fresh.impulse.force, 135.132)
 			T.expectEqual(fresh.impulse.angle, 45)
 			T.expect(Moves.THROWS.ThrowForward)
 			local worn = table.clone(NOVICE.moves.TiltForward.hit)

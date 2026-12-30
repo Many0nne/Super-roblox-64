@@ -97,7 +97,8 @@ export type Flying = { p: Projectile.State, slot: string, use: Staleness.Use }
 -- `over` : interrompu, il ne croise plus aucune
 -- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas ; `frozenTill` :
 -- fin de cet arrêt (ticks) ; `lead` : retard de l'annonce de son départ (ticks), pour les croisements seulement. `use` : son
--- exécution, pour l'usure (issue #104).
+-- exécution, pour l'usure (issue #104) ; `thrown` : sa projection est partie, avec qui, et jusqu'à quelle heure un coup du corps qui tournait
+-- peut encore arriver.
 type Attack = {
 	moveId: string,
 	use: Staleness.Use,
@@ -114,6 +115,7 @@ type Attack = {
 	frozenTill: number?,
 	lead: number?,
 	freeAt: number?,
+	thrown: { targetId: string, till: number }?,
 }
 
 -- Objet lancé par un combattant, vu par le serveur (issue #29) : emplacement du coup qui l'a lancé, heure de son
@@ -496,6 +498,10 @@ end
 local function endHold(hold: Defense.Hold, holderRelease: { number }?, targetRelease: { number }?)
 	holds[hold.holderId] = nil
 	heldBy[hold.targetId] = nil
+	-- L'intangibilité de sa projection finit avec la prise ; une esquive annoncée depuis reste
+	if hold.throwWindow and dodges[hold.holderId] == hold.throwWindow then
+		dodges[hold.holderId] = nil
+	end
 	local holder, target = combatants[hold.holderId], combatants[hold.targetId]
 	if holder then
 		announceGrab(holder.model(), nil)
@@ -807,6 +813,11 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		hold.throwSlot = moveId :: string
 		hold.throwAt = nowTicks() + move.startup
 		hold.throwUse = use
+		if move.intangible then
+			local window = HitValidation.dodgeWindow(nowTicks(), move, tuning.dodge)
+			dodges[attacker.id] = window
+			hold.throwWindow = window
+		end
 	elseif moveId == Moves.Slots.DodgeRoll then
 		dodges[attacker.id] = HitValidation.dodgeWindow(nowTicks(), move, tuning.dodge)
 	end
@@ -1466,9 +1477,17 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 
 	local move = kitOf(attacker, attack)[attack.moveId]
-	if holds[attacker.id] or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
+	-- Le corps de la cible qu'il fait tourner frappe les autres, pas elle
+	local hold = holds[attacker.id]
+	local departed = attack.thrown
+	local swinging = if hold
+		then hold.throwSlot == attack.moveId and hold.targetId ~= target.id
+		else departed ~= nil and nowTicks() <= departed.till and departed.targetId ~= target.id
+	-- Une projection ne frappe que pendant la prise, au retard du réseau près ; tout autre coup, que hors d'une prise
+	local holding = not swinging and (hold ~= nil or Moves.THROWS[attack.moveId] == true)
+	if holding or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
 		local Reasons = HitValidation.Reasons
-		local reason = if holds[attacker.id]
+		local reason = if holding
 			then Reasons.Holding
 			elseif heldBy[attacker.id] then Reasons.Held
 			else Reasons.Intangible
@@ -1516,7 +1535,12 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local effect = { predictedBy = player, shape = shape }
 	local side = Explosion.side(attackerX, targetX, attack.facing)
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect)
+	local frozen = attack.hitlag
 	freezeAttack(attack, elapsed, hitlag)
+	if swinging and hold and hold.throwAt then
+		-- Figée comme son auteur, la projection part d'autant plus tard
+		hold.throwAt += attack.hitlag - frozen
+	end
 	announceFreeze(attackerModel, hitlag)
 	-- Son client s'est figé d'après ce qu'il croit infliger : il reçoit la vraie durée, le serveur n'a pas à deviner la sienne
 	if remote and typeof(number) == "number" then
@@ -1962,6 +1986,10 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	-- Dans la référence, une projection part sans pause (issue #105)
 	launch.hitlag = 0
 	recordUse(use)
+	local _, attack = attackOf(holder.id)
+	if attack and attack.moveId == hold.throwSlot then
+		attack.thrown = { targetId = target.id, till = nowTicks() + CombatConfig.WINDOW_TOLERANCE_TICKS }
+	end
 	endHold(hold, nil, nil)
 	local entry = guards[target.id]
 	if entry then
