@@ -26,12 +26,8 @@ local Chud: Types.Character = {
 	-- Le rig, caché, joue toujours ces pistes : elles disent aux autres joueurs comment il se déplace (Shared.Drawn.Remote)
 	animationSet = "Novice",
 	drawings = "Chud",
-	-- Celles du Novice. Dessin au repos : 5,22 studs de haut, 2,4 de large, nez compris
-	hurtboxes = {
-		Standing = { front = 1.1, back = 1.1, height = 4.8 },
-		Prone = { front = 3.1, back = 2, height = 2.6 },
-		Supine = { front = 1.8, back = 3.1, height = 2.7 },
-	},
+	-- Dessin au repos : 5,22 studs de haut, 2,4 de large, nez compris
+	hurtboxes = Novice.hurtboxes,
 	moves = moves,
 	poses = poses,
 }

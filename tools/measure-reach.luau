@@ -35,7 +35,7 @@ local STAGE = {
 }
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, jumpPressed = false, downPressed = false }
 local STEP = 0.05
-local SPAN = 16
+local SPAN = 40
 -- Coup aérien : meilleure hauteur de l'attaquant entre ces bornes
 local AIR_TOP = 7
 
