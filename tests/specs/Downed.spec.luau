@@ -165,20 +165,21 @@ return function(T, Loader)
 
 	T.describe("Mis à terre : sol", function()
 		T.it("tombe sur le ventre ou sur le dos selon la rotation, sans rebond", function()
-			for from, backFirst in { [-1] = true, [1] = false } do
+			-- Poussé d'un côté ou de l'autre, il s'est tourné vers l'attaquant : il part toujours en arrière
+			for _, from in { -1, 1 } do
 				local seen = {}
 				for speed = SPEED + 1, SPEED + 40, 2 do
 					local state = untilTrue(struck(speed, from), NEUTRAL, function(s)
 						return s.body.grounded and s.pending == nil
 					end)
 					T.expectEqual(state.name, States.Crash)
-					T.expectEqual(state.prone, Downed.isProne(state.tumbleTick, from))
+					T.expectEqual(state.prone, Downed.isProne(state.tumbleTick))
 					T.expectEqual(run(state, NEUTRAL, 5).body.y, state.body.y, "pas de rebond")
 					seen[state.prone] = true
 				end
 				T.expect(seen[true] and seen[false], "les deux côtés arrivent")
-				T.expectEqual(Downed.isProne(10, from), not backFirst)
 			end
+			T.expect(not Downed.isProne(10), "d'abord sur le dos, en arrière")
 		end)
 
 		T.it("tient les durées de la référence : écrasement 26, allongé 180, relevé 30", function()
@@ -415,59 +416,54 @@ return function(T, Loader)
 		end)
 
 		T.it("envoyé vers le haut, bascule de la vrille à la culbute commune en 15 ticks, sans à-coup", function()
-			for _, spin in { 1, -1 } do
-				local flags = { heavy = true, upward = true, behind = spin > 0 }
-				local animation = gesture("Tumble", flags)
-				local common = gesture("Tumble", { heavy = true, behind = spin > 0 })
-				T.expectEqual(animation.fall, common, "la culbute des autres coups")
-				for stunned = 25, 70 do
-					local upright = MoveAnimation.sample(animation, stunned)
-					local before = nil
-					for since = 0, DownConfig.TOPPLE_TICKS + 5 do
-						local tick = stunned + since
-						local pose = Downed.topple(upright, MoveAnimation.sample(common, tick), tick, since, spin)
-						local frames = Body.place(BodyPose.solve(pose, "air"), Body.ROOT)
-						for index, frame in frames do
-							local _, angle = (before or frames)[index]:ToObjectSpace(frame):ToAxisAngle()
-							T.expect(
-								math.deg(angle) <= 90,
-								string.format("%d + %d : %.0f", stunned, since, math.deg(angle))
-							)
-						end
-						before = frames
+			local animation = gesture("Tumble", { heavy = true, upward = true })
+			local common = gesture("Tumble", { heavy = true })
+			T.expectEqual(animation.fall, common, "la culbute des autres coups")
+			for stunned = 25, 70 do
+				local upright = MoveAnimation.sample(animation, stunned)
+				local before = nil
+				for since = 0, DownConfig.TOPPLE_TICKS + 5 do
+					local tick = stunned + since
+					local pose = Downed.topple(upright, MoveAnimation.sample(common, tick), tick, since)
+					local frames = Body.place(BodyPose.solve(pose, "air"), Body.ROOT)
+					for index, frame in frames do
+						local _, angle = (before or frames)[index]:ToObjectSpace(frame):ToAxisAngle()
+						T.expect(
+							math.deg(angle) <= 90,
+							string.format("%d + %d : %.0f", stunned, since, math.deg(angle))
+						)
 					end
-					local tick = stunned + DownConfig.TOPPLE_TICKS
-					local final = Downed.topple(upright, MoveAnimation.sample(common, tick), tick, tick - stunned, spin)
-					T.expectNear((final.roll - spin * Downed.rotation(tick)) % 360, 0, 1e-6, "angle de la culbute")
-					T.expectNear(final.spin % 360, 0, 1e-6, "vrille finie")
+					before = frames
 				end
+				local tick = stunned + DownConfig.TOPPLE_TICKS
+				local final = Downed.topple(upright, MoveAnimation.sample(common, tick), tick, tick - stunned)
+				T.expectNear((final.roll + Downed.rotation(tick)) % 360, 0, 1e-6, "angle de la culbute")
+				T.expectNear(final.spin % 360, 0, 1e-6, "vrille finie")
 			end
 		end)
 
 		T.it("se met à plat avant le sol, dans la première pose de l'écrasement", function()
-			for _, spin in { 1, -1 } do
-				for landing = 30, 90 do
-					local prone = Downed.isProne(landing, spin)
-					local flat = gesture("Crash", { prone = prone }).keys[1].pose
-					local base = NOVICE.animations.Tumble
-					local animation = MoveAnimation.pick(base, { heavy = true, behind = spin > 0 })
-					local before = nil
-					for left = 14, 0, -1 do
-						local tick = landing - left
-						local turn = spin * (Downed.rotation(landing) - Downed.rotation(tick))
-						local pose = Downed.settle(MoveAnimation.sample(animation, tick), flat, turn, left)
-						if before then
-							-- Pas de tour de trop, même au moment où la boucle du geste repart
-							local moved = math.abs((pose.roll - before + 180) % 360 - 180)
-							T.expect(
-								moved < 45,
-								string.format("sol au tick %d, à %d : %.0f degrés", landing, left, moved)
-							)
-						end
-						before = pose.roll
-						if left == 0 then
-							T.expectNear((pose.roll - flat.roll) % 360, 0, 1e-6, "à plat")
-						end
+			for landing = 30, 90 do
+				local prone = Downed.isProne(landing)
+				local flat = gesture("Crash", { prone = prone }).keys[1].pose
+				local base = NOVICE.animations.Tumble
+				local animation = MoveAnimation.pick(base, { heavy = true })
+				local before = nil
+				for left = 14, 0, -1 do
+					local tick = landing - left
+					local turn = Downed.rotation(tick) - Downed.rotation(landing)
+					local pose = Downed.settle(MoveAnimation.sample(animation, tick), flat, turn, left)
+					if before then
+						-- Pas de tour de trop, même au moment où la boucle du geste repart
+						local moved = math.abs((pose.roll - before + 180) % 360 - 180)
+						T.expect(
+							moved < 45,
+							string.format("sol au tick %d, à %d : %.0f degrés", landing, left, moved)
+						)
+					end
+					before = pose.roll
+					if left == 0 then
+						T.expectNear((pose.roll - flat.roll) % 360, 0, 1e-6, "à plat")
 					end
 				end
 			end
@@ -490,7 +486,7 @@ return function(T, Loader)
 							local _, vy = Movement.velocity(state.body)
 							local left = Downed.ticksToGround(height, vy, gravity, cap)
 							if left < DownConfig.SETTLE_TICKS and guess == nil then
-								guess = Downed.isProne(state.tumbleTick + left, state.tumbleSpin)
+								guess = Downed.isProne(state.tumbleTick + left)
 							end
 						end
 					until state.name == States.Crash or state.body.y < -5
@@ -507,7 +503,7 @@ return function(T, Loader)
 			local state = struck(SPEED + 5)
 			local moment = Gesture.ofState(state, memory, TUNING)
 			T.expectEqual(moment.key, States.Stunned, "figé au sol pendant l'arrêt sur image")
-			T.expectEqual(moment.spin, nil)
+			T.expectEqual(moment.tumbles, false)
 			local seen, seq = {}, nil
 			for _ = 1, 400 do
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)

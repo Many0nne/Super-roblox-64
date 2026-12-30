@@ -3,6 +3,10 @@
 -- (Characters.<id>.Moves). Référence de genre : Super Smash Bros Ultimate ; on en reprend les comportements et les
 -- ordres de grandeur, jamais les valeurs. Durées en ticks de simulation (1/60 s), distances en studs. Voir
 -- docs/combat.md, « Attaques spéciales ».
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
+
 local SpecialConfig = {
 	-- Facteurs de ressenti (Types.SpecialStats), appliqués aux valeurs du kit. Tous à 1 : préréglage A des trois
 	-- groupes retenu par l'utilisateur le 2026-12-07 (hauteur du coil, flottement du coil, vitesse de la fusée) ; un
@@ -25,6 +29,10 @@ local SpecialConfig = {
 	CANCEL_ATTRIBUTE = "CombatObjectCancelled",
 	-- Combattants qu'une explosion annoncée par un client peut toucher au plus (contrôle du serveur)
 	EXPLOSION_MAX_TARGETS = 8,
+	-- Vitesse de côté (studs/s ; 5 unités par image dans la référence) à partir de laquelle un objet éjecte celui qu'il percute dans
+	-- le sens de son vol, et marge (studs) du serveur, qui voit en retard le corps que le lanceur dit percuté
+	FLYING_SPEED = ReferenceScale.speed(5),
+	CONTACT_TOLERANCE = 2,
 
 	-- Rendu provisoire (client), gravity coil tenu en main : couleur, nombre de spires, rayon, épaisseur du fil,
 	-- longueur (studs, le long de la main)

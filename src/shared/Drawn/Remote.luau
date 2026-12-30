@@ -21,6 +21,7 @@ local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
+local StruckLook = require(ReplicatedStorage.Shared.Combat.StruckLook)
 
 local States = Fighter.States
 local Slots = Moves.Slots
@@ -230,7 +231,7 @@ local function readStrike(state: State, signals: Signals)
 		state.frozen = math.max(state.frozen, freeze)
 	end
 	if changed(state, "stun", signals.stun) then
-		state.stun = tonumber(valueOf(signals.stun)) or 0
+		state.stun = StruckLook.parse(signals.stun)
 		state.hitstun = math.max(state.stun - freeze, 0)
 		state.move = nil
 		state.landing, state.release, state.rebound = 0, 0, 0

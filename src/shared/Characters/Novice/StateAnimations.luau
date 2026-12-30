@@ -44,26 +44,6 @@ local FLINCH: Pose = with(GUARD, {
 	rf = -0.72,
 	rp = -26,
 })
-local FLINCH_BEHIND: Pose = with(GUARD, {
-	px = 0.34,
-	py = -0.34,
-	hip = 14,
-	hipy = 6,
-	lean = 34,
-	twist = 6,
-	look = 34,
-	looky = 4,
-	la = -34,
-	lz = 24,
-	lel = 34,
-	ra = -58,
-	rz = 24,
-	rel = 26,
-	lf = 0.82,
-	rf = -0.5,
-	rh = 0.1,
-	rp = -48,
-})
 local REEL: Pose = with(FLINCH, {
 	px = -0.62,
 	py = -0.5,
@@ -82,23 +62,6 @@ local REEL: Pose = with(FLINCH, {
 	lp = 38,
 	rf = -0.95,
 	rp = -34,
-})
-local REEL_BEHIND: Pose = with(FLINCH_BEHIND, {
-	px = 0.72,
-	py = -0.46,
-	hip = 40,
-	lean = 66,
-	look = 52,
-	la = -58,
-	lz = 34,
-	lel = 14,
-	ra = -88,
-	rz = 38,
-	rel = 12,
-	lf = 1.1,
-	rf = -0.42,
-	rh = 0.5,
-	rp = -84,
 })
 -- Frappé par-dessous : tout le corps s'étire vers le haut, le menton d'abord, bras et pieds à la traîne
 local UPPERCUT: Pose = with(FLINCH, {
@@ -161,28 +124,6 @@ local THROWN: Pose = {
 	rt = 50,
 	rk = 34,
 	rp = 6,
-	ro = 8,
-}
--- Pris de dos : le ventre part devant, bras et jambes à la traîne derrière, puis il culbute en avant
-local THROWN_BEHIND: Pose = {
-	cy = 0.4,
-	roll = 26,
-	hip = 8,
-	lean = -26,
-	look = 46,
-	la = -52,
-	lz = 34,
-	lel = 12,
-	ra = -78,
-	rz = 40,
-	rel = 10,
-	lt = -26,
-	lk = 46,
-	lp = -80,
-	lo = 6,
-	rt = -50,
-	rk = 20,
-	rp = -88,
 	ro = 8,
 }
 -- Envoyé vers le haut : une vrille debout, les bras écartés par la rotation
@@ -256,29 +197,6 @@ local FLIGHT: Types.MoveAnimation = {
 		)
 	),
 }
-local FLIGHT_BEHIND: Types.MoveAnimation = {
-	legs = "air",
-	enter = 2,
-	leave = 14,
-	whole = true,
-	loop = ROTATION.at,
-	keys = flight(
-		{
-			{ at = 1, pose = with(THROWN_BEHIND, { roll = 8, lean = -40 }) },
-			{ at = 7, pose = THROWN_BEHIND },
-			{ at = ROTATION.at, pose = with(THROWN_BEHIND, { roll = ROTATION.angle }), ease = "out" },
-		},
-		tumbling(
-			with(THROWN_BEHIND, { roll = ROTATION.angle }),
-			with(THROWN_BEHIND, { la = -84, ra = -46, lt = -52, lk = 24, rt = -22, rk = 48 }),
-			"roll",
-			ROTATION.angle,
-			360,
-			ROTATION.at,
-			ROTATION.turn
-		)
-	),
-}
 -- Envoyé vers le haut : la vrille ne dure que l'étourdissement, puis il culbute comme les autres (`fall`)
 local FLIGHT_UP: Types.MoveAnimation = {
 	fall = FLIGHT,
@@ -296,8 +214,6 @@ local FLIGHT_UP: Types.MoveAnimation = {
 	}, tumbling(SPINNING, with(SPINNING, { la = -10, ra = 20, lt = -14, rt = 14 }), "spin", 60, 360, 8, 20)),
 }
 
-local FLIGHT_UP_BEHIND = table.clone(FLIGHT_UP)
-FLIGHT_UP_BEHIND.fall = FLIGHT_BEHIND
 local StateAnimations: { [string]: Types.MoveAnimation } = {
 	-- Touché au sol (et figé par l'arrêt sur image), ou retombé avant la fin de son étourdissement
 	Stunned = {
@@ -330,19 +246,6 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 				},
 			},
 			{
-				needs = { "heavy", "behind" },
-				animation = {
-					legs = "ground",
-					enter = 1,
-					keys = {
-						{ at = 1, pose = REEL_BEHIND },
-						{ at = 10, pose = with(REEL_BEHIND, { px = 0.8, lean = 70 }), ease = "out" },
-						{ at = 20, pose = DAZED },
-						{ at = 36, pose = with(DAZED, { py = -0.72, lean = 34 }) },
-					},
-				},
-			},
-			{
 				needs = { "heavy" },
 				animation = {
 					legs = "ground",
@@ -352,25 +255,6 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 						{ at = 10, pose = with(REEL, { px = -0.7, lean = -60 }), ease = "out" },
 						{ at = 20, pose = DAZED },
 						{ at = 36, pose = with(DAZED, { py = -0.72, lean = 34 }) },
-					},
-				},
-			},
-			{
-				needs = { "behind" },
-				animation = {
-					legs = "ground",
-					enter = 1,
-					keys = {
-						{ at = 1, pose = FLINCH_BEHIND },
-						{ at = 7, pose = with(FLINCH_BEHIND, { px = 0.4, lean = 37 }), ease = "out" },
-						{
-							at = 14,
-							pose = with(
-								GUARD,
-								{ px = 0.1, py = -0.37, lean = 6, look = 6, la = 20, ra = -30, rp = -28 }
-							),
-						},
-						{ at = 22, pose = with(GUARD, { py = -0.34, lean = 15, look = -8, rp = -26 }) },
 					},
 				},
 			},
@@ -394,36 +278,8 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 20, pose = with(FALL, { lean = 14, look = -14, la = 80, ra = -40, lt = 6, rt = 50 }) },
 		},
 		cases = {
-			{ needs = { "heavy", "upward", "behind" }, animation = FLIGHT_UP_BEHIND },
 			{ needs = { "heavy", "upward" }, animation = FLIGHT_UP },
-			{ needs = { "heavy", "behind" }, animation = FLIGHT_BEHIND },
 			{ needs = { "heavy" }, animation = FLIGHT },
-			{
-				needs = { "behind" },
-				animation = {
-					legs = "air",
-					enter = 1,
-					whole = true,
-					keys = {
-						{
-							at = 1,
-							pose = aloft(
-								FLINCH_BEHIND,
-								{ roll = 4, lt = 20, lk = 50, lp = -50, rt = -26, rk = 56, rp = -80 }
-							),
-						},
-						{
-							at = 8,
-							pose = aloft(
-								FLINCH_BEHIND,
-								{ roll = 12, lt = 6, lk = 54, lp = -60, rt = -38, rk = 60, rp = -88 }
-							),
-							ease = "out",
-						},
-						{ at = 20, pose = with(FALL, { lean = 20, look = -10, la = 40, ra = -60 }) },
-					},
-				},
-			},
 		},
 	},
 }
