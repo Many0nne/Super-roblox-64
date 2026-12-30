@@ -211,6 +211,9 @@ studs).
 | Préparation du saut, atterrissage | 3 / 4 ticks |
 | Boîte du corps | 1 stud de large, 5,2 de haut (taille du rig mesurée en jeu) |
 
+**Poussée (issue #112) :** `pushX`, `pushY` de l'état s'ajoutent à la vitesse le temps du déplacement, avant les collisions, et s'usent à
+part. Nulles sans éjection en cours (`docs/combat.md`, « Dégâts et éjection ») ; vitesse réelle : `Movement.velocity`.
+
 ### Réglage du 2026-12-29 (proportions d'une référence, en vigueur)
 
 Demande de l'utilisateur : partir des réglages de Super Smash Bros. (Nintendo 64), jugés en jeu sur un modèle animé de
@@ -238,8 +241,7 @@ image² par 46,92.
   Toujours convertir par la **hauteur visible**.
 - **Juger une vitesse avec des jambes au bon rythme :** une cadence calée sur la vitesse au sol fait paraître la course
   folle (`docs/animations.md`, « Référence d'animation »).
-- **Combat :** l'éjection garde sa gravité de vol (90 studs/s², `TUMBLE_GRAVITY_SCALE`). Sortie sans charge, mesurée :
-  smash bas à 92 % au lieu de 96, smash avant à 3 points près.
+- **Combat :** un combattant éjecté tombe avec cette même gravité et cette même chute maximale, la poussée s'y ajoute (issue #112).
 - **Retour vers le stage plus facile :** 34,2 studs au saut seul à hauteur du sol, contre 22,7. À revoir avec la taille du
   stage (issue #10).
 

@@ -1,6 +1,6 @@
 -- Réglages de la culbute, de la chute allongée, du relevé et du rattrapage (issue #103), communs à tous les personnages. Règles
 -- et durées relevées dans la décompilation publique de Super Smash Bros. (Nintendo 64), distances converties (399 unités
--- pour 5,2 studs, docs/movement.md) ; aucun code repris. Le seuil qui met à terre est CombatConfig.KNOCKDOWN_SPEED. Durées
+-- pour 5,2 studs, docs/movement.md) ; aucun code repris. Le seuil qui met à terre est EjectionConfig.KNOCKDOWN_FORCE. Durées
 -- en ticks de simulation (1/60 s), distances en studs, angles en degrés. Voir docs/combat.md, « Mis à terre ».
 local DownConfig = {
 	-- Sorte de situation, annoncée par le client et écrite sur le modèle : il culbute ; il s'écrase (puis reste allongé) ; il
@@ -57,7 +57,8 @@ local DownConfig = {
 	-- cette distance de côté près. Il le voit en retard : plus loin, l'annonce attend que le corps y arrive
 	GROUND_TOLERANCE = 8,
 	SIDE_TOLERANCE = 4,
-	-- Distance (studs) au bord en deçà de laquelle un corps écrasé a pu en glisser : à 80 studs/s, il s'arrête en 11,4 studs
+	-- Distance (studs) au bord en deçà de laquelle un corps écrasé a pu en glisser. Il le voit en retard : plus
+	-- loin, l'annonce attend que le corps y arrive
 	EDGE_TOLERANCE = 12,
 	-- Annonces d'un même combattant gardées en attente au plus, marge (ticks) laissée à un allongé pour annoncer son relevé, et
 	-- temps (ticks) après la fin d'un relevé où son annonce est effacée du modèle (son geste se montre en retard ailleurs)

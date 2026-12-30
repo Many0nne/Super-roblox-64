@@ -4,6 +4,7 @@
 -- poussée d'un coup bloqué, casse et étourdissement.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -299,7 +300,7 @@ return function(T, Loader)
 			state = run(state, NEUTRAL, block.hitlag + 10)
 			T.expectEqual(state.name, States.ShieldBreak)
 			-- Touché pendant l'étourdissement : éjecté, et il en sort avec la réserve rendue
-			state = Fighter.applyHit(state, { vx = 10, vy = 20, hitstun = 20, hitlag = 0 })
+			state = Fighter.applyHit(state, blow(10, 20, 20))
 			T.expectEqual(state.shieldBreak, 0)
 			T.expectNear(state.shield, STATS.max * STATS.breakRefill)
 		end)

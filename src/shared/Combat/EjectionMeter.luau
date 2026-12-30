@@ -80,6 +80,7 @@ function EjectionMeter.push(meter: Meter, state: Fighter.State, outside: boolean
 		and state.hitstun == 0
 		and body.grounded
 		and math.abs(body.vx) <= REST_SPEED
+		and body.pushX == 0
 	if outside or settled or record.ticks >= MAX_TICKS then
 		meter.record = nil
 		return record

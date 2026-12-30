@@ -451,7 +451,7 @@ for _, def in { rocket, bomb } do
 				explosion.radius,
 				if explosion.hurtsOwner then "oui" else "non",
 				explosion.hit.damage,
-				explosion.hit.angle,
+				explosion.hit.push.angle,
 				explosionCells(explosion.hit)
 			)
 		)

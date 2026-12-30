@@ -41,6 +41,7 @@ local InputReader = loader:require("src/client/InputReader")
 local Knockback = loader:require("src/shared/Combat/Knockback")
 local Moves = loader:require("src/shared/Combat/Moves")
 local StageGeometry = loader:require("src/shared/StageGeometry")
+local blow = loader:require("tests/lib/Blow")(loader)
 local Staleness = loader:require("src/shared/Combat/Staleness")
 local StrikePause = loader:require("src/shared/Combat/StrikePause")
 local Stages = loader:require("src/shared/Stages")
@@ -243,7 +244,7 @@ end
 -- Cette méthode permet de tapoter une direction au clavier (tous les `period` ticks, le premier au tick `first`) pendant une pause
 -- de `hitlag` ticks, et de donner la distance parcourue.
 local function tap(hitlag: number, period: number, first: number): number
-	local state = Fighter.applyHit(standing(), { vx = 0, vy = 1, hitstun = 20, hitlag = hitlag })
+	local state = Fighter.applyHit(standing(), blow(0, 1, 20, hitlag))
 	InputReader.clear()
 	for tick = 1, hitlag do
 		local since = tick - first

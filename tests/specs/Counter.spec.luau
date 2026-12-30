@@ -3,6 +3,7 @@
 -- est vérifié dans CounterServer.spec.luau.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Counter = loader:require("src/shared/Combat/Counter")
@@ -67,7 +68,7 @@ return function(T, Loader)
 		T.it("signale un contre incohérent", function()
 			local broken = table.clone(CHUD.moves)
 			local move = table.clone(MOVE)
-			move.hit = { damage = 1, angle = 0, baseKnockback = 1, knockbackGrowth = 1 }
+			move.hit = { damage = 1, push = { angle = 0, growth = 100, base = 1 } }
 			local riposte = table.clone(RIPOSTE)
 			riposte.hitboxes = {}
 			riposte.startup = 0
@@ -111,7 +112,7 @@ return function(T, Loader)
 			T.expectEqual(Counter.returned(25.2, DEF), 30, "maximum")
 			local hit = Counter.riposteHit(RIPOSTE.hit, 16.9)
 			T.expectEqual(hit.damage, 16.9)
-			T.expectEqual(hit.angle, RIPOSTE.hit.angle)
+			T.expectEqual(hit.push, RIPOSTE.hit.push)
 			T.expect(RIPOSTE.hit.damage ~= 16.9, "les données du kit ne changent pas")
 		end)
 
@@ -197,7 +198,7 @@ return function(T, Loader)
 			T.expectEqual(safe, Counter.riposteIntangible(RIPOSTE, 6) + 1, "arrêt sur image, préparation et actif")
 			T.expectEqual(state.moveTick, RIPOSTE.startup + RIPOSTE.active + 1)
 			-- Touché pendant sa récupération : éjecté comme d'habitude, la riposte est abandonnée
-			state = Fighter.applyHit(state, { vx = 30, vy = 10, hitstun = 12, hitlag = 0 })
+			state = Fighter.applyHit(state, blow(30, 10, 12))
 			T.expectEqual(state.riposte, nil)
 			T.expectEqual(state.moveId, nil)
 			T.expectEqual(state.name, Fighter.States.Tumble)
@@ -258,13 +259,40 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("ne fait jamais monter non plus un combattant qu'une éjection pousse encore", function()
+			for _, case in { { -70, 60 }, { -40, 39 }, { -30, 25 }, { -5, 40 }, { 20, 30 }, { -96, 80 }, { -20, -60 } } do
+				-- Cette méthode permet de suivre la hauteur de sa chute, avec ou sans contre.
+				local function heights(countering: boolean)
+					local state = idle(0, 60)
+					state.body.vy, state.body.pushY = case[1], case[2]
+					local list = {}
+					for tick = 1, 40 do
+						state = Fighter.step(state, if countering and tick == 1 then COUNTER else NEUTRAL, CHUD, STAGE)
+						list[tick] = state.body.y
+					end
+					return list
+				end
+				local with, without = heights(true), heights(false)
+				local label = string.format("vitesse %d, poussée %d", case[1], case[2])
+				T.expect(
+					math.max(60, table.unpack(with)) <= math.max(60, table.unpack(without)) + 1e-9,
+					label .. " : sommet"
+				)
+				local falling = false
+				for tick = 2, #with do
+					falling = falling or with[tick] < with[tick - 1]
+					T.expect(not falling or with[tick] <= with[tick - 1] + 1e-9, label .. " : remonte au tick " .. tick)
+				end
+			end
+		end)
+
 		T.it("ne ralentit qu'une fois par passage en l'air, rendu au sol et par un coup reçu", function()
 			local state = fall(true, 0, -10, Moves.duration(MOVE) + 1)
 			T.expectEqual(state.moveId, nil)
 			state = counterAt(state, LAST)
 			T.expect(Fighter.isCountering(state, CHUD), "le second contre encaisse")
 			T.expectNear(state.body.vy, -CHUD.movement.maxFallSpeed, 1e-6, "mais tombe à pleine vitesse")
-			local hit = Fighter.applyHit(state, { vx = 0, vy = 0, hitstun = 1, hitlag = 0 })
+			local hit = Fighter.applyHit(state, blow(0, 0, 1))
 			T.expectEqual(hit.counterAirSeq, 0, "rendu par un coup reçu")
 			local countered = Fighter.applyCounter(state, CHUD, SLOT, 1, 10, 0)
 			T.expect(countered.counterAirSeq ~= 0, "pas rendu par un contre réussi")

@@ -14,7 +14,7 @@ fondu en transparence).
 | `RunStart` | Premier tick du départ de course | Paquet crème chassé derrière le pied, plus quelques miettes | 0,20 à 0,38 s |
 | `Brake` | Course relâchée | Poussière poussée devant le pied | 0,19 à 0,31 s |
 | `Turn` | Demi-tour en course | Comme le freinage, plus fourni ; le départ qui suit (~0,12 s après) ajoute son paquet au même endroit | 0,20 à 0,36 s |
-| `Land` | Réception, rebond d'une éjection | Une gerbe de chaque côté, selon la vitesse de chute | 0,17 à 0,29 s |
+| `Land` | Réception, fin d'une éjection comprise | Une gerbe de chaque côté, selon la vitesse de chute | 0,17 à 0,29 s |
 | `AirJump` | Saut en l'air | Une dalle claire apparaît sous les pieds et casse en deux | 0,25 à 0,36 s |
 | `Strike` | Coup porté, projection, petit coup | Étoile de lames, losange blanc au point touché, débris dans le sens de l'éjection ; jaune puis orange et rouge, avec un cadre qui s'ouvre, à partir de la force 0,5 | 0,13 à 0,50 s |
 | `Block` | Coup bloqué | Cadre **carré bleu** qui s'ouvre, sans étoile, éclats renvoyés vers l'attaquant | 0,10 à 0,32 s |
