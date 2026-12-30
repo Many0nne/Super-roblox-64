@@ -560,15 +560,15 @@ se contrediraient. À chaque `Heartbeat`, il place les zones actives de chaque a
 qu'il voit) et cherche les paires ; sans cela, un croisement hors de portée des corps passerait inaperçu. **Le même contrôle
 passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'une explosion annoncée. Il envoie ensuite `rebound`.
 
-- **Tolérances propres** : une attaque est vraiment active, l'autre à 2 ticks près, et 0,5 stud. Rien n'est donc annulé avant
-  d'avoir commencé à frapper, et deux Directs partis à 4 ticks d'écart se croisent encore, pas à 5. Celles de `hit` (12 ticks, 8 studs) feraient croiser
+- **Tolérances propres** : une attaque est vraiment active, l'autre à 2 ticks près, et 0,5 stud. Rien n'est donc jugé tant
+  qu'aucune des deux ne frappe, et deux Directs partis à 4 ticks d'écart se croisent encore, pas à 5. Celles de `hit` (12 ticks, 8 studs) feraient croiser
   un Direct pendant 27 ticks. Mesuré à deux joueurs simulés (2026-12-30, 32 paires de Directs, fenêtres à 10 images/s) : l'écart
   entre deux départs vu par le serveur diffère du vrai de 0,6 tick en médiane et 2,3 au plus (une fois 5,4, pendant le chargement), avec ou
   sans réseau irrégulier (20 ms ± 10). À 60 images/s et sur une vraie connexion : non mesuré. La marge de portée n'est pas mesurée non plus.
 - **Image serveur longue** : chaque tick écoulé depuis la précédente est cherché (12 au plus), sinon un Direct, actif 3 ticks,
   passerait entre deux images. Les fusées ne sont cherchées qu'à l'image même.
 - **Coup porté en avance** : l'annonce du départ peut arriver plus en retard que celle du coup. Le coup porté prouve que sa zone
-  est active : l'horloge de l'attaque est avancée d'autant avant de juger (`trustHit`).
+  est active : l'horloge de l'attaque est décalée d'autant pour juger les croisements (`trustHit`).
 - **Interrompue, une attaque ne croise plus** : fin annoncée, coup reçu ou bloqué, saisie (`Attack.over`). Un smash dont la charge
   n'est pas annoncée non plus.
 - **Pendant le recul**, départ de coup et bouclier sont refusés tant que le serveur le voit au sol : tombé du bord, il est libre.
@@ -1142,7 +1142,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `mash` | rien : appui de matraquage compté par le client tenu |
 | client → serveur | `airdodge` | esquive aérienne lancée : dirigée (vrai) ou sur place |
 | serveur → client | `counter` | à celui dont le contre a encaissé un coup : emplacement, regard, dégâts à rendre, ticks d'arrêt sur image (issue #75) |
-| serveur → client | `rebound` | à celui dont l'attaque est annulée : modèle de l'adversaire (rien pour une fusée), pause, ticks de recul (0 : pause seule), vitesse (issue #97) |
+| serveur → client | `rebound` | à celui dont l'attaque est annulée : modèle de l'adversaire (rien pour une fusée), pause, ticks de recul (0 : pause seule, ignorée si le coup annulé est déjà fini), vitesse, coup annulé (issue #97) |
 | serveur → client | `objectCancelled` | au lanceur dont la fusée est annulée : emplacement, âge en ticks (issue #97) |
 | serveur → client | `launch` | vitesse x et y, ticks d'étourdissement, ticks d'arrêt sur image |
 | serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |

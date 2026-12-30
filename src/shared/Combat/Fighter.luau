@@ -1728,6 +1728,9 @@ function Fighter.applyRebound(state: State, character: Character, opponent: any,
 	local busy = state.pending ~= nil or state.hitstun > 0 or state.shieldStun > 0 or state.shieldBreak > 0
 	if busy or state.held or state.holding ~= nil or state.ledgePlatform ~= nil then
 		return state
+	elseif rebound.ticks <= 0 and rebound.slot and rebound.slot ~= state.moveId then
+		-- Pause arrivée après la fin du coup annulé : ce qu'il fait maintenant n'y est pour rien
+		return state
 	end
 	local s = table.clone(state)
 	if rebound.ticks <= 0 or not s.body.grounded then

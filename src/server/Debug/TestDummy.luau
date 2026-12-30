@@ -449,6 +449,9 @@ function TestDummy.start(stage: Types.Stage)
 			local body = state.body
 			table.insert(projectiles, { p = Projectile.spawn(def, body.x, body.y, body.facing), slot = slot })
 		end
+		if combatant and #projectiles > 0 then
+			CombatService.judgeObjects(combatant)
+		end
 		if #projectiles == 0 then
 			return
 		end

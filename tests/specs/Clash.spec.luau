@@ -283,6 +283,9 @@ return function(T, Loader)
 				after = Fighter.applyRebound(flying, NOVICE, nil, { hitlag = 9, ticks = 0, vx = 0 })
 				T.expectEqual(after.moveId, "AirForward")
 				T.expectEqual(after.hitlag, 9)
+				-- Pause arrivée après la fin du coup annulé : ce qu'il fait maintenant continue
+				local late = { hitlag = 9, ticks = 0, vx = 0, slot = "AirNeutral" }
+				T.expectEqual(Fighter.applyRebound(flying, NOVICE, nil, late), flying)
 				-- Déjà sorti du bord quand le recul arrive : pause, puis chute, sans le coup que le serveur a oublié
 				after = Fighter.applyRebound(flying, NOVICE, "B", Clash.rebound(12, -1))
 				T.expectEqual(after.moveId, nil)

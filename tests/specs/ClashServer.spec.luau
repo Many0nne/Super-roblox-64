@@ -97,6 +97,20 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("finit une attaque annoncée en retard à la bonne heure, pas plus tard", function()
+			local server, a, b = duel(4)
+			local c = server.join("C", "Novice", 2)
+			a.send("start", "TiltForward", 1)
+			-- Coup porté 8 ticks en avance sur l'horloge : 8 ticks de pause, puis 4 de fenêtre
+			server.wait(6)
+			a.send("hit", c.model, 1)
+			T.expectEqual(c.launches, 1)
+			server.run(9)
+			b.send("start", "TiltDown", -1)
+			server.run(12)
+			T.expectEqual(a.rebounds + b.rebounds, 0)
+		end)
+
 		T.it("croise hors de portée des corps, sans aucun coup porté", function()
 			local server, a, b = duel(8.9)
 			strikeTogether(server, a, "TiltForward", b, "TiltForward")

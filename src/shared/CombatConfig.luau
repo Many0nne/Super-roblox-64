@@ -159,7 +159,7 @@ local CombatConfig = {
 	ACTION_COUNTER = "counter",
 	HELPLESS_ATTRIBUTE = "CombatHelpless",
 	-- Attaques qui se croisent (issue #97) : le serveur envoie "rebound" à celui dont l'attaque est annulée (modèle de
-	-- l'adversaire ou nil, pause, ticks de recul, vitesse ; 0 tick : la pause seule) et l'écrit sur son modèle
+	-- l'adversaire ou nil, pause, ticks de recul, vitesse, coup annulé ; 0 tick : la pause seule) et l'écrit sur son modèle
 	-- (« numéro:pause:ticks ») ; "objectCancelled" au lanceur dont l'objet est annulé (emplacement, âge en ticks)
 	ACTION_REBOUND = "rebound",
 	ACTION_OBJECT_CANCELLED = "objectCancelled",

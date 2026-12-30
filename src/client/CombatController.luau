@@ -371,7 +371,9 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(third) == "number"
 			and typeof(fourth) == "number"
 		then
-			table.insert(rebounds, { opponent = first, rebound = { hitlag = second, ticks = third, vx = fourth } })
+			local slot = if typeof(fifth) == "string" then fifth else nil
+			local rebound = { hitlag = second, ticks = third, vx = fourth, slot = slot }
+			table.insert(rebounds, { opponent = first, rebound = rebound })
 		elseif
 			action == CombatConfig.ACTION_OBJECT_CANCELLED
 			and typeof(first) == "string"
