@@ -19,8 +19,17 @@ local States = Fighter.States
 export type Flags = { [string]: boolean }
 
 -- Moment à montrer : clé du geste (nom d'état), tick depuis son début (1 = premier), durée si elle est connue, circonstances,
--- et numéro qui change quand le même geste recommence. `spin` : il culbute jusqu'au sol, dans ce sens (il s'y mettra à plat)
-export type Moment = { key: string, tick: number, duration: number?, flags: Flags, seq: unknown, spin: number? }
+-- et numéro qui change quand le même geste recommence. `spin` : il culbute jusqu'au sol, dans ce sens (il s'y mettra à plat) ; `stunned` :
+-- durée de l'étourdissement depuis l'impact, au bout de laquelle une vrille bascule en culbute
+export type Moment = {
+	key: string,
+	tick: number,
+	duration: number?,
+	flags: Flags,
+	seq: unknown,
+	spin: number?,
+	stunned: number?,
+}
 
 -- Ce qu'il faut retenir d'une image à l'autre : dernier coup reçu (ticks restants et total, circonstances, numéro), façon de
 -- quitter le rebord, regard au tick précédent, coup en cours et s'il a commencé en se retournant
@@ -153,7 +162,15 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 	elseif LEDGE_ACTIONS[name] and memory.ledge then
 		duration = Ledge.actionTicks(memory.ledge, tuning.ledge)
 	end
-	return { key = name, tick = tick, duration = duration, flags = flags, seq = memory.seq, spin = spin }
+	return {
+		key = name,
+		tick = tick,
+		duration = duration,
+		flags = flags,
+		seq = memory.seq,
+		spin = spin,
+		stunned = memory.total,
+	}
 end
 
 -- Cette méthode permet de tourner tout un corps vers son regard d'avant lorsque son modèle s'est retourné au début du geste

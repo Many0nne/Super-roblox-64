@@ -1,9 +1,10 @@
 -- Culbute, chute allongée, relevé et rattrapage en fonctions pures (issue #103) : rotation du corps, façon de tomber, vitesse des
 -- roulades, mise à plat du geste avant le sol, et ce que le serveur sait et accepte de chacun. La simulation tick par tick
--- est dans Shared.Combat.Fighter, les valeurs dans Shared.DownConfig. Voir docs/combat.md, « Au sol ».
+-- est dans Shared.Combat.Fighter, les valeurs dans Shared.DownConfig. Voir docs/combat.md, « Mis à terre ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
+local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
@@ -16,9 +17,9 @@ local Kinds = DownConfig.Kinds
 type Action = { ticks: number, intangible: number, distance: number?, from: number?, to: number? }
 local ACTIONS: { [string]: Action } = DownConfig.ACTIONS :: any
 
--- Ce que le serveur retient d'un combattant mis à terre. `kind` : dernière sorte acceptée ; `at` : heure (ticks) ; `freeAt` :
--- culbute, fin de l'étourdissement ; `landAt` : culbute, sol possible au plus tôt ; `till` : relevé ou rattrapage, sa fin ;
--- `attack` : l'attaque de relevé est permise
+-- Ce que le serveur retient d'un combattant mis à terre. `kind` : dernière sorte acceptée ; `at` : heure (ticks) où elle commence
+-- (à venir pour une sortie arrivée trop tôt : il est encore écrasé d'ici là) ; `freeAt` : culbute, fin de l'étourdissement ;
+-- `landAt` : culbute, sol possible au plus tôt ; `till` : relevé ou rattrapage, sa fin ; `attack` : l'attaque de relevé est permise
 export type Record = {
 	kind: string,
 	at: number,
@@ -108,15 +109,28 @@ function Downed.rollSpeed(kind: string, tick: number): number
 	return action.distance * share * MovementConfig.TICK_RATE
 end
 
+-- Cette méthode permet de donner la gravité et la chute maximale d'un corps en culbute lorsqu'on prévoit son atterrissage :
+-- celles de l'éjection tant qu'il est étourdi, les siennes ensuite.
+function Downed.fallOf(stats: CharacterTypes.MovementStats, stunned: boolean): (number, number)
+	if stunned then
+		return stats.gravity * CombatConfig.TUMBLE_GRAVITY_SCALE, CombatConfig.TUMBLE_MAX_FALL_SPEED
+	end
+	return stats.gravity, stats.maxFallSpeed
+end
+
 -- Cette méthode permet de prévoir dans combien de ticks un corps touchera le sol lorsqu'il tombe : `height` au-dessus du bloc,
--- `vy` (studs/s), gravité (studs/s²). Infini au-dessus du vide ou en montée.
-function Downed.ticksToGround(height: number, vy: number, gravity: number): number
+-- `vy` (studs/s), gravité (studs/s²) et chute maximale (studs/s). Infini au-dessus du vide ou en montée.
+function Downed.ticksToGround(height: number, vy: number, gravity: number, maxFall: number): number
 	if height == math.huge or vy > 0 then
 		return math.huge
 	elseif height <= 0 then
 		return 0
 	end
-	local seconds = (vy + math.sqrt(vy * vy + 2 * gravity * height)) / gravity
+	local speed, cap = -vy, math.max(maxFall, -vy)
+	local fall = (cap * cap - speed * speed) / (2 * gravity)
+	local seconds = if fall >= height
+		then (math.sqrt(speed * speed + 2 * gravity * height) - speed) / gravity
+		else (cap - speed) / gravity + (height - fall) / cap
 	return seconds * MovementConfig.TICK_RATE
 end
 
@@ -124,6 +138,32 @@ end
 -- plusieurs fois rejoint une pose.
 local function nearest(angle: number, reference: number): number
 	return angle + 360 * math.round((reference - angle) / 360)
+end
+
+-- Cette méthode permet de faire basculer un corps qui vrille debout dans la culbute commune lorsque son étourdissement finit.
+-- `upright` : sa pose à ce moment-là ; `tumbling` : celle de la culbute au tick `tick` ; `since` : ticks passés depuis ;
+-- `spin` : sens de la culbute. La vrille ralentit, le corps roule jusqu'à l'angle de la culbute, sans jamais s'arrêter.
+function Downed.topple(
+	upright: Types.BodyPose,
+	tumbling: Types.BodyPose,
+	tick: number,
+	since: number,
+	spin: number
+): Types.BodyPose
+	local length = DownConfig.TOPPLE_TICKS
+	local progress = math.clamp(since / length, 0, 1)
+	-- Angle de la culbute à la fin de la bascule, ramené à moins d'un tour devant lui : il part surtout dans son sens
+	local final = Downed.rotation(tick + math.max(length - since, 0))
+	local turns = 360 * math.floor((final + 60) / 360)
+	local target = table.clone(tumbling)
+	target.roll = spin * (Downed.rotation(tick) - turns)
+	-- La vrille finit sur un tour entier, le plus souvent un peu plus loin
+	local whole = upright.spin or 0
+	target.spin = 360 * math.ceil((whole - 45) / 360)
+	local pose = BodyPose.blend(upright, target, progress * progress * (3 - 2 * progress))
+	local slowing = 1 - (1 - progress) * (1 - progress)
+	pose.spin = whole + (target.spin - whole) * slowing
+	return pose
 end
 
 -- Cette méthode permet de mettre un corps qui culbute à plat dans ses derniers ticks de chute (`left` : ticks avant le sol) :
@@ -190,8 +230,14 @@ local function nearEdge(stage: StageTypes.Stage, x: number, y: number): boolean
 		or StageGeometry.heightAbove(stage, x + reach, y + 0.5, 0) > 1
 end
 
--- Cette méthode permet de juger ce qu'un client annonce au sol lorsque le serveur le reçoit (`now` ticks ; pieds `x`, `y` vus
--- par le serveur). Retourne vrai et ce qu'il faut retenir (nil : plus rien), ou faux et le motif.
+-- Réponses du serveur à une annonce : acceptée ; pas encore vraie pour lui, à rejuger plus tard ; impossible
+Downed.Verdicts = table.freeze({ Accepted = "accepted", Waiting = "waiting", Refused = "refused" })
+local Verdicts = Downed.Verdicts
+
+-- Cette méthode permet de juger ce qu'un client annonce au sol lorsque le serveur le reçoit, puis à chaque image tant qu'elle
+-- attend (`now` ticks ; pieds `x`, `y` vus par le serveur). Le réseau seul ne fait rien perdre : ce qui n'est que vu en retard
+-- attend, une sortie trop tôt compte depuis le premier tick permis. Retourne la réponse, ce qu'il faut retenir (nil : plus
+-- rien) et le motif.
 function Downed.judge(
 	record: Record?,
 	kind: unknown,
@@ -199,41 +245,51 @@ function Downed.judge(
 	stage: StageTypes.Stage,
 	x: number,
 	y: number
-): (boolean, Record?, string?)
+): (string, Record?, string?)
 	local tolerance = CombatConfig.START_TOLERANCE_TICKS
 	if type(kind) ~= "string" or (Kinds :: any)[kind] == nil or kind == Kinds.Tumble then
-		return false, nil, "annonce inconnue"
+		return Verdicts.Refused, nil, "annonce inconnue"
 	elseif not record then
-		return false, nil, "pas mis à terre"
+		return Verdicts.Refused, nil, "pas mis à terre"
 	end
+	local at = now
 	if kind == Kinds.Crash or TECHS[kind] then
-		if record.kind ~= Kinds.Tumble or now < record.landAt - tolerance then
-			return false, nil, "ne culbute pas"
+		if record.kind ~= Kinds.Tumble then
+			return Verdicts.Refused, nil, "ne culbute pas"
+		elseif now < record.landAt - tolerance then
+			return Verdicts.Waiting, nil, "encore figé"
 		elseif StageGeometry.heightAbove(stage, x, y, DownConfig.SIDE_TOLERANCE) > DownConfig.GROUND_TOLERANCE then
-			return false, nil, "loin du sol"
+			return Verdicts.Waiting, nil, "loin du sol"
 		end
 	elseif EXITS[kind] then
-		if record.kind ~= Kinds.Crash or now < record.at + DownConfig.CRASH_TICKS - tolerance then
-			return false, nil, "pas encore allongé"
+		if record.kind ~= Kinds.Crash then
+			return Verdicts.Refused, nil, "pas écrasé"
 		end
+		at = math.max(now, record.at + DownConfig.CRASH_TICKS)
 	else
-		local cancelled = record.kind == Kinds.Stand and now >= record.at + DownConfig.STAND_CANCEL_TICK - tolerance
-		local left = record.kind == Kinds.Tumble and now >= record.freeAt - tolerance
-		if not cancelled and not left and (record.kind == Kinds.Tumble or not nearEdge(stage, x, y)) then
-			return false, nil, "pas libre"
+		local free
+		if record.kind == Kinds.Tumble then
+			free = now >= record.freeAt - tolerance
+		elseif record.kind == Kinds.Stand then
+			free = now >= record.at + DownConfig.STAND_CANCEL_TICK - tolerance
+		else
+			free = nearEdge(stage, x, y)
 		end
-		return true, nil, nil
+		if not free then
+			return Verdicts.Waiting, nil, "pas libre"
+		end
+		return Verdicts.Accepted, nil, nil
 	end
 	local ticks = Downed.timing(kind)
-	return true,
+	return Verdicts.Accepted,
 		{
 			kind = kind,
-			at = now,
-			freeAt = now,
-			landAt = now,
+			at = at,
+			freeAt = at,
+			landAt = at,
 			till = if kind == Kinds.Crash
-				then now + DownConfig.CRASH_TICKS + DownConfig.LIE_MAX_TICKS + tolerance
-				else now + ticks,
+				then at + DownConfig.CRASH_TICKS + DownConfig.LIE_MAX_TICKS + DownConfig.LIE_MARGIN_TICKS
+				else at + ticks,
 			attack = kind == Kinds.Attack,
 		},
 		nil
@@ -245,10 +301,16 @@ function Downed.isBusy(record: Record?, now: number): boolean
 	return record ~= nil and now < record.till - CombatConfig.START_TOLERANCE_TICKS
 end
 
+-- Cette méthode permet de savoir si un combattant est écrasé ou allongé lorsqu'un coup ou une saisie le vise : aussi en attendant
+-- le premier tick permis d'une sortie arrivée trop tôt.
+local function isDown(record: Record, now: number): boolean
+	return if record.kind == Kinds.Crash then now < record.till else EXITS[record.kind] == true and now < record.at
+end
+
 -- Cette méthode permet de donner ce qui multiplie les dégâts reçus lorsque le serveur applique un coup : moitié moins pendant
 -- l'écrasement et allongé.
 function Downed.damageScale(record: Record?, now: number): number
-	return if record and record.kind == Kinds.Crash and now < record.till then DownConfig.DAMAGE_SCALE else 1
+	return if record and isDown(record, now) then DownConfig.DAMAGE_SCALE else 1
 end
 
 -- Cette méthode permet de savoir si un combattant est allongé, donc insaisissable, lorsqu'une saisie le vise.
@@ -257,6 +319,12 @@ function Downed.isLying(record: Record?, now: number): boolean
 		and record.kind == Kinds.Crash
 		and now >= record.at + DownConfig.CRASH_TICKS
 		and now < record.till
+end
+
+-- Cette méthode permet de savoir si l'annonce d'un combattant relevé doit s'effacer de son modèle : celui qui arriverait ensuite
+-- la rejouerait.
+function Downed.isOver(record: Record, now: number): boolean
+	return now >= record.till + DownConfig.CLEAR_TICKS
 end
 
 return Downed

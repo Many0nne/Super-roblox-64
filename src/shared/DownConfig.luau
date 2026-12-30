@@ -1,7 +1,7 @@
 -- Réglages de la culbute, de la chute allongée, du relevé et du rattrapage (issue #103), communs à tous les personnages. Règles
 -- et durées relevées dans la décompilation publique de Super Smash Bros. (Nintendo 64), distances converties (399 unités
 -- pour 5,2 studs, docs/movement.md) ; aucun code repris. Le seuil qui met à terre est CombatConfig.KNOCKDOWN_SPEED. Durées
--- en ticks de simulation (1/60 s), distances en studs, angles en degrés. Voir docs/combat.md, « Au sol ».
+-- en ticks de simulation (1/60 s), distances en studs, angles en degrés. Voir docs/combat.md, « Mis à terre ».
 local DownConfig = {
 	-- Sorte de situation, annoncée par le client et écrite sur le modèle : il culbute ; il s'écrase (puis reste allongé) ; il
 	-- se relève, roule devant ou derrière lui, attaque ; il se rattrape, sur place ou en roulant ; il n'est plus au sol
@@ -47,13 +47,20 @@ local DownConfig = {
 	ROTATION = { at = 16, angle = 76, turn = 44 },
 	-- Derniers ticks avant le sol pendant lesquels le corps se met à plat
 	SETTLE_TICKS = 10,
+	-- Envoyé vers le haut, il vrille debout pendant l'étourdissement, puis bascule dans la culbute commune en ce nombre de ticks
+	TOPPLE_TICKS = 15,
 
 	-- Validation du serveur : hauteur (studs) au-dessus d'un bloc sous laquelle un corps vu par le serveur a pu toucher le sol, à
-	-- cette distance de côté près ; il le voit en retard, et un corps éjecté fait jusqu'à 110 studs/s (18 studs en 0,16 s). Puis
-	-- distance (studs) au bord en deçà de laquelle il a pu en glisser
-	GROUND_TOLERANCE = 18,
-	SIDE_TOLERANCE = 14,
-	EDGE_TOLERANCE = 5,
+	-- cette distance de côté près. Il le voit en retard : plus loin, l'annonce attend que le corps y arrive
+	GROUND_TOLERANCE = 8,
+	SIDE_TOLERANCE = 4,
+	-- Distance (studs) au bord en deçà de laquelle un corps écrasé a pu en glisser : à 80 studs/s, il s'arrête en 11,4 studs
+	EDGE_TOLERANCE = 12,
+	-- Annonces d'un même combattant gardées en attente au plus, marge (ticks) laissée à un allongé pour annoncer son relevé, et
+	-- temps (ticks) après la fin d'un relevé où son annonce est effacée du modèle (son geste se montre en retard ailleurs)
+	QUEUE_MAX = 4,
+	LIE_MARGIN_TICKS = 60,
+	CLEAR_TICKS = 60,
 
 	-- Attribut du modèle, écrit par le serveur pour les autres clients : « numéro:sorte:ventre » (ventre : 1 sur le ventre, 0 sur
 	-- le dos), vide sinon

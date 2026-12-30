@@ -65,26 +65,15 @@ return function(T, Loader)
 			T.expectNear(strike(other, c, d), full, 1e-6)
 		end)
 
-		T.it("refuse un relevé trop tôt, sans écrasement, ou loin du sol", function()
-			local server, _, b = crashed()
-			server.wait(15)
-			b.send("down", "Stand", true)
-			T.expectEqual(shown(b), "Crash:1", "encore écrasé")
-			server.wait(8)
-			b.send("down", "Stand", true)
-			T.expectEqual(shown(b), "Stand:1", "à la tolérance du réseau près")
-
+		T.it("refuse un relevé sans écrasement, et un sol encore loin", function()
 			local again, _, c = knocked()
 			again.wait(40)
 			c.send("down", "Stand", false)
 			T.expectEqual(shown(c), "Tumble:0", "pas d'abord écrasé")
-			-- Vu en retard à 15 studs du sol, un corps éjecté vite a pu s'y écraser ; à 60, non
 			c.y = 60
 			c.send("down", "Tech", false)
+			again.run(5)
 			T.expectEqual(shown(c), "Tumble:0", "loin du sol")
-			c.x, c.y = -50, 15
-			c.send("down", "Crash", false)
-			T.expectEqual(shown(c), "Crash:0", "vu en retard")
 
 			local calm = newServer()
 			local d = calm.join("D", "Novice", 0)
@@ -92,6 +81,86 @@ return function(T, Loader)
 			d.send("down", "Tumble", false)
 			d.send("down", 12, "x")
 			T.expectEqual(shown(d), nil, "jamais frappé")
+		end)
+
+		T.it(
+			"accepte un écrasement vu en retard dès que le corps est près du sol, sans rien donner avant",
+			function()
+				for _, kind in { "Crash", "Tech" } do
+					local server, _, b = knocked()
+					server.wait(b.launch.hitlag + b.launch.hitstun)
+					b.x, b.y = 40, 45
+					b.send("down", kind, true)
+					server.run(6)
+					T.expectEqual(shown(b), "Tumble:0", "vu en l'air, il n'y gagne rien")
+					b.send("start", "GroundNeutral", -1)
+					T.expect((b.model.attributes.CombatMove or "") == "", "toujours pas libre")
+					b.x, b.y = 20, 0
+					server.run(1)
+					T.expectEqual(shown(b), kind .. ":1", "vu au sol")
+					server.run(26)
+					if kind == "Crash" then
+						b.send("down", "Stand", true)
+						server.run(30)
+					end
+					b.send("start", "GroundNeutral", -1)
+					T.expect(
+						string.find(b.model.attributes.CombatMove, "GroundNeutral") ~= nil,
+						kind .. " : libre ensuite"
+					)
+				end
+			end
+		)
+
+		T.it("fait compter une sortie arrivée trop tôt depuis le premier tick permis, sans la jeter", function()
+			local server, a, b = crashed()
+			server.run(10)
+			b.send("down", "Stand", true)
+			T.expectEqual(shown(b), "Stand:1", "retenue")
+			-- Encore écrasé pour le serveur : ni intangible, ni plein tarif
+			local before = server.percents.B
+			b.send("start", "GroundNeutral", -1)
+			T.expect((b.model.attributes.CombatMove or "") == "", "pas libre pour autant")
+			a.send("start", "GroundNeutral", 1)
+			server.run(server.Characters.Novice.moves.GroundNeutral.startup + 1)
+			a.send("hit", b.model, 1)
+			T.expectNear(server.percents.B - before, 1.5, 1e-6, "dégâts réduits")
+			local again, _, c = crashed()
+			again.run(10)
+			c.send("down", "Stand", true)
+			again.run(16 + 30)
+			c.send("start", "GroundNeutral", -1)
+			T.expect(string.find(c.model.attributes.CombatMove, "GroundNeutral") ~= nil, "relevé, il frappe")
+			local third, _, d = crashed()
+			third.run(10)
+			d.send("down", "Attack", false)
+			d.send("start", "GetUpAttack", -1)
+			T.expect(string.find(d.model.attributes.CombatMove, "GetUpAttack") ~= nil, "l'attaque de relevé aussi")
+		end)
+
+		T.it("libère un corps glissé du bord, même vu en retard au milieu du bloc", function()
+			local server, _, b = crashed()
+			-- 80 studs/s et 100 ms de retard : le serveur le voit encore à 8 studs du bord
+			b.x = 32
+			b.send("down", "Free", false)
+			b.send("start", "AirNeutral", 1)
+			T.expect(string.find(b.model.attributes.CombatMove or "", "AirNeutral") ~= nil, "il attaque en tombant")
+			local again, _, c = crashed()
+			c.x = 10
+			c.send("down", "Free", false)
+			again.run(3)
+			T.expectEqual(shown(c), "Crash:1", "loin du bord, il reste couché")
+			c.x, c.y = 42, -2
+			again.run(1)
+			T.expectEqual(shown(c), nil, "vu hors du bord, il est libre")
+		end)
+
+		T.it("efface l'annonce d'un relevé fini, pour celui qui arrive ensuite", function()
+			local server, _, b = crashed()
+			server.run(26)
+			b.send("down", "Stand", false)
+			server.run(100)
+			T.expectEqual(shown(b), nil)
 		end)
 
 		T.it("ne le laisse ni frapper, ni se protéger, ni esquiver avant d'être relevé", function()

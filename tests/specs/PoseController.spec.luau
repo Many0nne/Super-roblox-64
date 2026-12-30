@@ -186,6 +186,15 @@ return function(T, Loader)
 				self.advance(1)
 			end
 		end
+		-- Cette méthode permet de faire tomber le corps affiché à `speed` studs/s pendant `ticks` ticks, vitesse montrée comprise.
+		function self.fall(speed: number, ticks: number)
+			for _ = 1, ticks do
+				local root = parts.HumanoidRootPart
+				root.AssemblyLinearVelocity = Vector3.new(0, -speed, 0)
+				root.Position -= Vector3.new(0, speed * TICK, 0)
+				self.advance(1)
+			end
+		end
 		-- Cette méthode permet de tourner le modèle lorsqu'un test le fait se retourner.
 		function self.face(side: number)
 			parts.HumanoidRootPart.CFrame = CFrame.Angles(0, -side * math.pi / 2, 0)
@@ -511,6 +520,43 @@ return function(T, Loader)
 			s.advance(30)
 			T.expect(s.rest() < 0.5, "après l'étourdissement, repos : " .. s.rest())
 		end)
+
+		T.it("ne rejoue pas à celui qui arrive un relevé déjà fini, mais montre un allongé", function()
+			local s = scene()
+			s.place(0)
+			s.attributes.CombatDown = "7:Stand:0"
+			s.advance(4)
+			T.expect(s.rest() < 0.5, "debout : " .. s.rest())
+			local lying = scene()
+			lying.place(0)
+			lying.attributes.CombatDown = "7:Crash:1"
+			lying.advance(12)
+			T.expect(
+				lying.stateGap("Downed", 12, { prone = true }) < 3,
+				"couché : " .. lying.stateGap("Downed", 12, { prone = true })
+			)
+		end)
+
+		T.it(
+			"se met à plat du côté que le serveur a annoncé, même si la rotation affichée en prévoit un autre",
+			function()
+				for side = 0, 1 do
+					local s = scene()
+					s.place(0)
+					s.advance(5)
+					s.attributes.CombatFreeze = "1:4"
+					s.attributes.CombatDown = "2:Tumble:0"
+					s.attributes.CombatStun = "3:24"
+					s.advance(5)
+					s.drift(-0.5, 0.5, 20)
+					s.attributes.CombatDown = "4:Crash:" .. side
+					-- Il finit de tomber chez ce client : 10 studs en 14 ticks, à pleine vitesse
+					s.fall(40, 14)
+					local gap = s.stateGap("Crash", 1, { prone = side == 1 })
+					T.expect(gap < 40, string.format("côté %d : %.0f degrés", side, gap))
+				end
+			end
+		)
 
 		T.it("anime une articulation arrivée après le premier affichage", function()
 			local s = scene({ RightHip = true, Neck = true })

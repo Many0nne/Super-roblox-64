@@ -152,6 +152,8 @@ local ledgeAttackAt: { [string]: number } = {}
 -- il se rapporte, et la fenêtre intangible de son relevé ou de son rattrapage
 local downs: { [string]: { record: Downed.Record, model: Model? } } = {}
 local downWindows: { [string]: HitValidation.Window } = {}
+-- Annonces au sol que le serveur ne peut pas encore accepter, dans l'ordre d'arrivée (il voit le corps en retard)
+local downQueues: { [string]: { { kind: unknown, prone: boolean } } } = {}
 -- Combattants dont la vie en cours est entamée : un coup ou une prise, donné ou reçu (issue #83)
 local engaged: { [string]: boolean } = {}
 -- Spéciaux (issue #29) : objets lancés par chaque combattant
@@ -265,6 +267,7 @@ end
 -- plus mis à terre). Les autres clients jouent le geste.
 local function setDown(combatant: Combatant, record: Downed.Record?, prone: boolean?)
 	local model = combatant.model()
+	downQueues[combatant.id] = nil
 	if record then
 		downs[combatant.id] = { record = record, model = model }
 	else
@@ -737,10 +740,12 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		fromTick = math.max(fromTick, earliest)
 		counters[attacker.id] = Counter.window(fromTick, moveId :: string, move, model)
 	end
+	-- Attaque de relevé arrivée trop tôt : elle part au premier tick permis, comme son intangibilité
+	local early = if down and moveId == Moves.Slots.GetUpAttack then math.max(down.at - nowTicks(), 0) else 0
 	attacks[player] = {
 		moveId = moveId :: string,
 		facing = facing :: number,
-		startedAt = now,
+		startedAt = now + early / MovementConfig.TICK_RATE,
 		hitlag = 0,
 		struck = {},
 		charge = nil,
@@ -1873,33 +1878,101 @@ function CombatService.ledge(combatant: Combatant, kind: unknown, platform: unkn
 	probe(string.format("%s quitte le rebord %s : %s, intangible %d ticks", combatant.name, key, kind, ticks))
 end
 
+-- Cette méthode permet de juger la plus ancienne annonce au sol d'un combattant : acceptée, elle est retenue, montrée aux autres et
+-- donne son intangibilité. Retourne faux si elle attend encore.
+local function judgeDown(combatant: Combatant, stage: StageTypes.Stage, kind: unknown, prone: boolean): boolean
+	local now = nowTicks()
+	local x, y = combatant.position()
+	local verdict, following, reason = Downed.judge(downOf(combatant), kind, now, stage, x, y)
+	if verdict == Downed.Verdicts.Waiting then
+		return false
+	elseif verdict == Downed.Verdicts.Refused then
+		probe(string.format("%s au sol, %s refusé : %s", combatant.name, tostring(kind), reason or "?"))
+		return true
+	end
+	local _, intangible = Downed.timing(kind :: string)
+	if intangible > 0 and following then
+		downWindows[combatant.id] = { from = following.at, to = following.at + intangible }
+	else
+		downWindows[combatant.id] = nil
+	end
+	-- La suite de la file reste valable : seule une autre cause de changement la vide (setDown)
+	local queue = downQueues[combatant.id]
+	setDown(combatant, following, prone)
+	downQueues[combatant.id] = queue
+	local late = if following then following.at - now else 0
+	probe(
+		string.format(
+			"%s au sol : %s dans %.0f ticks, intangible %d ticks",
+			combatant.name,
+			kind :: string,
+			late,
+			intangible
+		)
+	)
+	return true
+end
+
+-- Cette méthode permet de juger dans l'ordre les annonces au sol en attente d'un combattant, jusqu'à la première qui doit encore
+-- attendre ; plus rien n'attend s'il n'est plus mis à terre.
+local function drainDowns(combatant: Combatant, stage: StageTypes.Stage)
+	local queue = downQueues[combatant.id]
+	while queue and queue[1] and downOf(combatant) and judgeDown(combatant, stage, queue[1].kind, queue[1].prone) do
+		table.remove(queue, 1)
+	end
+	if not queue or #queue == 0 or not downOf(combatant) then
+		downQueues[combatant.id] = nil
+	end
+end
+
 -- Cette méthode permet de traiter ce qu'un combattant mis à terre annonce (ou que le mannequin simule) : écrasement, rattrapage,
--- relevé, roulade, attaque, ou fin. Refusé s'il est impossible (Downed.judge) ; accepté, il donne son intangibilité.
+-- relevé, roulade, attaque, ou fin. Ce que le serveur ne voit pas encore (corps en retard) attend son tour, dans l'ordre.
 function CombatService.down(combatant: Combatant, kind: unknown, prone: unknown)
 	local stage = currentStage
 	if not modelInPlay(combatant) or not stage then
 		return
-	end
-	local now = nowTicks()
-	local record = downOf(combatant)
-	if not record and kind == DownConfig.Kinds.Free then
-		-- Déjà relevé pour le serveur (rebord, prise)
+	elseif not downOf(combatant) then
+		-- Déjà relevé pour le serveur (rebord, prise), ou jamais mis à terre
+		if kind ~= DownConfig.Kinds.Free then
+			probe(string.format("%s au sol, %s refusé : pas mis à terre", combatant.name, tostring(kind)))
+		end
 		return
 	end
-	local x, y = combatant.position()
-	local ok, following, reason = Downed.judge(record, kind, now, stage, x, y)
-	if not ok then
-		probe(string.format("%s au sol, %s refusé : %s", combatant.name, tostring(kind), reason or "?"))
+	local queue = downQueues[combatant.id] or {}
+	-- Une fin encore en attente ne bloque pas la suite : l'annonce la plus récente dit mieux où il en est
+	if queue[1] and queue[#queue].kind == DownConfig.Kinds.Free then
+		table.remove(queue)
+	end
+	if #queue < DownConfig.QUEUE_MAX then
+		table.insert(queue, { kind = kind, prone = prone == true })
+	end
+	downQueues[combatant.id] = queue
+	drainDowns(combatant, stage)
+end
+
+-- Cette méthode permet de rejuger les annonces au sol en attente à chaque image serveur, et d'effacer du modèle celle d'un
+-- combattant relevé depuis assez longtemps.
+local function updateDowns()
+	local stage = currentStage
+	if not stage then
 		return
 	end
-	local _, intangible = Downed.timing(kind :: string)
-	if intangible > 0 then
-		downWindows[combatant.id] = { from = now, to = now + intangible }
-	else
-		downWindows[combatant.id] = nil
+	for id in downQueues do
+		local combatant = combatants[id]
+		if combatant and modelInPlay(combatant) then
+			drainDowns(combatant, stage)
+		else
+			downQueues[id] = nil
+		end
 	end
-	setDown(combatant, following, prone == true)
-	probe(string.format("%s au sol : %s, intangible %d ticks", combatant.name, kind :: string, intangible))
+	for id, entry in downs do
+		local combatant = combatants[id]
+		if not combatant then
+			downs[id] = nil
+		elseif Downed.isOver(entry.record, nowTicks()) then
+			setDown(combatant, nil)
+		end
+	end
 end
 
 -- Cette méthode permet d'oublier qu'un combattant simulé par le serveur (mannequin) est à terre lorsqu'on le replace debout.
@@ -2245,6 +2318,7 @@ function CombatService.start(stage: StageTypes.Stage)
 	end)
 	RunService.Heartbeat:Connect(updateHolds)
 	RunService.Heartbeat:Connect(updateLedges)
+	RunService.Heartbeat:Connect(updateDowns)
 	RunService.Heartbeat:Connect(updateClashes)
 end
 

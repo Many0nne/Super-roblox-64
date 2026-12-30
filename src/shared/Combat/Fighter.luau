@@ -880,7 +880,9 @@ local function stepDown(
 	local before = s.body
 	s.downTick += 1
 	-- Se relever : un saut, ou bas sur une plateforme traversable, l'écourte sur la fin
-	local leaves = jumpPressed or input.downPressed == true
+	local under = if before.platform then stage.platforms[before.platform] else nil
+	local drops = input.downPressed == true and under ~= nil and under.passThrough
+	local leaves = jumpPressed or drops
 	if kind == DownKinds.Stand and s.downTick > DownConfig.STAND_CANCEL_TICK and leaves then
 		setDown(s, nil)
 		s.body = Movement.step(before, input, character.movement, stage)

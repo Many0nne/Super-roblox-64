@@ -457,7 +457,12 @@ function Remote.step(
 		state.move, state.charging, state.riposting = nil, false, false
 		state.stun, state.frozen, state.shieldBreak, state.release, state.rebound = 0, 0, 0, 0, 0
 		state.landing = 0
-		state.down = nil
+		-- Allongé ou en culbute, il l'est encore ; un relevé ne se rejoue pas
+		if state.down == DownConfig.Kinds.Crash then
+			state.downTick = DownConfig.CRASH_TICKS + 1
+		elseif state.down ~= DownConfig.Kinds.Tumble then
+			state.down = nil
+		end
 	end
 
 	if signals.helpless == true then

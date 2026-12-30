@@ -169,6 +169,8 @@ export type MoveAnimation = {
 	-- Contact de toutes les pièces du corps avec le sol (issue #103) : "clear" : aucune n'y entre (corps qui s'écrase) ; "laid" : en
 	-- plus, la plus basse y repose toujours (corps couché, qui roule ou se relève)
 	contact: string?,
+	-- Vol d'un corps qui vrille debout (issue #103) : la culbute dans laquelle il bascule une fois son étourdissement fini
+	fall: MoveAnimation?,
 	-- Vrai : poses décrites selon le regard d'avant, quand le combattant s'est retourné au début du geste
 	before: boolean?,
 }

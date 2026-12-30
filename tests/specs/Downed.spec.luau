@@ -13,6 +13,7 @@ return function(T, Loader)
 	local Gesture = loader:require("src/shared/Combat/Gesture")
 	local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 	local Moves = loader:require("src/shared/Combat/Moves")
+	local StageGeometry = loader:require("src/shared/StageGeometry")
 	local Stages = loader:require("src/shared/Stages")
 
 	local NOVICE, STAGE = Characters.Novice, Stages.Test
@@ -304,6 +305,18 @@ return function(T, Loader)
 			T.expectEqual(Fighter.step(state, jump, NOVICE, STAGE).name, States.JumpSquat)
 		end)
 
+		T.it("bas n'écourte le relevé que sur une plateforme traversable", function()
+			local down = input({ down = true, downPressed = true })
+			for _, case in { { 0, 0, false }, { 18, 22, true } } do
+				local state = Fighter.newState(case[1], case[2], 1, NOVICE, STAGE)
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				state.downKind, state.downTick = Kinds.Stand, DownConfig.STAND_CANCEL_TICK + 1
+				state = Fighter.step(state, down, NOVICE, STAGE)
+				T.expectEqual(state.name ~= States.GetUp, case[3], "hauteur " .. case[2])
+				T.expectEqual(state.body.grounded, not case[3])
+			end
+		end)
+
 		T.it("un coup reçu au sol le relance ou le fait chanceler", function()
 			local lying = run(crashed(), NEUTRAL, DownConfig.CRASH_TICKS + 5)
 			local weak = Fighter.applyHit(lying, { vx = 5, vy = 5, hitstun = 10, hitlag = 0 })
@@ -322,7 +335,8 @@ return function(T, Loader)
 		-- Cette méthode permet de poser le corps à un tick d'un geste, comme le client : tout le corps sur le sol.
 		local function placed(animation, tick: number)
 			local joints = BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs)
-			return Body.place(MoveAnimation.onGround(joints, 0, animation.contact), Body.ROOT)
+			local rise = MoveAnimation.sample(animation, tick).rise
+			return Body.place(MoveAnimation.onGround(joints, 0, animation.contact, rise), Body.ROOT)
 		end
 
 		T.it("allongé, le corps entier repose au sol à 0,05 stud près, et respire", function()
@@ -370,6 +384,62 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("rebondit à l'écrasement comme la référence, puis se pose dans la pose allongée", function()
+			-- Sommet du point le plus bas (studs), tick où il l'atteint, tick où le corps retouche le sol
+			for prone, wanted in { [true] = { 2.83, 11 }, [false] = { 1.05, 4 } } do
+				local animation = gesture("Crash", { prone = prone })
+				local best, at, touched = 0, 0, nil
+				for tick = 1, DownConfig.CRASH_TICKS do
+					local low = Body.lowest(placed(animation, tick))
+					if low > best + 1e-3 then
+						best, at = low, tick
+					end
+					if tick > 5 and low < 0.05 then
+						touched = touched or tick
+					end
+				end
+				T.expectNear(Body.lowest(placed(animation, 1)), 0, 0.05, "contact au premier tick")
+				T.expectNear(best, wanted[1], 0.05, "sommet")
+				T.expectEqual(at, wanted[2], "tick du sommet")
+				T.expectEqual(touched, 20, "second contact")
+				local last = placed(animation, DownConfig.CRASH_TICKS)
+				local lying = placed(gesture("Downed", { prone = prone }), 1)
+				for index, frame in last do
+					T.expect((frame.Position - lying[index].Position).Magnitude < 1e-3, "raccord avec l'allongé")
+				end
+			end
+		end)
+
+		T.it("envoyé vers le haut, bascule de la vrille à la culbute commune en 15 ticks, sans à-coup", function()
+			for _, spin in { 1, -1 } do
+				local flags = { heavy = true, upward = true, behind = spin > 0 }
+				local animation = gesture("Tumble", flags)
+				local common = gesture("Tumble", { heavy = true, behind = spin > 0 })
+				T.expectEqual(animation.fall, common, "la culbute des autres coups")
+				for stunned = 25, 70 do
+					local upright = MoveAnimation.sample(animation, stunned)
+					local before = nil
+					for since = 0, DownConfig.TOPPLE_TICKS + 5 do
+						local tick = stunned + since
+						local pose = Downed.topple(upright, MoveAnimation.sample(common, tick), tick, since, spin)
+						local frames = Body.place(BodyPose.solve(pose, "air"), Body.ROOT)
+						for index, frame in frames do
+							local _, angle = (before or frames)[index]:ToObjectSpace(frame):ToAxisAngle()
+							T.expect(
+								math.deg(angle) <= 90,
+								string.format("%d + %d : %.0f", stunned, since, math.deg(angle))
+							)
+						end
+						before = frames
+					end
+					local tick = stunned + DownConfig.TOPPLE_TICKS
+					local final = Downed.topple(upright, MoveAnimation.sample(common, tick), tick, tick - stunned, spin)
+					T.expectNear((final.roll - spin * Downed.rotation(tick)) % 360, 0, 1e-6, "angle de la culbute")
+					T.expectNear(final.spin % 360, 0, 1e-6, "vrille finie")
+				end
+			end
+		end)
+
 		T.it("se met à plat avant le sol, dans la première pose de l'écrasement", function()
 			for _, spin in { 1, -1 } do
 				for landing = 30, 90 do
@@ -397,6 +467,31 @@ return function(T, Loader)
 					end
 				end
 			end
+		end)
+
+		T.it("prévoit de quel côté il tombera dès qu'il commence à se mettre à plat", function()
+			local wrong, count = 0, 0
+			for _, from in { 1, -1 } do
+				for speed = SPEED + 0.5, SPEED + 30, 0.5 do
+					local state = struck(speed, from)
+					local guess = nil
+					repeat
+						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+						if not state.body.grounded then
+							local height = StageGeometry.heightAbove(STAGE, state.body.x, state.body.y, 0.5)
+							local gravity, cap = Downed.fallOf(NOVICE.movement, state.hitstun > 0)
+							local left = Downed.ticksToGround(height, state.body.vy, gravity, cap)
+							if left < DownConfig.SETTLE_TICKS and guess == nil then
+								guess = Downed.isProne(state.tumbleTick + left, state.tumbleSpin)
+							end
+						end
+					until state.name == States.Crash or state.body.y < -5
+					T.expectEqual(state.name, States.Crash, "retombe sur le stage")
+					count += 1
+					wrong += if guess ~= state.prone then 1 else 0
+				end
+			end
+			T.expect(wrong / count <= 0.05, string.format("%d prévisions fausses sur %d", wrong, count))
 		end)
 
 		T.it("montre la culbute, puis chaque situation au sol", function()

@@ -13,7 +13,8 @@
 --            du sol, pointe vers le haut), idem rf, rh, rp ; hanche, genou et cheville en découlent, le pied ne glisse pas
 --            libres (`legs = "air"`) : lt (cuisse, comme un bras), lk (genou plié), lp (pied, pointe vers le haut),
 --            lo (écartée), idem rt, rk, rp, ro
---   corps    spin (tour sur soi vers la gauche), roll (roulé vers l'avant), autour du point cf, cy (depuis les hanches)
+--   corps    spin (tour sur soi vers la gauche), roll (roulé vers l'avant), autour du point cf, cy (depuis les hanches) ;
+--            rise (geste posé au sol, `contact` : hauteur de son point le plus bas, appliquée par MoveAnimation.onGround)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -32,7 +33,7 @@ local FOOT_HALF_LENGTH = 0.5
 local CHANNELS = {}
 for name in
 	string.gmatch(
-		"px py hip hipy hipz lean twist tilt look looky lookz la lz lel lwr ra rz rel rwr lf lh lp rf rh rp lt lk lo rt rk ro spin roll cf cy",
+		"px py hip hipy hipz lean twist tilt look looky lookz la lz lel lwr ra rz rel rwr lf lh lp rf rh rp lt lk lo rt rk ro spin roll cf cy rise",
 		"%a+"
 	)
 do

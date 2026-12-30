@@ -279,7 +279,9 @@ local FLIGHT_BEHIND: Types.MoveAnimation = {
 		)
 	),
 }
+-- Envoyé vers le haut : la vrille ne dure que l'étourdissement, puis il culbute comme les autres (`fall`)
 local FLIGHT_UP: Types.MoveAnimation = {
+	fall = FLIGHT,
 	legs = "air",
 	enter = 3,
 	leave = 14,
@@ -294,6 +296,8 @@ local FLIGHT_UP: Types.MoveAnimation = {
 	}, tumbling(SPINNING, with(SPINNING, { la = -10, ra = 20, lt = -14, rt = 14 }), "spin", 60, 360, 8, 20)),
 }
 
+local FLIGHT_UP_BEHIND = table.clone(FLIGHT_UP)
+FLIGHT_UP_BEHIND.fall = FLIGHT_BEHIND
 local StateAnimations: { [string]: Types.MoveAnimation } = {
 	-- Touché au sol (et figé par l'arrêt sur image), ou retombé avant la fin de son étourdissement
 	Stunned = {
@@ -390,6 +394,7 @@ local StateAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 20, pose = with(FALL, { lean = 14, look = -14, la = 80, ra = -40, lt = 6, rt = 50 }) },
 		},
 		cases = {
+			{ needs = { "heavy", "upward", "behind" }, animation = FLIGHT_UP_BEHIND },
 			{ needs = { "heavy", "upward" }, animation = FLIGHT_UP },
 			{ needs = { "heavy", "behind" }, animation = FLIGHT_BEHIND },
 			{ needs = { "heavy" }, animation = FLIGHT },

@@ -166,7 +166,11 @@ local downSeen: { [Model]: { stamp: unknown, kind: string?, at: number } } = set
 local function downStatus(model: Model, now: number): (boolean, boolean)
 	local value = model:GetAttribute(DownConfig.ATTRIBUTE)
 	local seen = downSeen[model]
-	if not seen or seen.stamp ~= value then
+	if not seen then
+		-- Annoncé avant que ce client voie le modèle : commencé on ne sait quand, il n'est plus tenu pour intangible
+		seen = { stamp = value, kind = (Downed.parse(value)), at = -math.huge }
+		downSeen[model] = seen
+	elseif seen.stamp ~= value then
 		seen = { stamp = value, kind = (Downed.parse(value)), at = now }
 		downSeen[model] = seen
 	end

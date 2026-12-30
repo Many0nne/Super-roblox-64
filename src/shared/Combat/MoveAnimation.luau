@@ -158,9 +158,15 @@ MoveAnimation.Contacts = table.freeze({ Clear = "clear", Laid = "laid" })
 local LAID_HEIGHT = 0.3
 
 -- Cette méthode permet de poser tout un corps sur le sol lorsqu'il s'écrase, est couché ou roule : aucune pièce n'y entre, et
--- couché (`laid`), la plus basse y touche. `clearance` : hauteur du combattant au-dessus du sol.
-function MoveAnimation.onGround(joints: { [string]: CFrame }, clearance: number, contact: string): { [string]: CFrame }
-	local lift = -clearance - BodyPose.lowestBody(joints)
+-- couché (`laid`), la plus basse y touche. `clearance` : hauteur du combattant au-dessus du sol ; `rise` : ce dont il en décolle
+-- dans ce geste (rebond d'un corps qui s'écrase).
+function MoveAnimation.onGround(
+	joints: { [string]: CFrame },
+	clearance: number,
+	contact: string,
+	rise: number?
+): { [string]: CFrame }
+	local lift = (rise or 0) - clearance - BodyPose.lowestBody(joints)
 	if lift <= 0 and (contact ~= MoveAnimation.Contacts.Laid or clearance > LAID_HEIGHT) then
 		return joints
 	end

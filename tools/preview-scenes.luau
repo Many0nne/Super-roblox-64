@@ -247,8 +247,8 @@ return function(novice: any, _fighter: any): { any }
 		})
 	end
 
-	-- Mis à terre (issue #103) : une frappe lourde qui envoie en l'air, puis chaque façon d'en sortir. `press` : touches pendant
-	-- des ticks comptés depuis l'écrasement (négatifs : avant le sol)
+	-- Cette méthode permet de décrire un combattant mis à terre (issue #103) par une frappe qui l'envoie en l'air, puis une façon
+	-- d'en sortir. `press` : touches pendant des ticks comptés depuis l'écrasement ; `before` : tenues avant le sol
 	local function downed(
 		name: string,
 		title: string,
@@ -308,7 +308,7 @@ return function(novice: any, _fighter: any): { any }
 				spike,
 				-1,
 				40,
-				{ 9, 24, 44, 62, 66, 70, 74, 80, 110 },
+				{ 24, 62, 74, 77, 81, 86, 91, 96, 102 },
 				{
 					press = { { 60, 60, { up = true } } },
 					ticks = 190,
@@ -320,7 +320,7 @@ return function(novice: any, _fighter: any): { any }
 				spike,
 				1,
 				40,
-				{ 9, 24, 44, 62, 66, 70, 74, 80, 110 },
+				{ 24, 62, 74, 77, 81, 86, 91, 96, 102 },
 				{
 					press = { { 60, 60, { up = true } } },
 					ticks = 190,
@@ -343,7 +343,7 @@ return function(novice: any, _fighter: any): { any }
 				launcher,
 				-1,
 				40,
-				{ 9, 24, 60, 90, 100, 104, 108, 114, 130 },
+				{ 24, 52, 58, 62, 66, 70, 76, 100, 127 },
 				{ ticks = 170 }
 			),
 			downed(
@@ -388,7 +388,7 @@ return function(novice: any, _fighter: any): { any }
 				spike,
 				-1,
 				40,
-				{ 103, 112, 122, 127, 128, 130, 132, 138, 146 },
+				{ 103, 110, 115, 122, 126, 127, 130, 132, 138 },
 				{ press = { { 30, 30, strike } }, ticks = 170 }
 			),
 			downed(
@@ -397,7 +397,7 @@ return function(novice: any, _fighter: any): { any }
 				spike,
 				1,
 				40,
-				{ 103, 112, 122, 127, 128, 130, 132, 138, 146 },
+				{ 103, 110, 115, 122, 126, 127, 130, 132, 138 },
 				{ press = { { 30, 30, strike } }, ticks = 170 }
 			),
 			downed(
