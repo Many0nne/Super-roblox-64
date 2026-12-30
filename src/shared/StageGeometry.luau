@@ -79,7 +79,7 @@ function StageGeometry.validate(stage: Types.Stage): { string }
 		checkRect(platform.name, platform.rect)
 		check(
 			StageGeometry.rectContainsRect(stage.cameraBounds, platform.rect),
-			platform.name .. " : hors du cadre de la caméra"
+			platform.name .. " : hors de la zone de suivi de la caméra"
 		)
 		if not platform.passThrough then
 			solidCount += 1

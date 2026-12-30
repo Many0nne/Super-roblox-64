@@ -13,6 +13,9 @@ local GameConfig = {
 
 	-- Tag CollectionService des modèles de combattants en jeu : la caméra cadre ceux qui le portent
 	FIGHTER_TAG = "Fighter",
+	-- Attribut du modèle (Vector2, centre du corps) écrit par le serveur quand le combattant perd une vie, avant le retrait du
+	-- tag : la caméra garde ce point à l'image, un client ne voyant la sortie qu'avec du retard
+	EXIT_ATTRIBUTE = "ExitPoint",
 
 	-- Personnage joué tant qu'on n'en a pas choisi un autre (clé du registre `Shared.Characters`)
 	DEFAULT_CHARACTER = "Novice",

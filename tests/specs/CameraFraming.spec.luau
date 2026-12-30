@@ -1,213 +1,318 @@
--- Vérifie le cadrage de la caméra : boîte englobante, marges, bornes de zoom, cadre du stage et lissage.
+-- Vérifie le cadrage de la caméra : règles de la référence (marges, bornes, repos, descente), cadres mesurés sur la vidéo,
+-- place des panneaux de vies, et lissage. Réglages réels du jeu : ce sont eux que la référence fixe.
 return function(T, Loader)
-	local CameraFraming = Loader.new():require("src/shared/CameraFraming")
+	local loader = Loader.new()
+	local CameraFraming = loader:require("src/shared/CameraFraming")
+	local CONFIG = loader:require("src/shared/CameraConfig")
 
-	local ASPECT = 16 / 9
+	local BODY = 5.2
+	local WIDE = 16 / 9
+	-- Écran de la référence : 300 × 220 points
+	local REFERENCE = 15 / 11
+	local ASPECTS = { REFERENCE, 4 / 3, WIDE, 2.09, 2.4 }
 	local BOUNDS = { left = -70, right = 70, bottom = -25, top = 55 }
-	local CONFIG = {
-		MIN_FRAME_HEIGHT = 30,
-		MAX_FRAME_HEIGHT = 90,
-		MARGIN_X = 12,
-		MARGIN_TOP = 12,
-		MARGIN_BOTTOM = 6,
-		SMOOTH_TIME = 0.3,
-	}
+	local FAR = { left = -5000, right = 5000, bottom = -5000, top = 5000 }
 
-	-- Cette méthode permet de vérifier qu'un cadre ne montre rien au-delà des bornes lorsqu'un test le contrôle.
-	local function expectInside(frame, bounds, aspect, label: string)
-		local halfWidth = frame.halfHeight * aspect
-		local eps = 1e-6
-		T.expect(frame.x - halfWidth >= bounds.left - eps, label .. " : dépasse à gauche")
-		T.expect(frame.x + halfWidth <= bounds.right + eps, label .. " : dépasse à droite")
-		T.expect(frame.y - frame.halfHeight >= bounds.bottom - eps, label .. " : dépasse en bas")
-		T.expect(frame.y + frame.halfHeight <= bounds.top + eps, label .. " : dépasse en haut")
+	-- Cette méthode permet de décrire un combattant lorsqu'un test en place un.
+	local function at(x: number, y: number, facing: number?, resting: boolean?)
+		return { x = x, y = y, facing = facing or 1, resting = resting == true }
 	end
 
-	-- Cette méthode permet de tirer des nombres pseudo-aléatoires reproductibles lorsqu'un test balaie des cas.
-	local function makeRandom(seed: number)
-		local value = seed
-		return function(min: number, max: number): number
-			value = (value * 1103515245 + 12345) % 2147483648
-			return min + (max - min) * (value / 2147483648)
-		end
+	-- Cette méthode permet de vérifier une hauteur de cadre à 10 % près lorsqu'elle est comparée à la vidéo de référence.
+	local function expectFrameHeight(frame, expected: number, label: string)
+		local height = frame.halfHeight * 2
+		T.expect(
+			math.abs(height - expected) <= expected * 0.1,
+			string.format("%s : %.1f studs, référence %.1f", label, height, expected)
+		)
 	end
 
-	T.describe("CameraFraming.computeTarget", function()
-		T.it("retourne nil sans combattant", function()
-			T.expectEqual(CameraFraming.computeTarget({}, BOUNDS, ASPECT, CONFIG), nil)
-		end)
-
-		T.it("garde le zoom minimal pour un combattant seul, décalé par les marges", function()
-			local frame = CameraFraming.computeTarget({ { x = 5, y = 3 } }, BOUNDS, ASPECT, CONFIG)
-			T.expectNear(frame.halfHeight, 15)
-			T.expectNear(frame.x, 5)
-			-- marge haute 12, marge basse 6 : le centre du cadre est 3 studs au-dessus du combattant
-			T.expectNear(frame.y, 6)
-		end)
-
-		T.it("dézoome en largeur quand deux combattants s'éloignent, rezoome quand ils se rapprochent", function()
-			local far = CameraFraming.computeTarget({ { x = -30, y = 3 }, { x = 30, y = 3 } }, BOUNDS, ASPECT, CONFIG)
-			-- largeur utile 60 + 2 × 12 de marge = 84 studs
-			T.expectNear(far.halfHeight, 84 / (2 * ASPECT))
-			T.expectNear(far.x, 0)
-
-			local near = CameraFraming.computeTarget({ { x = -4, y = 3 }, { x = 4, y = 3 } }, BOUNDS, ASPECT, CONFIG)
-			T.expectNear(near.halfHeight, 15)
-			T.expect(far.halfHeight > near.halfHeight, "plus loin = plus large")
-		end)
-
-		T.it("dézoome en hauteur quand un combattant monte", function()
-			local frame = CameraFraming.computeTarget({ { x = 0, y = 3 }, { x = 2, y = 33 } }, BOUNDS, ASPECT, CONFIG)
-			-- hauteur utile 30 + 12 + 6 de marges = 48 studs
-			T.expectNear(frame.halfHeight, 24)
-			T.expectNear(frame.y, (3 - 6 + 33 + 12) / 2)
-		end)
-
-		T.it("plafonne le dézoom au cadre du stage", function()
-			local frame =
-				CameraFraming.computeTarget({ { x = -68, y = 0 }, { x = 68, y = 50 } }, BOUNDS, ASPECT, CONFIG)
-			-- 140 studs de large en 16:9 : 39,375 de demi-hauteur, sous les 45 de MAX_FRAME_HEIGHT / 2
-			T.expectNear(frame.halfHeight, 140 / (2 * ASPECT))
-			expectInside(frame, BOUNDS, ASPECT, "cadre maximal")
-		end)
-
-		T.it("plafonne le dézoom à MAX_FRAME_HEIGHT quand le stage est plus grand", function()
-			local wide = { left = -500, right = 500, bottom = -300, top = 300 }
-			local frame = CameraFraming.computeTarget({ { x = -400, y = 0 }, { x = 400, y = 0 } }, wide, ASPECT, CONFIG)
-			T.expectNear(frame.halfHeight, 45)
-		end)
-
-		T.it("ne suit pas un combattant éjecté au-delà du cadre du stage", function()
-			local frame = CameraFraming.computeTarget({ { x = 400, y = -300 } }, BOUNDS, ASPECT, CONFIG)
-			expectInside(frame, BOUNDS, ASPECT, "combattant éjecté")
-			T.expectNear(frame.x, BOUNDS.right - 15 * ASPECT)
-			T.expectNear(frame.y, BOUNDS.bottom + 15)
-		end)
-
-		T.it("ne dépasse jamais le cadre du stage, quels que soient les positions et le ratio d'écran", function()
-			local random = makeRandom(64)
-			for case = 1, 500 do
-				local aspect = random(0.4, 3.5)
-				local points = {}
-				for _ = 1, math.floor(random(1, 5)) do
-					table.insert(points, { x = random(-150, 150), y = random(-100, 150) })
-				end
-				local frame = CameraFraming.computeTarget(points, BOUNDS, aspect, CONFIG)
-				expectInside(frame, BOUNDS, aspect, "cas " .. case)
+	T.describe("CameraFraming.computeTarget, cadres de la référence", function()
+		-- Écarts entre combattants relevés sur les images, à leur échelle (447 unités = 5,2 studs)
+		T.it("côte à côte : un combattant fait 26 % de l'image", function()
+			for _, aspect in ASPECTS do
+				local frame = CameraFraming.computeTarget({ at(0, 3, 1), at(5, 3, -1, true) }, BOUNDS, aspect, CONFIG)
+				expectFrameHeight(frame, BODY / 0.26, "côte à côte")
 			end
 		end)
 
-		T.it("laisse le cadre du stage l'emporter sur le zoom minimal sur un écran très large", function()
-			local narrow = { left = -20, right = 20, bottom = -25, top = 55 }
-			local frame = CameraFraming.computeTarget({ { x = 0, y = 0 } }, narrow, 2, CONFIG)
-			T.expectNear(frame.halfHeight, 10)
-			expectInside(frame, narrow, 2, "écran large")
+		T.it("un en hauteur, un au sol : 18 %", function()
+			for _, aspect in ASPECTS do
+				local subjects = { at(0, 13.3, 1, true), at(7, 3, -1) }
+				local frame = CameraFraming.computeTarget(subjects, BOUNDS, aspect, CONFIG)
+				expectFrameHeight(frame, BODY / 0.18, "un en hauteur")
+			end
+		end)
+
+		T.it("aux deux bouts : 12 % sur l'écran de la référence", function()
+			local subjects = { at(-16.7, 12.9, -1, true), at(16.7, 3, 1) }
+			local frame = CameraFraming.computeTarget(subjects, BOUNDS, REFERENCE, CONFIG)
+			expectFrameHeight(frame, BODY / 0.12, "aux deux bouts")
+		end)
+	end)
+
+	T.describe("CameraFraming.computeTarget", function()
+		T.it("montre une vue d'ensemble de l'origine sans combattant", function()
+			local frame = CameraFraming.computeTarget({}, BOUNDS, WIDE, CONFIG)
+			T.expectNear(frame.x, 0)
+			T.expectNear(frame.y, 0)
+			T.expectNear(frame.halfHeight, CONFIG.EMPTY_FRAME_HEIGHT / 2)
+		end)
+
+		T.it("garde plus de place devant le regard que derrière", function()
+			local right = CameraFraming.computeTarget({ at(5, 0, 1) }, BOUNDS, WIDE, CONFIG)
+			local left = CameraFraming.computeTarget({ at(5, 0, -1) }, BOUNDS, WIDE, CONFIG)
+			local shift = (CONFIG.MARGIN_AHEAD - CONFIG.MARGIN_BEHIND) * CONFIG.MARGIN_BY_COUNT[1] / 2
+			T.expectNear(right.x, 5 + shift)
+			T.expectNear(left.x, 5 - shift)
+			T.expectNear(right.halfHeight, CONFIG.MARGIN_VERTICAL * CONFIG.MARGIN_BY_COUNT[1])
+		end)
+
+		T.it("réduit les marges à mesure que les combattants sont plus nombreux", function()
+			local previous = math.huge
+			local subjects = {}
+			for count = 1, 5 do
+				table.insert(subjects, at(0, 0))
+				local height = CameraFraming.computeTarget(subjects, BOUNDS, WIDE, CONFIG).halfHeight
+				T.expect(height <= previous, count .. " combattants : cadre pas plus large")
+				previous = height
+			end
+		end)
+
+		T.it("se resserre au plus près sur un combattant qui ne fait rien", function()
+			local frame = CameraFraming.computeTarget({ at(0, 3, 1, true) }, BOUNDS, WIDE, CONFIG)
+			T.expectNear(frame.halfHeight, CONFIG.MIN_FRAME_HEIGHT / 2)
+		end)
+
+		T.it("plafonne le dézoom à MAX_FRAME_HEIGHT", function()
+			local frame = CameraFraming.computeTarget({ at(-900, 0), at(900, 0) }, FAR, WIDE, CONFIG)
+			T.expectNear(frame.halfHeight, CONFIG.MAX_FRAME_HEIGHT / 2)
+		end)
+
+		T.it("ne suit pas un combattant au-delà de la zone de suivi", function()
+			local inside = CameraFraming.computeTarget({ at(BOUNDS.right, BOUNDS.bottom) }, BOUNDS, WIDE, CONFIG)
+			local outside = CameraFraming.computeTarget({ at(400, -300) }, BOUNDS, WIDE, CONFIG)
+			T.expectNear(outside.x, inside.x)
+			T.expectNear(outside.y, inside.y)
+			T.expectNear(outside.halfHeight, inside.halfHeight)
+		end)
+
+		T.it("descend le centre d'un cadre large vers le sol, pas celui d'un cadre serré", function()
+			local tight = CameraFraming.computeTarget({ at(0, 30, 1, true) }, FAR, WIDE, CONFIG)
+			T.expectNear(tight.y, 30)
+			local wide = CameraFraming.computeTarget({ at(-40, 30), at(40, 30) }, FAR, WIDE, CONFIG)
+			T.expectNear(wide.y, 30 * (1 - CONFIG.LOWERING_SHARE))
+		end)
+
+		T.it(
+			"garde tout combattant suivi en entier dans le cadre, quels que soient les positions et l'écran",
+			function()
+				local value = 64
+				-- Cette méthode permet de tirer des nombres pseudo-aléatoires reproductibles lorsqu'un cas est composé.
+				local function random(min: number, max: number): number
+					value = (value * 1103515245 + 12345) % 2147483648
+					return min + (max - min) * (value / 2147483648)
+				end
+				for case = 1, 500 do
+					local aspect = random(1.3, 2.4)
+					local subjects = {}
+					for _ = 1, math.floor(random(1, 5)) do
+						local facing = if random(0, 1) < 0.5 then -1 else 1
+						local subject = at(random(-70, 70), random(-25, 55), facing, random(0, 1) < 0.5)
+						table.insert(subjects, subject)
+					end
+					local frame = CameraFraming.computeTarget(subjects, BOUNDS, aspect, CONFIG, random(0, 0.35))
+					for _, subject in subjects do
+						local label = "cas " .. case
+						T.expect(
+							math.abs(subject.x - frame.x) + 1 <= frame.halfHeight * aspect,
+							label .. " : de côté"
+						)
+						T.expect(subject.y + BODY / 2 <= frame.y + frame.halfHeight, label .. " : tête coupée")
+						T.expect(subject.y - BODY / 2 >= frame.y - frame.halfHeight, label .. " : pieds coupés")
+					end
+				end
+			end
+		)
+	end)
+
+	T.describe("CameraFraming.computeTarget, panneaux de vies", function()
+		-- Cette méthode permet de donner la part de l'écran sous les pieds du combattant le plus bas lorsqu'un cadre est jugé.
+		local function shareUnderFeet(subjects, aspect: number, hudShare: number): number
+			local frame = CameraFraming.computeTarget(subjects, BOUNDS, aspect, CONFIG, hudShare)
+			local feet = math.huge
+			for _, subject in subjects do
+				feet = math.min(feet, subject.y - CONFIG.FEET)
+			end
+			return (feet - (frame.y - frame.halfHeight)) / (2 * frame.halfHeight)
+		end
+
+		T.it("laisse les pieds au-dessus des panneaux, du petit téléphone au grand écran", function()
+			-- Part couverte : petit téléphone (marge de sécurité comprise), téléphones, fenêtre Studio, tablette, écran complet
+			for _, hudShare in { 0.35, 0.3, 0.25, 0.19, 0.13, 0.09 } do
+				for _, aspect in ASPECTS do
+					local cases = {
+						seul = { at(0, 2.9, 1, true) },
+						proches = { at(0, 2.9), at(5, 2.9, -1) },
+						plateformeBasse = { at(0, 2.9), at(-9, 14.9) },
+						plateformeHaute = { at(0, 2.9), at(12, 24.9) },
+						bouts = { at(-38, 2.9, -1), at(38, 2.9) },
+					}
+					for name, subjects in cases do
+						local share = shareUnderFeet(subjects, aspect, hudShare)
+						T.expect(
+							share >= hudShare - 1e-6,
+							string.format("%s, panneaux %.2f (%.2f) : pieds à %.3f", name, hudShare, aspect, share)
+						)
+					end
+				end
+			end
+		end)
+
+		T.it("ne change rien quand les pieds sont déjà dégagés", function()
+			local subjects = { at(0, 3), at(10, 14.9, -1) }
+			local without = CameraFraming.computeTarget(subjects, BOUNDS, WIDE, CONFIG)
+			local with = CameraFraming.computeTarget(subjects, BOUNDS, WIDE, CONFIG, 102 / 1080)
+			T.expectNear(with.y, without.y)
 		end)
 	end)
 
 	T.describe("CameraFraming.step", function()
-		local startFrame = CameraFraming.computeTarget({ { x = -10, y = 3 } }, BOUNDS, ASPECT, CONFIG)
-		local farTarget =
-			CameraFraming.computeTarget({ { x = -10, y = 3 }, { x = 30, y = 25 } }, BOUNDS, ASPECT, CONFIG)
+		local near = CameraFraming.computeTarget({ at(-10, 3) }, BOUNDS, WIDE, CONFIG)
+		local far = CameraFraming.computeTarget({ at(-10, 3), at(50, 25) }, BOUNDS, WIDE, CONFIG)
+
+		-- Cette méthode permet d'avancer un lissage vers une cible fixe lorsqu'un test le rejoue à une cadence donnée.
+		local function run(state, target, seconds: number, rate: number)
+			for _ = 1, math.round(seconds * rate) do
+				state = CameraFraming.step(state, target, 1 / rate, CONFIG)
+			end
+			return state
+		end
 
 		T.it("ne bouge pas quand le cadre est déjà sur la cible", function()
-			local state =
-				CameraFraming.step(CameraFraming.newState(startFrame), startFrame, 1 / 60, BOUNDS, ASPECT, CONFIG)
-			T.expectNear(state.frame.x, startFrame.x)
-			T.expectNear(state.frame.y, startFrame.y)
-			T.expectNear(state.frame.halfHeight, startFrame.halfHeight)
+			local state = CameraFraming.step(CameraFraming.newState(near), near, 1 / 60, CONFIG)
+			T.expectNear(state.frame.x, near.x)
+			T.expectNear(state.frame.y, near.y)
+			T.expectNear(state.frame.halfHeight, near.halfHeight)
 		end)
 
-		T.it("démarre sans à-coup quand la cible saute (réapparition)", function()
-			local state =
-				CameraFraming.step(CameraFraming.newState(startFrame), farTarget, 1 / 60, BOUNDS, ASPECT, CONFIG)
-			local gap = farTarget.x - startFrame.x
-			local moved = state.frame.x - startFrame.x
-			T.expect(moved > 0, "le cadre part vers la cible")
-			-- Départ à vitesse nulle : moins de 2 % de l'écart parcouru à la première image
-			T.expect(moved < gap * 0.02, string.format("première image trop brusque : %.3f sur %.3f", moved, gap))
-		end)
-
-		T.it("rejoint la cible sans la dépasser et sans sortir du cadre du stage", function()
-			local state = CameraFraming.newState(startFrame)
-			local previousX, previousHalf = startFrame.x, startFrame.halfHeight
-			for _ = 1, 180 do
-				state = CameraFraming.step(state, farTarget, 1 / 60, BOUNDS, ASPECT, CONFIG)
-				expectInside(state.frame, BOUNDS, ASPECT, "pendant le lissage")
-				T.expect(state.frame.x >= previousX - 1e-9, "x avance sans revenir en arrière")
-				T.expect(state.frame.halfHeight >= previousHalf - 1e-9, "le dézoom ne revient pas en arrière")
-				T.expect(state.frame.x <= farTarget.x + 1e-6, "x ne dépasse pas la cible")
-				T.expect(state.frame.halfHeight <= farTarget.halfHeight + 1e-6, "le zoom ne dépasse pas la cible")
-				previousX, previousHalf = state.frame.x, state.frame.halfHeight
+		T.it("rejoint la cible sans la dépasser, à l'élargissement comme au resserrement", function()
+			for _, move in { { near, far }, { far, near } } do
+				local from, to = move[1], move[2]
+				local state = CameraFraming.newState(from)
+				for _ = 1, 240 do
+					local before = state.frame
+					state = CameraFraming.step(state, to, 1 / 60, CONFIG)
+					for _, axis in { "x", "y", "halfHeight" } do
+						local sign = math.sign(to[axis] - from[axis])
+						T.expect((state.frame[axis] - before[axis]) * sign >= -1e-9, axis .. " revient en arrière")
+						T.expect((to[axis] - state.frame[axis]) * sign >= -1e-6, axis .. " dépasse la cible")
+					end
+				end
+				T.expectNear(state.frame.x, to.x, 0.01)
+				T.expectNear(state.frame.halfHeight, to.halfHeight, 0.01)
 			end
-			T.expectNear(state.frame.x, farTarget.x, 0.01)
-			T.expectNear(state.frame.y, farTarget.y, 0.01)
-			T.expectNear(state.frame.halfHeight, farTarget.halfHeight, 0.01)
 		end)
 
-		T.it("donne le même résultat en une image longue ou en plusieurs courtes", function()
-			local long = CameraFraming.step(CameraFraming.newState(startFrame), farTarget, 0.1, BOUNDS, ASPECT, CONFIG)
-			local short = CameraFraming.newState(startFrame)
-			for _ = 1, 10 do
-				short = CameraFraming.step(short, farTarget, 0.01, BOUNDS, ASPECT, CONFIG)
-			end
-			T.expectNear(long.frame.x, short.frame.x, 1e-6)
-			T.expectNear(long.frame.halfHeight, short.frame.halfHeight, 1e-6)
+		T.it("élargit plus vite qu'il ne resserre", function()
+			local span = far.halfHeight - near.halfHeight
+			local out = run(CameraFraming.newState(near), far, 0.3, 60)
+			local back = run(CameraFraming.newState(far), near, 0.3, 60)
+			local outShare = (out.frame.halfHeight - near.halfHeight) / span
+			local backShare = (far.halfHeight - back.frame.halfHeight) / span
+			T.expect(outShare > 0.85, string.format("élargi de %.0f %% en 0,3 s", outShare * 100))
+			T.expect(backShare < 0.7, string.format("resserré de %.0f %% en 0,3 s", backShare * 100))
 		end)
 
-		T.it("reste dans le cadre du stage pendant un lissage le long d'un bord", function()
-			-- Du coin haut droit, zoom maximal, vers le coin bas gauche, zoom minimal
-			local from =
-				CameraFraming.computeTarget({ { x = -68, y = -20 }, { x = 68, y = 50 } }, BOUNDS, ASPECT, CONFIG)
-			local to = CameraFraming.computeTarget({ { x = -68, y = -20 } }, BOUNDS, ASPECT, CONFIG)
-			local state = CameraFraming.newState(from)
-			for _ = 1, 240 do
-				state = CameraFraming.step(state, to, 1 / 60, BOUNDS, ASPECT, CONFIG)
-				expectInside(state.frame, BOUNDS, ASPECT, "le long du bord")
+		T.it("suit un mouvement régulier avec le retard de la référence", function()
+			-- 10 % de l'écart comblé par image à 60 images/s : 9 à 10 images de retard
+			local state, speed, x = CameraFraming.newState({ x = 0, y = 0, halfHeight = 10 }), 40, 0
+			for _ = 1, 120 do
+				x += speed / 60
+				state = CameraFraming.step(state, { x = x, y = 0, halfHeight = 10 }, 1 / 60, CONFIG)
 			end
-			T.expectNear(state.frame.x, to.x, 0.05)
-			T.expectNear(state.frame.halfHeight, to.halfHeight, 0.05)
+			local frames = (x - state.frame.x) / speed * 60
+			T.expect(frames > 8.5 and frames < 10.5, string.format("retard de %.1f images", frames))
+		end)
+
+		T.it("donne le même cadre à 30, 60 et 144 images par seconde", function()
+			for _, move in { { near, far }, { far, near } } do
+				local slow = run(CameraFraming.newState(move[1]), move[2], 0.5, 30)
+				local usual = run(CameraFraming.newState(move[1]), move[2], 0.5, 60)
+				local fast = run(CameraFraming.newState(move[1]), move[2], 0.5, 144)
+				for _, axis in { "x", "y", "halfHeight" } do
+					T.expectNear(slow.frame[axis], usual.frame[axis], 0.5)
+					T.expectNear(fast.frame[axis], usual.frame[axis], 0.5)
+				end
+			end
+		end)
+
+		T.it("n'a pas d'à-coup : la vitesse ne saute pas d'une image à l'autre", function()
+			-- Le pire cas de la première version : partenaire éjecté en haut à droite, joueur au bord gauche. Aucune butée
+			-- ne doit arrêter le cadre, et il part d'une vitesse nulle
+			for _, aspect in { REFERENCE, WIDE, 2.4 } do
+				local wide = CameraFraming.computeTarget({ at(-38, 3), at(60, 50) }, BOUNDS, aspect, CONFIG)
+				local alone = CameraFraming.computeTarget({ at(-38, 3) }, BOUNDS, aspect, CONFIG)
+				for _, move in { { wide, alone }, { alone, wide } } do
+					local state = CameraFraming.newState(move[1])
+					local previous = { x = 0, y = 0, halfHeight = 0 }
+					for index = 1, 240 do
+						local before = state.frame
+						state = CameraFraming.step(state, move[2], 1 / 60, CONFIG)
+						for _, axis in { "x", "y", "halfHeight" } do
+							local moved = math.abs(state.frame[axis] - before[axis])
+							local gap = math.abs(move[2][axis] - move[1][axis])
+							T.expect(
+								math.abs(moved - previous[axis]) <= gap * 0.03 + 1e-9,
+								string.format("%s, ratio %.2f, image %d : à-coup", axis, aspect, index)
+							)
+							previous[axis] = moved
+						end
+					end
+				end
+			end
+		end)
+
+		T.it("garde en vue un saut haut qui part, sur tous les écrans", function()
+			local stats = loader:require("src/shared/Characters/Novice").movement
+			for _, aspect in ASPECTS do
+				for _, others in { {}, { at(5, 2.9, -1, true) } } do
+					local rest = table.clone(others)
+					table.insert(rest, at(0, 2.9, 1, true))
+					local state =
+						CameraFraming.newState(CameraFraming.computeTarget(rest, BOUNDS, aspect, CONFIG, 0.35))
+					local y, speed = 2.9, stats.jumpSpeed
+					local airJumps = 1
+					while speed > -stats.maxFallSpeed do
+						speed -= stats.gravity / 60
+						if speed <= 0 and airJumps > 0 then
+							airJumps, speed = 0, stats.airJumpSpeed
+						end
+						y += speed / 60
+						local subjects = table.clone(others)
+						table.insert(subjects, at(0, y))
+						local target = CameraFraming.computeTarget(subjects, BOUNDS, aspect, CONFIG, 0.35)
+						state = CameraFraming.step(state, target, 1 / 60, CONFIG)
+						local above = state.frame.y + state.frame.halfHeight - (y + BODY / 2)
+						T.expect(above >= 0, string.format("ratio %.2f : tête coupée de %.2f studs", aspect, -above))
+					end
+				end
+			end
 		end)
 	end)
 
-	T.describe("CameraFraming.step, continuité", function()
-		-- Cette méthode permet de relever la plus forte chute de vitesse d'une image à l'autre (en fraction de la
-		-- vitesse précédente) lorsqu'un lissage est rejoué image par image : une butée se voit comme un à-coup.
-		local function worstSpeedDrop(from, to, aspect: number): (number, number)
-			local dt = 1 / 60
-			local state = CameraFraming.newState(from)
-			local previous = { x = 0, y = 0, halfHeight = 0 }
-			local worst, worstFrame = 0, 0
-			for index = 1, 240 do
-				local before = state.frame
-				state = CameraFraming.step(state, to, dt, BOUNDS, aspect, CONFIG)
-				for _, axis in { "x", "y", "halfHeight" } do
-					local speed = math.abs(state.frame[axis] - before[axis]) / dt
-					-- Sous 2 studs/s le mouvement ne se voit plus : la fin du lissage n'est pas un à-coup
-					if previous[axis] > 2 then
-						local drop = (previous[axis] - speed) / previous[axis]
-						if drop > worst then
-							worst, worstFrame = drop, index
-						end
-					end
-					previous[axis] = speed
-				end
-			end
-			return worst, worstFrame
-		end
+	T.describe("CameraFraming.view", function()
+		T.it("compte les marges de sécurité d'un téléphone dans l'image", function()
+			-- Galaxy A06 relevé en jeu : 705 x 338 annoncés par ViewportSize, 799 x 359 dessinés
+			local aspect, hudShare = CameraFraming.view({ width = 799, height = 359, covered = 123 }, 705, 338)
+			T.expectNear(aspect, 799 / 359)
+			T.expectNear(hudShare, 123 / 359)
+		end)
 
-		T.it("ne bute pas sur le bord du stage en se décalant et en rezoomant à la fois", function()
-			-- Mannequin en haut à droite retiré, joueur au bord gauche du sol : la caméra part à gauche et se resserre
-			for _, aspect in { 16 / 9, 2.4, 4 / 3 } do
-				local from =
-					CameraFraming.computeTarget({ { x = -38, y = 3 }, { x = 60, y = 50 } }, BOUNDS, aspect, CONFIG)
-				local to = CameraFraming.computeTarget({ { x = -38, y = 3 } }, BOUNDS, aspect, CONFIG)
-				local worst, frame = worstSpeedDrop(from, to, aspect)
-				T.expect(
-					worst < 0.2,
-					string.format("ratio %.2f : la vitesse chute de %.0f %% à l'image %d", aspect, worst * 100, frame)
-				)
-			end
+		T.it("se rabat sur la zone sûre tant que le HUD n'est pas là", function()
+			local aspect, hudShare = CameraFraming.view(nil, 1280, 720)
+			T.expectNear(aspect, 16 / 9)
+			T.expectEqual(hudShare, 0)
 		end)
 	end)
 
@@ -215,15 +320,6 @@ return function(T, Loader)
 		T.it("convertit la demi-hauteur du cadre en distance selon le champ de vision", function()
 			T.expectNear(CameraFraming.distance(15, 90), 15)
 			T.expectNear(CameraFraming.distance(15, 40), 15 / math.tan(math.rad(20)))
-		end)
-	end)
-
-	T.describe("CameraConfig", function()
-		T.it("a des bornes de zoom cohérentes", function()
-			local CameraConfig = Loader.new():require("src/shared/CameraConfig")
-			T.expect(CameraConfig.MIN_FRAME_HEIGHT > 0, "zoom minimal positif")
-			T.expect(CameraConfig.MIN_FRAME_HEIGHT < CameraConfig.MAX_FRAME_HEIGHT, "min < max")
-			T.expect(CameraConfig.FIELD_OF_VIEW > 0 and CameraConfig.FIELD_OF_VIEW < 120, "champ de vision")
 		end)
 	end)
 end

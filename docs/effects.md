@@ -94,8 +94,8 @@ Poussière et fumée, trois styles comparés en jeu par l'utilisateur le 2026-12
 - **Néon et halo :** la scène a un `Bloom`. Au-dessus de ~165 par canal, un bloc en néon rayonne et se lit comme une
   étincelle ; en dessous, c'est un aplat qui ignore l'ombre. La poussière est donc en néon **assombri**. En
   `SmoothPlastic`, elle prend le gris-bleu du sol et disparaît.
-- **Perte de vie accrochée à l'écran :** le combattant est hors champ, et la caméra se resserre aussitôt sur les
-  survivants ; un effet fixe dans le décor sort de l'écran en 0,1 s. Les blocs suivent le cadre
+- **Perte de vie accrochée à l'écran :** le combattant est hors champ, et la caméra se resserre sur les
+  survivants 0,75 s après (aussitôt avant l'issue #114) ; un effet fixe dans le décor sort alors de l'écran en 0,1 s. Les blocs suivent le cadre
   (`EffectMotion.reframe`) et passent **devant** la face avant du stage, qui cacherait une chute par le bas.
 - **Ordre des ticks :** `RunStart` se lit sur le premier tick de l'état au sol (`body.groundTick`), pas sur l'entrée dans `Run` : se recevoir en
   pleine course n'est pas un départ (faux nuage corrigé à la revue).

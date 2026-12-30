@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CameraFraming = require(Shared.CameraFraming)
 local CombatConfig = require(Shared.CombatConfig)
 local PercentFormat = require(Shared.PercentFormat)
 
@@ -42,6 +43,22 @@ type Panel = {
 	percent: TextLabel,
 	lives: TextLabel,
 }
+
+-- Rangée des panneaux, et repère qui couvre tout l'écran, encoches comprises
+local panelRow: Frame? = nil
+local fullScreen: ScreenGui? = nil
+
+-- Cette méthode permet de relever l'écran lorsque la caméra se cadre : l'image entière et ce que les panneaux en couvrent. Mesuré
+-- à l'écran, car `Camera.ViewportSize` ne compte pas les marges de sécurité d'un téléphone. nil tant que le HUD n'est pas là.
+function HudController.screen(): CameraFraming.Screen?
+	local row, screen = panelRow, fullScreen
+	if not row or not screen then
+		return nil
+	end
+	local size = screen.AbsoluteSize
+	local bottom = screen.AbsolutePosition.Y + size.Y
+	return { width = size.X, height = size.Y, covered = bottom - row.AbsolutePosition.Y }
+end
 
 -- Cette méthode permet de donner la couleur d'un pourcentage lorsqu'il est affiché : interpolée entre les paliers.
 local function percentColor(percent: number): Color3
@@ -190,7 +207,15 @@ function HudController.start()
 		createLabel(banner, UDim2.new(1, -24, 0, 24), UDim2.fromOffset(12, 70), 18, Enum.Font.GothamMedium)
 	countdown.TextColor3 = MUTED_COLOR
 
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui.Parent = playerGui
+
+	local screen = Instance.new("ScreenGui")
+	screen.Name = GUI_NAME .. "Screen"
+	screen.ResetOnSpawn = false
+	screen.ScreenInsets = Enum.ScreenInsets.None
+	screen.Parent = playerGui
+	panelRow, fullScreen = row, screen
 
 	local panels: { [Instance]: Panel } = {}
 

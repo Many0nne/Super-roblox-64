@@ -118,6 +118,7 @@ function Loader:require(target: any)
 				end
 				return self:require(t)
 			end,
+			Vector2 = roblox.Vector2,
 			Vector3 = roblox.Vector3,
 			CFrame = roblox.CFrame,
 			Instance = roblox.Instance,
