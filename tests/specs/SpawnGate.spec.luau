@@ -5,7 +5,7 @@ return function(T, Loader)
 		local loader = Loader.new()
 		local SpawnGate = loader:require("src/shared/SpawnGate")
 		local GameConfig = loader:require("src/shared/GameConfig")
-		local stage = loader:require("src/shared/Stages").Test
+		local stage = loader:require("src/shared/Stages").Main
 
 		T.it("ne coûte rien tant que le client ne pilote pas, où que soit le personnage", function()
 			-- Relevé en jeu : y = 105,7 reçu d'un client lent 3,7 s après l'apparition, une vie perdue
@@ -15,7 +15,10 @@ return function(T, Loader)
 
 		T.it("compte une sortie dès que le client pilote, même juste après l'apparition", function()
 			T.expectEqual(SpawnGate.judge(stage, 10, 3, 0, true), "Playing")
-			for _, point in { { 0, 95.1 }, { 0, -55.1 }, { -100.1, 0 }, { 100.1, 0 } } do
+			local zone = stage.blastZone
+			for _, point in
+				{ { 0, zone.top + 0.1 }, { 0, zone.bottom - 0.1 }, { zone.left - 0.1, 0 }, { zone.right + 0.1, 0 } }
+			do
 				T.expectEqual(SpawnGate.judge(stage, point[1], point[2], 0.05, true), "Out")
 			end
 		end)
@@ -207,7 +210,7 @@ return function(T, Loader)
 			end,
 		}
 		local spawner = loader:require("src/server/FighterSpawner")
-		spawner.start(loader:require("src/shared/Stages").Test)
+		spawner.start(loader:require("src/shared/Stages").Main)
 
 		-- Cette méthode permet de faire passer le temps : délais échus, puis une image serveur, dix fois par seconde.
 		function world.wait(seconds)
@@ -249,6 +252,8 @@ return function(T, Loader)
 	end
 
 	T.describe("Apparition : le serveur face à un client lent", function()
+		local OUT_X = Loader.new():require("src/shared/Stages").Main.blastZone.left - 1
+
 		T.it("tient le personnage à son point tant que le client ne le pilote pas, puis le lui donne", function()
 			local world = newWorld("Connected")
 			local root = world.player.Character.children.HumanoidRootPart
@@ -273,16 +278,16 @@ return function(T, Loader)
 					local character = world.player.Character
 					world.announce(character)
 					T.expectEqual(character:GetAttribute("ExitPoint"), nil)
-					world.receive(-101, 0)
+					world.receive(OUT_X, 0)
 					world.wait(0.1)
 					T.expectEqual(world.losses, life)
 					-- La caméra des clients cadre ce point
-					T.expectEqual(character:GetAttribute("ExitPoint").X, -101)
+					T.expectNear(character:GetAttribute("ExitPoint").X, OUT_X, 1e-3)
 					world.wait(1.2)
 					T.expect(world.player.Character ~= character, "réapparu")
 					-- L'annonce de la vie d'avant ne vaut pas pour celle-ci
 					world.announce(character)
-					world.receive(-101, 0)
+					world.receive(OUT_X, 0)
 					world.wait(1)
 					T.expectEqual(world.losses, life)
 				end

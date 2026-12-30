@@ -1,5 +1,5 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
--- spéciaux (issue #29), roulade, saisie et projections (issue #30), attaque de remontée (issue #22). Valeurs conçues pour ce jeu (corps de 5,2 studs, course à 24 studs/s, stage de test) ; rôles
+-- spéciaux (issue #29), roulade, saisie et projections (issue #30), attaque de remontée (issue #22). Valeurs conçues pour ce jeu (corps de 5,2 studs) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-ejection.luau` recalcule les éjections.
 -- Dégâts alignés sur les ordres de grandeur du genre (issue #36). Éjection (`push`) : celle du coup de même rôle du personnage
 -- moyen de la référence, dans ses unités (issue #112) ; coups sans équivalent : docs/combat.md, « Paramètres des coups ».
@@ -13,6 +13,7 @@ local GroundAnimations = require(ReplicatedStorage.Shared.Characters.Novice.Grou
 local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
 local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAnimations)
 local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.SpecialAnimations)
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Moves: Types.MoveSet = {
@@ -86,7 +87,7 @@ local Moves: Types.MoveSet = {
 		recovery = 22,
 		-- Le coup pousse son auteur à la vitesse de course jusqu'à la fin de la frappe, puis il freine (issue #47)
 		motion = {
-			{ from = 1, to = 12, vx = 34.41 },
+			{ from = 1, to = 12, vx = ReferenceScale.speed(44) },
 		},
 		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 } },
 		hitboxes = {
@@ -306,8 +307,8 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "circle", x = 0.4, y = 2.8, radius = 2.3 },
 		},
-		-- Redescente : gravité × 0,35, chute plafonnée à 13 studs/s, contrôle en l'air × 0,4 (retour long, sans excès :
-		-- saut + coil ramènent de 45 studs du bord, contre 22,8 au saut seul)
+		-- Redescente : gravité × 0,35, chute plafonnée à 13 studs/s, contrôle en l'air × 0,4 : un retour long, sans
+		-- excès (distances mesurées dans docs/combat.md, « Attaques spéciales »)
 		float = { gravityScale = 0.35, maxFallSpeed = 13, driftScale = 0.4 },
 		animation = SpecialAnimations.SpecialUp,
 	},

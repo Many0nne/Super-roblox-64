@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 
@@ -40,7 +41,7 @@ local CombatConfig = {
 
 	-- Poids auquel l'éjection de la référence s'applique telle quelle ; ses autres valeurs sont dans Shared.EjectionConfig
 	WEIGHT_REFERENCE = 100,
-	-- Attaques qui se croisent (issue #97), valeurs de la référence converties (docs/movement.md) : une attaque est annulée
+	-- Attaques qui se croisent (issue #97), valeurs de la référence (Shared.ReferenceScale) : une attaque est annulée
 	-- si ses dégâts moins `threshold` sont sous ceux de l'autre. Son auteur se fige hitlagBase + hitlagPerDamage × dégâts
 	-- ticks (partie entière), puis recule pendant reboundBase + reboundPerDamage × dégâts ticks (arrondi au-dessus), parti à
 	-- reboundSpeedPerTick studs/s par tick de cette durée. Serveur : une attaque est active, l'autre à windowTolerance ticks
@@ -52,7 +53,7 @@ local CombatConfig = {
 		hitlagPerDamage = 1 / 3,
 		reboundBase = 4,
 		reboundPerDamage = 1.62,
-		reboundSpeedPerTick = 1.564,
+		reboundSpeedPerTick = ReferenceScale.speed(2),
 		windowTolerance = 3,
 		rangeTolerance = 0.5,
 		-- Ticks cherchés au plus par image du serveur quand elle dure
@@ -74,12 +75,12 @@ local CombatConfig = {
 
 	-- Pause à l'impact (issue #105), règle de Super Smash Bros. (Nintendo 64) : l'attaquant et la cible se figent base + perDamage ×
 	-- dégâts infligés (ticks, partie entière). Pendant la sienne, la cible se décale de nudgeDistance studs par coup sec de
-	-- direction : 168 unités stick à fond, à l'échelle de 399 unités pour 5,2 studs (à revoir avec les autres, issue #113). Retenu
-	-- le 2026-12-30 pour la fidélité au moteur de la référence ; ressenti non confirmé par l'utilisateur
+	-- direction : 168 unités stick à fond, 1,95 stud. Retenu le 2026-12-30 pour la fidélité au moteur de la référence ; ressenti
+	-- non confirmé par l'utilisateur
 	PAUSE = {
 		base = 5,
 		perDamage = 1 / 3,
-		nudgeDistance = 2.19,
+		nudgeDistance = ReferenceScale.length(168),
 	},
 
 	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) peuvent en proposer des variantes.

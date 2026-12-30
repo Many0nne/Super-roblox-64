@@ -84,7 +84,7 @@ return function(T, Loader)
 		end
 		local Fighter = loader:require("src/shared/Combat/Fighter")
 		local novice = loader:require("src/shared/Characters").Novice
-		local stage = loader:require("src/shared/Stages").Test
+		local stage = loader:require("src/shared/Stages").Main
 		loader:require("src/client/CombatController").start(stage)
 
 		local self = { state = Fighter.newState(0, y, 1, novice, stage), kit = novice.moves }

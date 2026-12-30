@@ -5,6 +5,9 @@ return function(T, Loader)
 	local CameraFraming = loader:require("src/shared/CameraFraming")
 	local CONFIG = loader:require("src/shared/CameraConfig")
 
+	local STAGE = loader:require("src/shared/Stages").Main
+	local EDGE = STAGE.platforms[1].rect.right
+
 	local BODY = 5.2
 	local WIDE = 16 / 9
 	-- Écran de la référence : 300 × 220 points
@@ -16,6 +19,11 @@ return function(T, Loader)
 	-- Cette méthode permet de décrire un combattant lorsqu'un test en place un.
 	local function at(x: number, y: number, facing: number?, resting: boolean?)
 		return { x = x, y = y, facing = facing or 1, resting = resting == true }
+	end
+
+	-- Cette méthode permet de décrire un combattant debout sur un point d'apparition du stage.
+	local function stood(spawn)
+		return at(spawn.x, spawn.y + 2.9, spawn.facing)
 	end
 
 	-- Cette méthode permet de vérifier une hauteur de cadre à 10 % près lorsqu'elle est comparée à la vidéo de référence.
@@ -154,9 +162,9 @@ return function(T, Loader)
 					local cases = {
 						seul = { at(0, 2.9, 1, true) },
 						proches = { at(0, 2.9), at(5, 2.9, -1) },
-						plateformeBasse = { at(0, 2.9), at(-9, 14.9) },
-						plateformeHaute = { at(0, 2.9), at(12, 24.9) },
-						bouts = { at(-38, 2.9, -1), at(38, 2.9) },
+						plateformeBasse = { at(0, 2.9), stood(STAGE.spawnPoints[2]) },
+						plateformeHaute = { at(12, 2.9), stood(STAGE.spawnPoints[3]) },
+						bouts = { at(1 - EDGE, 2.9, -1), at(EDGE - 1, 2.9) },
 					}
 					for name, subjects in cases do
 						local share = shareUnderFeet(subjects, aspect, hudShare)

@@ -19,7 +19,7 @@ fondu en transparence).
 | `Strike` | Coup porté, projection, petit coup | Étoile de lames, losange blanc au point touché, débris dans le sens de l'éjection ; jaune puis orange et rouge, avec un cadre qui s'ouvre, à partir de la force 0,5 | 0,13 à 0,50 s |
 | `Block` | Coup bloqué | Cadre **carré bleu** qui s'ouvre, sans étoile, éclats renvoyés vers l'attaquant | 0,10 à 0,32 s |
 | `Clash` | Deux attaques qui se croisent (issue #97) | Éclat **blanc sans direction** devant les combattants : losange, huit lames courtes, miettes tout autour. Taille 1 à 10 dégâts annulés, −0,05 par point en dessous, +0,15 au-dessus (0,65 pour un Direct, 2,2 pour un Coup de bélier) | 0,16 à 0,34 s |
-| `Trail` | Éjecté à plus de 42 studs/s | Une bouffée tous les 2 studs, avec des braises dès la force 0,5 | 0,16 à 0,46 s |
+| `Trail` | Éjecté à plus de 37,7 studs/s (54 unités par image) | Une bouffée tous les 2 studs, avec des braises dès la force 0,5 | 0,16 à 0,46 s |
 | `KnockOut` | Sortie des limites | Le combattant éclate en blocs **à sa couleur**, du bord de l'écran vers l'intérieur | 0,26 à 1,15 s |
 
 Repères tirés des planches de référence (`references/mario-ref`, moment, durée et taille seulement) : le nuage est
@@ -41,8 +41,9 @@ Une explosion (fusée, bombe) a déjà son effet (`Client.SpecialDisplay`) : ell
 
 La simulation ne sait rien des effets : `EffectEvents.motion(précédent, suivant)` compare deux états. Un effet se
 règle en données : une couche = un lot de blocs (nombre, taille, angle, vitesse, durée, couleurs), les champs `…Gain`
-s'ajoutant à force 1. Une force va de 0 à 1 : vitesse d'éjection de 15 à 105 studs/s pour un coup (Direct à 0 % :
-0 ; Frappe lourde à 100 % : 0,77), vitesse de chute de 20 à 55 studs/s pour une réception.
+s'ajoutant à force 1. Une force va de 0 à 1 : vitesse d'éjection de 13,4 à 93,5 studs/s pour un coup (Direct à 0 % :
+0 ; Coup d'élan à 50 % : 0,65 ; Frappe lourde à 50 % : 1), vitesse de chute de 17,9 à 48,9 studs/s pour une réception. Ces seuils
+sont écrits dans les unités de la référence, comme l'éjection et la chute (`Shared.ReferenceScale`).
 
 **Nombre borné :** `MAX_PARTS` (240) pièces au plus, créées à la demande puis réutilisées ; au-delà, le plus ancien bloc
 est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie.

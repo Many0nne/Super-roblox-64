@@ -3,9 +3,9 @@
 local loader = require("../tests/lib/Loader").new()
 local CameraFraming = loader:require("src/shared/CameraFraming")
 local CameraConfig = loader:require("src/shared/CameraConfig")
-local stage = loader:require("src/shared/Stages/TestStage")
+local stage = loader:require("src/shared/Stages/MainStage")
 
-local BODY = 5.2
+local BODY = loader:require("src/shared/ReferenceScale").BODY_STUDS
 -- Hauteur (points) que couvrent les panneaux de vies : HudController
 local HUD = 102
 -- Écrans : largeur et hauteur de l'image en points, et marge de sécurité du bas (relevée sur le simulateur d'appareil)
@@ -22,14 +22,25 @@ local function at(x: number, y: number, facing: number, resting: boolean?)
 	return { x = x, y = y, facing = facing, resting = resting == true }
 end
 
+-- Cette méthode permet de placer un combattant debout sur un point d'apparition lorsqu'une situation part du début d'une partie.
+local function spawned(index: number)
+	local spawn = stage.spawnPoints[index]
+	return at(spawn.x, spawn.y + 2.9, spawn.facing)
+end
+
+local FLOOR = stage.platforms[1].rect
 local CASES = {
 	{ "seul, au repos", { at(0, 2.9, 1, true) } },
 	{ "seul, en action", { at(0, 2.9, 1) } },
 	{ "côte à côte (image 440)", { at(0, 2.9, 1), at(5, 2.9, -1, true) } },
 	{ "un en hauteur (image 543)", { at(0, 13.2, 1, true), at(7, 2.9, -1) } },
 	{ "aux deux bouts (image 212)", { at(-16.7, 12.8, -1, true), at(16.7, 2.9, 1) } },
-	{ "bords d'un sol de 54 studs", { at(-26, 2.9, 1), at(26, 2.9, -1) } },
-	{ "bords du sol de 80 studs", { at(-39, 2.9, 1), at(39, 2.9, -1) } },
+	{ "départ à deux joueurs", { spawned(1), spawned(2) } },
+	{ "quatre joueurs au départ", { spawned(1), spawned(2), spawned(3), spawned(4) } },
+	{ "aux deux bords du sol", { at(FLOOR.left + 1, 2.9, 1), at(FLOOR.right - 1, 2.9, -1) } },
+	{ "un au centre, un au bord de la zone suivie", { at(0, 2.9, 1), at(stage.cameraBounds.right, 2.9, -1) } },
+	{ "un au centre, un en haut de la zone suivie", { at(0, 2.9, 1), at(0, stage.cameraBounds.top, -1) } },
+	{ "un au centre, un en bas de la zone suivie", { at(0, 2.9, 1), at(35, stage.cameraBounds.bottom, -1) } },
 }
 
 for _, screen in SCREENS do

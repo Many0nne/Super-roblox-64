@@ -1,4 +1,4 @@
--- Vérifie les attaques spéciales (issue #29, révision du kit) avec le premier personnage, sur le stage de test : choix
+-- Vérifie les attaques spéciales (issue #29, révision du kit) avec le premier personnage, sur le stage du jeu : choix
 -- du spécial, gravity coil (saut très haut, frappe légère, redescente flottante en chute impuissante, recharge au sol,
 -- au rebord ou sur un coup reçu), fusée (vol droit, explosion au contact, contre le stage ou en bout de portée), bombe
 -- (posée ou lâchée, minuterie, une seule à la fois), explosion de zone (cibles, lanceur touché ou non, côté de
@@ -23,7 +23,7 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 	local STATS = NOVICE.movement
 	local MOVES = NOVICE.moves
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local SOL = STAGE.platforms[1].rect
 	local LOW = STAGE.platforms[2].rect
 	local States = Fighter.States
@@ -33,7 +33,7 @@ return function(T, Loader)
 	local BOMB = MOVES[Slots.SpecialDown].projectile
 	local COIL = MOVES[Slots.SpecialUp]
 	-- Hauteur gagnée par un saut en l'air (docs/movement.md)
-	local AIR_JUMP_HEIGHT = 11.44
+	local AIR_JUMP_HEIGHT = NOVICE.movement.airJumpSpeed ^ 2 / (2 * NOVICE.movement.gravity)
 
 	-- Cette méthode permet de composer les entrées d'un tick lorsqu'un test décrit un scénario : tout est relâché
 	-- sauf ce que `held` précise.

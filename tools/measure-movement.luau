@@ -1,4 +1,4 @@
--- Mesure le mouvement d'un personnage en rejouant la simulation (Shared.Movement) sur le stage de test :
+-- Mesure le mouvement d'un personnage en rejouant la simulation (Shared.Movement) sur le stage du jeu :
 -- vitesses, durées, hauteurs de saut, inertie. Usage, depuis la racine du dépôt :
 --   lune run tools/measure-movement.luau [id] [préréglage]
 -- `préréglage` : lettre d'un préréglage de Shared.MovementPresets, pour mesurer une variante avant de la retenir.
@@ -31,7 +31,10 @@ if presetId then
 	STATS = MovementPresets.apply(STATS, preset)
 	print(string.format("Préréglage %s (%s) : %s", preset.id, MovementPresets.title, preset.label))
 end
-local STAGE = Stages.Test
+-- Sol nu et sans fin pour les mesures : les plateformes du stage arrêteraient sauts et dérives. Le stage ne sert qu'aux descentes
+local PLAY_STAGE = Stages.Main
+local STAGE = table.clone(PLAY_STAGE)
+STAGE.platforms = { { name = "Sol", rect = { left = -500, right = 500, bottom = -10, top = 0 }, passThrough = false } }
 local DT = MovementConfig.TICK_DURATION
 
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false }
@@ -71,8 +74,7 @@ end
 -- Cette méthode permet de mesurer un saut du sol (touche tenue `holdTicks` ticks) : sommet, temps jusqu'au
 -- sommet, temps en l'air.
 local function measureJump(holdTicks: number, moving: boolean)
-	-- En course : élan pris au milieu du sol, là où aucune plateforme n'est au-dessus de la trajectoire à l'atterrissage
-	local state = if moving then run(standing(-35, 0), RIGHT, 20) else standing(0, 0)
+	local state = if moving then run(standing(0, 0), RIGHT, 20) else standing(0, 0)
 	local startX = state.x
 	local apex, apexTick, airTicks, tick = 0, 0, 0, 0
 	local leftAt = startX
@@ -101,7 +103,7 @@ print(string.format("Personnage %s, %d ticks/s", id, MovementConfig.TICK_RATE))
 -- Cette méthode permet de mesurer un appui bref sur une direction (`held` ticks) lorsqu'on compare des freinages :
 -- distance et durée depuis l'arrêt jusqu'à l'arrêt.
 local function measureTap(held: number): (number, number)
-	local state = standing(-35, 0)
+	local state = standing(0, 0)
 	local startX = state.x
 	state = run(state, RIGHT, held)
 	local stopped, ticks = runUntil(state, NEUTRAL, function(s)
@@ -124,17 +126,17 @@ for _, held in { 3, 5, 7, 10, 13, 14, 30 } do
 end
 
 do
-	local state, ticks = runUntil(standing(-35, 0), WALK, function(s)
+	local state, ticks = runUntil(standing(0, 0), WALK, function(s)
 		return s.vx >= STATS.walkSpeed
 	end)
 	print(string.format("Marche        : %.1f studs/s, atteinte en %.2f s", state.vx, ticks * DT))
-	state, ticks = runUntil(standing(-35, 0), RIGHT, function(s)
+	state, ticks = runUntil(standing(0, 0), RIGHT, function(s)
 		return s.vx >= STATS.runSpeed
 	end)
 	print(string.format("Départ        : %.1f studs/s, atteints en %.2f s", state.vx, ticks * DT))
 	-- Le départ de course est passé : vitesse de croisière
-	state = run(standing(-35, 0), RIGHT, 20)
-	print(string.format("Course        : %.1f studs/s après 20 ticks, %.1f studs parcourus", state.vx, state.x + 35))
+	state = run(standing(0, 0), RIGHT, 20)
+	print(string.format("Course        : %.1f studs/s après 20 ticks, %.1f studs parcourus", state.vx, state.x))
 	local startX = state.x
 	local stopped, stopTicks = runUntil(state, NEUTRAL, function(s)
 		return s.vx == 0
@@ -173,7 +175,7 @@ end
 -- Cette méthode permet de mesurer l'élan gardé par un saut haut lancé en pleine course lorsque la direction est
 -- tenue ou relâchée à l'appui : vitesse horizontale à l'appui, au décollage et à l'atterrissage.
 local function measureTakeoff(held: boolean)
-	local state = run(standing(-35, 0), RIGHT, 20)
+	local state = run(standing(0, 0), RIGHT, 20)
 	local atPress = state.vx
 	local atTakeoff = atPress
 	local airborne = false
@@ -348,6 +350,15 @@ do
 	end
 end
 
+do
+	local floor = PLAY_STAGE.platforms[1].rect
+	local _, ticks = runUntil(standing(0, 0), RIGHT, function(s)
+		return s.x >= floor.right - floor.left
+	end)
+	print(string.format("Traversée     : sol de %.1f studs, d'un bord à l'autre en %.2f s", floor.right - floor.left, ticks * DT))
+end
+
+STAGE = PLAY_STAGE
 for _, platform in STAGE.platforms do
 	if platform.passThrough then
 		local x = (platform.rect.left + platform.rect.right) / 2
@@ -355,6 +366,6 @@ for _, platform in STAGE.platforms do
 		local _, ticks = runUntil(state, NEUTRAL, function(s)
 			return s.grounded
 		end)
-		print(string.format("Descente      : %s (%.0f studs) -> sol en %.2f s", platform.name, platform.rect.top, (ticks + 1) * DT))
+		print(string.format("Descente      : %s (%.1f studs) -> bloc du dessous en %.2f s", platform.name, platform.rect.top, (ticks + 1) * DT))
 	end
 end

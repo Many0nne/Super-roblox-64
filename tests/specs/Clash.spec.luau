@@ -13,7 +13,7 @@ return function(T, Loader)
 
 	local NOVICE = Characters.Novice
 	local KIT = NOVICE.moves
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local States = Fighter.States
 	local GROUND = STAGE.platforms[1].rect
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
@@ -192,16 +192,16 @@ return function(T, Loader)
 			-- Coup, dégâts, pause, recul (ticks), vitesse de départ (studs/s), distance (studs)
 			for _, case in
 				{
-					{ "GroundNeutral", 3, 6, 9, 13.9, 0.2 },
-					{ "DashAttack", 9, 8, 19, 29.1, 1.3 },
-					{ "TiltUp", 10, 8, 21, 31.6, 1.5 },
-					{ "TiltDown", 10, 8, 21, 31.6, 1.5 },
-					{ "DashAttack", 12, 9, 24, 36.7, 2.1 },
-					{ "TiltForward", 13, 9, 26, 39.2, 2.4 },
-					{ "SmashDown", 16, 10, 30, 46.8, 3.5 },
-					{ "SmashForward", 17, 10, 32, 49.3, 3.9 },
-					{ "SmashUp", 18, 11, 34, 51.9, 4.4 },
-					{ "SmashUp", 25.2, 13, 45, 70.1, 8.1 },
+					{ "GroundNeutral", 3, 6, 9, 12.4, 0.2 },
+					{ "DashAttack", 9, 8, 19, 25.9, 1.1 },
+					{ "TiltUp", 10, 8, 21, 28.2, 1.35 },
+					{ "TiltDown", 10, 8, 21, 28.2, 1.35 },
+					{ "DashAttack", 12, 9, 24, 32.7, 1.9 },
+					{ "TiltForward", 13, 9, 26, 35.0, 2.15 },
+					{ "SmashDown", 16, 10, 30, 41.8, 3.1 },
+					{ "SmashForward", 17, 10, 32, 44.0, 3.5 },
+					{ "SmashUp", 18, 11, 34, 46.3, 3.9 },
+					{ "SmashUp", 25.2, 13, 45, 62.6, 7.3 },
 				}
 			do
 				local slot, damage, pause, ticks, speed, distance = table.unpack(case)

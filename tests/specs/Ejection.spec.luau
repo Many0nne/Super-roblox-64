@@ -17,10 +17,12 @@ return function(T, Loader)
 	local States = Fighter.States
 	local NOVICE = Characters.Novice
 	local STATS = NOVICE.movement
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local TUNING = CombatConfig.TUNING
 	-- Studs/s pour une unité par image
-	local SPEED = 5.2 / 399 * 60
+	local SPEED = 5.2 / 447 * 60
+	-- Bord droit du sol
+	local EDGE = Stages.Main.platforms[1].rect.right
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
 	local RIGHT = { moveX = 1, run = true, jump = false, down = false, attack = false }
 	local LEFT = { moveX = -1, run = true, jump = false, down = false, attack = false }
@@ -100,26 +102,26 @@ return function(T, Loader)
 			return low
 		end
 
-		T.it("met à terre et sort au pourcentage choisi par l'utilisateur le 2026-12-30", function()
+		T.it("met à terre et sort aux pourcentages de la référence, sur un stage à ses dimensions", function()
 			-- Mise à terre, sortie (301 : jamais) ; mesures de tools/measure-ejection.luau
 			local EXPECTED = {
 				GroundNeutral = { 243, 301 },
-				TiltForward = { 18, 76 },
-				TiltUp = { 17, 127 },
-				TiltDown = { 40, 113 },
-				DashAttack = { 15, 77 },
-				DashAttack2 = { 33, 112 },
-				SmashForward = { 0, 38 },
-				SmashUp = { 0, 72 },
-				SmashDown = { 2, 50 },
-				AirNeutral = { 27, 105 },
-				AirForward = { 21, 83 },
-				AirBack = { 15, 69 },
-				AirUp = { 25, 153 },
-				AirDown = { 12, 125 },
-				SpecialNeutral = { 20, 92 },
-				SpecialUp = { 34, 284 },
-				SpecialDown = { 17, 96 },
+				TiltForward = { 18, 61 },
+				TiltUp = { 17, 135 },
+				TiltDown = { 40, 94 },
+				DashAttack = { 15, 61 },
+				DashAttack2 = { 33, 92 },
+				SmashForward = { 0, 27 },
+				SmashUp = { 0, 79 },
+				SmashDown = { 2, 38 },
+				AirNeutral = { 27, 85 },
+				AirForward = { 21, 67 },
+				AirBack = { 15, 55 },
+				AirUp = { 25, 163 },
+				AirDown = { 12, 104 },
+				SpecialNeutral = { 20, 75 },
+				SpecialUp = { 34, 301 },
+				SpecialDown = { 17, 79 },
 				LedgeAttack = { 0, 301 },
 				GetUpAttack = { 0, 301 },
 			}
@@ -193,10 +195,10 @@ return function(T, Loader)
 
 		T.it("ne dépend que d'une conversion : la changer change toutes les vitesses, rien d'autre", function()
 			local other = Loader.new()
-			other:require("src/shared/EjectionConfig").STUDS_PER_UNIT = 5.2 / 447
+			other:require("src/shared/ReferenceScale").STUDS_PER_UNIT = 5.2 / 399
 			local rescaled = other:require("src/shared/Combat/Ejection")
 			local kit = other:require("src/shared/Combat/Knockback")
-			local ratio = 399 / 447
+			local ratio = 447 / 399
 			for slot, hit in hitsOf(NOVICE) do
 				local before = Knockback.launch(hit, 60, 100, 1, 1, TUNING, true)
 				local after = kit.launch(hit, 60, 100, 1, 1, TUNING, true)
@@ -295,7 +297,10 @@ return function(T, Loader)
 			local jump = { moveX = 0, run = false, jump = true, down = false, jumpPressed = true }
 			local jumped = Fighter.step(state, jump, NOVICE, SKY)
 			T.expectEqual(jumped.body.airJumpsLeft, state.body.airJumpsLeft - 1)
-			T.expect(jumped.body.pushX > 0 and jumped.body.vy > 50, "le saut s'ajoute à la poussée")
+			T.expect(
+				jumped.body.pushX > 0 and jumped.body.vy > STATS.airJumpSpeed * 0.9,
+				"le saut s'ajoute à la poussée"
+			)
 
 			local held = Fighter.applyHeld(state, 3, 0, 1, 60)
 			T.expectEqual(held.body.pushX, 0)
@@ -306,7 +311,7 @@ return function(T, Loader)
 			T.expectNear(again.body.pushX, -20 * SPEED)
 			T.expectEqual(again.body.pushY, 0)
 
-			local ledge = at(41.5, -3)
+			local ledge = at(EDGE + 1.5, -3)
 			ledge.body.pushX = -1
 			ledge.body.vy = -10
 			ledge = Fighter.step(ledge, NEUTRAL, NOVICE, STAGE)
@@ -332,7 +337,7 @@ return function(T, Loader)
 			T.expect(state.body.x > 1, "a glissé")
 			T.expectEqual(state.hitstun, 0)
 
-			local edge = Fighter.applyHit(at(39.5, 0), blow(31, 361))
+			local edge = Fighter.applyHit(at(EDGE - 0.5, 0), blow(31, 361))
 			local fell = false
 			for _ = 1, 16 do
 				edge = Fighter.step(edge, NEUTRAL, NOVICE, STAGE)
@@ -423,7 +428,7 @@ return function(T, Loader)
 			T.expectEqual(state.body.pushY, 0)
 			T.expect(state.body.pushX > 0 and state.body.vy < 0, "retombe, toujours poussé de côté")
 
-			local thin = stageOf({ { left = -20, right = 20, bottom = 10.5, top = 12, passThrough = true } })
+			local thin = stageOf({ { left = -20, right = 20, bottom = 8.5, top = 10, passThrough = true } })
 			state = Fighter.applyHit(at(0, 0, thin), blow(100, 90))
 			local top = 0
 			for _ = 1, 200 do
@@ -433,8 +438,8 @@ return function(T, Loader)
 					break
 				end
 			end
-			T.expect(top > 15, "monte à travers")
-			T.expectEqual(state.body.y, 12, "et s'y pose en retombant")
+			T.expect(top > 12, "monte à travers")
+			T.expectEqual(state.body.y, 10, "et s'y pose en retombant")
 		end)
 
 		T.it("ne traverse jamais un bloc, même à la force la plus haute", function()
@@ -458,7 +463,7 @@ return function(T, Loader)
 		end)
 
 		T.it("s'arrête au bord en roulant, sans poussée en attente", function()
-			local state = at(39.8, 0)
+			local state = at(EDGE - 0.2, 0)
 			state.downKind = DownConfig.Kinds.RollBack
 			state.downDirection = 1
 			state.body.pushX = 20
@@ -483,7 +488,9 @@ return function(T, Loader)
 		end
 
 		T.it("s'ajoute aux roulades, dans un sens comme dans l'autre, et à l'écrasement", function()
-			for kind, distance in { TechForward = 15.6, RollForward = 13.7, Crash = 0 } do
+			-- 1 200 et 1 050 unités dans les animations, agrandies comme le modèle
+			local UNIT = 1.12 * 5.2 / 447
+			for kind, distance in { TechForward = 1200 * UNIT, RollForward = 1050 * UNIT, Crash = 0 } do
 				for _, pushX in { 0, 12, -12 } do
 					local state = at(0, 0)
 					state.downKind = DownConfig.Kinds[kind]
@@ -500,7 +507,7 @@ return function(T, Loader)
 		T.it("est retenue au bord par une roulade sans être perdue : elle s'y use", function()
 			local kinds = DownConfig.Kinds
 			for _, kind in { kinds.TechBack, kinds.RollBack } do
-				local state = at(40.4, 0)
+				local state = at(EDGE + 0.4, 0)
 				state.downKind = kind
 				state.downDirection = -1
 				state.body.pushX = 100
@@ -508,7 +515,7 @@ return function(T, Loader)
 				T.expect(state.body.grounded, kind .. " : tombe du bord")
 				T.expectNear(state.body.pushX, 100 - EjectionConfig.GROUND_WEAR * SPEED, 1e-6, kind)
 			end
-			local dodge = at(40.4, 0)
+			local dodge = at(EDGE + 0.4, 0)
 			dodge.moveId, dodge.moveTick, dodge.rollDirection = Moves.Slots.DodgeRoll, 0, 1
 			dodge.body.pushX = 10
 			dodge = Fighter.step(dodge, NEUTRAL, NOVICE, STAGE)
@@ -602,7 +609,7 @@ return function(T, Loader)
 		)
 
 		T.it("décalée hors du bord, elle tombe avec sa poussée", function()
-			local state = paused(39.8, 0, blow(20, 361), { 1, 0 })
+			local state = paused(EDGE - 0.2, 0, blow(20, 361), { 1, 0 })
 			T.expect(not state.body.grounded)
 			T.expectNear(state.body.pushX, 20 * SPEED)
 			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)

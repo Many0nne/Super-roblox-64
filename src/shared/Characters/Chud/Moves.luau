@@ -4,6 +4,7 @@
 -- docs/combat.md, « Kit du Chud ». Poses provisoires : le modèle dessiné n'est pas publié.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Moves: Types.MoveSet = {
@@ -99,7 +100,7 @@ local Moves: Types.MoveSet = {
 		recovery = 22,
 		-- Le coup pousse son auteur à la vitesse de course jusqu'à la fin de la frappe, puis il freine (issue #47)
 		motion = {
-			{ from = 1, to = 12, vx = 34.41 },
+			{ from = 1, to = 12, vx = ReferenceScale.speed(44) },
 		},
 		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 } },
 		hitboxes = {
@@ -418,7 +419,7 @@ local Moves: Types.MoveSet = {
 			damageScale = 1.3,
 			minDamage = 8,
 			maxDamage = 30,
-			-- En l'air : de 34,4 à 10 studs/s de chute au plus, un saut en pleine dérive arrêté en 0,24 s
+			-- En l'air : de 30,7 à 10 studs/s de chute au plus, un saut en pleine dérive arrêté en 0,22 s
 			air = { gravityScale = 0.35, maxFallSpeed = 10, brake = 90 },
 			riposte = {
 				id = "SpecialDown",

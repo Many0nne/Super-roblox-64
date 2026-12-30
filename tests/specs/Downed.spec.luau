@@ -21,11 +21,13 @@ return function(T, Loader)
 	local StageGeometry = loader:require("src/shared/StageGeometry")
 	local Stages = loader:require("src/shared/Stages")
 
-	local NOVICE, STAGE = Characters.Novice, Stages.Test
+	local NOVICE, STAGE = Characters.Novice, Stages.Main
+	-- Bord gauche du sol
+	local EDGE = STAGE.platforms[1].rect.left
 	local States, Kinds = Fighter.States, DownConfig.Kinds
 	local TUNING = CombatConfig.TUNING
 	-- Vitesse (studs/s) d'une éjection qui atteint tout juste le seuil d'envol
-	local SPEED = EjectionConfig.KNOCKDOWN_FORCE * EjectionConfig.STUDS_PER_UNIT * 60
+	local SPEED = loader:require("src/shared/ReferenceScale").speed(EjectionConfig.KNOCKDOWN_FORCE)
 
 	-- Cette méthode permet de composer les entrées d'un tick : tout est relâché sauf ce que `held` précise.
 	local function input(held: { [string]: any }?)
@@ -142,9 +144,9 @@ return function(T, Loader)
 		end)
 
 		T.it("s'accroche à un rebord à portée", function()
-			local state = Fighter.newState(-41.5, -1, 1, NOVICE, STAGE)
+			local state = Fighter.newState(EDGE - 1.5, -1, 1, NOVICE, STAGE)
 			state = Fighter.applyHit(state, blow(-SPEED - 1, 0, 1))
-			state.body.pushX, state.body.x, state.body.y = 0, -41, -2
+			state.body.pushX, state.body.x, state.body.y = 0, EDGE - 1, -2
 			state = untilTrue(state, NEUTRAL, function(s)
 				return s.name == States.LedgeHang
 			end, 60)
@@ -281,7 +283,7 @@ return function(T, Loader)
 		end)
 
 		T.it("s'arrête au bord en roulant, et tombe libre s'il en glisse", function()
-			local lying = run(crashed(-1, -30), NEUTRAL, DownConfig.CRASH_TICKS)
+			local lying = run(crashed(-1, EDGE + 10), NEUTRAL, DownConfig.CRASH_TICKS)
 			local state = Fighter.step(lying, input({ moveX = -1 }), NOVICE, STAGE)
 			while state.name == States.DownRoll do
 				T.expect(state.body.grounded, "tombé en roulant")
@@ -289,7 +291,7 @@ return function(T, Loader)
 			end
 			local edge = crashed(-1, 0)
 			edge.body = table.clone(edge.body)
-			edge.body.x, edge.body.vx = -40.3, -30
+			edge.body.x, edge.body.vx = EDGE - 0.3, -30
 			local after = Fighter.step(edge, NEUTRAL, NOVICE, STAGE)
 			after = untilTrue(after, NEUTRAL, function(s)
 				return not s.body.grounded
@@ -473,14 +475,17 @@ return function(T, Loader)
 
 		T.it("prévoit de quel côté il tombera dès qu'il commence à se mettre à plat", function()
 			local wrong, count = 0, 0
+			-- Sol nu : sous une plateforme, il peut la manquer au dernier moment, ce que rien ne prévoit
+			local flat = table.clone(STAGE)
+			flat.platforms = { STAGE.platforms[1] }
 			for _, from in { 1, -1 } do
 				for speed = SPEED + 0.5, SPEED + 30, 0.5 do
 					local state = struck(speed, from)
 					local guess = nil
 					repeat
-						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+						state = Fighter.step(state, NEUTRAL, NOVICE, flat)
 						if not state.body.grounded then
-							local height = StageGeometry.heightAbove(STAGE, state.body.x, state.body.y, 0.5)
+							local height = StageGeometry.heightAbove(flat, state.body.x, state.body.y, 0.5)
 							local gravity, cap = Downed.fallOf(NOVICE.movement, state.hitstun > 0)
 							local _, vy = Movement.velocity(state.body)
 							local left = Downed.ticksToGround(height, vy, gravity, cap)

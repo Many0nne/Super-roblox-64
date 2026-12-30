@@ -12,7 +12,7 @@ return function(T, Loader)
 	local Moves = loader:require("src/shared/Combat/Moves")
 	local Stages = loader:require("src/shared/Stages")
 
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local GROUND = STAGE.platforms[1].rect
 	local States = Fighter.States
 	local Slots = Moves.Slots

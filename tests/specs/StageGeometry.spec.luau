@@ -6,7 +6,12 @@ return function(T, Loader)
 
 	T.describe("StageGeometry.heightAbove", function()
 		T.it("donne la hauteur au-dessus du bloc le plus proche sous un point", function()
-			local stage = Stages.Test
+			local stage = {
+				platforms = {
+					{ rect = { left = -40, right = 40, bottom = -10, top = 0 }, passThrough = false },
+					{ rect = { left = -30, right = -8, bottom = 10.5, top = 12 }, passThrough = true },
+				},
+			}
 			T.expectEqual(StageGeometry.heightAbove(stage, 0, 3, 0), 3, "au-dessus du sol")
 			T.expectEqual(StageGeometry.heightAbove(stage, -20, 13, 0), 1, "au-dessus de la plateforme, pas du sol")
 			T.expectEqual(StageGeometry.heightAbove(stage, -20, 11, 0), 11, "sous la plateforme : le sol")
@@ -40,17 +45,6 @@ return function(T, Loader)
 				T.expectEqual(#problems, 0, id .. " : " .. table.concat(problems, " ; "))
 			end
 			T.expect(count >= 1, "le registre contient au moins un stage")
-		end)
-
-		T.it("le stage de test a un sol plein et deux plateformes traversables à des hauteurs différentes", function()
-			local solid, passThrough = {}, {}
-			for _, platform in Stages.Test.platforms do
-				table.insert(if platform.passThrough then passThrough else solid, platform)
-			end
-			T.expectEqual(#solid, 1)
-			T.expectEqual(#passThrough, 2)
-			T.expect(passThrough[1].rect.top ~= passThrough[2].rect.top, "hauteurs différentes")
-			T.expectEqual(#Stages.Test.spawnPoints, 4, "4 points d'apparition")
 		end)
 
 		T.it(

@@ -49,7 +49,7 @@ InputReader.start()
 
 local id = process.args[1] or "Novice"
 local character = Characters[id] or error("personnage inconnu : " .. id)
-local KIT, WEIGHT, STAGE = character.moves, character.movement.weight, Stages.Test
+local KIT, WEIGHT, STAGE = character.moves, character.movement.weight, Stages.Main
 local FULL = CombatConfig.SMASH_CHARGE_MAX_TICKS
 local WORN = CombatConfig.STALING.factors[1]
 local TUNING = CombatConfig.TUNING

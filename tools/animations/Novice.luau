@@ -15,8 +15,8 @@ local FRAME = 1 / 60
 -- Cycle de marche : durée à vitesse de lecture 1, avance de la semelle pendant l'appui, part du cycle où un pied est
 -- posé (plus de la moitié : les deux pieds touchent le sol quand les jambes sont en compas)
 local WALK = { length = 27 * FRAME, stride = 2.95, stance = 0.52 }
--- Cycle de course : 4,8 pas par seconde, appuis très courts entre deux envols ; l'avance pendant l'appui vaut la vitesse de
--- course du personnage (34,41 studs/s), le pied posé ne glisse donc pas
+-- Cycle de course : 4,8 pas par seconde, appuis très courts entre deux envols ; l'avance pendant l'appui donne au
+-- pied posé un recul de 34,41 studs/s : lue au rythme de la vitesse au sol, la piste ne le fait pas glisser
 local RUN = { length = 25 * FRAME, stride = 1.9, stance = 0.1325 }
 
 -- Cette méthode permet d'interpoler une courbe de Catmull-Rom lorsqu'un pied suit des points de passage pendant
@@ -741,10 +741,4 @@ local clips: { Builder.Clip } = {
 
 return {
 	clips = clips,
-	-- Vitesse au sol à laquelle chaque cycle est lu à vitesse 1 : la marche et la course du personnage. À reporter dans
-	-- `groundSpeed` du jeu d'animations ; l'outil imprime le recul du pied d'appui et le glissement qui en découle
-	groundSpeeds = {
-		Walk = 18.77,
-		Run = 34.41,
-	},
 }

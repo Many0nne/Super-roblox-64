@@ -11,8 +11,8 @@ local States = Movement.States
 
 local FLOOR = { rect = { left = -5000, right = 5000, bottom = -10, top = 0 }, passThrough = false }
 local STAGE = { platforms = { FLOOR } }
--- Échelle actuelle : 5,2 studs pour 399 unités
-local UNIT = 5.2 / 399
+-- Studs par unité de la référence
+local UNIT = loader:require("src/shared/ReferenceScale").STUDS_PER_UNIT
 
 type Hold = (number) -> number
 type Record = { x: number, v: number, name: string, starts: boolean }

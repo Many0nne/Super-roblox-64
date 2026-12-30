@@ -325,8 +325,10 @@ local function checkBlastZone(stage: Types.Stage)
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then
 			local sinceSpawn = now - (spawnedAt[player] or now)
-			local position = root.Position
-			local verdict = SpawnGate.judge(stage, position.X, position.Y, sinceSpawn, driven[player] == character)
+			-- Aux pieds, comme la simulation et le mannequin
+			local feet = root.Position.Y
+				- ((character :: Model):GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE) or 0)
+			local verdict = SpawnGate.judge(stage, root.Position.X, feet, sinceSpawn, driven[player] == character)
 			if verdict == SpawnGate.Verdicts.Out or verdict == SpawnGate.Verdicts.Late then
 				knockOut(player, stage)
 			end
