@@ -95,16 +95,20 @@ Choix techniques qui en découlent :
 - **Contrôleur sur mesure :** le déplacement n'utilise pas la physique du `Humanoid`. Une simulation à pas fixe (60 Hz),
   en fonctions pures dans `src/shared`, calcule position et vitesse dans le plan à partir des entrées, des stats du
   personnage et de la géométrie du stage.
-- **Marche et course :** « appui franc » plutôt que double appui. Stick peu incliné : marche ; à fond : course. Au
-  clavier et à la croix, la direction fait courir et `Maj gauche` tenue fait marcher.
+- **Marche et course :** aux règles de Super Smash Bros. (Nintendo 64) depuis l'issue #117 (demande de l'utilisateur du 2026-12-30). Une
+  direction **donnée d'un coup sec** (au clavier, tout nouvel appui) lance un départ, puis la course si elle reste tenue ; tenue depuis
+  l'air ou pendant un coup, elle fait marcher. `Maj gauche` fait toujours marcher. Alterner vite gauche et droite donne un départ à chaque
+  changement et reste sur place. Un départ lâché va à son terme (10,5 studs). En pleine course, le demi-tour prend 22 images et le
+  freinage 23 : on ne peut alors que sauter. L'atterrissage bloque 4 images, 8 après une chute rapide. Détail dans `docs/movement.md`,
+  « Déplacement au sol ».
 - **Valeurs du premier personnage** (`Characters.Novice`, mesures dans `docs/movement.md`) : marche 18,8 studs/s, départ
   de course 42,2 puis course 34,4 ; saut court 8,6 studs (appui bref), saut haut 17,7 en 1,22 s (touche tenue), saut en
   l'air +14,2 (31,9 au total, pour une plateforme haute à 22) ; chute 34 studs/s, chute rapide 55 ; vitesse max en l'air
   23,5 studs/s. Réglage du 2026-12-29, validé en jeu par l'utilisateur : proportions de Super Smash Bros. (Nintendo 64)
   rapportées à la taille du personnage. Le départ de course est immédiat, et **les sauts ne gardent pas l'élan** : la
   direction tenue donne leur vitesse, au sol comme en l'air.
-- **Inertie** (issue #9, choix de l'utilisateur du 2026-12-06 ; **remplacée pour `Novice` par le réglage du 2026-12-29**,
-  toujours disponible pour un autre personnage par ses stats ; détail et variantes écartées dans `docs/movement.md`) :
+- **Inertie** (issue #9, choix de l'utilisateur du 2026-12-06 ; **remplacée par le réglage du 2026-12-29**, retirée du moteur au sol avec
+  l'issue #117 ; détail et variantes écartées dans `docs/movement.md`) :
   des mouvements posés, où l'élan compte.
   - Au sol : pleine course en 0,20 s, arrêt en 0,20 s avec 2,2 studs de glisse (avant : 0,12 s et 0,15 s).
   - Demi-tour en course : l'élan se perd en 0,13 s sur 1,4 stud avant de repartir, pleine vitesse inverse en 0,33 s,

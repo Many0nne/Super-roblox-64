@@ -11,9 +11,9 @@ fondu en transparence).
 
 | Effet | Quand | Ce qu'on voit | Durée |
 |---|---|---|---|
-| `RunStart` | Premier tick du départ de course | Paquet crème chassé derrière le pied, plus quelques miettes | 0,20 à 0,38 s |
+| `RunStart` | Premier tick de chaque départ, demi-tour compris (un demi-tour simple ne lève rien) | Paquet crème chassé derrière le pied, plus quelques miettes | 0,20 à 0,38 s |
 | `Brake` | Course relâchée | Poussière poussée devant le pied | 0,19 à 0,31 s |
-| `Turn` | Demi-tour en course | Comme le freinage, plus fourni ; le départ qui suit (~0,12 s après) ajoute son paquet au même endroit | 0,20 à 0,36 s |
+| `Turn` | Premier tick du demi-tour de course ; un `RunStart` s'y ajoute quand le regard se retourne (17e tick) | Comme le freinage, plus fourni | 0,20 à 0,36 s |
 | `Land` | Réception, rebond d'une éjection | Une gerbe de chaque côté, selon la vitesse de chute | 0,17 à 0,29 s |
 | `AirJump` | Saut en l'air | Une dalle claire apparaît sous les pieds et casse en deux | 0,25 à 0,36 s |
 | `Strike` | Coup porté, projection, petit coup | Étoile de lames, losange blanc au point touché, débris dans le sens de l'éjection ; jaune puis orange et rouge, avec un cadre qui s'ouvre, à partir de la force 0,5 | 0,13 à 0,50 s |
@@ -97,6 +97,5 @@ Poussière et fumée, trois styles comparés en jeu par l'utilisateur le 2026-12
 - **Perte de vie accrochée à l'écran :** le combattant est hors champ, et la caméra se resserre aussitôt sur les
   survivants ; un effet fixe dans le décor sort de l'écran en 0,1 s. Les blocs suivent le cadre
   (`EffectMotion.reframe`) et passent **devant** la face avant du stage, qui cacherait une chute par le bas.
-- **Ordre des ticks :** `RunStart` se lit sur `body.dash == 1`, pas sur l'entrée dans `Run` : un départ pendant
-  l'atterrissage garde l'état `Land`, et un demi-tour repart sans repasser par `Idle`. Se recevoir en
-  pleine course passe aussi de `Land` à `Run` sans être un départ (faux nuage corrigé à la revue).
+- **Ordre des ticks :** `RunStart` se lit sur le premier tick de l'état au sol (`body.groundTick`), pas sur l'entrée dans `Run` : se recevoir en
+  pleine course n'est pas un départ (faux nuage corrigé à la revue).

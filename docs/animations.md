@@ -39,7 +39,10 @@ identifiants dans `src/shared/Animations/Novice.luau`.
 |---|---|---|---|---|
 | `Idle` | `Idle`, boucle 0,83 s | 0,15 s | 1 | Garde : poing gauche devant à hauteur de poitrine, avant-bras relevé, coude droit tiré derrière ; rebond de 0,24 stud, tête et bras en retard |
 | `Walk` | `Walk`, boucle 0,45 s | 0,1 s | vitesse au sol / 18,77 | Buste à 13°, jambes en compas à la pose du talon (chevilles à 2,5 studs), pied qui se déroule, corps bas quand les pieds se croisent (0,26 stud) |
-| `Run` | `Run`, boucle 0,417 s | 0,1 s | vitesse au sol / 34,41, au moins 0,75 | Buste à 32°, grand écart en l'air, appui écrasé, rebond de 0,55 stud, épaules en torsion |
+| `Dash` | `RunStart` (14 ticks), puis `Skid` s'il va à son terme | 0,025 s, 0,05 s | 1 | Buste à 58° dès la 2e image, bassin au plus bas, puis poussée étirée en diagonale ; à la fin, il se retient |
+| `Run` | `Run`, boucle 0,417 s | 0,1 s ; 0,06 s depuis `Dash` | vitesse au sol / 34,41, au moins 0,75 | Buste à 32°, grand écart en l'air, appui écrasé, rebond de 0,55 stud, épaules en torsion |
+| `Turn` | `Skid` ; `Idle` depuis le repos, la marche ou une réception | 0,03 s | 1 | Se retient sur ses talons 5 ticks ; depuis le repos, pivote debout |
+| `TurnRun` | `Skid`, puis `TurnRun` au 16e tick | 0,02 s, 0,025 s | 1 | Freine, puis jambe tendue derrière contre la glisse, tête en retard, et bascule |
 | `Skid` | `Skid` | 0,02 s | 1 | Debout sur les talons, à 87 % de sa hauteur : buste à 30° en arrière, jambe gauche tendue en diagonale loin devant, jambe arrière pliée, bras écartés ; atteint en 2 images et tenu |
 | `JumpSquat` | `JumpSquat`, relancée | 0,03 s | 1 | Accroupi profond, bras jetés en arrière (proche de l'ancienne) |
 | `Jump` | `Jump` | 0,05 s | 1 | Poing gauche levé, genou droit haut, membres opposés derrière ; tenu 21 images, puis déplié jusqu'à la pose de chute |
@@ -55,23 +58,18 @@ d'origine.
 
 | État | Depuis | Piste | Durée | Fondu d'entrée, de relâche | Pose |
 |---|---|---|---|---|---|
-| `Run` | `Idle`, `Walk`, `Land`, `Skid` (même sens) | `RunStart` | 0,233 s (les 14 ticks du départ) | 0,025 s, 0,06 s | Buste à 58° dès la 2e image, bassin au plus bas, puis poussée étirée en diagonale |
-| `Run` | `Skid`, dos au regard (demi-tour) | `TurnRun` | 0,233 s | 0,025 s, 0,06 s | Jambe tendue derrière contre la glisse, corps retenu, tête en retard (4 images), puis bascule et poussée |
-| `Idle` | `Skid` | `SkidRecover` | 0,283 s | 0,03 s, 0,1 s | Tient la pose du freinage 11 images, tant que le personnage glisse, puis se relève en 6 au-delà de la garde |
+| `Run` | `TurnRun` | `TurnRun`, qui continue (`continues`) | 0,117 s | —, 0,06 s | Fin de la bascule |
+| `Idle` | `Skid`, `Dash` | `SkidRecover`, ses 6 dernières images (`offset`) | 0,1 s | 0,03 s, 0,1 s | Se relève au-delà de la garde |
 | `Idle` | `Land` | `LandRecover` | 0,15 s | 0,03 s, 0,1 s | Le corps dépasse la garde vers le haut, puis s'y pose |
 
-**Petit pas** (issue #80, 2026-12-29) : une piste d'entrée peut avoir une variante `brief`, jouée quand le déplacement qui
-s'achève a été lancé puis relâché tôt (`releaseBraking` de la simulation, lu au tick par `Client.AnimationController`).
-Pour `Idle` depuis `Skid`, c'est la fin de `SkidRecover` : à partir de la 11e image (`offset`), 6 images, sans la pose
-tenue. Sans elle, le personnage restait accroupi 0,12 s après son arrêt ; avec, il est debout au plus 0,1 s après
-(vérifié en simulation pour des appuis de 3, 5 et 7 ticks). L'arrêt depuis la course garde la piste entière. Un appui
-de 12 ou 13 ticks, qui glisse presque comme la course, se redresse aussi tout de suite : il peut finir sa glisse debout.
+**États au sol de l'issue #117 :** aucune piste nouvelle, celles d'avant réparties sur les nouvelles durées. Le freinage et la fin d'un départ
+glissent dans leur propre état : au repos il ne reste qu'à se relever (la pose basse tenue de `SkidRecover` n'est plus jouée, et la
+variante `brief` a été retirée). **Manque**, par rapport à la référence : une piste de demi-tour (pivot de 12 images, debout), un départ qui se
+redresse de lui-même jusqu'à sa 23e image, un vacillement au bord. Le Chud n'a pas de dessin de demi-tour non plus : `Drawn.Choice` prend son
+départ et son freinage (`GROUND_TRACKS`).
 
-Le freinage complet se lit en 27 images (23 dans la référence), la réception en 13 (8). Au demi-tour, l'état `Skid` ne
-dure que 3 ticks (il cesse sous la vitesse de marche) : c'est `TurnRun` qui montre la retenue. À son début, le personnage est
-déjà affiché presque tourné et glisse encore 4 ticks à reculons : la jambe plantée est donc derrière lui. La tête y est
-en retard par l'inclinaison, pas par le lacet : le pivot passe toujours face à la caméra, un regard en retard changerait de
-côté selon le sens du demi-tour et demanderait deux pistes.
+La tête de `TurnRun` est en retard par l'inclinaison, pas par le lacet : le pivot passe toujours face à la caméra, un regard en retard
+changerait de côté selon le sens du demi-tour et demanderait deux pistes.
 
 Hauteur du freinage : essayée à 78, 85, 87 et 92 % du repos. À 78 %, il glisse assis (jambes du R15 trop courtes, bassin au
 sol) ; à 92 %, il se redresse trop. Jambe tendue et hauteur vont ensemble : plus il est bas, plus la jambe s'aplatit.
@@ -109,7 +107,8 @@ pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articula
   pistes en phase entre elles.
 - **Un état (`states`)** : `clip`, `fade`, `rate` ; `keepCycle` (la piste en cours continue si elle est de la même
   famille de cycles que `clip`) ; `restart` (entrer dans l'état relance la piste même si elle joue déjà) ; `leads`
-  (pistes d'entrée par état d'origine : `clip`, `duration`, `fade`, `release`) ; `backClip` (variante arrière,
+  (pistes d'entrée par état d'origine : `clip`, `duration`, `fade`, `release`, `offset`, `continues`) ; `late` (suite de l'état passé
+  `at` secondes : `clip`, `fade`) ; `backClip` (variante arrière,
   ci-dessous) ; `fadeFrom` (fondu vers la piste de
   l'état selon l'état d'origine) ; `minRate` (vitesse de lecture minimale propre à l'état).
 - **Transitions :** `Client.AnimationController` retient l'état d'où vient le personnage et l'heure d'entrée dans

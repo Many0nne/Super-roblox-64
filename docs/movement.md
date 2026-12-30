@@ -11,6 +11,8 @@ pièges. Les valeurs vivent dans `src/shared` ; ce document dit où, et pourquoi
 | `Shared.MovementConfig` | Réglages communs : pas de simulation, tampon de saut, noms d'attributs, groupe de collision |
 | `Shared.InputConfig` | Touches clavier et manette, seuils du stick |
 | `Shared.Movement` | Simulation pure : `step(état, entrées, stats, stage)` rend le nouvel état, un tick à la fois |
+| `Shared.KeyDirection` | Deux touches de côté vers une direction : la dernière pressée l'emporte (pur) |
+| `Shared.Combat.GroundActions` | Ce que chaque état au sol laisse lancer : attaque, spécial, saisie, bouclier (pur) |
 | `Shared.FixedTimestep` | Horloge pure : temps des images vers nombre de ticks, et fraction de tick pour l'affichage |
 | `Client.InputReader` | Clavier et manette vers les entrées abstraites de la simulation |
 | `Client.MovementController` | Fait tourner la simulation du joueur local (`Shared.Combat.Fighter`, qui enveloppe `Shared.Movement`) et pose son personnage |
@@ -33,9 +35,11 @@ serveur fera l'objet d'une issue `scope:netcode`.
 
 ### Un tick (`Movement.step`)
 
-1. **Appuis** : un nouvel appui sur saut ouvre un tampon de `JUMP_BUFFER_TICKS` ticks.
-2. **Actions** : au sol, descendre de la plateforme traversable (bas), préparer un saut puis décoller, écouler
-   l'atterrissage ; en l'air, saut en l'air, saut écourté, chute rapide.
+1. **Stick et état au sol** : ticks depuis que la direction est tenue (`Movement.readStick`), puis ce qu'il fait au sol avance d'un
+   tick (`Movement.advance` : fin d'un état, regard qui se retourne, atterrissage qui s'écoule). `Fighter` appelle les deux
+   lui-même, avant de lire les actions : le stick est suivi à chaque tick, même pendant un coup ou une pause.
+2. **Actions** : appui sur saut gardé `JUMP_BUFFER_TICKS` ticks ; au sol, descendre de la plateforme traversable (bas), préparer un
+   saut puis décoller, changer d'état selon la direction (`steer`) ; en l'air, saut en l'air, saut écourté, chute rapide.
 3. **Vitesses** : horizontale (sol ou air), puis gravité ou chute rapide.
 4. **Déplacement en x**, arrêté par les côtés des blocs pleins ; au sol, on vérifie ensuite que le bloc porte encore
    le corps.
@@ -50,9 +54,9 @@ haut) utilisée pour l'appui comme pour les murs.
 `MovementController` tourne dans un `BindToRenderStep` de priorité `Input + 1`, donc avant la caméra : il lit les
 entrées, simule les ticks dus, puis affiche la position **interpolée** entre les deux derniers ticks
 (`Movement.interpolate`, fraction donnée par `FixedTimestep.alpha`). L'affichage a donc un tick de retard sur la
-simulation (17 ms), ce qui le rend régulier à toute cadence d'images. Le demi-tour affiché dure
-`MovementConfig.TURN_TIME` (le personnage pivote en passant face à la caméra) ; dans la simulation, le sens du regard
-change en un tick, alors que la vitesse, elle, ne s'inverse jamais d'un coup (voir « Inertie »).
+simulation (17 ms), ce qui le rend régulier à toute cadence d'images. Le pivot affiché dure
+`MovementConfig.TURN_TIME` (le personnage passe face à la caméra) ; dans la simulation, le regard change en un tick. Le pivot
+commence `TURN_LEAD_TICKS` (2) ticks plus tôt (`Movement.shownFacing`) : sinon le départ qui suit partait à reculons à l'écran.
 
 ## États
 
@@ -63,13 +67,14 @@ cf. `docs/combat.md`) et ceux du rebord (`LedgeHang`, `LedgeClimb`, `LedgeRoll`,
 
 | État | Quand |
 |---|---|
-| `Idle` | Au sol, sans direction, vitesse au plus égale à la marche |
-| `Walk` / `Run` | Au sol, direction tenue (marche ou course selon l'entrée) |
-| `Skid` | Au sol, plus vite que la marche et sans direction (freinage) ou à contresens de la direction (demi-tour) |
+| `Idle` / `Walk` | Repos (il peut finir de glisser) / marche |
+| `Dash` / `Run` | Départ de course / course |
+| `Turn` / `TurnRun` | Demi-tour / demi-tour de course |
+| `Skid` | Freinage de course, une fois la direction lâchée |
 | `JumpSquat` | Préparation du saut, encore au sol (`jumpSquatTicks`) |
 | `Jump` / `AirJump` | Montée d'un saut du sol / d'un saut en l'air |
 | `Fall` / `FastFall` | Descente / descente en chute rapide |
-| `Land` | `landingTicks` ticks après l'atterrissage, sans blocage : on peut bouger et sauter pendant |
+| `Land` | Atterrissage : bloqué 4 ticks, 8 après une chute rapide |
 
 Ces attributs ne sont **pas répliqués** (ils sont écrits côté client). Pour les animations, cela suffit : le client
 joue les pistes de son personnage (`Client.AnimationController`, cf. `docs/animations.md`) et l'`Animator` les
@@ -82,10 +87,17 @@ réplique aux autres. La poussière des déplacements, elle, est annoncée au se
 (appuis survenus depuis le tick précédent). Pour le combat il rend aussi `up` (haut tenu), `attack` et
 `attackPressed`, et `shield` (bouclier tenu) (`docs/combat.md`) ; `special` et `specialPressed` (touche spéciale, issue #29).
 
-- **Marche ou course : « appui franc ».** Au stick, l'inclinaison dose : sous `STICK_DEADZONE` rien, jusqu'à
-  `STICK_RUN_THRESHOLD` une marche d'autant plus rapide que le stick est incliné, au-delà la course. Au clavier et à
-  la croix, la direction fait courir et `Maj gauche` tenue fait marcher. Le double appui a été écarté : il ajoute un
-  délai à chaque départ en course et se déclenche par erreur lors des petits ajustements.
+- **Marche ou course : le coup sec** (issue #117, règle de la référence, à la place de « l'appui franc »). La course ne vient que d'un
+  départ, et un départ que d'une direction **donnée d'un coup sec** ; une direction tenue ou inclinée doucement marche, même à fond.
+  Donc direction tenue en l'air, pendant un coup ou un bouclier : il **marche** ensuite, il faut redonner la direction pour courir.
+  - Clavier et croix : un appui frais est un coup sec à fond ; `Maj gauche` tenue fait toujours marcher.
+  - Stick : l'inclinaison est donnée telle quelle (`moveX` de -1 à 1), rien sous `STICK_DEADZONE`. Seuils `MovementConfig.STICK`, ceux de
+    la référence sur 80 : départ 56, atteint moins de 3 ticks après avoir passé 20 ; course 50 ; demi-tour de course −30 ; demi-tour −20.
+- **Deux touches de côté ensemble :** la dernière pressée l'emporte ; la relâcher rend la main à l'autre, comme un nouvel appui. Avant,
+  elles s'annulaient.
+- **Blanc entre deux touches** (`KEY_LINGER_TICKS`, 3 ticks ; adaptation, absente de la référence) : la direction d'un demi-tour vaut
+  encore si sa touche vient d'être relâchée. Un stick traverse sans blanc, deux doigts non : sans cela, alterner avec 3 ticks de blanc ne
+  donnait que 3 départs sur 10 et 23 studs de dérive. Contrepartie : tourner sur place d'un appui bref demande moins de 3 ticks, ou `Maj`.
 - **Saut court ou haut : durée d'appui.** Touche tenue : saut haut. Appui bref : saut court, que la touche soit
   relâchée avant l'impulsion ou juste après (le saut reprend alors la vitesse qu'aurait un saut court à cette
   hauteur, donc le même sommet). Relâchée plus tard, il reste un petit élan (`jumpReleaseSpeed`), d'où les hauteurs
@@ -95,15 +107,11 @@ réplique aux autres. La poussière des déplacements, elle, est annoncée au se
   en l'air.
 - **Descendre d'une plateforme traversable :** un appui sur bas au sol. Bas tenu depuis une chute rapide ne fait pas
   redescendre : il faut un nouvel appui.
-- **Départ de course :** demander la course depuis l'arrêt ou la marche donne `dashSpeed` dès le premier tick, tenue
-  `dashHoldTicks`, freinée de `dashDeceleration`, puis la course prend le relais au tick `dashTicks`. Relâcher, inverser la
-  direction ou préparer un saut l'interrompt. `dashSpeed` à 0 : la course accélère de `groundAcceleration`.
-  Relâché avant le tick `dashTicks`, il freine de `dashReleaseDeceleration` (section « Appui bref »).
 - **Saut en l'air :** un seul, rechargé à l'atterrissage. Marcher hors d'un bord ne le consomme pas.
 - **Élan des sauts :** avec `jumpDriftSpeed` (cas de `Novice`), la vitesse horizontale est remplacée au décollage par
   cette valeur dans la direction tenue, dosée par le stick (0 sans direction), et par `airJumpRelaunchSpeed` au saut en
   l'air. À 0, les sauts gardent l'élan et le saut en l'air annule seulement l'élan contraire.
-- **Tampon de saut :** un appui fait jusqu'à `JUMP_BUFFER_TICKS` ticks avant d'atterrir part à l'atterrissage (utile
+- **Tampon de saut :** un appui fait jusqu'à `JUMP_BUFFER_TICKS` ticks avant d'atterrir part dès la fin de l'atterrissage (utile
   quand le saut en l'air est déjà pris).
 - **Orientation :** le personnage se tourne vers la direction tenue **au sol seulement** ; en l'air il garde son regard
   (section « Regard et saut arrière »).
@@ -119,14 +127,13 @@ Décision du 2026-12-29 (issue #70), pour tous les personnages, **à confirmer e
 garde son regard en l'air et ne se retourne qu'au sol. Avant, il se tournait vers la direction tenue même en l'air : un saut
 arrière était impossible, et le coup aérien arrière tenait à une fenêtre de 8 ticks.
 
-- **Saut arrière au sol :** au clavier, tenir l'arrière retourne le personnage dès le premier tick. Un demi-tour fait depuis
-  au plus `BACK_JUMP_TURN_TICKS` (4 ticks, 67 ms) est donc annulé quand la préparation du saut commence, et le regard ne
-  change plus jusqu'au décollage. « Arrière puis saut » et « saut puis arrière » (pendant les 3 ticks de préparation)
-  donnent tous deux un saut arrière, au clavier, à la croix et au stick.
-- **Ce qui donne un saut avant :** un demi-tour plus ancien que la fenêtre ; un demi-tour **contre l'élan d'une course**
-  (plus vite que la marche), même tout récent : il est voulu. Revenir au regard de départ dans la fenêtre n'annule rien.
-- **Atterrissage :** direction tenue dans le dos, il se tourne au premier tick au sol. Un saut pressé juste avant
-  (`JUMP_BUFFER_TICKS`) ou juste après (la fenêtre) repart en arrière : on enchaîne des sauts arrière sans se retourner.
+- **Saut arrière au sol :** pendant les 5 premiers ticks d'un demi-tour (83 ms), le regard n'a pas encore tourné : un saut pressé là part
+  en arrière. Arrière pressé pendant les 3 ticks de préparation aussi. C'est la règle de la référence ; elle remplace la fenêtre de
+  4 ticks qui annulait un demi-tour (`BACK_JUMP_TURN_TICKS`, retirée), pour le même geste.
+- **Ce qui donne un saut avant :** le demi-tour une fois retourné (6e tick), et le départ qui le suit. Pendant un demi-tour de
+  course, le regard ne tourne qu'au 17e tick : avant, le saut part en arrière.
+- **Atterrissage :** direction tenue dans le dos, il se retourne après l'atterrissage. Un saut pressé juste avant le sol repart en
+  arrière : on enchaîne des sauts arrière sans se retourner.
 - **Saut en l'air :** direction dans le dos, il part en arrière, regard gardé.
 - **Coups aériens :** devant la Fauchée, dans le dos la Ruade, quelle que soit la durée d'appui (`docs/combat.md`).
 - **Gardent le regard :** esquive aérienne, chute impuissante, étourdissement et reprise de contrôle après un coup,
@@ -137,8 +144,7 @@ arrière était impossible, et le coup aérien arrière tenait à une fenêtre d
 - **Mesuré en jeu** (clavier simulé, 2026-12-29) : arrière 20 ms avant ou après saut, saut arrière dans les deux cas, regard
   constant jusqu'au sol, double saut arrière et Ruade compris ; course puis demi-tour et saut : saut avant. Manette : testée
   dans la simulation seulement.
-- **Limite visible :** quand arrière est pressé avant saut, le demi-tour s'affiche pendant ces 1 à 4 images, puis s'annule.
-  Le cacher demanderait de retarder tous les demi-tours.
+- **Limite visible :** arrière pressé 4 ticks avant saut, l'écran montre un début de pivot (un tick), puis l'annule.
 
 ## Rig
 
@@ -201,14 +207,14 @@ studs).
 |---|---|
 | Marche / course | 18,77 / 34,41 studs/s |
 | Départ de course | 42,23 studs/s pendant 6 ticks, freiné de 131,4 studs/s², course au 14e tick |
-| Accélération, freinage, freinage en demi-tour (sol) | 1126 / 88 / 281,5 studs/s² |
+| Freinage : course lâchée / repos, demi-tour, préparation du saut / retour à la marche | 88 / 281,5 / 70,4 studs/s² |
 | Freinage au sol pendant un coup, un bouclier, une récupération | 281,5 studs/s² |
 | Air : vitesse max, accélération, freinage | 23,46 studs/s, 93,8 / 9,38 studs/s² |
 | Vitesse horizontale d'un saut, au sol / en l'air, direction tenue à fond | 21,9 / 21,9 studs/s |
 | Gravité, chute max, chute rapide | 112,6 studs/s², 34,41 / 54,74 studs/s |
 | Vitesse de saut haut / court / en l'air | 64,12 / 44,96 / 57,7 studs/s |
 | Élan gardé quand le saut haut est relâché tard | 15 studs/s |
-| Préparation du saut, atterrissage | 3 / 4 ticks |
+| Préparation du saut, atterrissage, après une chute rapide | 3 / 4 / 8 ticks |
 | Boîte du corps | 1 stud de large, 5,2 de haut (taille du rig mesurée en jeu) |
 
 ### Réglage du 2026-12-29 (proportions d'une référence, en vigueur)
@@ -226,13 +232,13 @@ image² par 46,92.
 | Marche / course | 24 / 44 | 18,8 / 34,4 studs/s |
 | Départ de course | 54, tenu 6 images, freiné de 2,8, course à la 14e | 42,2 studs/s |
 | Freinage : course lâchée / action et demi-tour | 1,875 / 6 | 88 / 281,5 studs/s² |
+| Avance du demi-tour de course (issue #117) | 221,8 (198 × 1,12, la taille du modèle) | 2,89 studs |
 | Air : vitesse, accélération, freinage | 30 / 2 / 0,2 | 23,5 studs/s ; 93,8 et 9,4 studs/s² |
 | Vitesse horizontale d'un saut | 28 | 21,9 studs/s |
 | Gravité, chute, chute rapide | 2,4 / 44 / 70 | 112,6 studs/s² ; 34,4 et 54,7 studs/s |
 | Saut haut / court / en l'air | 1360 / 660 / 1098 | 17,7 / 8,6 / 14,2 studs |
 
-- **Approché :** la durée exacte du demi-tour en course n'a pas été trouvée ; le nôtre (0,15 s) est plus vif. La hauteur
-  du saut dépend toujours de la durée d'appui.
+- **Approché :** la hauteur du saut dépend toujours de la durée d'appui.
 - **Erreur à ne pas refaire :** la première conversion prenait 320 unités (la boîte de collision de la référence) au lieu
   de sa hauteur visible : tout était 25 % trop rapide et trop haut, et l'utilisateur l'a senti sur la course (43 studs/s).
   Toujours convertir par la **hauteur visible**.
@@ -243,51 +249,67 @@ image² par 46,92.
 - **Retour vers le stage plus facile :** 34,2 studs au saut seul à hauteur du sol, contre 22,7. À revoir avec la taille du
   stage (issue #10).
 
-### Appui bref sur une direction (issue #80, 2026-12-29)
+### Déplacement au sol (issue #117, 2026-12-30)
 
-Au clavier une direction demande la course : un simple appui lance donc le départ à 42,2 studs/s, et la glisse à
-88 studs/s² emmenait à 13 studs. `dashReleaseDeceleration` est un freinage propre au départ relâché avant sa fin ; 0 ou
-absent, c'est celui de la course lâchée.
+L'utilisateur : « on fait comme Smash, le but c'est vraiment de reproduire le moteur ». Règles relevées dans la décompilation publique de
+Super Smash Bros. (Nintendo 64), aucun code repris. Avant, une seule accélération réglait tout et un départ attendait que l'élan
+contraire soit perdu : en alternant vite, un départ sur deux était raté et le personnage dérivait.
 
-- **Retenu jusqu'à l'arrêt** (`state.releaseBraking`), oublié à une nouvelle direction, un saut, une éjection ou tout
-  déplacement imposé. Exception : marcher dans le même sens tant que l'élan dépasse la marche ne l'oublie pas, sinon un
-  stick qui revient au centre en passant par la zone de marche retrouvait la longue glisse (non vérifié à la manette). La course tenue, son arrêt, le demi-tour, les sauts, les coups et le bouclier sont inchangés.
-- **Fondu vers la course lâchée :** plein freinage tant que la vitesse de départ est tenue (6 ticks), puis la glisse
-  s'allonge à parts égales jusqu'au 14e (l'inverse du freinage est interpolé). Sans fondu, un appui de 13 ticks allait à
-  9,5 studs (B) ou 8,7 (C) contre 15,2 à 14 ticks.
-- **Marche restante, 13 contre 14 ticks :** 3,5 studs en B, 3,6 en C. Elle vient de la reprise de la vitesse de course au
-  14e tick, et existait déjà (3,1 studs en A).
-- **Piège :** les stats dérivées de `Fighter` qui imposent leur freinage (roulade, action, segment de coup, esquive)
-  mettent `dashReleaseDeceleration` à 0, sinon une glisse en cours l'emporterait sur le leur.
+| État | Règle (tick de l'état, 1 : le premier) | Stats |
+|---|---|---|
+| Départ (`Dash`) | 54 unités par image, freiné de 2,8 à partir du 7e. Direction tenue au 14e : course. Sinon il **va à son terme** : fini au 23e, il garde 75 % de sa vitesse, puis freinage du repos (6). Coup sec contraire : demi-tour, sauf dans ses 5 premiers ticks s'il part de l'arrêt. Passé le 20e, un coup sec du même côté relance un départ | `dash…` |
+| Demi-tour (`Turn`) | Freinage 6, élan gardé. Au 6e le regard se retourne ; demandé d'un coup sec et direction encore tenue, un départ part **aussitôt à pleine vitesse**. Sinon fini au 12e | `turn…` |
+| Course (`Run`) | 44. Lâchée : freinage. Contraire : demi-tour de course | `runSpeed` |
+| Demi-tour de course (`TurnRun`) | 22 ticks, vitesse donnée par l'animation : il glisse de 221,8 unités jusqu'à l'image 14 (cubique, arrêté aux deux bouts), puis revient d'où il est parti en 8. Regard au 17e ; dès là, lâcher mène au freinage | `turnRun…` |
+| Freinage (`Skid`) | 1,875, 23 ticks. Direction contraire dans ses **4 premiers** : demi-tour de course ; jamais s'il vient d'un demi-tour de course | `brake…` |
+| Marche (`Walk`) | Vitesse × inclinaison, prise en un tick ; un élan plus fort y retombe de 1,5. Direction contraire : un tick de repos, puis demi-tour | `walk…` |
+| Atterrissage (`Land`) | Bloqué 4 ticks, 8 après une chute rapide ; freinage 6 | `landingTicks` |
 
-**Choisi en jeu par l'utilisateur le 2026-12-29 : B, 281,5 studs/s²**, parmi A (88, l'ancien), B et C (1126) ;
-les préréglages ont été retirés, la valeur est dans les stats du personnage (le Chud partage la table). Distances
-depuis l'arrêt jusqu'à l'arrêt, simulation, identiques dans les deux sens.
+Une unité = 5,2 / 399 stud ; vitesse × 0,782, accélération × 46,92. L'issue #113 changera l'échelle : les ticks ne bougeront pas.
 
-| Appui | A : 88 (avant) | **B : 281,5 (retenu)** | C : 1126 (écarté) |
+**Bord du sol.** S'y arrêtent, tournés vers le vide et direction poussée à moins de 60 sur 80 : repos, marche, freinage, atterrissage, départ à
+partir du 14e tick. En tombent : début du départ, demi-tour, course, demi-tour de course, préparation du saut (il décolle). La
+référence recule alors le personnage de 40 unités et joue un vacillement ; ici il s'arrête sur l'arête, au repos.
+
+**Ce que chaque état laisse faire** (`GroundActions` ; une attaque, un spécial ou une saisie refusés attendent dans leur tampon) :
+
+| État | Attaque | Spécial | Saisie, bouclier | Saut |
+|---|---|---|---|---|
+| Départ de l'arrêt, ticks 2 à 5 | smash avant si la direction est poussée | neutre, haut | oui ; bouclier pressé aux ticks 2 et 3 : roulade avant | oui |
+| Départ, jusqu'au 20e | dash attack | neutre, haut | oui | oui |
+| Départ, 21e et 22e | non | non | oui | oui |
+| Course | dash attack, quelle que soit la direction | neutre, haut | oui | oui |
+| Demi-tour, avant le 6e | smash vers le nouveau côté (demandé d'un coup sec) | non | oui | oui, arrière |
+| Demi-tour, dès le 6e | toutes | tous | oui | oui |
+| Demi-tour de course, freinage | non | non | non | oui |
+| Atterrissage | non | non | non | non |
+
+Le spécial haut n'est pas permis tel quel en course dans la référence : haut y saute, et la préparation du saut le permet. Descendre d'une
+plateforme (bas) reste possible dans tous ces états, contre la référence : à revoir avec l'accroupi (#107).
+
+**Mesures** (`lune run tools/measure-ground.luau` : mêmes touches ici et aux règles de la référence, réécrites en unités ; les deux colonnes
+de droite sont égales tick pour tick, sauf avec un blanc, où la référence n'a pas l'adaptation clavier) :
+
+| Situation | Avant | Référence | Maintenant |
 |---|---|---|---|
-| 50 ms (3 ticks) | 11,9 studs, 0,53 s | 4,9 studs, 0,22 s | 2,6 studs, 0,10 s |
-| 83 ms (5) | 13,3, 0,57 s | 6,3, 0,25 s | 4,0, 0,13 s |
-| 116 ms (7) | 13,7, 0,58 s | 8,2, 0,30 s | 6,3, 0,22 s |
-| 166 ms (10) | 12,8, 0,55 s | 10,6, 0,42 s | 9,8, 0,38 s |
-| 233 ms (14, course) | 15,2, 0,63 s | 15,2, 0,63 s | 15,2, 0,63 s |
-| 500 ms (30) | 24,3, 0,90 s | 24,3, 0,90 s | 24,3, 0,90 s |
+| Sens inversé tous les 6 ticks | non mesuré | départs à 0, 11, 17, 23… ; 6,6 studs | identique |
+| Tous les 8 | départs à 0, 16, 32 ; 23,3 studs | 0, 13, 21, 29, 37… ; 7,5 studs | identique |
+| Tous les 8, dont 3 de blanc | non mesuré | 3 départs sur 10 ; 23,3 studs | 10 sur 10 ; 7,5 studs |
+| Tous les 12 | départs irréguliers ; 8,9 studs | 0, 17, 29, 41… ; 8,9 studs | identique |
+| Tous les 16, sans blanc | non mesuré | 1 départ, puis demi-tours de course ; 13,7 studs | identique |
+| Appui bref, 1 à 13 ticks | 4,9 à 11,7 studs | 10,5 studs, arrêt au 23e tick | identique |
+| Demi-tour en pleine course | course reprise à +7 | revient à +15, course à +22, glisse 2,9 studs | identique |
+| Course lâchée | +23, 6,4 studs | +23, 6,4 studs | identique |
 
-**En jeu** (playtest Studio du 2026-12-29, clavier simulé, position affichée) : 4,22 à 9,16 studs pour des appuis de
-62 à 132 ms, chaque valeur égale à celle de la simulation pour 2 à 8 ticks ; redressé au plus 0,04 s après l'arrêt
-pour ces appuis. Course tenue, arrêt en course (`SkidRecover` entier) et demi-tour (`TurnRun`) comme avant.
+- **Remplace l'appui bref du 2026-12-29** (issue #80, préréglage B : freinage propre au départ relâché) : l'original va à son terme.
+- **Compter les images de la référence :** un état commence à l'image 0, sauf le départ et le demi-tour, dont le script joue une image de plus à
+  l'entrée. D'où le regard retourné 5 ticks après l'appui, pas 6, et des départs à 0, 13, 21. L'image d'animation **monte** : la condition « ≤ 4 »
+  du freinage vise ses 4 premières images, pas les dernières.
+- **Limites de l'original, gardées :** inverser dans les 4 ticks qui suivent un premier départ ne donne rien (il va à son terme) ; à 5 ticks par
+  touche ou moins, le demi-tour n'a pas le temps de repartir.
 
-**Pose à l'arrêt :** après un petit pas, le personnage se redresse sans tenir la pose de freinage (`docs/animations.md`,
-« Petit pas »).
-
-**Comparaison avec la référence.** Un appui de 5 images, aux valeurs relevées (départ à 54 unités tenu 6 images,
-freinage de course lâchée 1,875, 399 unités de haut), **si le relâchement freine aussitôt comme une course lâchée** :
-270 unités parcourues puis 751 de glisse, soit 1021 unités, **2,6 hauteurs** (13,3 studs, le réglage A). B donne 1,2
-hauteur, C 0,8. Ce que devient le départ quand le stick est relâché n'est **pas connu** : l'hypothèse ci-dessus n'est
-pas une mesure de la référence.
-
-Les sections suivantes décrivent les réglages **antérieurs** : elles expliquent les choix d'alors et le mode « inertie »
-du moteur, mais leurs valeurs ne sont plus celles de `Novice`.
+Les sections suivantes décrivent les réglages **antérieurs** : elles expliquent les choix d'alors, mais leurs valeurs ne sont plus celles
+de `Novice`.
 
 ### Réglage du 2026-12-06 (retour de l'utilisateur)
 
@@ -314,6 +336,9 @@ Règles pour un prochain réglage :
 - La vitesse max en l'air suit la course (rapport 0,8) : avec un saut plus long, la portée du saut reste la même.
 
 ### Inertie (issue #9, 2026-12-06)
+
+**Retirée du moteur au sol avec l'issue #117** (accélération vers la course, freinage de demi-tour) : elle ne servait plus à aucun
+personnage. Restent les stats de saut qui gardent l'élan (`jumpDriftSpeed` et `jumpSquatDeceleration` à 0).
 
 Demande de l'utilisateur : des mouvements plus posés, avec une vraie inertie au sol et en l'air. Les vitesses, les
 hauteurs de saut et les vitesses de chute, déjà validées, n'ont pas bougé. Chaque comportement a été réglé seul, dans
@@ -378,7 +403,7 @@ Règles tirées de ce réglage :
 |---|---|---|
 | Départ de course / course | 42,2 / 34,4 studs/s | 42,2 / 34,4 |
 | Arrêt depuis la course | 0,40 s, 6,4 studs de glisse | non mesuré |
-| Demi-tour en course | élan perdu en 0,13 s, 1,8 stud de glisse, pleine vitesse inverse en 0,15 s | non mesuré |
+| Demi-tour en course | revient après 0,25 s, 2,9 studs de glisse, pleine vitesse inverse en 0,38 s | voir « Déplacement au sol » |
 | Saut court | 8,60 studs, 0,78 s en l'air | non mesuré |
 | Saut haut | 17,72 studs, sommet en 0,57 s, 1,22 s en l'air | 17,71 studs |
 | Saut haut + saut en l'air | 31,94 studs | 31,74 studs |
@@ -489,6 +514,11 @@ Non mesuré en jeu : le ressenti à la manette (stick analogique) et la chute ra
 - **Saut préparé au bord :** un corps qui quitte son bloc pendant la préparation du saut décolle aussitôt. Avant ce
   correctif, l'appui était perdu sur le dernier stud et demi avant le bord en pleine course : ni saut, ni saut en
   l'air (test « saute du bord »).
+- **Le stick se suit à chaque tick, pas seulement quand il commande.** Pendant un coup, le déplacement reçoit une direction nulle ; si le compte
+  du coup sec était tenu là, une direction gardée tout du long redevenait un appui frais à la fin du coup et lançait un départ.
+  `Fighter.step` appelle donc `Movement.readStick` en tête, et un état recréé (remontée du rebord) recopie le compte.
+- **Toute entrée fabriquée pour le déplacement porte `prepared`** (et `locked` si le combat occupe le combattant) : sans `prepared`, l'état au sol
+  avancerait deux fois par tick ; sans `locked`, une glisse sous un coup s'arrêterait au bord au lieu d'en tomber.
 - **Relance du saut en l'air :** elle suit l'inclinaison du stick comme le contrôle aérien, sinon un stick à peine
   incliné projetait le personnage à pleine vitesse.
 - **Ne pas ancrer le personnage côté client :** une pièce ancrée n'envoie plus sa position, les autres joueurs le
@@ -522,7 +552,8 @@ Non mesuré en jeu : le ressenti à la manette (stick analogique) et la chute ra
   de `FixedTimestep.spec` mesure la vitesse affichée image par image.
 - **Image très longue :** au-delà de `MAX_TICKS_PER_FRAME` ticks dus, le retard est abandonné (le jeu ralentit) plutôt
   que rattrapé en un bond.
-- **Le freinage de la préparation du saut est une stat à part** (`jumpSquatDeceleration`). Avec le freinage du sol,
+- **Le freinage de la préparation du saut est une stat à part** (`jumpSquatDeceleration` ; celui du sol pour `Novice`, dont le saut remplace
+  l'élan). Pour un personnage qui garde l'élan : avec le freinage du sol,
   sauter en relâchant la direction faisait perdre un quart de l'élan avant même le décollage (3 ticks de freinage) :
   le saut « cassait » la course. À zéro, l'élan arrive entier au décollage, que la direction soit relâchée ou
   ramenée à la marche (stick qui revient vers le centre à l'appui) ; une direction opposée tenue freine toujours.
