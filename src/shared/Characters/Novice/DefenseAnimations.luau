@@ -64,10 +64,10 @@ local JOLTED: Pose = with(GUARD, {
 	rz = 24,
 	rel = 26,
 	lf = 1.05,
-	lh = 0.16,
+	lh = 0.1,
 	lp = 24,
 	rf = -0.5,
-	rp = -8,
+	rp = -20,
 })
 local HUNCHED: Pose = with(GUARD, {
 	px = -0.12,
@@ -194,7 +194,7 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 3, pose = with(JOLTED, { px = -0.36, lean = -24, ra = -74 }), ease = "out" },
 			{ at = 6, pose = HUNCHED },
 			{ at = 11, pose = with(HUNCHED, { py = -0.74, lean = 22 }) },
-			{ at = 14, pose = with(GUARD, { py = -0.44, lean = 16 }) },
+			{ at = 14, pose = with(GUARD, { py = -0.44, lean = 16, rp = -26 }) },
 			{ at = 16, pose = GUARD },
 		},
 	},
