@@ -5,7 +5,10 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
+	local Choice = loader:require("src/shared/Drawn/Choice")
+	local Drawings = loader:require("src/shared/Drawings")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
+	local Gesture = loader:require("src/shared/Combat/Gesture")
 	local Moves = loader:require("src/shared/Combat/Moves")
 	local Stages = loader:require("src/shared/Stages")
 
@@ -163,6 +166,42 @@ return function(T, Loader)
 				T.expect(not slide(NEUTRAL, -1).body.grounded, "dos au vide : il tombe")
 			end)
 
+			T.it("ne montre la pose de récupération chez le joueur que si elle est due", function()
+				local move = character.moves.AirForward
+				for tick, due in { [2] = false, [move.landingWindow.from] = true, [move.landingWindow.to + 3] = false } do
+					local state = aboutToLand(character, "AirForward", tick)
+					local gestures, drawings = Gesture.newMemory(), Choice.newMemory()
+					local gesture, track = false, false
+					for _ = 1, move.landingLag do
+						state = Fighter.step(state, NEUTRAL, character, STAGE)
+						local moment = Gesture.ofState(state, gestures, CombatConfig.TUNING)
+						local shown = Choice.next(drawings, Choice.viewOf(state), Drawings.Chud)
+						gesture = gesture or moment.key == States.AttackLand
+						track = track or shown.track == "AttackLand"
+					end
+					T.expectEqual(gesture, due, "geste, tick " .. tick)
+					T.expectEqual(track, due, "dessin, tick " .. tick)
+				end
+			end)
+
+			T.it("ne change rien aux coups au sol, bouclier pressé ou non", function()
+				for _, slot in { "GroundNeutral", "TiltForward", "TiltUp", "TiltDown", "DashAttack", "SmashDown" } do
+					local move = character.moves[slot]
+					T.expectEqual(move.landingWindow, nil, slot)
+					for _, held in { NEUTRAL, SHIELD } do
+						local state = Fighter.newState(0, GROUND.top, 1, character, STAGE)
+						state.moveId, state.moveTick, state.shieldHeld = slot, 0, false
+						local ticks = 0
+						while state.moveId do
+							state = Fighter.step(state, held, character, STAGE)
+							ticks += 1
+						end
+						T.expectEqual(ticks, Moves.duration(move), slot)
+						T.expectEqual(state.landingLag, 0, slot)
+					end
+				end
+			end)
+
 			T.it("ne change rien au spécial haut, à la chute impuissante ni à l'esquive", function()
 				local move = character.moves.SpecialUp
 				for _, tick in { move.motion[#move.motion].to + 1, Moves.duration(move) - 1 } do
@@ -196,6 +235,7 @@ return function(T, Loader)
 				change(kit[slot])
 				return table.concat(Moves.validate(kit), " ; ")
 			end
+			-- Cette méthode permet de chercher un problème attendu lorsqu'un kit modifié vient d'être contrôlé.
 			local function expectProblem(text: string, expected: string)
 				T.expect(string.find(text, expected, 1, true) ~= nil, "attendu : " .. expected .. ", obtenu : " .. text)
 			end

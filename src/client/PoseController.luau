@@ -567,15 +567,15 @@ local function shieldMoment(model: Model, rig: Rig, character: CharacterTypes.Ch
 end
 
 -- Cette méthode permet de retenir la récupération d'un combattant distant lorsque le serveur annonce que l'atterrissage a
--- interrompu son coup (issue #96) ; sans annonce, il s'est posé sans rien devoir.
+-- interrompu son coup (issue #96) ; sans annonce, il s'est posé sans rien devoir. Une annonce nulle y met fin.
 local function readLanding(model: Model, rig: Rig, now: number)
 	local stamp = model:GetAttribute(CombatConfig.LANDING_ATTRIBUTE)
 	if stamp ~= rig.landingStamp then
 		rig.landingStamp = stamp
-		recover(rig, Fighter.States.AttackLand, tonumber(parse(stamp)) or 0, now)
-		if rig.after then
-			rig.after.falling = true
-		end
+		local duration = tonumber(parse(stamp)) or 0
+		rig.after = if duration > 0
+			then { key = Fighter.States.AttackLand, at = now, duration = duration, falling = true }
+			else nil
 	end
 end
 
@@ -804,11 +804,14 @@ local function remotePose(
 	end
 	local after = rig.after
 	if after and character.animations then
+		local landed = rig.clearance < AIRBORNE_HEIGHT
+		if after.falling and landed then
+			after.falling, after.at = false, now
+		end
 		local tick = (now - after.at) * tickRate + 1
-		if tick <= after.duration and rig.clearance < AIRBORNE_HEIGHT then
-			after.falling = false
+		if landed and tick <= after.duration then
 			return show(character, { key = after.key, tick = tick, duration = after.duration, flags = {}, seq = 0 })
-		elseif tick > after.duration or not after.falling then
+		elseif not after.falling or tick > CombatConfig.LANDING_WAIT_TICKS then
 			rig.after = nil
 		end
 	end

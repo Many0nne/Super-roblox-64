@@ -494,7 +494,7 @@ bouclier pressé juste avant, 0 partout (avant : aucun effet) :
   maintien, et il compte aussi pendant l'arrêt sur image.
 - **Autres joueurs :** le tick exact et l'appui ne se devinent pas de l'extérieur. Le client dit avec `end` ce qu'il doit, le
   serveur l'écrit dans `CombatLanding` ; sans annonce, l'atterrissage se montre ordinaire. L'annonce devance le corps
-  affiché : la pose attend qu'il touche le sol.
+  affiché : la pose attend qu'il touche le sol (`LANDING_WAIT_TICKS` au plus). Écourtée au bord, `recovered` y met fin.
 - **Serveur :** après un coup aérien, le suivant attend sa fin annoncée plus sa récupération (`HitValidation.landingEnd`), ou
   sa durée entière sans annonce. Un coup annoncé fini ne touche plus, et un coup qui a touché n'a pas pu finir avant sa
   frappe et son arrêt sur image : répété au plus vite, il n'enchaîne pas plus qu'avant #96. Le serveur ne sait pas si le
@@ -1099,6 +1099,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `start` | emplacement du coup, regard (1 ou -1) |
 | client → serveur | `charge` | ticks de charge d'un smash, au tick où elle cesse (0 s'il sort aussitôt) |
 | client → serveur | `end` | coup interrompu avant son terme (atterrissage, coup reçu) : ticks de récupération dus (0 : aucun) |
+| client → serveur | `recovered` | rien : le bord a écourté la récupération d'une attaque aérienne, il est déjà libre |
 | client → serveur | `hit` | modèle de la cible, index de la zone |
 | client → serveur | `shield` | `up`, `down` ou `break` (réserve vidée en le tenant) |
 | client → serveur | `grab` | modèle de la cible attrapée, index de la zone |
@@ -1151,7 +1152,7 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 `numéro:AirDodge`), `CombatStun` (`numéro:ticks`), `CombatFreeze` (`numéro:ticks`, issue #81 : arrêt sur image de celui qui porte
 ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés, et par le Novice quand il reçoit), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`), `CombatLanding` (`numéro:ticks`, issue #96 : récupération due par un coup que
-l'atterrissage interrompt, écrite avant de vider `CombatMove`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
+l'atterrissage interrompt, écrite avant de vider `CombatMove`, 0 si le bord l'écourte) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
 explose. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
 (`helpless`, vrai/faux, refusée vraie accroché ou dans une prise), le serveur l'efface aussi à l'accroche d'un rebord,

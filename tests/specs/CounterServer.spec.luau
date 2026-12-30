@@ -193,6 +193,23 @@ return function(T, Loader)
 			T.expect(string.find(a.model.attributes.CombatMove, ":GroundNeutral$") ~= nil, "coup accepté")
 		end)
 
+		T.it("accepte la suite dès que le bord a écourté la récupération", function()
+			local server, a = duel()
+			a.send("start", "AirDown", 1)
+			server.wait(14)
+			a.send("end", 14)
+			server.wait(2)
+			a.send("recovered")
+			T.expect(string.find(a.model.attributes.CombatLanding, "^%d+:0$") ~= nil, "les autres la voient finir")
+			server.wait(1)
+			a.send("start", "GroundNeutral", 1)
+			T.expect(string.find(a.model.attributes.CombatMove, ":GroundNeutral$") ~= nil, "coup accepté")
+			-- Sans récupération en cours, l'annonce ne fait rien
+			local before = a.model.attributes.CombatLanding
+			a.send("recovered")
+			T.expectEqual(a.model.attributes.CombatLanding, before)
+		end)
+
 		T.it("n'accorde rien à un client qui annonce des atterrissages impossibles", function()
 			local server, a, b = duel()
 			-- Fini puis porté : un coup posé ne touche plus
@@ -207,7 +224,8 @@ return function(T, Loader)
 			for _ = 1, ticks do
 				a.send("start", "AirForward", 1)
 				a.send("hit", b.model, 1)
-				a.send("end", 0)
+				a.send("end", 9)
+				a.send("recovered")
 				server.wait(1)
 			end
 			local interval = server.Characters.Novice.moves.AirForward.landingLag

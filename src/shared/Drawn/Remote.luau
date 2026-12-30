@@ -47,7 +47,8 @@ export type Movement = { state: string, via: string?, backwards: boolean }
 
 -- Suivi d'un combattant : dernières annonces lues, et compteurs en ticks. `moveTick` : tick du coup annoncé (1 : le premier ;
 -- nul ou négatif : il attend la fin d'un arrêt sur image) ; `flew` : il a quitté le sol depuis le début de ce coup ;
--- `landing` : récupération d'atterrissage restante, `landingState` son état ; `airborne` et `landed` : déplacement de celui
+-- `landing` : récupération d'atterrissage restante, `landingState` son état, `landingWait` les ticks pendant lesquels elle
+-- attend encore que ses pieds affichés touchent le sol ; `airborne` et `landed` : déplacement de celui
 -- qui n'a pas d'Animator.
 export type State = {
 	started: boolean,
@@ -62,6 +63,7 @@ export type State = {
 	flew: boolean,
 	landing: number,
 	landingState: string,
+	landingWait: number,
 	stun: number,
 	hitstun: number,
 	shield: string?,
@@ -115,6 +117,7 @@ function Remote.new(): State
 		flew = false,
 		landing = 0,
 		landingState = States.AttackLand,
+		landingWait = 0,
 		stun = 0,
 		hitstun = 0,
 		shield = nil,
@@ -199,6 +202,7 @@ end
 local function readLanding(state: State, signals: Signals)
 	if changed(state, "landing", signals.landing) then
 		state.landing, state.landingState = tonumber(valueOf(signals.landing)) or 0, States.AttackLand
+		state.landingWait = if signals.grounded then 0 else CombatConfig.LANDING_WAIT_TICKS
 	end
 end
 
@@ -269,9 +273,25 @@ local function readHolds(state: State, signals: Signals, grabStats: CombatTypes.
 	end
 end
 
+-- Cette méthode permet de faire avancer d'un tick la récupération d'atterrissage : comptée depuis le sol, oubliée si ses
+-- pieds affichés ne le touchent pas à temps.
+local function advanceLanding(state: State, grounded: boolean)
+	if state.landingWait == 0 then
+		state.landing = math.max(state.landing - 1, 0)
+	elseif grounded then
+		state.landingWait = 0
+	else
+		state.landingWait -= 1
+		if state.landingWait == 0 then
+			state.landing = 0
+		end
+	end
+end
+
 -- Cette méthode permet de faire avancer d'un tick les compteurs d'un combattant lorsqu'il n'est pas figé.
-local function advance(state: State, stats: CombatTypes.ShieldStats)
-	for _, name in { "landing", "shieldStun", "shieldDrop", "shieldBreak", "release", "landed" } do
+local function advance(state: State, grounded: boolean, stats: CombatTypes.ShieldStats)
+	advanceLanding(state, grounded)
+	for _, name in { "shieldStun", "shieldDrop", "shieldBreak", "release", "landed" } do
 		(state :: any)[name] = math.max((state :: any)[name] - 1, 0)
 	end
 	state.moveTick += 1
@@ -326,7 +346,7 @@ local function moveState(
 		local length = if directed then dodge.airDirectedDuration else dodge.airDuration
 		if touched then
 			state.move = nil
-			state.landing, state.landingState = dodge.airLandingLag, States.DodgeLand
+			state.landing, state.landingState, state.landingWait = dodge.airLandingLag, States.DodgeLand, 0
 			return States.DodgeLand
 		end
 		return if state.moveTick <= length then States.AirDodge else nil
@@ -369,7 +389,7 @@ function Remote.step(
 	if frozen then
 		state.frozen -= 1
 	else
-		advance(state, tuning.shield)
+		advance(state, signals.grounded, tuning.shield)
 	end
 	-- L'étourdissement annoncé compte l'arrêt sur image : il s'écoule toujours
 	state.stun = math.max(state.stun - 1, 0)
@@ -393,6 +413,7 @@ function Remote.step(
 		state.helpless = false
 		if signals.grounded and state.stun <= 0 then
 			state.landing, state.landingState = SpecialConfig.HELPLESS_LANDING_TICKS, States.AttackLand
+			state.landingWait = 0
 		end
 	end
 

@@ -614,6 +614,21 @@ local function onEnd(player: Player, attacker: Combatant, landingLag: unknown)
 	pruneThrown(attacker.id, nowTicks(), true)
 end
 
+-- Cette méthode permet de libérer un combattant avant la fin de sa récupération d'atterrissage lorsque son client annonce
+-- que le bord l'a écourtée. Pas plus tôt que s'il avait annoncé un atterrissage sans récupération.
+local function onRecovered(player: Player, attacker: Combatant)
+	local attack = attacks[player]
+	local elapsed = if attack then (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE else 0
+	if not attack or not attack.freeAt or elapsed >= attack.freeAt then
+		return
+	end
+	local move = kitOf(attacker, attack)[attack.moveId]
+	local struck = next(attack.struck) ~= nil
+	local free = HitValidation.landingEnd(move, elapsed, 0, struck, CombatTuning.current())
+	attack.freeAt = math.min(attack.freeAt, free)
+	announce(attacker.model(), CombatConfig.LANDING_ATTRIBUTE, 0)
+end
+
 -- Cette méthode permet de traiter la fin de la charge d'un smash lorsqu'un client l'annonce : le serveur retient la
 -- charge que la durée qu'il a mesurée rend possible (HitValidation.checkCharge), qui fixera les dégâts et la
 -- fenêtre des coups portés, puis annonce aux autres clients que le coup part.
@@ -1667,6 +1682,8 @@ function CombatService.start(stage: StageTypes.Stage)
 			onExplode(attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_END then
 			onEnd(player, attacker, first)
+		elseif action == CombatConfig.ACTION_RECOVERED then
+			onRecovered(player, attacker)
 		end
 	end)
 	event.Parent = ReplicatedStorage

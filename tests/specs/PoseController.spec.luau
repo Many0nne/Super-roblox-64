@@ -438,8 +438,14 @@ return function(T, Loader)
 			s.place(0)
 			s.advance(4)
 			T.expect(s.rest() > 5, "récupération montrée : " .. s.rest())
-			s.advance(20)
+			s.advance(24)
 			T.expect(s.rest() < 0.5, "finie : " .. s.rest())
+			s.attributes.CombatLanding = "4:20"
+			s.advance(4)
+			T.expect(s.rest() > 5, "récupération montrée : " .. s.rest())
+			s.attributes.CombatLanding = "5:0"
+			s.advance(6)
+			T.expect(s.rest() < 0.5, "écourtée au bord : " .. s.rest())
 		end)
 
 		T.it(

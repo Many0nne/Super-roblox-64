@@ -472,6 +472,10 @@ function CombatController.start(stage: StageTypes.Stage)
 				end
 			end
 		end
+		-- Récupération d'une attaque aérienne écourtée (arrêté au bord, ou tombé) : il est déjà libre
+		if previous.attackLanding and previous.landingLag > 1 and state.landingLag == 0 then
+			remote:FireServer(CombatConfig.ACTION_RECOVERED)
+		end
 		-- Smash : sa charge, une fois, au tick où elle cesse (0 s'il est sorti aussitôt). Le serveur la compare à
 		-- la durée qu'il a mesurée depuis le départ du coup
 		local ongoing = if state.moveId then character.moves[state.moveId] else nil

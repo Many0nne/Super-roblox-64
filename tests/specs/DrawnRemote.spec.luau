@@ -188,8 +188,20 @@ return function(T, Loader)
 			T.expectEqual(fighter.run(2).name, States.Fall)
 			fighter.signals.grounded = true
 			fighter.signals.base = States.Idle
-			T.expectEqual(fighter.run(8).name, States.AttackLand)
-			T.expectEqual(fighter.run(1).name, States.Idle, "finie à l'heure")
+			T.expectEqual(fighter.run(10).name, States.AttackLand, "comptée depuis le sol")
+			T.expectEqual(fighter.run(1).name, States.Idle, "finie")
+			fighter.announce("landing", "10")
+			T.expectEqual(fighter.run(10).name, States.AttackLand, "déjà au sol")
+			T.expectEqual(fighter.run(1).name, States.Idle)
+			fighter.announce("landing", "10")
+			T.expectEqual(fighter.run(2).name, States.AttackLand)
+			fighter.announce("landing", "0")
+			T.expectEqual(fighter.run(1).name, States.Idle, "écourtée au bord")
+			fighter.signals.grounded, fighter.signals.base = false, States.Fall
+			fighter.announce("landing", "40")
+			fighter.run(CombatConfig.LANDING_WAIT_TICKS + 1)
+			fighter.signals.grounded, fighter.signals.base = true, States.Idle
+			T.expectEqual(fighter.run(1).name, States.Idle, "sol jamais vu à temps : oubliée")
 			fighter.announce("landing", "10")
 			fighter.run(2)
 			fighter.announce("move", "GroundNeutral")

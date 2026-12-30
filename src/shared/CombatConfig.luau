@@ -102,7 +102,7 @@ local CombatConfig = {
 	SPECIAL_LATE_TICKS = 2,
 
 	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "charge" (fin de la
-	-- charge d'un smash, ticks chargés), "end" (coup interrompu, récupération d'atterrissage due), "hit" (cible, zone), "shield" (bouclier levé,
+	-- charge d'un smash, ticks chargés), "end" (coup interrompu, récupération d'atterrissage due), "recovered" (le bord a écourté cette récupération), "hit" (cible, zone), "shield" (bouclier levé,
 	-- baissé ou cassé), "grab" (cible attrapée, zone), "pummel" (petit coup du maintien), "mash" (appui de
 	-- matraquage du combattant tenu) et "airdodge" (esquive aérienne, direction) ; le serveur envoie "launch"
 	-- (éjection à appliquer) ou "block" (coup bloqué) au client de la cible, "hold" (saisie confirmée, durée du
@@ -116,6 +116,7 @@ local CombatConfig = {
 	ACTION_START = "start",
 	ACTION_CHARGE = "charge",
 	ACTION_END = "end",
+	ACTION_RECOVERED = "recovered",
 	ACTION_HIT = "hit",
 	ACTION_SHIELD = "shield",
 	ACTION_GRAB = "grab",
@@ -167,9 +168,11 @@ local CombatConfig = {
 	-- dessin d'un personnage dessiné (Shared.Drawn.Remote)
 	FREEZE_ATTRIBUTE = "CombatFreeze",
 	-- Récupération due par un coup que l'atterrissage vient d'interrompre (« numéro:ticks »), écrite avant la fin du
-	-- coup ; un atterrissage ordinaire n'écrit rien. Les autres clients ne peuvent pas la deviner : elle dépend du tick
+	-- coup ; un atterrissage ordinaire n'écrit rien, une récupération écourtée au bord écrit 0. Les autres clients ne peuvent pas la deviner : elle dépend du tick
 	-- exact et de l'appui sur le bouclier (issue #96)
 	LANDING_ATTRIBUTE = "CombatLanding",
+	-- Cette annonce devance le corps affiché : sa récupération se montre à partir du sol, attendu au plus ce nombre de ticks
+	LANDING_WAIT_TICKS = 15,
 	-- Nom du ForceField posé sur un combattant invulnérable (réapparition)
 	SPAWN_SHIELD_NAME = "SpawnShield",
 
