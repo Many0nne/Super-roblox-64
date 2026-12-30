@@ -1,86 +1,90 @@
--- Cadrage de la caméra de combat en fonctions pures : des positions de combattants vers un cadre (centre et
--- demi-hauteur visibles dans le plan), borné par le cadre du stage, puis lissé. Aucun accès à workspace.
+-- Cadrage de la caméra de combat en fonctions pures : des combattants vers un cadre (centre et demi-hauteur visibles
+-- dans le plan), puis lissé. Aucun accès à workspace. Règles et pièges : docs/stage-camera.md, « Caméra ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Stages.Types)
 
--- Point du plan de combat (centre du corps d'un combattant).
-export type Point = { x: number, y: number }
+-- Combattant à cadrer : centre de son corps, sens de son regard (1 vers +X, -1 vers -X), et s'il ne fait rien depuis un moment
+export type Subject = { x: number, y: number, facing: number, resting: boolean }
 
 -- Tranche du plan visible à l'écran : centre et demi-hauteur ; la demi-largeur vaut halfHeight × ratio d'écran.
 export type Frame = { x: number, y: number, halfHeight: number }
 
--- Cadre courant et sa vitesse de variation (par seconde), conservés d'une image à l'autre pour le lissage.
-export type State = { frame: Frame, velocity: Frame }
+-- Cadre courant, sa vitesse de variation (par seconde), et demi-hauteur visée une fois le resserrement retardé
+export type State = { frame: Frame, velocity: Frame, heldHalfHeight: number }
 
 -- Sous-ensemble de CameraConfig lu par le cadrage.
 export type Config = {
 	MIN_FRAME_HEIGHT: number,
 	MAX_FRAME_HEIGHT: number,
-	MARGIN_X: number,
-	MARGIN_TOP: number,
-	MARGIN_BOTTOM: number,
+	MARGIN_AHEAD: number,
+	MARGIN_BEHIND: number,
+	MARGIN_VERTICAL: number,
+	MARGIN_BY_COUNT: { number },
+	REST_MARGIN_SCALE: number,
+	LOWERING_SHARE: number,
+	LOWERING_FROM: number,
+	LOWERING_TO: number,
+	EMPTY_FRAME_HEIGHT: number,
 	SMOOTH_TIME: number,
+	ZOOM_IN_DELAY: number,
+	HEAD: number,
+	FEET: number,
+	HUD_HEAD_ROOM: number,
 }
 
 local CameraFraming = {}
 
--- Écart (studs) sous lequel une correction par les bornes du stage est tenue pour un arrondi de calcul
-local BOUND_EPSILON = 1e-6
-
--- Cette méthode permet de donner les demi-hauteurs minimale et maximale du cadre lorsque le ratio d'écran et
--- le cadre du stage sont connus ; le cadre du stage l'emporte sur le zoom minimal s'il est plus petit.
-function CameraFraming.halfHeightLimits(bounds: Types.Rect, aspect: number, config: Config): (number, number)
-	local maxHalf = math.min(
-		config.MAX_FRAME_HEIGHT / 2,
-		(bounds.top - bounds.bottom) / 2,
-		(bounds.right - bounds.left) / (2 * aspect)
-	)
-	local minHalf = math.min(config.MIN_FRAME_HEIGHT / 2, maxHalf)
-	return minHalf, maxHalf
+-- Cette méthode permet de donner la part de sa hauteur dont le centre du cadre descend lorsque l'étendue à montrer grandit.
+local function loweringShare(halfExtent: number, config: Config): number
+	local progress = (halfExtent - config.LOWERING_FROM) / (config.LOWERING_TO - config.LOWERING_FROM)
+	return math.clamp(progress, 0, 1) * config.LOWERING_SHARE
 end
 
--- Cette méthode permet de ramener un cadre dans les bornes (zoom, puis centre) lorsqu'il a été calculé ou lissé,
--- pour que l'écran ne montre jamais au-delà du cadre du stage.
-function CameraFraming.constrain(frame: Frame, bounds: Types.Rect, aspect: number, config: Config): Frame
-	local minHalf, maxHalf = CameraFraming.halfHeightLimits(bounds, aspect, config)
-	local halfHeight = math.clamp(frame.halfHeight, minHalf, maxHalf)
-	local halfWidth = halfHeight * aspect
-	return {
-		-- math.max d'abord : si le cadre remplit exactement les bornes, les deux limites se rejoignent au centre
-		x = math.min(math.max(frame.x, bounds.left + halfWidth), bounds.right - halfWidth),
-		y = math.min(math.max(frame.y, bounds.bottom + halfHeight), bounds.top - halfHeight),
-		halfHeight = halfHeight,
-	}
-end
-
--- Cette méthode permet de calculer le cadre visé (boîte englobante des combattants + marges, bornée par le stage)
--- lorsque des combattants sont présents ; sans combattant elle retourne nil et l'appelant garde le cadre courant.
-function CameraFraming.computeTarget(points: { Point }, bounds: Types.Rect, aspect: number, config: Config): Frame?
-	if #points == 0 then
-		return nil
+-- Cette méthode permet de calculer le cadre visé lorsque les combattants sont relevés : la plus forte contrainte (hauteur ou
+-- largeur) fixe le zoom, et `bounds` borne le suivi. `hudShare` : part basse de l'écran que couvrent les panneaux de vies.
+function CameraFraming.computeTarget(
+	subjects: { Subject },
+	bounds: Types.Rect,
+	aspect: number,
+	config: Config,
+	hudShare: number?
+): Frame
+	if #subjects == 0 then
+		return { x = 0, y = 0, halfHeight = config.EMPTY_FRAME_HEIGHT / 2 }
 	end
 
+	local countScale = config.MARGIN_BY_COUNT[math.min(#subjects, #config.MARGIN_BY_COUNT)]
 	local left, right, bottom, top = math.huge, -math.huge, math.huge, -math.huge
-	for _, point in points do
-		-- Un combattant éjecté au-delà du cadre du stage ne tire pas la caméra plus loin que ce cadre
-		local x = math.clamp(point.x, bounds.left, bounds.right)
-		local y = math.clamp(point.y, bounds.bottom, bounds.top)
-		left, right = math.min(left, x), math.max(right, x)
-		bottom, top = math.min(bottom, y), math.max(top, y)
+	local lowest, highest = math.huge, -math.huge
+	for _, subject in subjects do
+		local x = math.clamp(subject.x, bounds.left, bounds.right)
+		local y = math.clamp(subject.y, bounds.bottom, bounds.top)
+		local scale = if subject.resting then countScale * config.REST_MARGIN_SCALE else countScale
+		local ahead, behind = config.MARGIN_AHEAD * scale, config.MARGIN_BEHIND * scale
+		left = math.min(left, x - (if subject.facing < 0 then ahead else behind))
+		right = math.max(right, x + (if subject.facing < 0 then behind else ahead))
+		bottom = math.min(bottom, y - config.MARGIN_VERTICAL * scale)
+		top = math.max(top, y + config.MARGIN_VERTICAL * scale)
+		lowest, highest = math.min(lowest, y), math.max(highest, y)
 	end
-	left -= config.MARGIN_X
-	right += config.MARGIN_X
-	bottom -= config.MARGIN_BOTTOM
-	top += config.MARGIN_TOP
 
-	-- La plus grande des deux contraintes (hauteur, ou largeur ramenée au ratio d'écran) fixe le zoom
-	local halfHeight = math.max((top - bottom) / 2, (right - left) / (2 * aspect))
-	return CameraFraming.constrain({
-		x = (left + right) / 2,
-		y = (bottom + top) / 2,
-		halfHeight = halfHeight,
-	}, bounds, aspect, config)
+	local halfWidth, halfExtentY = (right - left) / 2, (top - bottom) / 2
+	-- Place entre les panneaux de vies et le haut de l'écran : sur un écran bas, elle peut demander un cadre un peu plus large
+	local clearShare = 1 - (hudShare or 0)
+	local clearHalf = (highest + config.HUD_HEAD_ROOM - (lowest - config.FEET)) / (2 * clearShare)
+	local halfHeight = math.clamp(
+		math.max(halfExtentY, halfWidth / aspect, clearHalf),
+		config.MIN_FRAME_HEIGHT / 2,
+		config.MAX_FRAME_HEIGHT / 2
+	)
+
+	local y = (bottom + top) / 2 * (1 - loweringShare(math.max(halfWidth, halfExtentY), config))
+	-- Le cadre descend encore si les panneaux couvrent les pieds du plus bas, et ne descend jamais sous la tête du plus haut
+	y = math.min(y, lowest - config.FEET + halfHeight * (2 * clearShare - 1))
+	y = math.max(y, highest + config.HEAD - halfHeight)
+
+	return { x = (left + right) / 2, y = y, halfHeight = halfHeight }
 end
 
 -- Cette méthode permet d'avancer une valeur vers sa cible avec un ressort amorti critique (solution exacte, stable
@@ -105,38 +109,25 @@ end
 -- Cette méthode permet de créer l'état de lissage à partir d'un cadre lorsque la caméra démarre : elle se place
 -- directement sur ce cadre, sans animation.
 function CameraFraming.newState(frame: Frame): State
-	return { frame = frame, velocity = { x = 0, y = 0, halfHeight = 0 } }
+	return { frame = frame, velocity = { x = 0, y = 0, halfHeight = 0 }, heldHalfHeight = frame.halfHeight }
 end
 
--- Cette méthode permet d'avancer le cadre lissé d'un pas de temps vers la cible lorsqu'une image est rendue ;
--- le résultat est rebordé par le stage, et la vitesse d'un axe réellement arrêté par une borne est remise à zéro.
-function CameraFraming.step(
-	state: State,
-	target: Frame,
-	dt: number,
-	bounds: Types.Rect,
-	aspect: number,
-	config: Config
-): State
-	local frame, velocity = state.frame, state.velocity
-	-- Même ressort sur les trois axes : le cadre lissé est alors une moyenne pondérée des cadres visés passés, tous
-	-- dans le cadre du stage, donc il y reste de lui-même. La borne ci-dessous n'est plus qu'un garde-fou
-	-- (changement de ratio d'écran, arrondis) et ne freine pas le mouvement.
-	local smoothTime = config.SMOOTH_TIME
+-- Cette méthode permet d'avancer le cadre lissé d'un pas de temps vers la cible lorsqu'une image est rendue : même ressort
+-- sur les trois axes, le resserrement étant d'abord retardé sur la cible.
+function CameraFraming.step(state: State, target: Frame, dt: number, config: Config): State
+	local held = target.halfHeight
+	if state.heldHalfHeight > held and config.ZOOM_IN_DELAY > 0 then
+		held += (state.heldHalfHeight - held) * math.exp(-dt / config.ZOOM_IN_DELAY)
+	end
+
+	local frame, velocity, smoothTime = state.frame, state.velocity, config.SMOOTH_TIME
 	local x, vx = springStep(frame.x, velocity.x, target.x, smoothTime, dt)
 	local y, vy = springStep(frame.y, velocity.y, target.y, smoothTime, dt)
-	local halfHeight, vh = springStep(frame.halfHeight, velocity.halfHeight, target.halfHeight, smoothTime, dt)
-
-	local constrained = CameraFraming.constrain({ x = x, y = y, halfHeight = halfHeight }, bounds, aspect, config)
+	local halfHeight, vh = springStep(frame.halfHeight, velocity.halfHeight, held, smoothTime, dt)
 	return {
-		frame = constrained,
-		velocity = {
-			-- Tolérance : un cadre qui longe exactement une borne la franchit d'un arrondi à chaque image ;
-			-- annuler sa vitesse pour si peu hacherait le mouvement
-			x = if math.abs(constrained.x - x) < BOUND_EPSILON then vx else 0,
-			y = if math.abs(constrained.y - y) < BOUND_EPSILON then vy else 0,
-			halfHeight = if math.abs(constrained.halfHeight - halfHeight) < BOUND_EPSILON then vh else 0,
-		},
+		frame = { x = x, y = y, halfHeight = halfHeight },
+		velocity = { x = vx, y = vy, halfHeight = vh },
+		heldHalfHeight = held,
 	}
 end
 

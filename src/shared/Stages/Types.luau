@@ -1,5 +1,5 @@
 -- Format commun des stages : des données simples dans le plan X/Y, lues par le serveur (construction des pièces),
--- la caméra (cadre maximal) et la simulation de mouvement (collisions, limites d'éjection).
+-- la caméra (zone de suivi) et la simulation de mouvement (collisions, limites d'éjection).
 
 -- Rectangle aligné sur les axes du plan de combat, en studs.
 export type Rect = {
@@ -37,7 +37,7 @@ export type Stage = {
 	platforms: { Platform },
 	-- Un combattant qui sort de ce rectangle perd une vie
 	blastZone: Rect,
-	-- Cadre maximal de la caméra : elle ne montre jamais au-delà
+	-- La caméra suit un combattant jusqu'à ce rectangle ; elle montre un peu au-delà (ses marges)
 	cameraBounds: Rect,
 	spawnPoints: { SpawnPoint },
 	visual: Visual,

@@ -1,22 +1,53 @@
--- Réglages de la caméra de combat. Le zoom s'exprime en hauteur de cadre : la hauteur, en studs, de la tranche du
--- plan de combat visible à l'écran (la distance de la caméra s'en déduit avec le champ de vision).
+-- Réglages de la caméra de combat, transposés de la référence (Super Smash Bros., Nintendo 64 ; issue #114). Les longueurs
+-- sont comptées en hauteurs de personnage, puis converties en studs : 447 unités de haut là-bas, 5,2 studs ici.
+-- Relevé complet et écarts : docs/stage-camera.md, « Règles de la référence ».
+
+-- Hauteur d'un combattant debout (studs), l'unité des longueurs ci-dessous
+local BODY = 5.2
+
 local CameraConfig = {
-	-- Champ de vision vertical, en degrés. Bas pour limiter la déformation de perspective sur les bords.
-	FIELD_OF_VIEW = 40,
+	-- Champ de vision vertical, en degrés
+	FIELD_OF_VIEW = 38,
 
-	-- Hauteur de cadre la plus serrée : celle d'un combattant seul (un R15 fait environ 5,5 studs de haut)
-	MIN_FRAME_HEIGHT = 30,
-	-- Hauteur de cadre la plus large, si le cadre du stage en autorise autant
-	MAX_FRAME_HEIGHT = 90,
+	-- Hauteur de cadre la plus serrée (un combattant y fait 26 % de l'image) et la plus large
+	MIN_FRAME_HEIGHT = 3.85 * BODY,
+	MAX_FRAME_HEIGHT = 46.2 * BODY,
 
-	-- Marges autour des combattants, mesurées depuis le centre de leur corps (studs)
-	MARGIN_X = 12,
-	MARGIN_TOP = 12,
-	MARGIN_BOTTOM = 6,
+	-- Place gardée autour de chaque combattant, depuis le centre de son corps : devant son regard, derrière lui, et
+	-- au-dessus comme en dessous. Multipliée par MARGIN_BY_COUNT
+	MARGIN_AHEAD = 2.237 * BODY,
+	MARGIN_BEHIND = 1.566 * BODY,
+	MARGIN_VERTICAL = 1.566 * BODY,
+	-- Multiplicateur des marges selon le nombre de combattants cadrés ; au-delà du dernier rang, le dernier vaut
+	MARGIN_BY_COUNT = { 1.5, 1.32, 1.16, 1 },
 
-	-- Temps de lissage (secondes) : environ le temps mis pour rejoindre la cible. Un seul temps pour la position
-	-- et le zoom : lissés à des rythmes différents, le cadre bute sur le bord du stage (cf. docs/stage-camera.md).
-	SMOOTH_TIME = 0.3,
+	-- Un combattant qui ne fait rien depuis REST_DELAY secondes prend moins de place : ses marges sont multipliées par
+	-- REST_MARGIN_SCALE. Il est immobile tant qu'il reste à moins de REST_TOLERANCE studs du même point
+	REST_DELAY = 2,
+	REST_MARGIN_SCALE = 0.75,
+	REST_TOLERANCE = 0.1,
+
+	-- Cadre large : son centre descend vers le sol (y = 0) de cette part de sa hauteur. Rien tant que la plus grande
+	-- demi-étendue (marges comprises) est sous LOWERING_FROM, tout à partir de LOWERING_TO
+	LOWERING_SHARE = 0.1364,
+	LOWERING_FROM = 2.237 * BODY,
+	LOWERING_TO = 4.474 * BODY,
+
+	-- Sans combattant à cadrer : hauteur du cadre, centré sur l'origine du stage
+	EMPTY_FRAME_HEIGHT = 8.95 * BODY,
+	-- Durée (secondes) pendant laquelle le point de sortie d'un combattant éjecté reste cadré
+	EXIT_HOLD = 0.75,
+
+	-- Retard (secondes) du cadre sur un mouvement régulier : le même pour la position et le zoom. Un resserrement attend
+	-- en plus ZOOM_IN_DELAY, un élargissement part tout de suite
+	SMOOTH_TIME = 0.16,
+	ZOOM_IN_DELAY = 0.21,
+
+	-- Propre à ce jeu : du centre du corps à la tête et aux pieds, que le cadre ne coupe pas et dégage des panneaux de vies ;
+	-- place gardée au-dessus du plus haut quand il le fait
+	HEAD = 0.5 * BODY,
+	FEET = 0.56 * BODY,
+	HUD_HEAD_ROOM = 1.75 * BODY,
 }
 
 return CameraConfig

@@ -16,6 +16,8 @@ local GUI_NAME = "CombatHud"
 local PANEL_SIZE = UDim2.fromOffset(150, 84)
 local PANEL_GAP = 14
 local BOTTOM_MARGIN = 18
+-- Hauteur (points) que les panneaux couvrent en bas de l'écran : la caméra en dégage les pieds des combattants
+HudController.COVERED_HEIGHT = PANEL_SIZE.Y.Offset + BOTTOM_MARGIN
 local PANEL_COLOR = Color3.fromRGB(18, 20, 26)
 local PANEL_TRANSPARENCY = 0.25
 local ELIMINATED_TRANSPARENCY = 0.65
