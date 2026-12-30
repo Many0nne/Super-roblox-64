@@ -43,6 +43,8 @@ local MainStage: Types.Stage = {
 		{ x = length(1), y = length(HIGH_TOP), facing = -1 },
 		{ x = length(1421), y = length(RIGHT_TOP), facing = -1 },
 	},
+	-- Au-dessus de la plateforme haute, dans la zone que suit la caméra
+	rebirthPoint = { x = 0, y = length(2526) },
 	visual = {
 		depth = 12,
 		-- Juste sous les pieds et leur ombre : plus avancée, la face avant cache un combattant suspendu au rebord (#90)

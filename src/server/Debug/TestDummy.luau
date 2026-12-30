@@ -40,6 +40,7 @@ local Types = require(ReplicatedStorage.Shared.Stages.Types)
 local CombatService = require(script.Parent.Parent.CombatService)
 local EffectsService = require(script.Parent.Parent.EffectsService)
 local MatchService = require(script.Parent.Parent.MatchService)
+local RebirthService = require(script.Parent.Parent.RebirthService)
 local RigBuilder = require(script.Parent.Parent.RigBuilder)
 
 local TestDummy = {}
@@ -194,22 +195,26 @@ function TestDummy.start(stage: Types.Stage)
 		end
 	end
 
-	-- Cette méthode permet de remettre le mannequin sur son point d'apparition lorsqu'il réapparaît ou qu'une
-	-- partie commence ; `shielded` : invulnérable un court instant.
-	local function respawn(shielded: boolean)
-		state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
+	-- Cette méthode permet de remettre le mannequin sur son point d'apparition lorsqu'une partie commence, ou sur un socle lorsqu'il
+	-- revient après une vie perdue (`reborn`) : il y reste jusqu'au bout, sauf s'il agit.
+	local function respawn(reborn: boolean)
+		RebirthService.forget(COMBATANT_ID)
+		if reborn and isEnabled() then
+			local x = RebirthService.begin(COMBATANT_ID, model, stage)
+			RebirthService.drive(COMBATANT_ID)
+			state = Fighter.newRebirth(x, state.body.facing, character, stage, CombatTuning.current())
+		else
+			state = Fighter.newState(spawn.x, spawn.y, spawn.facing, character, stage, CombatTuning.current())
+			model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, nil)
+		end
 		meter.record = nil
 		table.clear(projectiles)
 		if combatant then
 			CombatService.standUp(combatant)
 		end
 		down = false
-		model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, nil)
 		refreshPresence()
 		render()
-		if shielded and isEnabled() then
-			CombatService.shield(model)
-		end
 	end
 
 	-- Cette méthode permet de traiter la sortie des limites du mannequin : il perd une vie s'il compte dans la
@@ -223,7 +228,7 @@ function TestDummy.start(stage: Types.Stage)
 		refreshPresence()
 		EffectsService.knockOut(state.body.x, state.body.y + ROOT_HEIGHT, BODY_COLOR)
 		local respawns = MatchService.knockOut(COMBATANT_ID)
-		task.delay(GameConfig.RESPAWN_DELAY, function()
+		RebirthService.later(COMBATANT_ID, function()
 			if respawns then
 				respawn(true)
 			else
@@ -319,6 +324,7 @@ function TestDummy.start(stage: Types.Stage)
 
 	-- Cette méthode permet de retirer le mannequin de la partie et du combat lorsqu'il est retiré du jeu.
 	local function leave()
+		RebirthService.forget(COMBATANT_ID)
 		CombatService.unregister(COMBATANT_ID)
 		MatchService.leave(COMBATANT_ID)
 		refreshPresence()
@@ -684,6 +690,11 @@ function TestDummy.start(stage: Types.Stage)
 		if not isEnabled() or down or eliminated then
 			return
 		end
+		-- Parti de son socle, ou déplacé par un outil : la caméra n'a plus à garder son point de sortie
+		if not state.rebirthTick then
+			RebirthService.leave(COMBATANT_ID)
+			model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, nil)
+		end
 		local ticks
 		ticks, accumulator =
 			FixedTimestep.advance(accumulator, dt, MovementConfig.TICK_DURATION, MovementConfig.MAX_TICKS_PER_FRAME)
@@ -740,7 +751,8 @@ function TestDummy.start(stage: Types.Stage)
 			for _, motion in EffectEvents.motion(previous, state, character.movement) do
 				EffectsService.motion(motion)
 			end
-			local outside = StageGeometry.isOutsideBlastZone(stage, state.body.x, state.body.y)
+			local outside = not state.rebirthTick
+				and StageGeometry.isOutsideBlastZone(stage, state.body.x, state.body.y)
 			local record = EjectionMeter.push(meter, state, outside)
 			if record then
 				print("[éjection] " .. EjectionMeter.describe(record, MovementConfig.TICK_DURATION))

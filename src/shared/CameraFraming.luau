@@ -7,8 +7,9 @@ local Types = require(ReplicatedStorage.Shared.Stages.Types)
 -- Point du plan de combat.
 export type Point = { x: number, y: number }
 
--- Combattant à cadrer : centre de son corps, sens de son regard (1 vers +X, -1 vers -X), et s'il ne fait rien depuis un moment
-export type Subject = { x: number, y: number, facing: number, resting: boolean }
+-- Combattant à cadrer : centre de son corps, sens de son regard (1 vers +X, -1 vers -X), s'il ne fait rien depuis un moment, et ce
+-- qui multiplie ses marges (1 par défaut)
+export type Subject = { x: number, y: number, facing: number, resting: boolean, scale: number? }
 
 -- Tranche du plan visible à l'écran : centre et demi-hauteur ; la demi-largeur vaut halfHeight × ratio d'écran.
 export type Frame = { x: number, y: number, halfHeight: number }
@@ -77,6 +78,7 @@ function CameraFraming.computeTarget(
 		local x = math.clamp(subject.x, bounds.left, bounds.right)
 		local y = math.clamp(subject.y, bounds.bottom, bounds.top)
 		local scale = if subject.resting then countScale * config.REST_MARGIN_SCALE else countScale
+		scale *= subject.scale or 1
 		local ahead, behind = config.MARGIN_AHEAD * scale, config.MARGIN_BEHIND * scale
 		left = math.min(left, x - (if subject.facing < 0 then ahead else behind))
 		right = math.max(right, x + (if subject.facing < 0 then behind else ahead))

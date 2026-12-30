@@ -37,10 +37,10 @@ local GameConfig = {
 		{ 170, 110, 220 },
 	},
 
-	-- Délai (secondes) entre la sortie des limites (ou la mort) et la réapparition
-	RESPAWN_DELAY = 1,
+	-- Délai (secondes) entre la sortie des limites et le retour sur un socle (45 images dans la référence)
+	RESPAWN_DELAY = 0.75,
 	-- RemoteEvent de ReplicatedStorage : le client annonce qu'il est prêt à jouer (sans argument), puis, à chaque
-	-- apparition, qu'il pilote son personnage (le modèle)
+	-- apparition, qu'il pilote son personnage (le modèle), et qu'il quitte son socle (le modèle, puis RebirthConfig.LEFT)
 	DRIVEN_REMOTE = "FighterDriven",
 	-- Temps (secondes) laissé à un client prêt pour prendre la main après une apparition ; passé ce délai, il perd une vie
 	-- (Shared.SpawnGate). Large : 20 s relevées sur un poste saturé

@@ -84,6 +84,10 @@ local DefaultR15: Types.AnimationSet = {
 		DownRoll = { clip = "Idle", fade = 0.05 },
 		Tech = { clip = "Idle", fade = 0.05 },
 		TechRoll = { clip = "Idle", fade = 0.05 },
+		-- Sur son socle de réapparition (issue #124)
+		RebirthDown = { clip = "Idle", fade = 0 },
+		RebirthStand = { clip = "Idle", fade = 0.05 },
+		RebirthWait = { clip = "Idle", fade = 0.05 },
 	},
 }
 

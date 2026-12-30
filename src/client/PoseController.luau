@@ -36,6 +36,7 @@ local Types = require(Shared.Combat.Types)
 local HookedPrey = require(script.Parent.HookedPrey)
 local MovementController = require(script.Parent.MovementController)
 local PropDisplay = require(script.Parent.PropDisplay)
+local RebirthDisplay = require(script.Parent.RebirthDisplay)
 local RigJoints = require(script.Parent.RigJoints)
 local ShieldDisplay = require(script.Parent.ShieldDisplay)
 
@@ -850,7 +851,15 @@ local function remotePose(
 	if hurt or shield or down then
 		rig.after = nil
 	end
-	if down then
+	-- Sur son socle, rien d'autre ne se montre : couché, il se relève, puis le repos
+	local reborn = RebirthDisplay.tickOf(model)
+	if reborn then
+		local moment = Gesture.ofRebirth(reborn)
+		if moment then
+			return show(character, moment)
+		end
+		return nil, 0
+	elseif down then
 		return show(character, down)
 	elseif hurt then
 		-- Sans gestes, un combattant étourdi n'a qu'une pose, au sol comme en l'air
@@ -1032,6 +1041,9 @@ local function clearanceOf(model: Model, rig: Rig, stage: StageTypes.Stage, step
 	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 	if not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
 		return math.huge
+	elseif RebirthDisplay.tickOf(model) then
+		-- Posé sur son socle, que le stage ne connaît pas
+		return 0
 	end
 	local halfWidth = CharacterRegistry.of(model).movement.bodyHalfWidth
 	local x, y, vy = root.Position.X, root.Position.Y - rootHeight, root.AssemblyLinearVelocity.Y
