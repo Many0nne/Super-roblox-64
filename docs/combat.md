@@ -496,7 +496,8 @@ bouclier pressé juste avant, 0 partout (avant : aucun effet) :
   serveur l'écrit dans `CombatLanding` ; sans annonce, l'atterrissage se montre ordinaire. L'annonce devance le corps
   affiché : la pose attend qu'il touche le sol (`LANDING_WAIT_TICKS` au plus). Écourtée au bord, `recovered` y met fin.
 - **Serveur :** après un coup aérien, le suivant attend sa fin annoncée plus sa récupération (`HitValidation.landingEnd`), ou
-  sa durée entière sans annonce. Un coup annoncé fini ne touche plus, et un coup qui a touché n'a pas pu finir avant sa
+  sa durée entière sans annonce. La fin est comptée au tick annoncé, pas à l'arrivée du message : un retard du réseau ne
+  fait pas refuser la suite. Un coup annoncé fini ne touche plus, et un coup qui a touché n'a pas pu finir avant sa
   frappe et son arrêt sur image : répété au plus vite, il n'enchaîne pas plus qu'avant #96. Le serveur ne sait pas si le
   bouclier a été pressé : un client modifié qui annonce toujours 0 obtient ce qu'un joueur parfait obtient.
 - **Non repris :** l'atterrissage ordinaire de la référence bloque 4 images, 8 après une chute rapide. Le nôtre ne bloque pas.
@@ -1098,7 +1099,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 |---|---|---|
 | client → serveur | `start` | emplacement du coup, regard (1 ou -1) |
 | client → serveur | `charge` | ticks de charge d'un smash, au tick où elle cesse (0 s'il sort aussitôt) |
-| client → serveur | `end` | coup interrompu avant son terme (atterrissage, coup reçu) : ticks de récupération dus (0 : aucun) |
+| client → serveur | `end` | coup interrompu avant son terme (atterrissage, coup reçu) : ticks de récupération dus (0 : aucun), tick du coup à ce moment |
 | client → serveur | `recovered` | rien : le bord a écourté la récupération d'une attaque aérienne, il est déjà libre |
 | client → serveur | `hit` | modèle de la cible, index de la zone |
 | client → serveur | `shield` | `up`, `down` ou `break` (réserve vidée en le tenant) |

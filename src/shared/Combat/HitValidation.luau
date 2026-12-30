@@ -56,9 +56,8 @@ export type Window = {
 }
 local Reasons = HitValidation.Reasons
 
--- Cette méthode permet de retenir la récupération d'atterrissage qu'un client annonce avec "end" (issue #96) : celle du
--- coup au plus, et la sienne entière si l'annonce n'est pas un nombre. Le serveur ne sait pas quand il a pressé son
--- bouclier : annoncer 0 à chaque fois ne donne que ce qu'un joueur parfait obtient.
+-- Cette méthode permet de retenir la récupération d'atterrissage qu'un client annonce avec "end" (issue #96) : au plus
+-- celle du coup, entière si l'annonce n'est pas un nombre. Toujours 0 : ce qu'obtient un joueur parfait, pas plus.
 function HitValidation.landingLag(move: Types.Move, announced: unknown): number
 	local lag = move.landingLag or 0
 	if typeof(announced) ~= "number" or announced ~= announced then
@@ -67,12 +66,11 @@ function HitValidation.landingLag(move: Types.Move, announced: unknown): number
 	return math.clamp(math.floor(announced), 0, lag)
 end
 
--- Cette méthode permet de donner le tick auquel un combattant est de nouveau libre lorsque son client annonce la fin
--- d'un coup aérien avant son terme (issue #96) : l'heure de l'annonce (`elapsedTicks` depuis le départ) plus sa
--- récupération. Un coup qui a touché (`struck`) n'a pas pu finir avant son premier tick actif et son arrêt sur image.
+-- Cette méthode permet de donner le tick auquel un combattant est de nouveau libre lorsqu'un coup aérien s'est posé au
+-- tick `landedAt` : après sa récupération, et s'il a touché (`struck`), pas avant sa frappe et son arrêt sur image.
 function HitValidation.landingEnd(
 	move: Types.Move,
-	elapsedTicks: number,
+	landedAt: number,
 	landingLag: number,
 	struck: boolean,
 	tuning: Types.Tuning
@@ -85,7 +83,16 @@ function HitValidation.landingEnd(
 		end
 		earliest = move.startup + 2 + freeze
 	end
-	return math.max(elapsedTicks, earliest) + landingLag
+	return math.max(landedAt, earliest) + landingLag
+end
+
+-- Cette méthode permet de donner le tick auquel un coup aérien s'est posé lorsque son client l'annonce (`tick` du coup) :
+-- un message en retard ne repousse pas la suite. `hitlag` : arrêts sur image accordés ; jamais après `elapsedTicks`.
+function HitValidation.landedAt(tick: unknown, hitlag: number, elapsedTicks: number): number
+	if typeof(tick) ~= "number" or tick ~= tick then
+		return elapsedTicks
+	end
+	return math.min(tick + hitlag, elapsedTicks)
 end
 
 -- Cette méthode permet de donner le tick auquel un coup laisse son auteur libre lorsqu'on juge ce qu'il fait ensuite :

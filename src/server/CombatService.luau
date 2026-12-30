@@ -483,6 +483,12 @@ function CombatService.announceMoveEnd(model: Model?, landingLag: number)
 	end
 end
 
+-- Cette méthode permet d'annoncer que le bord a écourté la récupération d'un combattant lorsqu'il s'y arrête ou en tombe :
+-- les autres clients cessent d'en montrer la pose.
+function CombatService.announceRecovered(model: Model?)
+	announce(model, CombatConfig.LANDING_ATTRIBUTE, 0)
+end
+
 -- Cette méthode permet de traiter l'annonce d'un coup lorsqu'un client le lance : le coup doit exister dans son kit
 -- et pouvoir s'enchaîner sur le précédent ; il est alors retenu avec son heure de départ et annoncé aux autres
 -- clients (un smash, comme « en charge » jusqu'à l'annonce de sa charge). Un spécial retient en plus son objet ; il
@@ -594,10 +600,9 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	)
 end
 
--- Cette méthode permet de traiter la fin d'un coup lorsqu'un client l'annonce avant son terme (atterrissage, coup reçu) :
--- les autres clients cessent de le jouer, son objet ne part pas, son contre n'encaisse plus rien. Un coup aérien ne
--- touche plus, et sa récupération annoncée (`landingLag`) repousse ce qui le suit ; seule la première annonce compte.
-local function onEnd(player: Player, attacker: Combatant, landingLag: unknown)
+-- Cette méthode permet de traiter la fin d'un coup lorsqu'un client l'annonce avant son terme : ni objet, ni contre. Un
+-- coup aérien ne touche plus, et sa récupération (`landingLag`, depuis le tick `tick`) repousse ce qui le suit.
+local function onEnd(player: Player, attacker: Combatant, landingLag: unknown, tick: unknown)
 	local attack = attacks[player]
 	local move = if attack then kitOf(attacker, attack)[attack.moveId] else nil
 	local lag = 0
@@ -606,7 +611,8 @@ local function onEnd(player: Player, attacker: Combatant, landingLag: unknown)
 		lag = HitValidation.landingLag(move, landingLag)
 		if move.air and not attack.freeAt then
 			local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE
-			attack.freeAt = HitValidation.landingEnd(move, elapsed, lag, next(attack.struck) ~= nil, tuning)
+			local landedAt = HitValidation.landedAt(tick, attack.hitlag, elapsed)
+			attack.freeAt = HitValidation.landingEnd(move, landedAt, lag, next(attack.struck) ~= nil, tuning)
 		end
 	end
 	CombatService.announceMoveEnd(attacker.model(), lag)
@@ -626,7 +632,7 @@ local function onRecovered(player: Player, attacker: Combatant)
 	local struck = next(attack.struck) ~= nil
 	local free = HitValidation.landingEnd(move, elapsed, 0, struck, CombatTuning.current())
 	attack.freeAt = math.min(attack.freeAt, free)
-	announce(attacker.model(), CombatConfig.LANDING_ATTRIBUTE, 0)
+	CombatService.announceRecovered(attacker.model())
 end
 
 -- Cette méthode permet de traiter la fin de la charge d'un smash lorsqu'un client l'annonce : le serveur retient la
@@ -1681,7 +1687,7 @@ function CombatService.start(stage: StageTypes.Stage)
 		elseif action == CombatConfig.ACTION_EXPLODE then
 			onExplode(attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_END then
-			onEnd(player, attacker, first)
+			onEnd(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_RECOVERED then
 			onRecovered(player, attacker)
 		end

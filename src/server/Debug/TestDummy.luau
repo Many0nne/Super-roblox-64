@@ -515,6 +515,9 @@ function TestDummy.start(stage: Types.Stage)
 				CombatService.announceMoveEnd(model, state.landingLag)
 				moveAnnounced = false
 			end
+			if Fighter.recoveredEarly(previous, state) then
+				CombatService.announceRecovered(model)
+			end
 			strike(tuning)
 			fly(previous, tuning)
 			-- Rebord : accroche et lâcher annoncés au combat, qui tient l'occupant de chaque rebord

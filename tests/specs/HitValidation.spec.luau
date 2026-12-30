@@ -69,6 +69,15 @@ return function(T, Loader)
 			end
 		)
 
+		T.it("compte l'atterrissage au tick annoncé, arrêts sur image compris, jamais dans le futur", function()
+			T.expectEqual(HitValidation.landedAt(14, 0, 24), 14, "message en retard")
+			T.expectEqual(HitValidation.landedAt(14, 7, 24), 21)
+			T.expectEqual(HitValidation.landedAt(99, 0, 24), 24, "dans le futur")
+			for _, tick in { "14", {}, 0 / 0 } do
+				T.expectEqual(HitValidation.landedAt(tick, 0, 24), 24, "illisible")
+			end
+		end)
+
 		T.it(
 			"n'enchaîne pas plus vite qu'avant un coup aérien qui a touché, même annoncé fini aussitôt",
 			function()

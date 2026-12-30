@@ -601,9 +601,8 @@ local function landingCost(s: State, move: Types.Move, tick: number): number
 	return lag
 end
 
--- Cette méthode permet d'avancer d'un tick la récupération d'un combattant posé : il glisse sur son élan, sans
--- contrôle. Une attaque aérienne qui glisse vers le bord s'y arrête et rend la main, s'il lui fait face sans pousser
--- la direction à fond ; sinon, comme toute autre récupération, il tombe.
+-- Cette méthode permet d'avancer d'un tick la récupération d'un combattant posé : il glisse, sans contrôle. Après une
+-- attaque aérienne, le bord l'arrête et le libère s'il lui fait face sans pousser à fond ; sinon il tombe.
 local function stepLanding(s: State, input: Input, character: Character, stage: Stage)
 	local before = s.body
 	local body = Movement.step(before, lockedInput(input), actionStats(character.movement), stage)
@@ -1468,6 +1467,12 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	s.ticksInState = if name == state.name then state.ticksInState + 1 else 0
 	s.name = name
 	return s
+end
+
+-- Cette méthode permet de savoir si le bord vient d'écourter la récupération d'une attaque aérienne lorsqu'un tick se
+-- termine : arrêté ou tombé, il est libre avant l'heure annoncée.
+function Fighter.recoveredEarly(previous: State, state: State): boolean
+	return previous.attackLanding and previous.landingLag > 1 and state.landingLag == 0
 end
 
 -- Cette méthode permet d'arracher un combattant à une prise, à une esquive ou au rebord lorsqu'un coup le touche,
