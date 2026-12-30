@@ -182,7 +182,8 @@ function TestDummy.start(stage: Types.Stage)
 		local position = Vector3.new(body.x, body.y + ROOT_HEIGHT, GameConfig.PLANE_Z)
 		root.CFrame =
 			CFrame.lookAt(position, position + Vector3.new(Movement.shownFacing(body, character.movement), 0, 0))
-		root.AssemblyLinearVelocity = if state.hitlag > 0 then Vector3.zero else Vector3.new(body.vx, body.vy, 0)
+		local vx, vy = Movement.velocity(body)
+		root.AssemblyLinearVelocity = if state.hitlag > 0 then Vector3.zero else Vector3.new(vx, vy, 0)
 		root.AssemblyAngularVelocity = Vector3.zero
 		if model:GetAttribute(MovementConfig.STATE_ATTRIBUTE) ~= state.name then
 			model:SetAttribute(MovementConfig.STATE_ATTRIBUTE, state.name)
@@ -485,8 +486,8 @@ function TestDummy.start(stage: Types.Stage)
 		end
 		local attacker = nearestTarget()
 		local side = if attacker and attacker.x < state.body.x then -1 else 1
-		if kind == "up" then
-			input.nudge = { x = 0, y = 1, age = 1 }
+		if kind == "up" or kind == "down" then
+			input.nudge = { x = 0, y = if kind == "up" then 1 else -1, age = 1 }
 		elseif kind == "toward" or kind == "away" then
 			input.nudge = { x = if kind == "toward" then side else -side, y = 0, age = 1 }
 		end

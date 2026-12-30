@@ -80,7 +80,7 @@ export type MovementStats = {
 	bodyHalfWidth: number,
 	bodyHeight: number,
 
-	-- Poids : plus il est élevé, moins un coup éjecte loin (Shared.Combat.Knockback)
+	-- Poids : plus il est élevé, moins un coup éjecte loin (Shared.Combat.Ejection)
 	weight: number,
 }
 

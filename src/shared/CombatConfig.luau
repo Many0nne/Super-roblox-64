@@ -34,51 +34,12 @@ local CombatConfig = {
 	SMASH_LATE_TICKS = 2,
 	-- Charge d'un smash, tenue par l'attaque : pleine en 60 ticks (1 s), dégâts × 1,4 au bout (linéaire entre les
 	-- deux), et le coup part tout seul quand elle est pleine. Valeurs du genre, validées par l'utilisateur le
-	-- 2026-12-06. Le facteur ne touche que les dégâts : l'éjection en découle par la formule (Shared.Combat.Knockback).
+	-- 2026-12-06. Le facteur ne touche que les dégâts : l'éjection en découle (Shared.Combat.Ejection).
 	SMASH_CHARGE_MAX_TICKS = 60,
 	SMASH_CHARGE_MAX_DAMAGE_SCALE = 1.4,
 
-	-- Éjection. La vitesse vaut
-	--   (base + KNOCKBACK_DAMAGE_SPEED × dégâts
-	--     + croissance × pourcentage × (1 + KNOCKBACK_DAMAGE_GROWTH × dégâts) / 100)
-	--   × facteur de poids × knockbackScale
-	-- avec `pourcentage` celui de la cible après le coup et facteur de poids = (WEIGHT_REFERENCE / poids) ^
-	-- WEIGHT_EXPONENT (1 au poids de référence).
+	-- Poids auquel l'éjection de la référence s'applique telle quelle ; ses autres valeurs sont dans Shared.EjectionConfig
 	WEIGHT_REFERENCE = 100,
-	WEIGHT_EXPONENT = 0.6,
-	-- Terme en dégâts du coup (issue #36), comme dans le genre : un coup plus fort éjecte plus vite à pourcentage
-	-- égal (studs/s par point de dégâts), et d'autant plus que la cible est abîmée (croissance majorée de 0,8 % par
-	-- point de dégâts). C'est ce qui fait sentir la charge d'un smash, qui ne multiplie que les dégâts. Les deux
-	-- valeurs sont réglées pour qu'une charge pleine fasse sortir ~20 points plus tôt chacun des trois smashes
-	-- (objectif de l'utilisateur du 2026-12-07) ; base et croissance des coups ont été recalculées pour que, sans
-	-- charge, l'éjection reste celle d'avant. Changer ces valeurs demande de re-régler tous les kits.
-	KNOCKBACK_DAMAGE_SPEED = 0.75,
-	KNOCKBACK_DAMAGE_GROWTH = 0.008,
-	-- Étourdissement : une base, plus une part proportionnelle à la vitesse d'éjection
-	HITSTUN_BASE_TICKS = 8,
-	HITSTUN_TICKS_PER_SPEED = 0.42,
-	-- Vitesse d'éjection (studs/s, au départ) à partir de laquelle un coup envoie en l'air et met à terre, et se montre comme un
-	-- gros coup (issue #103) : quatrième niveau de la référence, 60 unités par image, converti (docs/movement.md)
-	KNOCKDOWN_SPEED = 46.9,
-	-- Vol pendant l'étourdissement : part de la gravité du personnage, frottement horizontal (studs/s²), influence de
-	-- la direction tenue (studs/s² ajoutés au frottement quand on tient contre l'élan) et vitesse de dérive (studs/s)
-	-- que la direction tenue peut donner à un combattant éjecté à la verticale
-	-- 0,799 × 112,6 = 90 studs/s² : la gravité de vol d'avant le réglage du 2026-12-29, les éjections n'ont pas changé
-	TUMBLE_GRAVITY_SCALE = 0.799,
-	-- Vitesse de chute maximale pendant l'étourdissement : au-dessus de celle du personnage, sinon un coup vers le
-	-- bas n'enverrait pas plus vite qu'une chute ordinaire
-	TUMBLE_MAX_FALL_SPEED = 110,
-	-- Contrôle repris en tombant plus vite que sa chute maximale (éjection vers le bas, issue #24) : l'excès se perd
-	-- à ce rythme (studs/s²) au lieu d'être coupé en un tick
-	FALL_EXCESS_DECAY = 180,
-	TUMBLE_DRAG = 40,
-	TUMBLE_CONTROL = 14,
-	TUMBLE_DRIFT_SPEED = 8,
-	-- Sol touché étourdi par un coup trop faible pour mettre à terre : au-dessus de cette vitesse de chute on rebondit (part de la vitesse
-	-- verticale rendue, part de la vitesse horizontale gardée), en dessous on se pose et on finit l'étourdissement au sol
-	BOUNCE_MIN_SPEED = 30,
-	BOUNCE_RESTITUTION = 0.55,
-	BOUNCE_FRICTION = 0.8,
 	-- Attaques qui se croisent (issue #97), valeurs de la référence converties (docs/movement.md) : une attaque est annulée
 	-- si ses dégâts moins `threshold` sont sous ceux de l'autre. Son auteur se fige hitlagBase + hitlagPerDamage × dégâts
 	-- ticks (partie entière), puis recule pendant reboundBase + reboundPerDamage × dégâts ticks (arrondi au-dessus), parti à
@@ -121,17 +82,11 @@ local CombatConfig = {
 		nudgeDistance = 2.19,
 	},
 
-	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
-	GROUND_REFLECT = 0.7,
-
 	-- Réglages globaux en place ; les préréglages de debug (Shared.CombatPresets) peuvent en proposer des variantes.
-	-- Force d'éjection × 0,8 : choix de l'utilisateur du 2026-12-06, pour que les vies durent tant que le retour
-	-- vers le stage est court (pas encore d'accroche au rebord)
 	-- Arrêt sur image × 1 : la durée de la référence (PAUSE). Bouclier : réglages de Shared.ShieldConfig. Prises et esquives :
 	-- réglages de Shared.DefenseConfig. Accroche au rebord : réglages de Shared.LedgeConfig. Spéciaux : facteurs de
 	-- Shared.SpecialConfig
 	TUNING = {
-		knockbackScale = 0.8,
 		hitlagScale = 1,
 		shield = ShieldConfig.STATS,
 		grab = DefenseConfig.GRAB,

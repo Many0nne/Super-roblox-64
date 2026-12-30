@@ -9,6 +9,7 @@ local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
+local Movement = require(ReplicatedStorage.Shared.Movement)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Gesture = {}
@@ -64,7 +65,7 @@ function Gesture.newMemory(): Memory
 	}
 end
 
--- Cette méthode permet de décrire un coup reçu lorsqu'on choisit son geste. `heavy` : il met à terre (Downed.knocksDown) ;
+-- Cette méthode permet de décrire un coup reçu lorsqu'on choisit son geste. `heavy` : il met à terre (Ejection.knocksDown) ;
 -- `vx`, `vy` : éjection (studs/s) ; `facing` : regard de la cible. Poussée dans le sens de son regard, elle est prise de dos.
 function Gesture.hurtFlags(heavy: boolean, vx: number, vy: number, facing: number): Flags
 	return {
@@ -85,10 +86,11 @@ local function followHurt(state: Fighter.State, memory: Memory): boolean
 		memory.total = remaining
 		memory.seq += 1
 		local body = state.body
+		local vx, vy = Movement.velocity(body)
 		memory.hurt = Gesture.hurtFlags(
 			state.downKind == DownConfig.Kinds.Tumble,
-			if pending then pending.vx else body.vx,
-			if pending then pending.vy else body.vy,
+			if pending then pending.vx else vx,
+			if pending then pending.vy else vy,
 			body.facing
 		)
 	end

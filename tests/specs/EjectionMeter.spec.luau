@@ -25,7 +25,8 @@ return function(T, Loader)
 			NOVICE.movement.weight,
 			1,
 			1,
-			CombatConfig.TUNING
+			CombatConfig.TUNING,
+			true
 		)
 		local meter = EjectionMeter.new()
 		EjectionMeter.begin(meter, state.body.x, state.body.y, launch, "essai")
@@ -53,9 +54,9 @@ return function(T, Loader)
 			T.expect(not record.ko, "reste en jeu à 0 %")
 			T.expectEqual(record.label, "essai")
 			T.expectNear(record.speed, math.sqrt(launch.vx ^ 2 + launch.vy ^ 2), 1e-6)
-			T.expectNear(record.angle, HIT.angle, 1e-6)
+			T.expectNear(record.angle, 42.5, 1e-6)
 			T.expectEqual(record.hitstun, launch.hitstun)
-			T.expect(record.dx > 5 and record.dy > 1, "partie vers l'avant et vers le haut")
+			T.expect(record.dx > 4 and record.dy > 1, "partie vers l'avant et vers le haut")
 			T.expect(record.distance >= record.dx and record.distance <= record.dx + record.dy)
 			T.expectNear(record.restY, 0, 1e-6, "reposée sur le sol")
 			T.expect(record.restX > 0 and record.restX <= record.dx + 1e-6)

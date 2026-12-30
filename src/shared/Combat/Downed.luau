@@ -7,6 +7,7 @@ local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
+local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
@@ -59,12 +60,6 @@ Downed.BACKWARD = table.freeze({ [Kinds.RollBack] = true, [Kinds.TechBack] = tru
 local TECHS = { [Kinds.Tech] = true, [Kinds.TechForward] = true, [Kinds.TechBack] = true }
 local EXITS = { [Kinds.Stand] = true, [Kinds.RollForward] = true, [Kinds.RollBack] = true, [Kinds.Attack] = true }
 
--- Cette méthode permet de savoir si une éjection envoie en l'air et met à terre lorsqu'un coup touche : sa vitesse de départ
--- atteint le seuil. Le même seuil choisit le geste d'un gros coup.
-function Downed.knocksDown(vx: number, vy: number): boolean
-	return vx * vx + vy * vy >= CombatConfig.KNOCKDOWN_SPEED ^ 2
-end
-
 -- Cette méthode permet de donner l'angle dont un corps qui culbute a tourné, `tick` ticks après l'impact.
 function Downed.rotation(tick: number): number
 	local law = DownConfig.ROTATION
@@ -109,13 +104,10 @@ function Downed.rollSpeed(kind: string, tick: number): number
 	return action.distance * share * MovementConfig.TICK_RATE
 end
 
--- Cette méthode permet de donner la gravité et la chute maximale d'un corps en culbute lorsqu'on prévoit son atterrissage :
--- celles de l'éjection tant qu'il est étourdi, les siennes ensuite.
+-- Cette méthode permet de donner l'accélération et la chute maximale d'un corps en culbute lorsqu'on prévoit son atterrissage :
+-- étourdi, la poussée qui s'use compte seule ; ensuite, sa gravité.
 function Downed.fallOf(stats: CharacterTypes.MovementStats, stunned: boolean): (number, number)
-	if stunned then
-		return stats.gravity * CombatConfig.TUMBLE_GRAVITY_SCALE, CombatConfig.TUMBLE_MAX_FALL_SPEED
-	end
-	return stats.gravity, stats.maxFallSpeed
+	return if stunned then Ejection.stunnedGravity() else stats.gravity, stats.maxFallSpeed
 end
 
 -- Cette méthode permet de donner la hauteur à laquelle poser un corps que le serveur dit au sol lorsqu'un autre client le dessine :

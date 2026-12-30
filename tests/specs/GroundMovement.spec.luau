@@ -9,6 +9,7 @@ return function(T, Loader)
 	local Characters = loader:require("src/shared/Characters")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local Moves = loader:require("src/shared/Combat/Moves")
+	local Ejection = loader:require("src/shared/Combat/Ejection")
 
 	local NOVICE = Characters.Novice
 	local STATS = NOVICE.movement
@@ -383,6 +384,90 @@ return function(T, Loader)
 			local state = standing(LEDGE.right - 0.3, LEDGE.top, -1)
 			state.vx = 30
 			T.expectEqual(falls(state, NEUTRAL), true)
+		end)
+	end)
+
+	T.describe("Sol : poussée d'une éjection (issue #112)", function()
+		-- Cette méthode permet de jouer les mêmes touches avec et sans poussée restante, et de vérifier à chaque tick que seul l'élan
+		-- suit les règles du sol : mêmes états, même élan, et une poussée qui s'use et s'ajoute au déplacement.
+		local function compare(push: number, script: { { any } }): { [string]: boolean }
+			local plain, pushed = standing(), standing()
+			pushed.pushX = push
+			local expected, drift, seen = push, 0, {}
+			for _, step in script do
+				for _ = 1, step[2] do
+					plain = Movement.step(plain, step[1], STATS, STAGE)
+					pushed = Movement.step(pushed, step[1], STATS, STAGE)
+					expected = (Ejection.wear(expected, 0, true))
+					drift += expected * DT
+					local label = plain.name .. " " .. plain.groundTick
+					T.expectEqual(pushed.name, plain.name)
+					T.expectEqual(pushed.facing, plain.facing, label)
+					T.expectNear(pushed.vx, plain.vx, 1e-9, label .. " : élan")
+					T.expectNear(pushed.pushX, expected, 1e-9, label .. " : poussée")
+					T.expectNear(pushed.x - plain.x, drift, 1e-6, label .. " : les deux s'ajoutent")
+					T.expectNear((Movement.velocity(pushed)), plain.vx + expected, 1e-9, label)
+					if expected ~= 0 then
+						seen[plain.name] = true
+					end
+				end
+			end
+			return seen
+		end
+
+		T.it("laisse départ, demi-tour et course fixer l'élan seul, sans effacer la poussée", function()
+			for _, push in { 60, -60 } do
+				local seen = compare(push, { { RIGHT, 8 }, { LEFT, 20 }, { RIGHT, 40 } })
+				T.expect(seen.Dash and seen.Turn, "poussée encore là au départ et au demi-tour")
+				compare(push, { { RIGHT, 16 }, { NEUTRAL, 40 } })
+				compare(push, { { LEFT, 8 }, { NEUTRAL, 20 } })
+				compare(push, { { WALK, 10 }, { input(-0.5), 20 } })
+			end
+		end)
+
+		T.it("laisse freinage et demi-tour de course faire de même", function()
+			for _, held in { NEUTRAL, LEFT } do
+				for _, push in { 60, -60 } do
+					local plain, pushed = running(), running()
+					pushed.pushX = push
+					local first = Ejection.wear(push, 0, true)
+					plain, pushed = run(plain, held, 1), run(pushed, held, 1)
+					T.expectNear(pushed.vx, plain.vx, 1e-9)
+					T.expectNear(pushed.pushX, first, 1e-9)
+					T.expectNear(pushed.x - plain.x, first * DT, 1e-6)
+				end
+			end
+		end)
+
+		T.it("arrête l'élan au bord, puis tombe si la poussée l'y entraîne encore", function()
+			local state = standing(LEDGE.right - 1, LEDGE.top)
+			state.pushX = 60
+			local stopped = nil
+			run(state, NEUTRAL, 20, function(after)
+				if after.x == LEDGE.right then
+					stopped = after
+				end
+				state = after
+			end)
+			T.expect(stopped ~= nil and stopped.pushX > 0, "arrêté un tick, poussée gardée")
+			T.expectEqual(stopped.vx, 0)
+			T.expect(state.y < LEDGE.top, "puis entraîné dans le vide")
+			-- Trop faible pour l'y mener, ou vers le stage : il reste
+			for _, case in { { LEDGE.right - 10, 30 }, { LEDGE.right, -30 } } do
+				local held = standing(case[1], LEDGE.top)
+				held.pushX = case[2]
+				T.expectEqual(run(held, NEUTRAL, 60).grounded, true, "poussée de " .. case[2])
+			end
+		end)
+
+		T.it("tombe quand la poussée l'emporte dans son dos, même en départ vers le stage", function()
+			local state = standing(LEDGE.right - 0.5, LEDGE.top, -1)
+			state.pushX = 90
+			local fell = false
+			run(state, LEFT, 6, function(after)
+				fell = fell or not after.grounded
+			end)
+			T.expectEqual(fell, true)
 		end)
 	end)
 

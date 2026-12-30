@@ -92,7 +92,7 @@ local EffectsConfig = {
 	MOTION_BURST = 8,
 	MOTION_MAX_DISTANCE = 25,
 
-	-- Force d'un éclat (0 à 1) selon la vitesse d'éjection (studs/s) : un Direct donne 15, un smash qui sort 100 et plus
+	-- Force d'un éclat (0 à 1) selon la vitesse d'éjection (studs/s) : un Direct donne 14, un smash qui sort 110 et plus
 	STRIKE_MIN_SPEED = 15,
 	STRIKE_MAX_SPEED = 105,
 	-- Force à partir de laquelle un effet prend ses couleurs fortes

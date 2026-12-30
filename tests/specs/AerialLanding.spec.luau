@@ -172,6 +172,23 @@ return function(T, Loader)
 				T.expect(not slide(NEUTRAL, -1).body.grounded, "dos au vide : il tombe")
 			end)
 
+			T.it("juge le bord sur tout ce qui le déplace, poussée d'une éjection comprise", function()
+				-- Cette méthode permet de glisser en récupération au bord droit, avec cet élan et cette poussée.
+				local function slide(facing: number, vx: number, pushX: number)
+					local state = Fighter.newState(GROUND.right + 0.3, GROUND.top, facing, character, STAGE)
+					state.landingLag, state.attackLanding = 20, true
+					state.body.vx, state.body.pushX = vx, pushX
+					for _ = 1, 20 do
+						state = Fighter.step(state, NEUTRAL, character, STAGE)
+					end
+					return state.body.grounded
+				end
+				T.expect(slide(1, 0, 25), "poussé face au vide : arrêté")
+				T.expect(slide(1, -4, 30), "poussé plus fort que son élan : arrêté")
+				T.expect(not slide(-1, 0, 25), "poussé dos au vide : il tombe")
+				T.expect(not slide(-1, -4, 30), "élan vers le stage, dos au vide : il tombe")
+			end)
+
 			T.it("ne montre la pose de récupération chez le joueur que si elle est due", function()
 				local move = character.moves.AirForward
 				for tick, due in { [2] = false, [move.landingWindow.from] = true, [move.landingWindow.to + 3] = false } do

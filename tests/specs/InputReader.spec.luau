@@ -69,12 +69,13 @@ return function(T, Loader)
 				local keys = keyboard()
 				local loader = keys.loader
 				local Fighter = loader:require("src/shared/Combat/Fighter")
+				local blow = loader:require("tests/lib/Blow")(loader)
 				local novice = loader:require("src/shared/Characters").Novice
 				local stage = loader:require("src/shared/Stages").Test
 				local top = stage.platforms[2].rect.top
 				local state = Fighter.newState(-19, top, 1, novice, stage)
 				state = Fighter.step(state, keys.reader.read(), novice, stage)
-				state = Fighter.applyHit(state, { vx = 2, vy = 15, hitstun = 14, hitlag = 9 })
+				state = Fighter.applyHit(state, blow(2, 15, 14, 9))
 				state = Fighter.step(state, keys.reader.read(), novice, stage)
 				keys.press(Enum.KeyCode[name])
 				for tick = 1, 70 do

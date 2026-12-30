@@ -217,6 +217,9 @@ studs).
 | Préparation du saut, atterrissage, après une chute rapide | 3 / 4 / 8 ticks |
 | Boîte du corps | 1 stud de large, 5,2 de haut (taille du rig mesurée en jeu) |
 
+**Poussée (issue #112) :** `pushX`, `pushY` de l'état s'ajoutent à la vitesse le temps du déplacement, avant les collisions, et s'usent à
+part. Nulles sans éjection en cours (`docs/combat.md`, « Dégâts et éjection ») ; vitesse réelle : `Movement.velocity`.
+
 ### Réglage du 2026-12-29 (proportions d'une référence, en vigueur)
 
 Demande de l'utilisateur : partir des réglages de Super Smash Bros. (Nintendo 64), jugés en jeu sur un modèle animé de
@@ -244,8 +247,7 @@ image² par 46,92.
   Toujours convertir par la **hauteur visible**.
 - **Juger une vitesse avec des jambes au bon rythme :** une cadence calée sur la vitesse au sol fait paraître la course
   folle (`docs/animations.md`, « Référence d'animation »).
-- **Combat :** l'éjection garde sa gravité de vol (90 studs/s², `TUMBLE_GRAVITY_SCALE`). Sortie sans charge, mesurée :
-  smash bas à 92 % au lieu de 96, smash avant à 3 points près.
+- **Combat :** un combattant éjecté tombe avec cette même gravité et cette même chute maximale, la poussée s'y ajoute (issue #112).
 - **Retour vers le stage plus facile :** 34,2 studs au saut seul à hauteur du sol, contre 22,7. À revoir avec la taille du
   stage (issue #10).
 
@@ -270,6 +272,10 @@ Une unité = 5,2 / 399 stud ; vitesse × 0,782, accélération × 46,92. L'issue
 **Bord du sol.** S'y arrêtent, tournés vers le vide et direction poussée à moins de 60 sur 80 : repos, marche, freinage, atterrissage, départ à
 partir du 14e tick. En tombent : début du départ, demi-tour, course, demi-tour de course, préparation du saut (il décolle). La
 référence recule alors le personnage de 40 unités et joue un vacillement ; ici il s'arrête sur l'arête, au repos.
+
+**Poussée d'une éjection** (`pushX`, issue #112). Les états ci-dessus ne fixent que l'élan (`vx`) : changer d'état ne l'efface pas, elle s'use à part et
+s'ajoute au déplacement. Tout ce qui juge où va vraiment le corps (bord, vitesse affichée, côté de la poussière) lit la somme,
+`Movement.velocity`. Au bord, l'élan s'arrête mais pas la poussée : si elle l'y entraîne encore au tick suivant, il tombe.
 
 **Ce que chaque état laisse faire** (`GroundActions` ; une attaque, un spécial ou une saisie refusés attendent dans leur tampon) :
 

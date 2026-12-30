@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local EjectionConfig = require(ReplicatedStorage.Shared.EjectionConfig)
 local MoveAnimation = require(ReplicatedStorage.Shared.Combat.MoveAnimation)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -397,14 +398,12 @@ local function validateHit(problems: { string }, name: string, hit: Types.Hit)
 	if hit.damage < 0 then
 		table.insert(problems, name .. " : dégâts négatifs")
 	end
-	if hit.angle < 0 or hit.angle >= 360 then
-		table.insert(problems, name .. " : angle hors de 0 à 360 degrés")
+	local push = hit.push
+	if push.angle ~= EjectionConfig.AUTO_ANGLE and math.abs(push.angle) > 180 then
+		table.insert(problems, name .. " : angle hors de -180 à 180 degrés")
 	end
-	if hit.baseKnockback < 0 or hit.knockbackGrowth < 0 then
+	if push.growth < 0 or push.base < 0 or (push.fixed or 0) < 0 then
 		table.insert(problems, name .. " : éjection négative")
-	end
-	if (hit.stun or 0) < 0 then
-		table.insert(problems, name .. " : étourdissement négatif")
 	end
 end
 

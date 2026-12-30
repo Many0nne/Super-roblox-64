@@ -130,7 +130,8 @@ local function render(active: Session, alpha: number, dt: number)
 	-- autres clients extrapolent le mouvement avec. Le moteur n'a pas d'autre effet : la position est reposée à
 	-- chaque image. Pendant un arrêt sur image, le corps est immobile.
 	local frozen = current.hitlag > 0
-	root.AssemblyLinearVelocity = if frozen then Vector3.zero else Vector3.new(body.vx, body.vy, 0)
+	local vx, vy = Movement.velocity(body)
+	root.AssemblyLinearVelocity = if frozen then Vector3.zero else Vector3.new(vx, vy, 0)
 	root.AssemblyAngularVelocity = Vector3.zero
 
 	local model = active.model

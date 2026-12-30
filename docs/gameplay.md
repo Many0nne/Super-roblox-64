@@ -122,16 +122,16 @@ Choix techniques qui en découlent :
 - **Combat** (issue #17 ; format, formules, mesures et pièges dans `docs/combat.md`) :
   - Un coup est une table de données (durées en images, zones, dégâts, angle, éjection) ; le kit de
     `Novice` compte neuf coups, chacun avec un rôle : Direct (rapide et faible), Coup d'élan (lent et fort), Montant
-    (anti-aérien), Balayage (soulève), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
+    (anti-aérien), Balayage (fait glisser), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
     (verticale), Talon plongeant (vers le bas).
   - Un coup au sol immobilise (le combattant glisse sur son élan), sauf l'attaque en course, qui le pousse (issue #47) ; un coup aérien garde l'élan et s'interrompt à
     l'atterrissage, avec une courte récupération.
-  - Éjection : la vitesse croît avec le pourcentage de la cible après le coup et avec les dégâts du coup (seuls et
-    croisés avec le pourcentage, issue #36 : une charge pleine de smash fait sortir ~20 points plus tôt), et
-    décroît avec le poids de la cible ;
-    étourdissement proportionnel à la force ; pendant le vol, gravité allégée, frottement, influence légère de la
-    direction tenue. Un coup assez fort met à terre (issue #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis
-    se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape. Détail
+  - Éjection : celle de Super Smash Bros. (Nintendo 64), choix de l'utilisateur du 2026-12-30 après comparaison en jeu (issue #112). La
+    force croît avec le pourcentage de la cible et les dégâts du coup, et décroît avec le poids de la cible. Elle part vite puis
+    freine, étourdie d'autant plus longtemps, et la direction tenue n'y change rien. Un coup faible la fait glisser au sol. Une cible
+    inerte sort du centre à 76 % sur un Coup d'élan, 127 % sur un Montant, 38 % sur une Frappe lourde (17 % à charge pleine).
+    Remplace une formule propre à ce jeu, qui sortait bien plus tard (117, 202 et 81 %). Un coup assez fort met à terre (issue
+    #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape. Détail
     dans `docs/combat.md`, « Mis à terre ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
@@ -143,12 +143,6 @@ Choix techniques qui en découlent :
     la cible peut se décaler : chaque coup sec d'une direction la déplace de 2,19 studs. Se décaler vers l'attaquant fait survivre
     un peu plus longtemps. Choisi le 2026-12-30 pour la fidélité à la référence, ressenti non confirmé par l'utilisateur. Détail dans
     `docs/combat.md`, « Pause à l'impact ».
-  - Force d'éjection globale × 0,8 : choix de l'utilisateur du
-    2026-12-06, après une partie de 13 minutes au réglage × 1 et sur recommandation (il n'a pas pu comparer les
-    variantes en jeu, la touche de l'outil ne répondant pas chez lui ; il a confirmé ce choix et les variantes ont
-    été retirées avec l'issue #18).
-    À ce réglage, le Coup d'élan sort une cible inerte depuis le centre du stage à partir de 117 %, le Montant à
-    partir de 203 %.
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
   d'apparition, cadre de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
 - **Premier stage (test) :** un sol principal et deux plateformes traversables à des hauteurs différentes, en blocs

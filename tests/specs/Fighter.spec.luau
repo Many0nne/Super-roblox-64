@@ -3,6 +3,7 @@
 -- image, étourdissement, vol d'éjection, rebond, sortie des limites et vie perdue.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -350,7 +351,7 @@ return function(T, Loader)
 			falling.helpless = true
 			local dodging = Fighter.step(airborne(0), input({ shield = true, moveX = -1 }), NOVICE, STAGE)
 			T.expectEqual(dodging.name, States.AirDodge)
-			local launched = Fighter.applyHit(airborne(0), { vx = 5, vy = 60, hitstun = 10, hitlag = 0 })
+			local launched = Fighter.applyHit(airborne(0), blow(5, 60, 10))
 			for label, start in { impuissante = falling, esquive = dodging, ["éjection"] = launched } do
 				local state = start
 				for _ = 1, 60 do
@@ -565,7 +566,7 @@ return function(T, Loader)
 	end)
 
 	T.describe("Fighter : éjection", function()
-		local LAUNCH = { vx = 30, vy = 40, hitstun = 20, hitlag = 4 }
+		local LAUNCH = blow(30, 40, 20, 4)
 
 		T.it("fige la cible le temps de l'arrêt sur image, puis l'éjecte", function()
 			local state = Fighter.applyHit(standing(0, 0), LAUNCH)
@@ -578,21 +579,22 @@ return function(T, Loader)
 			end)
 			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			T.expect(not state.body.grounded, "éjectée à la fin de l'arrêt sur image")
-			T.expectEqual(state.body.vx, LAUNCH.vx)
-			T.expectEqual(state.body.vy, LAUNCH.vy)
+			T.expectNear(state.body.pushX, LAUNCH.vx, 1e-9)
+			T.expectNear(state.body.pushY, LAUNCH.vy, 1e-9)
+			T.expect(state.body.vx == 0 and state.body.vy == 0, "son élan est effacé")
 			T.expectEqual(state.hitstun, LAUNCH.hitstun)
 			T.expectEqual(state.body.x, 0, "le vol commence au tick suivant")
 		end)
 
 		T.it("part tout de suite sans arrêt sur image", function()
-			local state = Fighter.applyHit(standing(0, 0), { vx = 30, vy = 40, hitstun = 20, hitlag = 0 })
+			local state = Fighter.applyHit(standing(0, 0), blow(30, 40, 20))
 			T.expect(not state.body.grounded)
 			T.expectEqual(state.hitstun, 20)
 			T.expectEqual(state.pending, nil)
 		end)
 
 		T.it("n'a aucun contrôle pendant l'étourdissement, puis le retrouve", function()
-			local state = Fighter.applyHit(standing(0, 0), { vx = 30, vy = 60, hitstun = 20, hitlag = 0 })
+			local state = Fighter.applyHit(standing(0, 0), blow(30, 60, 20))
 			local mash = input({ jump = true, attack = true, down = true })
 			local ticks = 0
 			for tick = 1, 20 do
@@ -619,155 +621,57 @@ return function(T, Loader)
 			T.expectEqual(state.name, States.Tumble)
 		end)
 
-		T.it("vole avec la gravité et le frottement propres à l'éjection", function()
-			local launch = { vx = 60, vy = 50, hitstun = 40, hitlag = 0 }
-			local state = Fighter.step(Fighter.applyHit(standing(0, 0), launch), NEUTRAL, NOVICE, STAGE)
-			T.expectNear(state.body.vy, 50 - STATS.gravity * CombatConfig.TUMBLE_GRAVITY_SCALE * DT)
-			T.expectNear(state.body.vx, 60 - CombatConfig.TUMBLE_DRAG * DT)
+		T.it("tombe comme d'habitude pendant l'étourdissement, la poussée à part", function()
+			local state = Fighter.step(Fighter.applyHit(standing(0, 0), blow(60, 50, 40)), NEUTRAL, NOVICE, STAGE)
+			T.expectNear(state.body.vy, -STATS.gravity * DT)
+			T.expectEqual(state.body.vx, 0)
+			T.expect(state.body.pushX < 60 and state.body.pushX > 58, "poussée usée")
 		end)
 
-		T.it("laisse la direction tenue influencer légèrement le vol", function()
-			local launch = { vx = 60, vy = 50, hitstun = 40, hitlag = 0 }
-			-- Cette méthode permet de mesurer la distance parcourue pendant l'étourdissement avec une direction tenue.
-			local function travel(held)
-				return run(Fighter.applyHit(standing(0, 0), launch), held, launch.hitstun).body.x
+		T.it("ignore la direction tenue pendant l'étourdissement, regard compris", function()
+			-- Cette méthode permet de donner l'état d'une cible à la fin de son étourdissement avec une direction tenue.
+			local function flown(held)
+				return run(Fighter.applyHit(standing(0, 0), blow(20, 60, 40)), held, 40).body
 			end
-			local neutral, against, along = travel(NEUTRAL), travel(LEFT), travel(RIGHT)
-			T.expect(against < neutral, "tenir contre l'élan raccourcit le vol")
-			T.expectNear(along, neutral, 1e-6, "tenir dans le sens de l'élan ne l'allonge pas")
-			T.expect(
-				against > neutral * 0.8,
-				string.format("influence légère : %.1f contre %.1f studs", against, neutral)
-			)
-			-- Éjecté à la verticale : la direction donne une dérive, plafonnée
-			local vertical =
-				run(Fighter.applyHit(standing(0, 0), { vx = 0, vy = 90, hitstun = 40, hitlag = 0 }), RIGHT, 40)
-			T.expectNear(vertical.body.vx, CombatConfig.TUMBLE_DRIFT_SPEED, 1e-6)
-			T.expectEqual(vertical.body.facing, 1, "le regard ne change pas pendant l'étourdissement")
-		end)
-
-		T.it("perd l'élan de l'éjection au même rythme une fois le contrôle repris", function()
-			local launch = { vx = 80, vy = 70, hitstun = 10, hitlag = 0 }
-			local state = run(Fighter.applyHit(standing(0, 0), launch), NEUTRAL, launch.hitstun)
-			T.expectEqual(state.hitstun, 0)
-			T.expect(state.launched, "vole encore sur l'élan")
-			local before = state.body.vx
-			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-			T.expectNear(before - state.body.vx, CombatConfig.TUMBLE_DRAG * DT, 1e-6, "frottement de l'éjection")
-			before = state.body.vx
-			state = Fighter.step(state, LEFT, NOVICE, STAGE)
-			T.expectNear(
-				before - state.body.vx,
-				(CombatConfig.TUMBLE_DRAG + STATS.airAcceleration) * DT,
-				1e-6,
-				"freinage franc en tenant contre l'élan"
-			)
-			state = runUntil(state, NEUTRAL, function(s)
-				return not s.launched
-			end)
-			T.expect(not state.body.grounded, "élan perdu avant de retomber")
-			T.expect(math.abs(state.body.vx) <= STATS.airMaxSpeed + 1e-6)
-			before = state.body.vx
-			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-			T.expectNear(before - state.body.vx, STATS.airDeceleration * DT, 1e-6, "retour au frottement de l'air")
+			local neutral = flown(NEUTRAL)
+			for _, held in { LEFT, RIGHT } do
+				local body = flown(held)
+				T.expectEqual(body.x, neutral.x)
+				T.expectEqual(body.facing, 1, "le regard ne change pas")
+			end
 		end)
 
 		-- Hors du sol du stage de test (x de -40 à 40) : rien n'arrête la chute pendant plus de 130 studs
 		local CLEAR_X, CLEAR_Y = 60, 80
 
 		T.it("ne change pas de vitesse verticale d'un coup à la fin de l'étourdissement (issue #24)", function()
-			-- N = 3 studs/s : pendant le vol, la gravité d'éjection change la vitesse de 90 × 1/60 = 1,5 studs/s par
-			-- tick ; contrôle repris, l'excès de chute se perd de FALL_EXCESS_DECAY × 1/60 = 3 studs/s par tick. Avant
-			-- l'issue #24, la chute passait de -107,7 à -45 studs/s en un tick (Talon plongeant à 100 %).
-			local N = 3
+			-- Au plus par tick : la gravité (1,88 studs/s), ou l'usure de la poussée (1,33 stud/s)
+			local most = STATS.gravity * DT + 1.34
 			local hit = MOVES.AirDown.hit
 			for percent = 0, 150, 10 do
 				local launch = Knockback.launch(hit, Knockback.percentAfter(percent, hit), STATS.weight, 1, 1, TUNING)
 				local state = Fighter.applyHit(Fighter.newState(CLEAR_X, CLEAR_Y, 1, NOVICE, STAGE), launch)
 				state = run(state, NEUTRAL, launch.hitlag)
-				local afterStun = 0
-				while afterStun < 40 do
-					local before = state
+				local fastest = 0
+				for _ = 1, launch.hitstun + 20 do
+					local _, before = Movement.velocity(state.body)
 					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 					T.expect(not state.body.grounded, "pas de sol sous la chute")
-					local jump = math.abs(state.body.vy - before.body.vy)
-					T.expect(jump <= N + 1e-6, string.format("%d %% : %.2f studs/s en un tick", percent, jump))
-					-- Le tick où l'étourdissement tombe à zéro est encore un tick de vol étourdi
-					if before.hitstun == 0 then
-						afterStun += 1
-						-- Contrôle repris plus vite que la chute maximale : l'excès ne fait que décroître
-						if before.body.vy < -STATS.maxFallSpeed then
-							T.expect(state.body.vy >= before.body.vy - 1e-6, "l'excès de chute ne grandit plus")
-						end
-					end
-				end
-				T.expectNear(state.body.vy, -STATS.maxFallSpeed, 1e-6, "revenu à la chute maximale")
-			end
-		end)
-
-		T.it(
-			"perd l'excès de chute d'une éjection au rythme réglé, sans que la chute rapide le ralentisse",
-			function()
-				-- Cette méthode permet de laisser finir l'étourdissement d'une cible éjectée vers le bas en l'air, encore
-				-- bien plus rapide que sa chute maximale, lorsqu'un test regarde la reprise de contrôle.
-				local function released()
-					local launch = { vx = 0, vy = -100, hitstun = 6, hitlag = 0 }
-					return run(
-						Fighter.applyHit(Fighter.newState(CLEAR_X, CLEAR_Y, 1, NOVICE, STAGE), launch),
-						NEUTRAL,
-						6
+					local _, after = Movement.velocity(state.body)
+					fastest = math.max(fastest, -after)
+					T.expect(
+						math.abs(after - before) <= most,
+						string.format("%d %% : %.2f studs/s en un tick", percent, after - before)
 					)
 				end
-				local state = released()
-				T.expectEqual(state.hitstun, 0)
-				local before = state.body.vy
-				T.expect(-before > STATS.fastFallSpeed, "plus rapide que la chute rapide")
-				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-				T.expectNear(state.body.vy, before + CombatConfig.FALL_EXCESS_DECAY * DT, 1e-6)
-				-- Bas pressé : la chute rapide part, sans freiner d'un coup
-				local down = Fighter.step(released(), input({ down = true }), NOVICE, STAGE)
-				T.expect(
-					down.body.vy <= before + CombatConfig.FALL_EXCESS_DECAY * DT + 1e-6,
-					"pas freinée par la chute rapide"
-				)
-				-- Saut en l'air : il part vers le haut comme d'habitude
-				local jumped = Fighter.step(released(), JUMP, NOVICE, STAGE)
-				T.expectNear(jumped.body.vy, STATS.airJumpSpeed - STATS.gravity * DT, 1e-6)
+				T.expect(fastest > STATS.maxFallSpeed, "plus vite qu'une chute ordinaire")
+				T.expectNear(state.body.vy, -STATS.maxFallSpeed, 1e-6, "revenu à la chute maximale")
+				T.expectEqual(state.body.pushY, 0)
 			end
-		)
-
-		T.it("fait repartir vers le haut une cible au sol frappée vers le bas", function()
-			local down = { vx = 5, vy = -50, hitstun = 20, hitlag = 0 }
-			local grounded = Fighter.applyHit(standing(0, 0), down)
-			T.expectNear(grounded.body.vy, 50 * CombatConfig.GROUND_REFLECT)
-			local inAir = Fighter.applyHit(Fighter.newState(0, 15, 1, NOVICE, STAGE), down)
-			T.expectEqual(inAir.body.vy, -50)
-		end)
-
-		T.it("rebondit sur le sol quand un coup trop faible pour mettre à terre l'y envoie vite", function()
-			local state = Fighter.applyHit(Fighter.newState(0, 15, 1, NOVICE, STAGE), {
-				vx = 20,
-				vy = -40,
-				hitstun = 120,
-				hitlag = 0,
-			})
-			local impact = 0
-			state = runUntil(state, NEUTRAL, function(s)
-				if s.body.vy < 0 then
-					impact = -s.body.vy
-				end
-				return s.body.vy > 0
-			end, 60)
-			T.expect(impact >= CombatConfig.BOUNCE_MIN_SPEED, "arrivée rapide")
-			T.expect(impact > STATS.maxFallSpeed, "un coup vers le bas dépasse la vitesse de chute ordinaire")
-			T.expectEqual(state.body.y, 0, "rebond depuis le sol")
-			T.expect(not state.body.grounded, "repart en l'air")
-			T.expectNear(state.body.vy, impact * CombatConfig.BOUNCE_RESTITUTION, 1.6)
-			T.expectEqual(state.name, States.Tumble)
 		end)
 
 		T.it("se pose et finit son étourdissement au sol quand elle y arrive lentement", function()
-			local state = Fighter.applyHit(standing(0, 0), { vx = 12, vy = 14, hitstun = 60, hitlag = 0 })
+			local state = Fighter.applyHit(standing(0, 0), blow(12, 14, 60))
 			state = runUntil(state, RIGHT, function(s)
 				return s.body.grounded
 			end, 40)
@@ -775,7 +679,7 @@ return function(T, Loader)
 			T.expect(state.hitstun > 0, "encore étourdie")
 			state = runUntil(state, input({ moveX = 1, run = true, jump = true }), function(s)
 				T.expect(s.body.grounded, "ne saute pas")
-				T.expect(s.body.vx <= 12, "ne repart pas")
+				T.expect(s.body.vx == 0 and s.body.pushX <= 12, "ne repart pas")
 				return s.hitstun == 0
 			end, 60)
 			state = run(state, RIGHT, 5)

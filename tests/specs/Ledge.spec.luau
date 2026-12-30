@@ -4,6 +4,7 @@
 -- s'attrape pas (règle de Melee/Brawl), et ce que le serveur contrôle.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local CombatPresets = loader:require("src/shared/CombatPresets")
@@ -338,7 +339,7 @@ return function(T, Loader)
 
 			state = hangingRight()
 			T.expectEqual(state.ledgeGrabs, 1)
-			state = Fighter.applyHit(state, { vx = 10, vy = 10, hitstun = 5, hitlag = 0 })
+			state = Fighter.applyHit(state, blow(10, 10, 5))
 			T.expectEqual(state.ledgeGrabs, 0, "touché")
 			T.expectEqual(state.ledgePlatform, nil, "un coup arrache du rebord")
 			T.expect(not Fighter.isIntangible(state, NOVICE), "plus intangible")
@@ -379,7 +380,7 @@ return function(T, Loader)
 			T.expectEqual(arriving.ledgePlatform, nil, "bloqué tant que l'occupant pend")
 
 			-- Un coup fait lâcher l'occupant : le rebord se libère, l'arrivant, encore à portée, s'y accroche
-			occupant = Fighter.applyHit(occupant, { vx = -20, vy = 20, hitstun = 20, hitlag = 0 })
+			occupant = Fighter.applyHit(occupant, blow(-20, 20, 20))
 			T.expectEqual(Fighter.heldLedge(occupant), nil, "l'occupant a lâché")
 			arriving = Fighter.step(arriving, input({ blockedLedges = blockedBy(occupant) }), NOVICE, STAGE)
 			T.expectEqual(arriving.name, States.LedgeHang, "rebord repris")
@@ -420,7 +421,7 @@ return function(T, Loader)
 			T.expectEqual(LEDGE.climbTicks, 30)
 			T.expectEqual(LEDGE.rollTicks, 46)
 			T.expectEqual(LEDGE.attackClimbTicks, 20)
-			T.expectEqual(#CombatPresets.groups, 0, "groupe du rebord retiré une fois le choix fait")
+			T.expectEqual(CombatPresets.group("ledge"), nil, "groupe du rebord retiré une fois le choix fait")
 		end)
 	end)
 
@@ -466,7 +467,7 @@ return function(T, Loader)
 			)
 			-- Touché au rebord : c'est le serveur qui l'a décidé, rien à annoncer
 			local hung = run(start, NEUTRAL, 40)
-			local hit = Fighter.applyHit(hung, { vx = 10, vy = 10, hitstun = 10, hitlag = 0 })
+			local hit = Fighter.applyHit(hung, blow(10, 10, 10))
 			T.expectEqual((Fighter.ledgeEvent(hung, hit)), nil)
 		end)
 

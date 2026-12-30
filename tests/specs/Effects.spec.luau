@@ -3,6 +3,7 @@
 -- mouvement des blocs (Shared.EffectMotion).
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local EffectEvents = loader:require("src/shared/EffectEvents")
 	local EffectMotion = loader:require("src/shared/EffectMotion")
@@ -63,17 +64,14 @@ return function(T, Loader)
 		T.expectEqual(summary(events), "RunStart+ Land+")
 	end)
 
-	T.it(
-		"l'éclat suit l'éjection réelle : rebond au sol, petit coup et coup bloqué à l'opposé de l'attaquant",
-		function()
-			local aim = EffectEvents.strikeAim
-			T.expect((aim(5, -40, 1, false, true)) > 0)
-			T.expect((aim(5, -40, 1, false, false)) < 0)
-			T.expectNear((aim(0, 0, -1, false, true)), math.pi)
-			T.expectNear((aim(0, 0, 1, false, true)), 0)
-			T.expectNear((aim(30, 30, -1, true, true)), math.pi)
-		end
-	)
+	T.it("l'éclat suit l'éjection réelle : petit coup et coup bloqué à l'opposé de l'attaquant", function()
+		local aim = EffectEvents.strikeAim
+		T.expectNear((aim(30, 30, 1, false)), math.pi / 4)
+		T.expect((aim(5, -40, 1, false)) < 0)
+		T.expectNear((aim(0, 0, -1, false)), math.pi)
+		T.expectNear((aim(0, 0, 1, false)), 0)
+		T.expectNear((aim(30, 30, -1, true)), math.pi)
+	end)
 
 	T.it("l'éclat de deux attaques qui se croisent grandit avec les dégâts et ne va dans aucun sens", function()
 		T.expectNear(EffectEvents.clashScale(10), 1)
@@ -98,6 +96,13 @@ return function(T, Loader)
 			summary(play({ { input = RIGHT, ticks = 30 }, { input = NEUTRAL, ticks = 40 } })),
 			"RunStart+ Brake+"
 		)
+	end)
+
+	T.it("la réception part du côté où va vraiment le corps, élan et poussée d'une éjection compris", function()
+		local state = Fighter.newState(0, 0.3, 1, NOVICE, STAGE)
+		state.body.grounded = false
+		state.body.vx, state.body.vy, state.body.pushX = 10, -30, -40
+		T.expectEqual(summary(play({ { input = NEUTRAL, ticks = 1 } }, state)), "Land-")
 	end)
 
 	T.it("un départ inversé ne lève de la poussière qu'à chaque départ", function()
@@ -127,15 +132,18 @@ return function(T, Loader)
 		T.expect(events[2].strength > 0 and events[2].strength < 1)
 	end)
 
-	T.it("rien pendant un arrêt sur image, une réception au rebond d'une éjection", function()
-		local state = Fighter.newState(0, 30, 1, NOVICE, STAGE)
-		state = Fighter.applyHit(state, { vx = 0, vy = -80, hitstun = 60, hitlag = 6 })
-		local events = play({ { input = NEUTRAL, ticks = 40 } }, state)
-		T.expect(#events >= 1)
-		T.expectEqual(events[1].kind, "Land")
-		T.expect(events[1].tick > 6)
-		T.expectEqual(events[1].strength, 1)
-	end)
+	T.it(
+		"rien pendant un arrêt sur image, une réception au bout d'une éjection, dont la force compte la poussée",
+		function()
+			local state = Fighter.newState(0, 30, 1, NOVICE, STAGE)
+			state = Fighter.applyHit(state, blow(0, -80, 60, 6))
+			local events = play({ { input = NEUTRAL, ticks = 40 } }, state)
+			T.expect(#events >= 1)
+			T.expectEqual(events[1].kind, "Land")
+			T.expect(events[1].tick > 6)
+			T.expectEqual(events[1].strength, 1)
+		end
+	)
 
 	T.it("la force d'un coup va de 0 (Direct) à 1 (smash qui sort)", function()
 		T.expectEqual(EffectEvents.strikeStrength(15), 0)
