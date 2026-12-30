@@ -162,8 +162,10 @@ local CombatConfig = {
 	WINDOW_TOLERANCE_TICKS = 12,
 	RANGE_TOLERANCE = 8,
 	-- Un coup qui avance vite laisse le corps vu par le serveur loin derrière (8 à 11 studs pendant une Ruée, mesuré en Studio sans
-	-- latence ajoutée) : il compte aussi ce dont le coup l'a fait avancer pendant ces derniers ticks
+	-- latence ajoutée) : il ajoute la part de l'avance qu'il n'a pas encore vue (HitValidation.unseenAdvance). Retard (ticks) au-delà
+	-- duquel elle ne s'explique plus, et déplacement (studs) sous lequel il est tenu pour immobile
 	MOTION_LAG_TICKS = 18,
+	MOTION_SEEN_MIN = 0.5,
 	START_TOLERANCE_TICKS = 6,
 	-- Charge d'un smash : le serveur la mesure lui-même (de "start" à "charge") et retient la plus petite de la
 	-- charge annoncée et de la sienne augmentée de cette marge (ticks), pour absorber l'irrégularité du réseau

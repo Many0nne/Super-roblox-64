@@ -327,7 +327,7 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 | Piste | Idée | Source | Dessins (images) | Tenue après l'actif | Zone couverte |
 |---|---|---|---|---|---|
 | `GroundNeutral` | souris d'ordinateur brandie, petit coup sec, en plongeant | vie devant l'écran | 1 · 10 · 6 | 8 | 87 % |
-| `TiltForward` | clavier frappé comme une batte loin devant, touches qui sautent, il recule d'un cran, puis trop lourd | vie devant l'écran | 7 · 7 · 11 · 17 | 8 | 77 %, puis 73 % |
+| `TiltForward` | clavier frappé comme une batte loin devant, touches qui sautent, il recule d'un cran, puis trop lourd | vie devant l'écran | 7 · 6 · 12 · 17 | 8 | 77 %, puis 73 % |
 | `TiltUp` | écran plat ramassé, hissé devant lui (2 images), puis au-dessus de la tête, renversée pour le suivre | vie devant l'écran | 4 · 2 · 18 · 17 | 8 | 73 %, puis 68 et 73 % |
 | `TiltDown` | fil de souris fouetté au ras du sol loin devant, puis il recule d'un cran | vie devant l'écran | 4 · 3 · 14 · 18 | 10 | 30 %, puis 41 % |
 | `DashAttack` | il lance sa chaise, s'y jette tête en avant, la chaise cabrée sur ses roulettes arrière, traits de vitesse ; puis elle le verse et il glisse sur le visage jusqu'à la fin de la frappe | vie devant l'écran | 7 · 4 · 25 · 4 | 8 | 38 %, puis 55 % |

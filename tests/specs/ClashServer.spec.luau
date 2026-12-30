@@ -124,6 +124,23 @@ return function(T, Loader)
 		end)
 
 		T.it(
+			"cherche ce que croise une Ruée là où son avance l'a menée, pas où le serveur la voit encore",
+			function()
+				-- Vue après 1 stud de son avance, elle en a fait 5,6 : sa zone touche celle du Direct, à 7 studs de là. Immobile, non
+				for seen, crossed in { [1] = 1, [0] = 0 } do
+					local server, a, b = duel(12.2)
+					a.send("start", "DashAttack", 1)
+					server.wait(7)
+					a.x = seen
+					b.send("start", "GroundNeutral", -1)
+					server.wait(1)
+					server.run(1)
+					T.expectEqual(b.rebounds, crossed, "vue à " .. seen)
+				end
+			end
+		)
+
+		T.it(
 			"laisse passer la plus forte à 10 points d'écart : elle touche aussitôt, l'éjection l'emporte",
 			function()
 				local server, a, b = duel()

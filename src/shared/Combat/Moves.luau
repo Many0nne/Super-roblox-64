@@ -328,17 +328,17 @@ function Moves.motionAt(move: Move, tick: number): Types.Motion?
 	return nil
 end
 
--- Cette méthode permet de donner ce dont un coup a fait avancer son auteur (studs, vers son regard) pendant les `span` derniers ticks
--- avant `tick` (compris) lorsque le serveur, qui voit le corps en retard, juge où il a pu frapper ; jamais négatif.
-function Moves.recentAdvance(move: Move, tick: number, span: number): number
+-- Cette méthode permet de donner où un coup a mené son auteur depuis son départ (studs, vers son regard) au tick `tick` (charge non
+-- comprise) lorsqu'on compare sa place à celle que voit le serveur.
+function Moves.advance(move: Move, tick: number): number
 	local total = 0
 	for _, segment in move.motion or {} :: { Types.Motion } do
-		local from, to = math.max(segment.from, tick - span + 1), math.min(segment.to, tick)
-		if to >= from then
-			total += (segment.vx or 0) * (to - from + 1) * MovementConfig.TICK_DURATION
+		local ticks = math.floor(math.min(segment.to, tick)) - segment.from + 1
+		if ticks > 0 then
+			total += (segment.vx or 0) * ticks * MovementConfig.TICK_DURATION
 		end
 	end
-	return math.max(total, 0)
+	return total
 end
 
 -- Cette méthode permet de choisir le spécial et le sens du regard lorsque la touche spéciale est pressée, au sol

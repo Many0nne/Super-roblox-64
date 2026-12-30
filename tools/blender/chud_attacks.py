@@ -33,7 +33,7 @@ def game_moves():
             zones.append({"shape": shape, "from": startup + 1, "to": startup + active, **values})
         followed = f'ReferenceMoves.hitboxes("{name}"' in block
         if followed:
-            zones = [{"shape": "circle", "from": zone["from"], "to": zone["to"], **{key: zone[key] * unit for key in ("x", "y", "radius")}} for zone in reference[name]["zones"]]
+            zones = [{"shape": "circle", "from": zone["from"], "to": zone["to"], **{key: zone[key] * unit for key in ("x", "y", "radius")}, "body": zone.get("body", False)} for zone in reference[name]["zones"]]
         moves[name] = {"startup": startup, "active": active, "recovery": number("recovery"), "air": "\t\tair = true" in block, "zones": zones, "reference": followed}
     return moves
 
@@ -83,7 +83,7 @@ BAT_HIT = grip(BAT_HIT, Keyboard=(2, (0.22, -0.20), BOTH), Keys=(2, (0.22, -0.20
 BAT_REST = grip(hands({
     **FEET, "pf": 0.10, "pz": 0.98, "plean": 26, "clean": 50, "hnod": 34, "rf_f": -0.56, "rf_p": -16, "lf_f": 0.76,
 }, ra=(1.52, 1.20), la=(1.38, 1.22)), Keyboard=(-6, (0.22, 0.0), BOTH))
-BAT = [(7, BAT_WIND), (7, moved(BAT_HIT, 2.9)), (3 + 8, moved(BAT_HIT, 1.9)), (17, moved(BAT_REST, 0.8))]
+BAT = [(7, BAT_WIND), (6, moved(BAT_HIT, 2.9)), (4 + 8, moved(BAT_HIT, 1.9)), (17, moved(BAT_REST, 0.8))]
 
 # Écran plat : ramassé, hissé d'un coup, tête renversée pour le regarder monter ; puis il l'emporte vers l'avant
 LIFT_WIND = grip(hands({

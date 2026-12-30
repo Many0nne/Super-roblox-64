@@ -36,14 +36,16 @@ GROUND_WEIGHT = len(DY) - 1
 EDGE_WEIGHT = 0.001
 
 # Emplacement du kit -> piste de la référence, et découpage : pour chaque zone, première image, dernière image, et numéro de la
-# zone de la référence dont elle part. L'ordre est celui de la priorité
+# zone de la référence dont elle part. BODY : la zone suit le corps ou le passage du membre, pas le membre qui frappe. L'ordre est celui
+# de la priorité
+BODY = "corps"
 MOVES = {
-    "GroundNeutral": ("Jab1", [(2, 3, 0), (2, 3, 1)]),
-    "TiltForward": ("FTilt", [(9, 13, 1), (14, 16, 1), (8, 9, 0), (10, 17, 0)]),
-    "TiltUp": ("UTilt", [(5, 6, 1), (7, 11, 1), (12, 16, 1), (5, 16, 0)]),
-    "TiltDown": ("DTilt", [(5, 6, 1), (7, 7, 1), (8, 11, 1), (5, 11, 0)]),
+    "GroundNeutral": ("Jab1", [(2, 3, 0), (2, 3, 1, BODY)]),
+    "TiltForward": ("FTilt", [(9, 13, 1), (14, 16, 1), (8, 9, 0, BODY), (10, 17, 0, BODY)]),
+    "TiltUp": ("UTilt", [(5, 6, 1), (7, 11, 1), (12, 16, 1), (5, 16, 0, BODY)]),
+    "TiltDown": ("DTilt", [(5, 6, 1), (7, 7, 1), (8, 11, 1), (5, 11, 0, BODY)]),
     "DashAttack": ("DashAttack", [(8, 11, 0), (12, 28, 0)]),
-    "LedgeAttack": ("CliffAttackQuick2", [(5, 6, 0), (7, 10, 0), (5, 10, 1)]),
+    "LedgeAttack": ("CliffAttackQuick2", [(5, 6, 0), (7, 10, 0), (5, 10, 1, BODY)]),
     "GetUpAttack": ("DownAttackD", [(20, 20, 0), (21, 21, 0), (25, 25, 0), (26, 26, 0)]),
 }
 
@@ -74,7 +76,22 @@ def ours(x, y, radius):
     return dx * dx + dy * dy <= radius * radius
 
 
-# Cette fonction permet de noter des zones contre la référence : recouvrement (partie commune sur réunion) des cibles touchées.
+# Cette fonction permet de donner le recouvrement de nos zones et de la référence : cibles touchées par les deux, sur cibles touchées par
+# l'une ou l'autre, toutes images, tous écarts et toutes hauteurs confondus.
+def overlap(zones, images, truth):
+    common = union = 0
+    for image, want in zip(images, truth):
+        have = np.zeros_like(want)
+        for zone in zones:
+            if zone["from"] <= image <= zone["to"]:
+                have |= ours(zone["x"], zone["y"], zone["radius"])
+        common += (have & want).sum()
+        union += (have | want).sum()
+    return common / union
+
+
+# Cette fonction permet de noter des zones pendant la recherche : recouvrement où le sol compte autant que toutes les hauteurs réunies,
+# moins ce que coûtent les écarts d'allonge.
 def score(zones, images, truth, weight, advance):
     common = union = 0.0
     edges = [[], []]
@@ -96,8 +113,7 @@ def score(zones, images, truth, weight, advance):
 
 
 # Cette fonction permet de caler les zones d'un coup : départ sur la zone relevée, puis recherche pas à pas de la position qui touche
-# les mêmes cibles. Le rayon relevé est gardé à 15 % près, le centre à 120 unités
-# de côté et 60 de haut.
+# les mêmes cibles. Le rayon relevé est gardé à 15 % près, le centre à 120 unités de côté et 60 de haut.
 def fit(rows, layout):
     active = [row for row in rows if row["zones"]]
     stand = ms.target(fg.play(fg.DECOMP / f"{MOTIONS['Wait'][0]}.c", 0)[0][0])
@@ -107,7 +123,7 @@ def fit(rows, layout):
     weight = np.ones((len(DY), 1))
     weight[0] = GROUND_WEIGHT
     zones, sizes = [], []
-    for first, last, index in layout:
+    for first, last, index, *_ in layout:
         seen = [z["chemin"][-1] for row in active if first <= row["image"] <= last for z in row["zones"] if z["id"] == index]
         size = next(z["rayon"] for row in active for z in row["zones"] if z["id"] == index)
         middle = np.mean(seen, axis=0)
@@ -130,7 +146,7 @@ def fit(rows, layout):
                     value = score(trial, images, truth, weight, advance)
                     if value > best + 1e-6:
                         best, zones, moved = value, trial, True
-    return zones, best, images, truth
+    return zones, images, truth
 
 
 # Cette fonction permet de donner les écarts extrêmes où un coup touche une cible debout au sol, à une image.
@@ -139,21 +155,25 @@ def span(row):
     return (int(hit.min()), int(hit.max())) if len(hit) else None
 
 
+# Cette fonction permet de caler tous les coups de MOVES, de dire image par image ce qu'ils touchent, et d'écrire le fichier du jeu.
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     data = {}
     for slot, (key, layout) in MOVES.items():
         rows = played(key)
-        zones, best, images, truth = fit(rows, layout)
+        zones, images, truth = fit(rows, layout)
         entry = {
             "zones": [{"from": a, "to": b, "x": round(x), "y": round(y), "radius": round(r)} for a, b, x, y, r in zones],
         }
+        for zone, spec in zip(entry["zones"], layout):
+            if BODY in spec:
+                zone["body"] = True
         # Avance du corps depuis l'appui, une valeur par image (déplacement donné par la piste, taille du modèle comprise)
         advance = [round(row["avance"], 1) for row in rows]
         if any(advance):
             entry["advance"] = advance
         data[slot] = entry
-        print(f"{slot} ({key}) : recouvrement {best:.0%}")
+        print(f"{slot} ({key}) : recouvrement {overlap(entry['zones'], images, truth):.0%}")
         for image, want in zip(images, truth):
             have = np.zeros_like(want)
             for z in entry["zones"]:

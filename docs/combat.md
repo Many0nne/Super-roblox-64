@@ -489,15 +489,16 @@ environ vers l'avant : c'est le bras de sa cible.
 
 | Coup | Zones | Recouvrement | Portée debout depuis l'appui : référence | Nous |
 |---|---|---|---|---|
-| Direct | 2 | 94 % | 1,1 à 7,0 | 1,1 à 7,0 |
-| Coup d'élan | 4 | 86 % | −0,4 à 9,1 (5,2 en fin de fenêtre) | −0,4 à 9,1 (5,3) |
-| Montant | 4 | 86 % | −2,6 à 7,2 | −2,7 à 7,2 |
-| Balayage | 4 | 94 % | 0,7 à 11,0 | 0,8 à 11,1 |
-| Ruée | 2 | 90 % | 2,2 à 13,9 | 2,1 à 13,9 |
-| Attaque de remontée | 3 | 89 % | −0,5 à 7,3 | −0,2 à 7,4 |
-| Attaque de relevé | 4 | 90 % | −6,8 à 6,2 | −6,8 à −1,9, puis 1,4 à 6,2 |
+| Direct | 2 | 87 % | 1,1 à 7,0 | 1,1 à 7,0 |
+| Coup d'élan | 4 | 83 % | −0,4 à 9,1 (5,2 en fin de fenêtre) | −0,4 à 9,1 (5,3) |
+| Montant | 4 | 84 % | −2,6 à 7,2 | −2,7 à 7,2 |
+| Balayage | 4 | 89 % | 0,7 à 11,0 | 0,8 à 11,1 |
+| Ruée | 2 | 84 % | 2,2 à 13,9 | 2,1 à 13,9 |
+| Attaque de remontée | 3 | 85 % | −0,5 à 7,3 | −0,2 à 7,4 |
+| Attaque de relevé | 4 | 86 % | −6,8 à 6,2 | −6,8 à −1,9, puis 1,4 à 6,2 |
 
-Recouvrement : cibles touchées par les deux, sur cibles touchées par l'un ou l'autre, toutes images et hauteurs confondues.
+Recouvrement : cibles touchées par les deux, sur cibles touchées par l'un ou l'autre, toutes images, tous écarts et toutes hauteurs confondus. Les
+zones du corps ou du passage du membre portent `body` : le contrôle des dessins du Chud ne juge que les autres.
 
 - **Ordre du relevé vérifié** sur le modèle de la référence : il frappe derrière lui, puis devant (coup de tête d'un côté, puis de l'autre). Les
   nôtres étaient dans l'autre sens.
@@ -1075,7 +1076,6 @@ Dégâts du Novice (`lune run tools/measure-staling.luau`, moins de 10 s) ; mêm
 | Coup | × 1 | × 0,96 | × 0,89 | × 0,82 | × 0,75 |
 |---|---|---|---|---|---|
 | Direct | 2 | 2 | 2 | 2 | 2 |
-| Attaque de relevé, Gravity coil | 6 | 6 | 6 | 5 | 5 |
 | Attaques de remontée et de relevé, Gravity coil | 6 | 6 | 6 | 5 | 5 |
 | Toupie, Fusée, Projection avant | 9 | 9 | 9 | 8 | 7 |
 | Montant, Ruée (fin) | 10 | 10 | 9 | 9 | 8 |
@@ -1761,7 +1761,7 @@ Ce que le serveur contrôle (`HitValidation`, `CombatService`) :
   fenêtre de la zone (décalée de la charge retenue), arrêts sur image accordés déduits, à `WINDOW_TOLERANCE_TICKS`
   (12 ticks, 0,2 s) près ; la cible est à portée : la zone,
   placée du côté du regard annoncé et agrandie de `RANGE_TOLERANCE` (8 studs), recouvre sa boîte là où le serveur
-  la voit, depuis là où il voit l'attaquant ou depuis là où l'avance du coup a pu le mener (`MOTION_LAG_TICKS`, issue #128) ; la cible est en jeu, a encore une vie, n'est ni invulnérable ni déjà touchée par ce coup ; la partie
+  la voit, depuis là où il voit l'attaquant ou, plus loin, de la part de l'avance du coup qu'il n'a pas encore vue (`unseenAdvance`, issue #128) ; la cible est en jeu, a encore une vie, n'est ni invulnérable ni déjà touchée par ce coup ; la partie
   n'est pas finie.
 - `shield` levé : voir « Bouclier » (`HitValidation.checkShield`) ; sur une cible au bouclier levé, `hit` donne un coup
   bloqué au lieu de dégâts et d'éjection.
@@ -1795,10 +1795,13 @@ autres combattants (après les poses de coup, de rebord et de prise).
 
 - Le serveur ne sait pas si l'attaquant est au sol ou en l'air : il ne refuse pas un coup aérien annoncé au sol.
 - Les tolérances sont larges : un client modifié peut toucher jusqu'à 8 studs plus loin et 0,2 s hors fenêtre, et
-  gagner 6 ticks de charge (dégâts × 1,04).
+  gagner 6 ticks de charge (dégâts × 1,04). Avec un coup qui avance, le serveur ajoute la part de l'avance qu'il n'a pas encore vue depuis la
+  place au départ du coup : rien pour un attaquant à jour, ni pour un attaquant immobile (moins de 0,5 stud vu) ou vu trop en retard pour
+  18 ticks de réseau. Reste un client modifié qui bouge à peine au début d'une Ruée : il gagne ce qu'un vrai joueur en retard aurait parcouru.
 - Le serveur ne sait pas si l'attaquant court : il ne refuse pas une Ruée annoncée à l'arrêt.
-- Attaques qui se croisent, coup qui avance vite : le serveur voit la Ruée 8 à 11 studs en arrière et cherche ses croisements depuis là. Au
-  contact, elle touche donc souvent au lieu d'être annulée. Deux Directs partis au même instant sous 100 ms de latence se touchent aussi tous les
+- Attaques qui se croisent, coup qui avance vite : le serveur voit la Ruée 8 à 11 studs en arrière. Il cherche ses croisements en ajoutant
+  l'avance pas encore vue, comme pour un coup porté, mais pas l'élan d'avant l'appui : lancée en pleine course, elle est encore placée quelques
+  studs trop loin et touche souvent au lieu d'être annulée (issue #135). Deux Directs partis au même instant sous 100 ms de latence se touchent aussi tous les
   deux (essai à deux joueurs, 2026-12-30).
 - Attaques qui se croisent : le recul arrive après un aller-retour, le coup continue de se jouer entre-temps. Si l'annonce d'une
   attaque arrive après le coup adverse, ce coup touche ; sous 15 images/s, départ et coup d'un Direct (une image de préparation) partent dans le même paquet,
@@ -2518,7 +2521,8 @@ pour un autre, intangibilité vue d'un autre client).
   blocs pleins. À 0,85 stud, le bras du Direct était en deux morceaux à l'écran. Plafonds dans `BodyPose`, tenus par un test ; juger un
   allongement sur une capture Studio.
 - **Le serveur voit un coup qui avance très en retard** : 8 à 11 studs pendant une Ruée, en Studio et sans latence ajoutée. Sa tolérance de 8 studs
-  refusait trois Ruées sur cinq. Tout coup rapide doit porter son déplacement dans `motion`, que `checkHit` compte.
+  refusait trois Ruées sur cinq. Tout coup rapide doit porter son déplacement dans `motion` : le serveur en ajoute la part
+  pas encore vue. N'ajouter que celle-là, depuis la place au départ : ajoutée à la place vue, l'avance comptait deux fois pour un joueur à jour.
 - **Une zone calée sur le seul bout du membre rate une cible collée** : la référence balaie le trajet du membre entre deux images. Garder une zone
   de passage au début de la fenêtre (Coup d'élan, images 8 et 9).
 

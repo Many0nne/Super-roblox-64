@@ -176,10 +176,26 @@ function HitValidation.checkCharge(
 	return true, claimed, nil
 end
 
+-- Cette méthode permet de donner la part de l'avance d'un coup que le serveur n'a pas encore vue lorsqu'il place son auteur :
+-- `startX`, où il le voyait au départ du coup, `x`, où il le voit au tick `tick` (charge non comprise). Rien s'il l'a déjà vue en
+-- entier, s'il ne l'a pas vu bouger, ou s'il devrait en avoir vu davantage malgré MOTION_LAG_TICKS de retard : il n'avance pas vraiment.
+function HitValidation.unseenAdvance(move: Types.Move, tick: number, facing: number, startX: number?, x: number): number
+	if not move.motion or not startX then
+		return 0
+	end
+	local seen = (x - startX) * facing
+	local due = Moves.advance(move, tick - CombatConfig.MOTION_LAG_TICKS)
+	if seen < math.max(CombatConfig.MOTION_SEEN_MIN, due) then
+		return 0
+	end
+	return math.max(Moves.advance(move, tick) - seen, 0)
+end
+
 -- Cette méthode permet de décider si un coup porté est plausible lorsque le serveur reçoit "hit". `elapsedTicks` :
 -- ticks écoulés depuis le départ du coup, arrêts sur image accordés déduits ; `attackerX`, `attackerY`, `targetX`,
 -- `targetY` : pieds vus par le serveur ; `facing` : regard annoncé par l'attaquant au départ du coup. La zone est
--- placée de ce côté, agrandie de la marge de portée, et aussi là où le déplacement du coup a pu mener l'attaquant. `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
+-- placée de ce côté, agrandie de la marge de portée, et aussi là où l'avance du coup pas
+-- encore vue a mené l'attaquant (`startX` : où le serveur le voyait au départ du coup). `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
 -- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. Retourne vrai, ou faux et
 -- le motif.
 function HitValidation.checkHit(
@@ -192,7 +208,8 @@ function HitValidation.checkHit(
 	targetX: number,
 	targetY: number,
 	hurtbox: Types.Hurtbox,
-	charge: number?
+	charge: number?,
+	startX: number?
 ): (boolean, string?)
 	if not move then
 		return false, Reasons.NoMove
@@ -210,9 +227,9 @@ function HitValidation.checkHit(
 		return false, Reasons.OutOfWindow
 	end
 	local rect = Hitboxes.hurtRect(targetX, targetY, hurtbox)
-	-- Là où il voit l'attaquant, ou là où son coup a déjà pu le mener
-	local advance = Moves.recentAdvance(move, elapsedTicks - (charge or 0), CombatConfig.MOTION_LAG_TICKS)
-	for _, x in { attackerX, attackerX + facing * advance } do
+	-- Là où il voit l'attaquant, ou là où la suite de son avance l'a mené
+	local unseen = HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX)
+	for _, x in { attackerX, attackerX + facing * unseen } do
 		local shape = Hitboxes.place(hitbox, x, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
 		if Hitboxes.overlaps(shape, rect) then
 			return true, nil

@@ -7,8 +7,9 @@ local GroundMoves = require(ReplicatedStorage.Shared.Characters.GroundMoves)
 local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
--- Zone d'un coup : premier et dernier tick, centre depuis les pieds, rayon (unités)
-type Zone = { from: number, to: number, x: number, y: number, radius: number }
+-- Zone d'un coup : premier et dernier tick, centre depuis les pieds, rayon (unités) ; `body` : zone du corps ou du passage du membre, pas
+-- celle du membre qui frappe (seuls les contrôles des dessins la lisent)
+type Zone = { from: number, to: number, x: number, y: number, radius: number, body: boolean? }
 type Source = { zones: { Zone }, advance: { number }? }
 
 local SOURCES = (GroundMoves :: any) :: { [string]: Source }

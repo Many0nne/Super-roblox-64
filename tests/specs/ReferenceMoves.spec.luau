@@ -78,20 +78,52 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("juge une Ruée là où son avance l'a menée, pas seulement là où le serveur la voit encore", function()
-			local moves = NOVICE.moves
-			local box = Hitboxes.hurtbox(NOVICE.hurtboxes)
-			-- Relevé en Studio : au 10e tick, l'attaquant est à -0,1, vu à -11,4 ; cible à 2
-			local function judged(slot: string, tick: number, seenX: number, targetX: number)
-				return HitValidation.checkHit(moves[slot], 1, tick, 1, seenX, 0, targetX, 0, box)
+		T.it(
+			"n'ajoute à la place vue d'un attaquant que l'avance pas encore vue, et rien s'il ne bouge pas",
+			function()
+				local moves = NOVICE.moves
+				local box = Hitboxes.hurtbox(NOVICE.hurtboxes)
+				-- Cette méthode permet de juger un coup d'après ce que le serveur voit : place au départ, place maintenant, cible.
+				local function judged(slot: string, tick: number, startX: number, seenX: number, targetX: number)
+					return HitValidation.checkHit(moves[slot], 1, tick, 1, seenX, 0, targetX, 0, box, nil, startX)
+				end
+				local advance = Moves.advance(moves.DashAttack, 10)
+				T.expectNear(advance, 6.18, 0.01)
+				-- En retard (relevé en Studio) : il est à -0,1, vu à -11,4 et à -12,8 au départ ; cible à 2
+				T.expectNear(HitValidation.unseenAdvance(moves.DashAttack, 10, 1, -12.8, -11.4), advance - 1.4, 1e-6)
+				T.expect((judged("DashAttack", 10, -12.8, -11.4, 2)), "en retard : accepté")
+				T.expect(not judged("DashAttack", 10, -12.8, -11.4, 5), "en retard, mais cible hors de portée")
+				-- À jour : toute son avance est vue, seule la marge ordinaire reste
+				T.expectEqual(HitValidation.unseenAdvance(moves.DashAttack, 10, 1, 0, advance), 0)
+				T.expect((judged("DashAttack", 10, 0, advance, advance + 10)), "à jour : dans la marge")
+				T.expect(not judged("DashAttack", 10, 0, advance, advance + 11), "à jour : rien de plus que la marge")
+				-- Immobile : il annonce une Ruée sans bouger, à n'importe quel tick de sa fenêtre
+				for tick = 8, 28 do
+					local index = if tick <= 11 then 1 else 2
+					local hit = HitValidation.checkHit(moves.DashAttack, index, tick, 1, 0, 0, 11, 0, box, nil, 0)
+					T.expect(not hit, "immobile : tick " .. tick)
+				end
+				-- Trop peu vu pour le temps passé, ou dans l'autre sens
+				T.expectEqual(
+					HitValidation.unseenAdvance(moves.DashAttack, 28, 1, 0, 2),
+					0,
+					"un retard ne l'explique plus"
+				)
+				T.expectEqual(HitValidation.unseenAdvance(moves.DashAttack, 10, 1, 0, -3), 0, "il recule")
+				T.expectNear(
+					HitValidation.unseenAdvance(moves.DashAttack, 10, -1, 12.8, 11.4),
+					advance - 1.4,
+					1e-6,
+					"vers la gauche"
+				)
+				T.expectEqual(
+					HitValidation.unseenAdvance(moves.GroundNeutral, 2, 1, 0, 1),
+					0,
+					"un coup qui n'avance pas"
+				)
+				T.expectEqual(HitValidation.unseenAdvance(moves.TiltDown, 21, 1, 0, 1), 0, "revenu à sa place")
 			end
-			T.expect((judged("DashAttack", 10, -11.4, 2)), "accepté")
-			T.expect(not judged("DashAttack", 10, -17, 2), "au-delà de son avance et de la marge")
-			T.expect(not judged("GroundNeutral", 2, -13.5, 2), "un coup qui n'avance pas n'y gagne rien")
-			T.expectNear(Moves.recentAdvance(moves.DashAttack, 10, 18), 6.18, 0.01)
-			T.expectNear(Moves.recentAdvance(moves.DashAttack, 40, 18), 1.32, 0.01, "arrêté : presque plus de retard")
-			T.expectEqual(Moves.recentAdvance(moves.TiltDown, 21, 5), 0, "au retour, jamais négatif")
-		end)
+		)
 
 		T.it("perd le coup au sol dont l'avance le fait sortir du bord", function()
 			local edge = STAGE.platforms[1].rect.right

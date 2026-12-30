@@ -453,18 +453,17 @@ for name in attacks.STRIKES:
                     area = (abs(area[0]), *area[1:])
                 away.append(nearest(kinds[-1], area[0], area[1]))
             shares[ticks] = {"least": min(covered(kind, area) for kind in kinds), "swept": covered(np.any(kinds, axis=0), area)}
-        entry["zones"].append({"ticks": [first + 1, last + 1], "root": number == len(move["zones"]) - 1 and move["reference"], "early": number > 0 and last < move["startup"] + move["active"] - 1, "shares": shares, "away": round(max(away), 2)})
+        entry["zones"].append({"ticks": [first + 1, last + 1], "body": zone.get("body", False), "early": number > 0 and last < move["startup"] + move["active"] - 1, "shares": shares, "away": round(max(away), 2)})
     strikes[name] = entry
 
 
 # Cette méthode permet de juger la couverture d'un coup : 60 % à chaque dessin actif, ou sur toute la rotation s'il tourne. Un coup aux
 # zones de la référence en change pendant sa frappe, parfois sous le sol : le dessin doit toucher le centre des zones du membre qui frappe
-# à un demi-stud près (même règle que le Novice, MoveAnimation.spec), pas de celles du corps ni du passage qui les précède.
+# à un demi-stud près (même règle que le Novice, MoveAnimation.spec), pas de celles du corps
+# ni du passage qui les précède (`body` dans GroundMoves.json).
 def covers(name):
     if attacks.MOVES[name]["reference"]:
-        zones = strikes[name]["zones"]
-        limb = [zone for number, zone in enumerate(zones) if number == 0 or not zone["root"] and zone["ticks"][0] >= zones[0]["ticks"][0]]
-        return all(zone["away"] <= 0.55 for zone in limb)
+        return all(zone["away"] <= 0.55 for zone in strikes[name]["zones"] if not zone["body"])
     key = "swept" if name == "AirNeutral" else "least"
     return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())
 

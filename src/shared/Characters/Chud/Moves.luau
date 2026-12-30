@@ -544,7 +544,8 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { -40, 0, 0 },
 		},
 	},
-	-- Clavier au sol : l'attaque de relevé (issue #103), derrière lui puis devant ; dessin provisoire, celui de la remontée.
+	-- Clavier au sol : l'attaque de relevé (issue #103), derrière lui puis devant. Sa piste reprend des dessins
+	-- existants : à genoux, clavier armé, puis le coup de batte, d'abord en miroir (docs/characters.md).
 	GetUpAttack = {
 		id = "GetUpAttack",
 		label = "Clavier au sol",
