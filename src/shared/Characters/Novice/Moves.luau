@@ -1,6 +1,8 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
 -- spéciaux (issue #29), roulade, saisie et projections (issue #30), attaque de remontée (issue #22). Valeurs conçues pour ce jeu (corps de 5,2 studs) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-ejection.luau` recalcule les éjections.
+-- Coups au sol, attaques en course, de remontée et de relevé : durées, dégâts, zones et avance du corps de la référence (issue #128), ne
+-- pas les régler un à un ; zones et avance viennent de Characters.ReferenceMoves.
 -- Dégâts alignés sur les ordres de grandeur du genre (issue #36). Éjection (`push`) : celle du coup de même rôle du personnage
 -- moyen de la référence, dans ses unités (issue #112) ; coups sans équivalent : docs/combat.md, « Paramètres des coups ».
 -- Zones : x vers l'avant et y vers le haut depuis les pieds. Les attaques ont leur animation, calée sur leurs durées

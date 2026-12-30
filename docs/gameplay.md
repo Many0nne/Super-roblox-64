@@ -122,10 +122,10 @@ Choix techniques qui en découlent :
   - Inchangés : course 24, marche 10, hauteurs et durées des sauts, chute 45 et chute rapide 70.
 - **Combat** (issue #17 ; format, formules, mesures et pièges dans `docs/combat.md`) :
   - Un coup est une table de données (durées en images, zones, dégâts, angle, éjection) ; le kit de
-    `Novice` compte neuf coups, chacun avec un rôle : Direct (rapide et faible), Coup d'élan (lent et fort), Montant
-    (anti-aérien), Balayage (fait glisser), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
+    `Novice` donne à chaque coup un rôle : Direct (part à la 2e image, faible), Coup d'élan (coup de distance, fort), Montant
+    (anti-aérien), Balayage (le plus long, au ras du sol), Ruée (glissade qui traverse 11,7 studs), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
     (verticale), Talon plongeant (vers le bas).
-  - Un coup au sol immobilise (le combattant glisse sur son élan), sauf l'attaque en course, qui le pousse (issue #47) ; un coup aérien garde l'élan et s'interrompt à
+  - Un coup au sol immobilise (le combattant glisse sur son élan), sauf la Ruée, le Montant et le Balayage, qui avancent d'eux-mêmes ; un coup aérien garde l'élan et s'interrompt à
     l'atterrissage, avec une courte récupération.
   - Éjection : celle de Super Smash Bros. (Nintendo 64), choix de l'utilisateur du 2026-12-30 après comparaison en jeu (issue #112). La
     force croît avec le pourcentage de la cible et les dégâts du coup, et décroît avec le poids de la cible. Elle part vite puis
@@ -135,13 +135,17 @@ Choix techniques qui en découlent :
     #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape.
     Allongée, elle ne se touche plus que par des coups bas, mais de plus loin : sa boîte est basse et longue (issue #109). Détail
     dans `docs/combat.md`, « Mis à terre ».
+  - Coups au sol, attaque en course, attaques de remontée et de relevé (issues #125 et #128, consigne de l'utilisateur du 2026-12-30 : « tu fais
+    pareil que Smash ») : durées, portées, dégâts et avance du corps de Super Smash Bros. (Nintendo 64), les mêmes pour les deux personnages. Ils
+    touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. Pas de réglage à comparer. Smashes,
+    prises et coups aériens suivront. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.
     Détail dans `docs/combat.md`, « Usure des coups ».
   - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
   - Pause à l'impact (issue #105, règle de Super Smash Bros. sur Nintendo 64) : l'attaquant et la cible se figent 5 images plus un
-    tiers des dégâts infligés (6 pour un Direct, 13 pour un Coup de bélier à charge pleine), sauf sur une projection. Pendant ce temps,
+    tiers des dégâts infligés (5 pour un Direct, 13 pour un Coup de bélier à charge pleine), sauf sur une projection. Pendant ce temps,
     la cible peut se décaler : chaque coup sec d'une direction la déplace de 1,95 stud. Se décaler vers l'attaquant fait survivre
     un peu plus longtemps. Choisi le 2026-12-30 pour la fidélité à la référence, ressenti non confirmé par l'utilisateur. Détail dans
     `docs/combat.md`, « Pause à l'impact ».

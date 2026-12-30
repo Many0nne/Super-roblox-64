@@ -1,7 +1,6 @@
--- Kit de coups du Chud (issue #75). Point de départ : les valeurs du premier personnage, sur lesquelles les dessins de ses
--- accessoires sont calés (docs/characters.md) ; ni durées ni dégâts n'ont changé. Ce qui lui est propre : les noms, l'écran
--- et « We're so back » qui ne touchent plus devant lui, et ses trois spéciaux, dont un contre. Rôles et mesures dans
--- docs/combat.md, « Kit du Chud ». Poses provisoires : le modèle dessiné n'est pas publié.
+-- Kit de coups du Chud (issue #75) : durées, dégâts et zones du premier personnage, sur lesquels les dessins de ses accessoires sont
+-- calés (docs/characters.md). Ce qui lui est propre : les noms, « We're so back » qui ne touche pas devant lui, et ses trois spéciaux,
+-- dont un contre. Rôles et mesures dans docs/combat.md, « Kit du Chud ». Poses en blocs : vues le temps de charger ses dessins.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ReferenceMoves = require(ReplicatedStorage.Shared.Characters.ReferenceMoves)
