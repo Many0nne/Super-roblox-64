@@ -3,6 +3,7 @@
 -- recul, en l'air. Le jugement par le serveur est dans ClashServer.spec.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local Clash = loader:require("src/shared/Combat/Clash")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -250,11 +251,11 @@ return function(T, Loader)
 				for _ = 1, ticks do
 					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 				end
-				local hit = Fighter.applyHit(state, { vx = 20, vy = 30, hitstun = 20, hitlag = 4 })
+				local hit = Fighter.applyHit(state, blow(20, 30, 20, 4))
 				for _ = 1, 4 do
 					hit = Fighter.step(hit, NEUTRAL, NOVICE, STAGE)
 				end
-				T.expectEqual(hit.body.vx, 20, "l'éjection, pas le recul")
+				T.expectNear(hit.body.pushX, 20, 1e-9, "l'éjection, pas le recul")
 				T.expectEqual(hit.rebound, 0)
 				local held = Fighter.applyHeld(state, 2, 0, -1, 90)
 				held = Fighter.step(held, NEUTRAL, NOVICE, STAGE)

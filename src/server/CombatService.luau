@@ -28,6 +28,7 @@ local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local EffectEvents = require(ReplicatedStorage.Shared.EffectEvents)
+local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
 local Explosion = require(ReplicatedStorage.Shared.Combat.Explosion)
@@ -337,7 +338,7 @@ end
 -- forte, il culbutera jusqu'au sol. À annoncer avant l'étourdissement, dont elle dit la force.
 local function knockDown(target: Combatant, launch: Types.Launch)
 	downWindows[target.id] = nil
-	setDown(target, if Downed.knocksDown(launch) then Downed.newRecord(nowTicks(), launch) else nil)
+	setDown(target, if Ejection.knocksDown(launch.impulse) then Downed.newRecord(nowTicks(), launch) else nil)
 end
 
 -- Cette méthode permet de retrouver le joueur qui tient un combattant et son dernier coup lorsque le serveur le juge ; nil
@@ -909,9 +910,7 @@ local function announceStrike(
 	end
 	local x, y = target.position()
 	local dx, dy = EffectEvents.contact(if effect then effect.shape else nil, x, y, target.character.hurtbox, side)
-	local stage = currentStage
-	local grounded = stage ~= nil and Ledge.isGrounded(stage, x, y, target.character.movement)
-	local angle, strength = EffectEvents.strikeAim(vx, vy, side, blocked, grounded)
+	local angle, strength = EffectEvents.strikeAim(vx, vy, side, blocked)
 	EffectsService.strike(if effect then effect.predictedBy else nil, model, dx, dy, angle, strength, blocked)
 end
 
@@ -2320,7 +2319,7 @@ end
 function CombatService.sendLaunch(player: Player, launch: Types.Launch)
 	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
 	local action, impulse = CombatConfig.ACTION_LAUNCH, launch.impulse
-	event:FireClient(player, action, launch.vx, launch.vy, launch.hitstun, launch.hitlag, impulse)
+	event:FireClient(player, action, impulse.force, impulse.angle, impulse.direction, launch.hitlag)
 end
 
 -- Cette méthode permet d'envoyer un coup bloqué au client d'un joueur lorsque son bouclier l'a encaissé : c'est sa

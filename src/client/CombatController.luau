@@ -333,7 +333,7 @@ function CombatController.start(stage: StageTypes.Stage)
 	local remote = ReplicatedStorage:WaitForChild(CombatConfig.REMOTE) :: RemoteEvent
 	-- Éjections, coups bloqués et messages des prises envoyés par le serveur, appliqués au tick suivant de la
 	-- simulation (prises d'abord, puis coups bloqués, puis éjections)
-	local launches: { Types.Launch } = {}
+	local launches: { { impulse: Types.Impulse, hitlag: number } } = {}
 	local blocks: { Types.Block } = {}
 	local grabEvents: { { any } } = {}
 	-- Contres jugés par le serveur (emplacement, regard, dégâts à rendre, arrêt sur image), appliqués avant les éjections
@@ -364,8 +364,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(third) == "number"
 			and typeof(fourth) == "number"
 		then
-			local impulse = Ejection.parse(fifth)
-			table.insert(launches, { vx = first, vy = second, hitstun = third, hitlag = fourth, impulse = impulse })
+			local impulse = { force = first, angle = second, direction = third }
+			table.insert(launches, { impulse = impulse, hitlag = fourth })
 		elseif
 			action == CombatConfig.ACTION_BLOCK
 			and typeof(first) == "number"
@@ -516,7 +516,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			state = Fighter.applyCounter(state, character, counter[1], counter[2], counter[3], counter[4])
 		end
 		table.clear(counters)
-		for _, launch in launches do
+		for _, entry in launches do
+			local launch = Ejection.launch(entry.impulse, state.body.grounded, entry.hitlag)
 			if probing then
 				EjectionMeter.begin(meter, state.body.x, state.body.y, launch, "joueur local")
 			end

@@ -17,6 +17,7 @@ local Characters = loader:require("src/shared/Characters")
 local Defense = loader:require("src/shared/Combat/Defense")
 local CombatConfig = loader:require("src/shared/CombatConfig")
 local CombatPresets = loader:require("src/shared/CombatPresets")
+local EjectionConfig = loader:require("src/shared/EjectionConfig")
 local EjectionMeter = loader:require("src/shared/Combat/EjectionMeter")
 local Fighter = loader:require("src/shared/Combat/Fighter")
 local Knockback = loader:require("src/shared/Combat/Knockback")
@@ -102,7 +103,7 @@ for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	print(
 		string.format(
-			"| %s (%s) | %d | %d | %d | %d (%.2f s) | %s | %d | %d° |",
+			"| %s (%s) | %d | %d | %d | %d (%.2f s) | %s | %d | %s |",
 			move.label,
 			slot,
 			move.startup,
@@ -114,7 +115,7 @@ for _, slot in strikeSlots do
 				then string.format("%d (%d à %d)", move.landingLag, move.landingWindow.from, move.landingWindow.to)
 				else "sans objet",
 			(move.hit :: any).damage,
-			(move.hit :: any).angle
+			if move.hit.push.angle == EjectionConfig.AUTO_ANGLE then "auto" else move.hit.push.angle .. "°"
 		)
 	)
 end
@@ -217,8 +218,7 @@ for _, slot in strikeSlots do
 	end
 end
 
--- Ce que la charge fait gagner : points de pourcentage de moins pour sortir la cible (objectif de l'issue #36 :
--- ~20 points à charge pleine).
+-- Ce que la charge fait gagner : points de pourcentage de moins pour sortir la cible
 print("")
 print("Points de pourcentage gagnés par la charge (sortie sans charge moins sortie chargée) :")
 print("")
@@ -230,38 +230,6 @@ for _, gain in chargeGains do
 		print(string.format("| %s | %d | %d |", gain.label, plain - half, plain - full))
 	else
 		print(string.format("| %s | non mesurable (au-delà de 300 %%) | |", gain.label))
-	end
-end
-
--- Le facteur de charge ne s'applique qu'une fois : aux dégâts. La vitesse simulée doit égaler la formule avec les
--- dégâts multipliés, et rester sous celle qu'on obtiendrait en multipliant aussi l'éjection.
-print("")
-print(
-	"Charge pleine, cible à 50 % avant le coup : vitesse simulée, formule (dégâts × facteur seulement), éjection × facteur en plus"
-)
-print("")
-print(
-	"| Coup | Sans charge | Chargé (simulé) | Formule, dégâts × facteur | Si l'éjection était aussi × facteur |"
-)
-print("|---|---|---|---|---|")
-for _, slot in strikeSlots do
-	local move = character.moves[slot]
-	if move.chargeable then
-		local scale = CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE
-		local plain = measure(move.hit, 50).speed
-		local charged = measure(Moves.chargedHit(move.hit, MAX_CHARGE), 50).speed
-		-- Formule recalculée à la main : seuls les dégâts sont multipliés, l'éjection en découle
-		local damage = move.hit.damage * scale
-		local percent = 50 + damage
-		local growth = move.hit.knockbackGrowth * (1 + CombatConfig.KNOCKBACK_DAMAGE_GROWTH * damage)
-		local formula = (
-			move.hit.baseKnockback
-			+ CombatConfig.KNOCKBACK_DAMAGE_SPEED * damage
-			+ growth * percent / 100
-		)
-			* Knockback.weightFactor(character.movement.weight)
-			* TUNING.knockbackScale
-		print(string.format("| %s | %.2f | %.2f | %.2f | %.2f |", move.label, plain, charged, formula, formula * scale))
 	end
 end
 
@@ -453,7 +421,7 @@ if grabMove then
 					"| %s (%d dégâts, %d°) | %s | %s |",
 					move.label,
 					hit.damage,
-					hit.angle,
+					hit.push.angle,
 					table.concat(cells, " | "),
 					killCell(killPercent(hit))
 				)

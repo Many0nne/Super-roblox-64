@@ -1,10 +1,8 @@
--- Vérifie l'éjection aux règles de la référence (issue #112, Shared.Combat.Ejection) et qu'elle ne change rien tant qu'elle n'est
--- pas choisie : force, étourdissement, angle, poussée qui s'use à part (Movement), murs, plafonds, bords, et serveur.
+-- Vérifie l'éjection (issue #112, Shared.Combat.Ejection), aux règles de la référence : seuils de sortie et de mise à terre, force, étourdissement, angle, poussée qui s'use à part (Movement), murs, plafonds, bords, et serveur.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
-	local CombatPresets = loader:require("src/shared/CombatPresets")
 	local DownConfig = loader:require("src/shared/DownConfig")
 	local Downed = loader:require("src/shared/Combat/Downed")
 	local Ejection = loader:require("src/shared/Combat/Ejection")
@@ -20,8 +18,7 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 	local STATS = NOVICE.movement
 	local STAGE = Stages.Test
-	local A = CombatPresets.tuning({ ejection = "A" })
-	local B = CombatPresets.tuning({ ejection = "B" })
+	local TUNING = CombatConfig.TUNING
 	-- Studs/s pour une unité par image
 	local SPEED = 5.2 / 399 * 60
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
@@ -45,11 +42,10 @@ return function(T, Loader)
 		return Fighter.newState(x, y, -1, NOVICE, stage or STAGE)
 	end
 
-	-- Cette méthode permet de faire une éjection de la référence, sans arrêt sur image.
+	-- Cette méthode permet de faire une éjection de cette force, sans arrêt sur image.
 	local function blow(force: number, angle: number, direction: number?)
 		local impulse = { force = force, angle = angle, direction = direction or 1 }
-		local vx, vy = Ejection.aim(impulse, false)
-		return { vx = vx, vy = vy, hitstun = Ejection.hitstun(force), hitlag = 0, impulse = impulse }
+		return Ejection.launch(impulse, false, 0)
 	end
 
 	-- Cette méthode permet de lister tout ce qu'inflige un kit.
@@ -74,51 +70,91 @@ return function(T, Loader)
 		return hits
 	end
 
-	T.describe("Ejection : réglage A, inchangé", function()
-		T.it("reste le réglage par défaut", function()
-			T.expectEqual(CombatConfig.TUNING.ejection, EjectionConfig.Rules.Current)
-			T.expectEqual(CombatPresets.group("ejection").default, "A")
-			T.expectEqual(CombatPresets.tuning({}).ejection, EjectionConfig.Rules.Current)
-			T.expectEqual(A.ejection, EjectionConfig.Rules.Current)
-			T.expectEqual(B.ejection, EjectionConfig.Rules.Reference)
-		end)
-
-		T.it("garde la formule et le vol d'avant, sans poussée", function()
-			for slot, hit in hitsOf(NOVICE) do
-				for _, percent in { 0, 60, 140 } do
-					local launch = Knockback.launch(hit, percent, 100, 1, 1, A, true)
-					local speed = Knockback.speed(hit, percent, 100, A)
-					T.expectNear(math.sqrt(launch.vx ^ 2 + launch.vy ^ 2), speed, 1e-9, slot)
-					T.expectEqual(launch.hitstun, Knockback.hitstun(hit, speed), slot)
-					T.expectEqual(launch.impulse, nil, slot)
+	T.describe("Ejection : seuils du kit", function()
+		-- Cette méthode permet de dire si une cible inerte au centre du sol sort des limites lorsqu'elle prend ce coup.
+		local function knockedOut(hit, percent: number): boolean
+			local launch = Knockback.launch(hit, Knockback.percentAfter(percent, hit), 100, 1, 1, TUNING)
+			local state = Fighter.applyHit(at(0, 0), launch)
+			for _ = 1, 900 do
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				if StageGeometry.isOutsideBlastZone(STAGE, state.body.x, state.body.y) then
+					return true
+				elseif state.body.grounded and state.hitstun == 0 and state.hitlag == 0 and state.body.pushX == 0 then
+					return false
 				end
 			end
-			-- Vol recalculé à la main : gravité allégée, frottement, aucune poussée
-			local state = Fighter.applyHit(at(0, 40, SKY), { vx = 60, vy = 50, hitstun = 30, hitlag = 0 }, A)
-			local vx, vy = 60, 50
-			for _ = 1, 30 do
-				state = Fighter.step(state, NEUTRAL, NOVICE, SKY, A)
-				vx -= CombatConfig.TUMBLE_DRAG / 60
-				vy -= STATS.gravity * CombatConfig.TUMBLE_GRAVITY_SCALE / 60
-				T.expectNear(state.body.vx, vx, 1e-9)
-				T.expectNear(state.body.vy, vy, 1e-9)
-				T.expectEqual(state.body.pushX, 0)
-				T.expectEqual(state.body.pushY, 0)
+			return false
+		end
+
+		-- Cette méthode permet de donner le premier pourcentage (avant le coup) qui remplit une condition, 300 au plus.
+		local function threshold(test: (number) -> boolean): number
+			local low, high = 0, 301
+			while low < high do
+				local middle = (low + high) // 2
+				if test(middle) then
+					high = middle
+				else
+					low = middle + 1
+				end
 			end
-			T.expect(state.launched and not state.pushed, "élan d'éjection à l'ancienne")
+			return low
+		end
+
+		T.it("met à terre et sort au pourcentage choisi par l'utilisateur le 2026-12-30", function()
+			-- Mise à terre, sortie (301 : jamais) ; mesures de tools/measure-ejection.luau
+			local EXPECTED = {
+				GroundNeutral = { 243, 301 },
+				TiltForward = { 18, 76 },
+				TiltUp = { 17, 127 },
+				TiltDown = { 40, 113 },
+				DashAttack = { 15, 77 },
+				DashAttack2 = { 33, 112 },
+				SmashForward = { 0, 38 },
+				SmashUp = { 0, 72 },
+				SmashDown = { 2, 50 },
+				AirNeutral = { 27, 105 },
+				AirForward = { 21, 83 },
+				AirBack = { 15, 69 },
+				AirUp = { 25, 153 },
+				AirDown = { 12, 125 },
+				SpecialNeutral = { 20, 92 },
+				SpecialUp = { 34, 284 },
+				SpecialDown = { 17, 96 },
+				LedgeAttack = { 0, 301 },
+				GetUpAttack = { 0, 301 },
+			}
+			local hits = hitsOf(NOVICE)
+			for slot, expected in EXPECTED do
+				local hit = hits[slot]
+				local down = threshold(function(percent)
+					return Ejection.force(hit, Knockback.percentAfter(percent, hit), 100)
+						>= EjectionConfig.KNOCKDOWN_FORCE
+				end)
+				T.expectEqual(down, expected[1], slot .. " met à terre")
+				T.expectEqual(
+					threshold(function(percent)
+						return knockedOut(hit, percent)
+					end),
+					expected[2],
+					slot .. " sort"
+				)
+			end
 		end)
 	end)
 
 	T.describe("Ejection : force, étourdissement, angle", function()
-		T.it("donne une éjection de la référence à tous les coups des deux kits", function()
-			for id, character in Characters do
-				local count = 0
-				for slot, hit in hitsOf(character) do
-					T.expect(hit.push ~= nil, id .. "." .. slot .. " sans éjection de la référence")
+		T.it("donne la même éjection aux coups de même emplacement des deux kits, sauf le contre", function()
+			local novice, chud = hitsOf(NOVICE), hitsOf(Characters.Chud)
+			local count = 0
+			for slot, hit in novice do
+				if slot ~= "SpecialDown" then
+					for key, value in hit.push do
+						T.expectEqual(chud[slot].push[key], value, slot .. "." .. key)
+					end
 					count += 1
 				end
-				T.expect(count >= 20, id .. " : " .. count .. " coups")
 			end
+			T.expect(count >= 20, count .. " coups")
 		end)
 
 		T.it("calcule la force d'après le pourcentage, les dégâts, la croissance et la base", function()
@@ -147,10 +183,10 @@ return function(T, Loader)
 
 		T.it("part à cette force, convertie, et étourdit force / 1,875 ticks", function()
 			local hit = NOVICE.moves.TiltForward.hit
-			local launch = Knockback.launch(hit, 113, 100, 1, 1, B, true)
+			local launch = Knockback.launch(hit, 113, 100, 1, 1, TUNING, true)
 			T.expectNear(math.sqrt(launch.vx ^ 2 + launch.vy ^ 2), 146.65 * SPEED, 1e-9)
 			T.expectEqual(launch.hitstun, 78)
-			T.expectEqual(launch.hitlag, Knockback.hitlag(hit.damage, B))
+			T.expectEqual(launch.hitlag, Knockback.hitlag(hit.damage, TUNING))
 			T.expectEqual(Ejection.hitstun(0.5), 1)
 			T.expectEqual(Ejection.hitstun(60), 32)
 		end)
@@ -159,10 +195,11 @@ return function(T, Loader)
 			local other = Loader.new()
 			other:require("src/shared/EjectionConfig").STUDS_PER_UNIT = 5.2 / 447
 			local rescaled = other:require("src/shared/Combat/Ejection")
+			local kit = other:require("src/shared/Combat/Knockback")
 			local ratio = 399 / 447
 			for slot, hit in hitsOf(NOVICE) do
-				local before = Ejection.launch(hit, 60, 100, 1, 1, 0, true)
-				local after = rescaled.launch(hit, 60, 100, 1, 1, 0, true)
+				local before = Knockback.launch(hit, 60, 100, 1, 1, TUNING, true)
+				local after = kit.launch(hit, 60, 100, 1, 1, TUNING, true)
 				T.expectNear(after.vx, before.vx * ratio, 1e-9, slot)
 				T.expectNear(after.vy, before.vy * ratio, 1e-9, slot)
 				T.expectEqual(after.hitstun, before.hitstun, slot)
@@ -186,14 +223,15 @@ return function(T, Loader)
 			T.expectEqual(Ejection.angle(86, 10, true), 86)
 		end)
 
-		T.it("garde le côté de chaque coup", function()
+		T.it("envoie chaque coup du bon côté", function()
 			for slot, hit in hitsOf(NOVICE) do
 				for _, facing in { 1, -1 } do
 					for _, side in { 1, -1 } do
-						local before = Knockback.launch(hit, 50, 100, facing, side, A)
-						local after = Knockback.launch(hit, 50, 100, facing, side, B)
-						T.expect(before.vx * after.vx > 0, slot .. " change de côté")
-						T.expect(before.vy * after.vy > 0, slot .. " change de sens")
+						local launch = Knockback.launch(hit, 50, 100, facing, side, TUNING)
+						local behind = slot == "AirBack" or slot == "ThrowBack"
+						local expected = if hit.away then side elseif behind then -facing else facing
+						T.expectEqual(math.sign(launch.vx), expected, slot)
+						T.expectEqual(math.sign(launch.vy), if slot == "AirDown" then -1 else 1, slot)
 					end
 				end
 			end
@@ -207,10 +245,10 @@ return function(T, Loader)
 				-- Recalcul indépendant, en unités et en images
 				local force, angle = 146.65, math.rad(43)
 				local px, py, x, y, fall = math.cos(angle) * force, math.sin(angle) * force, 0, 0, 0
-				local state = Fighter.applyHit(at(0, 0, SKY), blow(force, 361), B)
+				local state = Fighter.applyHit(at(0, 0, SKY), blow(force, 361))
 				T.expectEqual(state.hitstun, 78)
 				for tick = 1, 78 do
-					state = Fighter.step(state, NEUTRAL, NOVICE, SKY, B)
+					state = Fighter.step(state, NEUTRAL, NOVICE, SKY)
 					fall = math.max(fall - STATS.gravity / 60 / SPEED, -STATS.maxFallSpeed / SPEED)
 					local way = math.atan2(py, px)
 					px -= 1.7 * math.cos(way)
@@ -228,7 +266,7 @@ return function(T, Loader)
 		T.it("efface l'élan d'avant", function()
 			local state = at(0, 40, SKY)
 			state.body.vx, state.body.vy = -30, -30
-			state = Fighter.applyHit(state, blow(50, 0), B)
+			state = Fighter.applyHit(state, blow(50, 0))
 			T.expectEqual(state.body.vx, 0)
 			T.expectEqual(state.body.vy, 0)
 			T.expectNear(state.body.pushX, 50 * SPEED)
@@ -236,9 +274,9 @@ return function(T, Loader)
 
 		T.it("ne dévie pas le vol d'un étourdi qui tient une direction, puis la lui rend", function()
 			local function fly(input, ticks)
-				local state = Fighter.applyHit(at(0, 0, SKY), blow(50, 70), B)
+				local state = Fighter.applyHit(at(0, 0, SKY), blow(50, 70))
 				for _ = 1, ticks do
-					state = Fighter.step(state, input, NOVICE, SKY, B)
+					state = Fighter.step(state, input, NOVICE, SKY)
 				end
 				return state
 			end
@@ -249,14 +287,13 @@ return function(T, Loader)
 			T.expect(held.body.vx < 0 and held.body.x < free.body.x, "déplacement en l'air normal ensuite")
 			T.expectEqual(held.body.pushX, free.body.pushX, "la poussée continue de s'user à part")
 			T.expect(held.body.pushX > 0, "il en reste")
-			T.expect(not held.launched and not held.fallExcess, "plus d'élan d'éjection à l'ancienne")
 		end)
 
 		T.it("garde la poussée quand il saute, et l'efface au rebord, dans une prise et au coup suivant", function()
-			local state = Fighter.applyHit(at(0, 0, SKY), blow(50, 70), B)
+			local state = Fighter.applyHit(at(0, 0, SKY), blow(50, 70))
 			state.hitstun = 0
 			local jump = { moveX = 0, run = false, jump = true, down = false, jumpPressed = true }
-			local jumped = Fighter.step(state, jump, NOVICE, SKY, B)
+			local jumped = Fighter.step(state, jump, NOVICE, SKY)
 			T.expectEqual(jumped.body.airJumpsLeft, state.body.airJumpsLeft - 1)
 			T.expect(jumped.body.pushX > 0 and jumped.body.vy > 50, "le saut s'ajoute à la poussée")
 
@@ -265,17 +302,14 @@ return function(T, Loader)
 			T.expectEqual(held.body.pushY, 0)
 			T.expectEqual(Fighter.beginHold(state, "cible").body.pushX, 0)
 
-			local again = Fighter.applyHit(state, blow(20, 0, -1), B)
+			local again = Fighter.applyHit(state, blow(20, 0, -1))
 			T.expectNear(again.body.pushX, -20 * SPEED)
 			T.expectEqual(again.body.pushY, 0)
-			local before = Fighter.applyHit(state, { vx = 10, vy = 20, hitstun = 5, hitlag = 0 }, A)
-			T.expectEqual(before.body.pushX, 0, "réglage changé en plein vol")
-			T.expect(not before.pushed)
 
 			local ledge = at(41.5, -3)
 			ledge.body.pushX = -1
 			ledge.body.vy = -10
-			ledge = Fighter.step(ledge, NEUTRAL, NOVICE, STAGE, B)
+			ledge = Fighter.step(ledge, NEUTRAL, NOVICE, STAGE)
 			T.expectEqual(ledge.name, States.LedgeHang)
 			T.expectEqual(ledge.body.pushX, 0)
 		end)
@@ -283,12 +317,12 @@ return function(T, Loader)
 
 	T.describe("Ejection : stage", function()
 		T.it("fait glisser au sol une cible trop peu poussée, qui tombe si elle sort du bord", function()
-			local state = Fighter.applyHit(at(0, 0), blow(30, 361), B)
+			local state = Fighter.applyHit(at(0, 0), blow(30, 361))
 			T.expectEqual(state.name, States.Stunned)
 			local last = state.body.pushX
 			T.expectNear(last, 30 * SPEED)
 			for _ = 1, Ejection.hitstun(30) do
-				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 				T.expect(state.body.grounded, "reste au sol")
 				T.expectEqual(state.name, States.Stunned)
 				-- Adhérence 1,5 × frottement 4 × 0,25
@@ -298,10 +332,10 @@ return function(T, Loader)
 			T.expect(state.body.x > 1, "a glissé")
 			T.expectEqual(state.hitstun, 0)
 
-			local edge = Fighter.applyHit(at(39.5, 0), blow(31, 361), B)
+			local edge = Fighter.applyHit(at(39.5, 0), blow(31, 361))
 			local fell = false
 			for _ = 1, 16 do
-				edge = Fighter.step(edge, NEUTRAL, NOVICE, STAGE, B)
+				edge = Fighter.step(edge, NEUTRAL, NOVICE, STAGE)
 				fell = fell or edge.name == States.Tumble
 			end
 			T.expect(fell and edge.body.y < 0, "tombe du bord, encore étourdi")
@@ -310,22 +344,22 @@ return function(T, Loader)
 		T.it("figé, n'est pas montré en l'air s'il va glisser", function()
 			local launch = blow(30, 361)
 			launch.hitlag = 5
-			local state = Fighter.applyHit(at(0, 0), launch, B)
+			local state = Fighter.applyHit(at(0, 0), launch)
 			for _ = 1, 5 do
 				T.expectEqual(state.name, States.Stunned)
 				T.expectEqual(state.body.x, 0)
-				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			end
 			T.expectNear(state.body.pushX, 30 * SPEED)
 			launch = blow(40, 361)
 			launch.hitlag = 5
-			T.expectEqual(Fighter.applyHit(at(0, 0), launch, B).name, States.Tumble)
+			T.expectEqual(Fighter.applyHit(at(0, 0), launch).name, States.Tumble)
 			-- La direction se décide à l'impact : soulevée pendant l'arrêt sur image, la cible garde la sienne
 			launch = blow(30, 361)
 			launch.hitlag = 1
-			state = Fighter.applyHit(at(0, 0), launch, B)
+			state = Fighter.applyHit(at(0, 0), launch)
 			state.body = Movement.launch(state.body, 0, 0)
-			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			T.expectNear(state.body.pushX, 30 * SPEED)
 			T.expectEqual(state.body.pushY, 0)
 			T.expect(not state.body.grounded)
@@ -339,29 +373,29 @@ return function(T, Loader)
 			T.expectEqual(weak, 0, "reste au sol")
 			local _, down = Ejection.aim({ force = 100, angle = -70, direction = 1 }, false)
 			T.expect(down < 0, "en l'air, il part vers le bas")
-			local state = Fighter.applyHit(at(0, 0), blow(59, -70), B)
+			local state = Fighter.applyHit(at(0, 0), blow(59, -70))
 			T.expectEqual(state.name, States.Stunned)
-			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			T.expect(state.body.grounded and state.body.x > 0)
-			T.expectEqual(Fighter.applyHit(at(0, 0), blow(100, -70), B).downKind, DownConfig.Kinds.Tumble)
+			T.expectEqual(Fighter.applyHit(at(0, 0), blow(100, -70)).downKind, DownConfig.Kinds.Tumble)
 		end)
 
 		T.it("met à terre à partir de 60, et ne rebondit jamais en dessous", function()
-			T.expect(Downed.knocksDown(blow(60, 45)))
-			T.expect(not Downed.knocksDown(blow(59.9, 45)))
-			local state = Fighter.applyHit(at(0, 8), blow(59, -90), B)
+			T.expectEqual(Fighter.applyHit(at(0, 0), blow(60, 45)).downKind, DownConfig.Kinds.Tumble)
+			T.expectEqual(Fighter.applyHit(at(0, 0), blow(59.9, 45)).downKind, nil)
+			local state = Fighter.applyHit(at(0, 8), blow(59, -90))
 			local ticks = 0
 			while state.hitstun > 0 do
 				local flying = not state.body.grounded
-				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 				T.expect(flying or state.body.grounded, "a rebondi")
 				ticks += 1
 			end
 			T.expect(state.body.grounded)
 			T.expectEqual(ticks, Ejection.hitstun(59))
-			local crash = Fighter.applyHit(at(0, 0), blow(70, 45), B)
+			local crash = Fighter.applyHit(at(0, 0), blow(70, 45))
 			for _ = 1, 200 do
-				crash = Fighter.step(crash, NEUTRAL, NOVICE, STAGE, B)
+				crash = Fighter.step(crash, NEUTRAL, NOVICE, STAGE)
 				if crash.name == States.Crash then
 					break
 				end
@@ -372,28 +406,28 @@ return function(T, Loader)
 
 		T.it("arrête la poussée contre un mur et sous un plafond, pas à travers une plateforme", function()
 			local wall = stageOf({ { left = 5, right = 10, bottom = -50, top = 100 } })
-			local state = Fighter.applyHit(at(0, 0, wall), blow(100, 45), B)
+			local state = Fighter.applyHit(at(0, 0, wall), blow(100, 45))
 			for _ = 1, 10 do
-				state = Fighter.step(state, NEUTRAL, NOVICE, wall, B)
+				state = Fighter.step(state, NEUTRAL, NOVICE, wall)
 			end
 			T.expectNear(state.body.x, 4.5)
 			T.expectEqual(state.body.pushX, 0)
 			T.expect(state.body.pushY > 0, "la montée continue")
 
 			local ceiling = stageOf({ { left = -20, right = 20, bottom = 12, top = 14 } })
-			state = Fighter.applyHit(at(0, 0, ceiling), blow(100, 80), B)
+			state = Fighter.applyHit(at(0, 0, ceiling), blow(100, 80))
 			for _ = 1, 10 do
-				state = Fighter.step(state, NEUTRAL, NOVICE, ceiling, B)
+				state = Fighter.step(state, NEUTRAL, NOVICE, ceiling)
 				T.expect(state.body.y + STATS.bodyHeight <= 12 + 1e-6, "traverse le plafond")
 			end
 			T.expectEqual(state.body.pushY, 0)
 			T.expect(state.body.pushX > 0 and state.body.vy < 0, "retombe, toujours poussé de côté")
 
 			local thin = stageOf({ { left = -20, right = 20, bottom = 10.5, top = 12, passThrough = true } })
-			state = Fighter.applyHit(at(0, 0, thin), blow(100, 90), B)
+			state = Fighter.applyHit(at(0, 0, thin), blow(100, 90))
 			local top = 0
 			for _ = 1, 200 do
-				state = Fighter.step(state, NEUTRAL, NOVICE, thin, B)
+				state = Fighter.step(state, NEUTRAL, NOVICE, thin)
 				top = math.max(top, state.body.y)
 				if state.body.grounded then
 					break
@@ -412,9 +446,9 @@ return function(T, Loader)
 			})
 			for force = 100, EjectionConfig.FORCE.max, 80 do
 				for angle = 0, 345, 15 do
-					local state = Fighter.applyHit(at(0, 0, box), blow(force, angle), B)
+					local state = Fighter.applyHit(at(0, 0, box), blow(force, angle))
 					for _ = 1, 12 do
-						state = Fighter.step(state, NEUTRAL, NOVICE, box, B)
+						state = Fighter.step(state, NEUTRAL, NOVICE, box)
 						local x, y = state.body.x, state.body.y
 						local inside = math.abs(x) <= 29.5 + 1e-6 and y >= -30 - 1e-6 and y <= 24.8 + 1e-6
 						T.expect(inside, string.format("force %d, %d° : sorti en %.1f, %.1f", force, angle, x, y))
@@ -429,7 +463,7 @@ return function(T, Loader)
 			state.downDirection = 1
 			state.body.pushX = 20
 			for _ = 1, 30 do
-				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 				T.expect(state.body.grounded, "tombe du bord")
 			end
 			T.expectEqual(state.body.pushX, 0)
@@ -440,7 +474,7 @@ return function(T, Loader)
 		-- Cette méthode permet de faire passer la pause d'un coup en se décalant une fois au tick `when`.
 		local function paused(x: number, y: number, launch, nudge, when: number?)
 			launch.hitlag = 8
-			local state = Fighter.applyHit(at(x, y), launch, B)
+			local state = Fighter.applyHit(at(x, y), launch)
 			local names = {}
 			for tick = 1, 8 do
 				local input = table.clone(NEUTRAL)
@@ -448,7 +482,7 @@ return function(T, Loader)
 					input.nudge = { x = nudge[1], y = nudge[2], age = 1 }
 				end
 				table.insert(names, state.name)
-				state = Fighter.step(state, input, NOVICE, STAGE, B)
+				state = Fighter.step(state, input, NOVICE, STAGE)
 			end
 			return state, names
 		end
@@ -457,7 +491,7 @@ return function(T, Loader)
 			for _, force in { 20, 40, 100 } do
 				for _, height in { 0, 20 } do
 					local plain = paused(0, height, blow(force, 361))
-					for _, nudge in { { 0, 1 }, { 1, 0 }, { -1, 1 }, { 1, -1 } } do
+					for _, nudge in { { 1, 0 }, { -1, 1 }, { 1, -1 } } do
 						local moved = paused(0, height, blow(force, 361), nudge)
 						local label = string.format("force %d, hauteur %d, %d ; %d", force, height, nudge[1], nudge[2])
 						T.expect(moved.body.x ~= plain.body.x or moved.body.y ~= plain.body.y, label .. " : décalé")
@@ -470,47 +504,98 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("décalée vers le haut, une cible trop peu poussée part à plat, retombe et finit de glisser", function()
-			local plain = paused(0, 0, blow(30, 361))
-			local state, names = paused(0, 0, blow(30, 361), { 0, 1 })
-			T.expect(plain.body.grounded and not state.body.grounded)
-			T.expectNear(state.body.y, CombatConfig.PAUSE.nudgeDistance)
-			-- La direction est celle de l'impact, au sol : à plat, pas les 43° d'une cible en l'air
-			T.expectNear(state.body.pushX, 30 * SPEED)
-			T.expectEqual(state.body.pushY, 0)
-			for _, name in names do
-				T.expectEqual(name, States.Stunned, "un seul nom pendant la pause")
+		T.it(
+			"décalée vers le haut, une cible trop peu poussée reste au sol, un coup qui soulève la laisse monter",
+			function()
+				-- La référence ramène au sol, à chaque image, un combattant que le coup y laisse
+				local plain = paused(0, 0, blow(30, 361))
+				local state, names = paused(0, 0, blow(30, 361), { 0, 1 })
+				T.expect(state.body.grounded)
+				T.expectEqual(state.body.y, 0)
+				T.expectEqual(state.body.pushX, plain.body.pushX)
+				local side = paused(0, 0, blow(30, 361), { 1, 1 })
+				T.expect(side.body.grounded)
+				T.expectNear(side.body.x, CombatConfig.PAUSE.nudgeDistance, 1e-9, "de côté, elle se décale")
+				for _, name in names do
+					T.expectEqual(name, States.Stunned, "un seul nom pendant la pause")
+				end
+				local lifted = paused(0, 0, blow(40, 361), { 0, 1 })
+				T.expectNear(lifted.body.y, CombatConfig.PAUSE.nudgeDistance)
+				T.expect(lifted.body.pushY > 0)
 			end
-			local top, landed = state.body.y, false
-			for _ = 1, Ejection.hitstun(30) do
-				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
-				top = math.max(top, state.body.y)
-				landed = landed or state.body.grounded
-			end
-			T.expectNear(top, CombatConfig.PAUSE.nudgeDistance, 1e-9, "ne monte pas plus haut")
-			T.expect(landed and state.body.x > 1, "posée, elle glisse encore")
-		end)
+		)
 
 		T.it("décalée hors du bord, elle tombe avec sa poussée", function()
 			local state = paused(39.8, 0, blow(20, 361), { 1, 0 })
 			T.expect(not state.body.grounded)
 			T.expectNear(state.body.pushX, 20 * SPEED)
-			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			T.expectEqual(state.name, States.Tumble)
 			T.expect(state.body.y < 0)
 		end)
 
-		T.it("ne donne pas de second geste gratuit à une cible qui quitte le sol", function()
-			-- Un geste vieux de 3 ticks au 2e tick de la pause date d'avant l'impact, qu'elle soit au sol ou non
-			local launch = blow(30, 361)
+		T.it(
+			"décalée jusqu'au sol, une cible touchée en l'air s'y pose et glisse si le coup ne met pas à terre",
+			function()
+				-- Règle de la référence : posée pendant la pause, elle ne garde que la part horizontale de sa poussée
+				for _, force in { 20, 50 } do
+					local plain = paused(0, 1.5, blow(force, 361))
+					T.expect(plain.body.pushY > 0, "sans décalage, elle part vers le haut")
+					local state = paused(0, 1.5, blow(force, 361), { 0, -1 })
+					T.expect(state.body.grounded, "posée")
+					T.expectEqual(state.body.y, 0)
+					T.expectEqual(state.body.pushX, plain.body.pushX)
+					T.expectEqual(state.body.pushY, 0)
+					T.expectEqual(state.hitstun, plain.hitstun)
+					T.expectEqual(state.body.airJumpsLeft, STATS.airJumps, "sauts rechargés")
+					for _ = 1, state.hitstun do
+						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+						T.expect(state.body.grounded and state.name == States.Stunned, "glisse, étourdie")
+					end
+					T.expect(state.body.x > 0.5)
+				end
+			end
+		)
+
+		T.it("posée pendant la pause, elle y reste même redécalée vers le haut", function()
+			local launch = blow(50, 361)
 			launch.hitlag = 8
-			local state = Fighter.applyHit(at(0, 0), launch, B)
-			local up = table.clone(NEUTRAL)
-			up.nudge = { x = 0, y = 1, age = 1 }
-			state = Fighter.step(state, up, NOVICE, STAGE, B)
-			local ticks = state.ticksInState
-			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
-			T.expectEqual(state.ticksInState, ticks + 1, "la pause se compte depuis l'impact")
+			local state = Fighter.applyHit(at(0, 1.5), launch)
+			for tick = 1, 8 do
+				local input = table.clone(NEUTRAL)
+				if tick == 2 or tick == 5 then
+					input.nudge = { x = 0, y = if tick == 2 then -1 else 1, age = 1 }
+				end
+				state = Fighter.step(state, input, NOVICE, STAGE)
+			end
+			T.expect(state.body.grounded and state.body.pushY == 0)
+			T.expectNear(state.body.pushX, 50 * SPEED * math.cos(math.rad(43)))
+		end)
+
+		T.it("décalée jusqu'au sol par un coup qui met à terre, elle repart ; jamais arrêtée trop haut", function()
+			local heavy = paused(0, 1.5, blow(80, 361), { 0, -1 })
+			T.expect(not heavy.body.grounded and heavy.body.pushY > 0)
+			local high = paused(0, 5, blow(50, 361), { 0, -1 })
+			T.expect(not high.body.grounded and high.body.pushY > 0, "le sol est trop loin")
+			-- Une plateforme traversable la reçoit aussi
+			local thin = STAGE.platforms[2].rect
+			local state = paused((thin.left + thin.right) / 2, thin.top + 1, blow(50, 361), { 0, -1 })
+			T.expect(state.body.grounded and state.body.y == thin.top)
+		end)
+
+		T.it("compte la pause depuis l'impact, même quand la cible quitte le sol ou s'y pose", function()
+			-- Sinon un geste commencé avant l'impact deviendrait valable
+			for _, case in { { 0, 1 }, { 1.5, -1 } } do
+				local launch = blow(50, 361)
+				launch.hitlag = 8
+				local state = Fighter.applyHit(at(0, case[1]), launch)
+				local input = table.clone(NEUTRAL)
+				input.nudge = { x = 0, y = case[2], age = 1 }
+				state = Fighter.step(state, input, NOVICE, STAGE)
+				local ticks = state.ticksInState
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				T.expectEqual(state.ticksInState, ticks + 1)
+			end
 		end)
 	end)
 
@@ -520,12 +605,12 @@ return function(T, Loader)
 			for _, height in { 0, 20 } do
 				local seen = {}
 				for _, grounded in { true, false } do
-					local sent = Knockback.launch(hit, 60, 100, 1, 1, B, grounded)
-					local received = table.clone(sent)
-					received.impulse = Ejection.parse(table.clone(sent.impulse))
-					local state = Fighter.applyHit(at(0, height), received, B)
+					local sent = Knockback.launch(hit, 60, 100, 1, 1, TUNING, grounded)
+					-- Ce que porte le message : force, angle, côté, arrêt sur image
+					local received = Ejection.launch(table.clone(sent.impulse), false, sent.hitlag)
+					local state = Fighter.applyHit(at(0, height), received)
 					for _ = 1, 20 do
-						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 					end
 					table.insert(seen, state)
 				end
@@ -533,22 +618,20 @@ return function(T, Loader)
 				T.expectEqual(seen[1].body.y, seen[2].body.y)
 				T.expectEqual(seen[1].name, seen[2].name)
 			end
-			T.expectEqual(Ejection.parse(nil), nil)
-			T.expectEqual(Ejection.parse({ force = 3 }), nil)
 		end)
 
 		T.it("prévoit assez bien la chute d'un corps qui culbute pour choisir son côté", function()
 			local wrong, count = 0, 0
 			for _, angle in { 42.5, 80, 86 } do
 				for force = 61, 105, 1 do
-					local state = Fighter.applyHit(at(0, 0), blow(force, angle), B)
+					local state = Fighter.applyHit(at(0, 0), blow(force, angle))
 					local guess = nil
 					repeat
-						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE, B)
+						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 						local body = state.body
 						if not body.grounded and guess == nil then
 							local height = StageGeometry.heightAbove(STAGE, body.x, body.y, 0.5)
-							local gravity, cap = Downed.fallOf(STATS, state.hitstun > 0, true)
+							local gravity, cap = Downed.fallOf(STATS, state.hitstun > 0)
 							local _, vy = Movement.velocity(body)
 							local left = Downed.ticksToGround(height, vy, gravity, cap)
 							if left < DownConfig.SETTLE_TICKS then
@@ -568,7 +651,6 @@ return function(T, Loader)
 
 		T.it("est appliquée par le serveur à tout ce qui touche, et rend la main à l'heure", function()
 			local server = Loader.new():require("tests/lib/CombatServer")(Loader)()
-			server.CombatConfig.TUNING.ejection = EjectionConfig.Rules.Reference
 			local attacker, target = server.join("a", "Novice", 0), server.join("b", "Novice", 2)
 			server.percents.b = 100
 			attacker.send("start", "TiltForward", 1)
@@ -593,7 +675,6 @@ return function(T, Loader)
 		T.it("ne refuse rien à la fin d'un étourdissement, pause usée et corrigée comprises", function()
 			for _, percent in { 0, 60, 140 } do
 				local server = Loader.new():require("tests/lib/CombatServer")(Loader)()
-				server.CombatConfig.TUNING.ejection = EjectionConfig.Rules.Reference
 				local attacker, target = server.join("a", "Novice", 0), server.join("b", "Novice", 2)
 				local move = NOVICE.moves.TiltForward
 				-- Le second coup est usé : la vraie pause est plus courte que celle prévue par l'attaquant
@@ -624,7 +705,6 @@ return function(T, Loader)
 
 		T.it("projette sans pause, à la même force", function()
 			local server = Loader.new():require("tests/lib/CombatServer")(Loader)()
-			server.CombatConfig.TUNING.ejection = EjectionConfig.Rules.Reference
 			local holder, target = server.join("a", "Novice", 0), server.join("b", "Novice", 3)
 			local kit = NOVICE.moves
 			server.percents.b = 50
@@ -638,7 +718,7 @@ return function(T, Loader)
 			T.expectNear(launch.impulse.force, 124.401)
 			T.expectEqual(launch.hitstun, 66)
 			local held = Fighter.applyHeld(at(0, 0), 2, 0, -1, 60)
-			local state = Fighter.applyHit(held, launch, B)
+			local state = Fighter.applyHit(held, launch)
 			T.expectEqual(state.pending, nil, "il part au tick même")
 			T.expectNear(state.body.pushX, 124.401 * SPEED * math.cos(math.rad(45)))
 			T.expectNear(state.body.pushY, 124.401 * SPEED * math.sin(math.rad(45)))
@@ -647,7 +727,7 @@ return function(T, Loader)
 
 		T.it("projette avec les dégâts pleins, un coup usé moins fort", function()
 			local hit = NOVICE.moves.ThrowForward.hit
-			local fresh = Knockback.launch(hit, 59, 100, 1, 1, B, false)
+			local fresh = Knockback.launch(hit, 59, 100, 1, 1, TUNING, false)
 			-- ((5,9 + 26,55) × 1,4 + 18) × 0,7 + 80
 			T.expectNear(fresh.impulse.force, 124.401)
 			T.expectEqual(fresh.impulse.angle, 45)

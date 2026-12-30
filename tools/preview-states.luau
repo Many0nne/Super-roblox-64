@@ -43,7 +43,7 @@ local CombatConfig = lib:require("src/shared/CombatConfig")
 local DefenseConfig = lib:require("src/shared/DefenseConfig")
 -- Absents d'une arborescence d'avant l'issue #103
 local DownConfig = if fs.isFile("src/shared/DownConfig.luau") then lib:require("src/shared/DownConfig") else nil
-local Downed = if DownConfig then lib:require("src/shared/Combat/Downed") else nil
+local Ejection = lib:require("src/shared/Combat/Ejection")
 local Fighter = lib:require("src/shared/Combat/Fighter")
 local Hitboxes = lib:require("src/shared/Combat/Hitboxes")
 local Knockback = lib:require("src/shared/Combat/Knockback")
@@ -388,7 +388,7 @@ local function export(scene: any)
 					announce(target, CombatConfig.FREEZE_ATTRIBUTE, tostring(launch.hitlag))
 				end
 				if DownConfig then
-					local knocked = Downed.knocksDown(launch)
+					local knocked = Ejection.knocksDown(launch.impulse)
 					announce(target, DownConfig.ATTRIBUTE, if knocked then DownConfig.Kinds.Tumble .. ":0" else nil)
 				end
 				announce(target, CombatConfig.STUN_ATTRIBUTE, tostring(launch.hitlag + launch.hitstun))
@@ -482,7 +482,7 @@ local function export(scene: any)
 				model.root.Position = places[other].Position
 				model.root.AssemblyLinearVelocity = if seen.state.hitlag > 0
 					then Vector3.new()
-					else Vector3.new(body.vx, body.vy, 0)
+					else Vector3.new(body.vx + body.pushX, body.vy + body.pushY, 0)
 				table.clear(model.attributes)
 				for key, value in seen.attributes do
 					model.attributes[key] = value

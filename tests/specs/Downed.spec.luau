@@ -3,23 +3,28 @@
 -- que le corps affiché arrive à plat et repose sur le sol.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Body = loader:require("tests/lib/Body")
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local DownConfig = loader:require("src/shared/DownConfig")
 	local Downed = loader:require("src/shared/Combat/Downed")
+	local Ejection = loader:require("src/shared/Combat/Ejection")
+	local EjectionConfig = loader:require("src/shared/EjectionConfig")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local Gesture = loader:require("src/shared/Combat/Gesture")
 	local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 	local Moves = loader:require("src/shared/Combat/Moves")
+	local Movement = loader:require("src/shared/Movement")
 	local StageGeometry = loader:require("src/shared/StageGeometry")
 	local Stages = loader:require("src/shared/Stages")
 
 	local NOVICE, STAGE = Characters.Novice, Stages.Test
 	local States, Kinds = Fighter.States, DownConfig.Kinds
 	local TUNING = CombatConfig.TUNING
-	local SPEED = CombatConfig.KNOCKDOWN_SPEED
+	-- Vitesse (studs/s) d'une éjection qui atteint tout juste le seuil d'envol
+	local SPEED = EjectionConfig.KNOCKDOWN_FORCE * EjectionConfig.STUDS_PER_UNIT * 60
 
 	-- Cette méthode permet de composer les entrées d'un tick : tout est relâché sauf ce que `held` précise.
 	local function input(held: { [string]: any }?)
@@ -36,12 +41,7 @@ return function(T, Loader)
 		local state = Fighter.newState(x or 0, 0, 1, NOVICE, STAGE)
 		state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 		local angle = math.rad(60)
-		return Fighter.applyHit(state, {
-			vx = (from or -1) * math.cos(angle) * speed,
-			vy = math.sin(angle) * speed,
-			hitstun = 28,
-			hitlag = 6,
-		})
+		return Fighter.applyHit(state, blow((from or -1) * math.cos(angle) * speed, math.sin(angle) * speed, 28, 6))
 	end
 
 	-- Cette méthode permet d'avancer jusqu'à ce qu'une condition soit vraie ; rend l'état et les ticks passés.
@@ -142,8 +142,8 @@ return function(T, Loader)
 
 		T.it("s'accroche à un rebord à portée", function()
 			local state = Fighter.newState(-41.5, -1, 1, NOVICE, STAGE)
-			state = Fighter.applyHit(state, { vx = -SPEED - 1, vy = 0, hitstun = 1, hitlag = 0 })
-			state.body.vx, state.body.x, state.body.y = 0, -41, -2
+			state = Fighter.applyHit(state, blow(-SPEED - 1, 0, 1))
+			state.body.pushX, state.body.x, state.body.y = 0, -41, -2
 			state = untilTrue(state, NEUTRAL, function(s)
 				return s.name == States.LedgeHang
 			end, 60)
@@ -152,10 +152,10 @@ return function(T, Loader)
 
 		T.it("reprend à zéro sur un nouveau coup, et finit sur un coup faible", function()
 			local state = run(struck(SPEED + 5), NEUTRAL, 20)
-			local again = Fighter.applyHit(state, { vx = -60, vy = 20, hitstun = 30, hitlag = 0 })
+			local again = Fighter.applyHit(state, blow(-60, 20, 30))
 			T.expectEqual(again.downKind, Kinds.Tumble)
 			T.expectEqual(again.tumbleTick, 1)
-			local weak = Fighter.applyHit(state, { vx = -10, vy = 5, hitstun = 12, hitlag = 0 })
+			local weak = Fighter.applyHit(state, blow(-10, 5, 12))
 			T.expectEqual(weak.downKind, nil)
 		end)
 	end)
@@ -247,7 +247,8 @@ return function(T, Loader)
 					target.y, target.hurtbox = 0, NOVICE.hurtbox
 					for _, strike in Fighter.detectHits(state, NOVICE, { target }) do
 						hits[strike.id] = hits[strike.id] or state.moveTick
-						T.expect(Downed.knocksDown({ vx = strike.hit.setKnockback, vy = 0 }), "elle met à terre")
+						local force = Ejection.force(strike.hit, 0, NOVICE.movement.weight)
+						T.expect(force >= EjectionConfig.KNOCKDOWN_FORCE, "elle met à terre")
 					end
 				end
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
@@ -319,9 +320,9 @@ return function(T, Loader)
 
 		T.it("un coup reçu au sol le relance ou le fait chanceler", function()
 			local lying = run(crashed(), NEUTRAL, DownConfig.CRASH_TICKS + 5)
-			local weak = Fighter.applyHit(lying, { vx = 5, vy = 5, hitstun = 10, hitlag = 0 })
+			local weak = Fighter.applyHit(lying, blow(5, 5, 10))
 			T.expectEqual(weak.downKind, nil)
-			local strong = Fighter.applyHit(lying, { vx = 60, vy = 30, hitstun = 30, hitlag = 0 })
+			local strong = Fighter.applyHit(lying, blow(60, 30, 30))
 			T.expectEqual(strong.downKind, Kinds.Tumble)
 		end)
 	end)
@@ -480,7 +481,8 @@ return function(T, Loader)
 						if not state.body.grounded then
 							local height = StageGeometry.heightAbove(STAGE, state.body.x, state.body.y, 0.5)
 							local gravity, cap = Downed.fallOf(NOVICE.movement, state.hitstun > 0)
-							local left = Downed.ticksToGround(height, state.body.vy, gravity, cap)
+							local _, vy = Movement.velocity(state.body)
+							local left = Downed.ticksToGround(height, vy, gravity, cap)
 							if left < DownConfig.SETTLE_TICKS and guess == nil then
 								guess = Downed.isProne(state.tumbleTick + left, state.tumbleSpin)
 							end

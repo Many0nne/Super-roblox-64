@@ -1,8 +1,8 @@
--- Mesure l'éjection de chaque réglage du groupe `ejection` de Shared.CombatPresets (issue #112), cible inerte au centre du sol, sauf
--- mention : vitesse et étourdissement de chaque coup, pourcentages (avant le coup) qui mettent à terre et qui sortent des limites,
--- trajectoires, et ce qui s'enchaîne. Usage, depuis la racine :
---   lune run tools/measure-ejection.luau [Novice|Chud] [A|B] [force|sorties|vols|suites]
--- Sans lettre, ou sans partie : toutes. Les lancer séparément permet de les faire tourner ensemble.
+-- Mesure l'éjection des coups d'un personnage (issue #112), cible inerte au centre du sol, sauf mention : vitesse et
+-- étourdissement de chaque coup, pourcentages (avant le coup) qui mettent à terre et qui sortent des limites, trajectoires, et ce
+-- qui s'enchaîne. Usage, depuis la racine :
+--   lune run tools/measure-ejection.luau [Novice|Chud] [force|sorties|vols|suites]
+-- Sans partie : toutes. Les lancer séparément permet de les faire tourner ensemble.
 local process = require("@lune/process")
 
 local Loader = require("../tests/lib/Loader")
@@ -10,8 +10,7 @@ local Loader = require("../tests/lib/Loader")
 local loader = Loader.new()
 local Characters = loader:require("src/shared/Characters")
 local CombatConfig = loader:require("src/shared/CombatConfig")
-local CombatPresets = loader:require("src/shared/CombatPresets")
-local Downed = loader:require("src/shared/Combat/Downed")
+local Ejection = loader:require("src/shared/Combat/Ejection")
 local Fighter = loader:require("src/shared/Combat/Fighter")
 local Knockback = loader:require("src/shared/Combat/Knockback")
 local MovementConfig = loader:require("src/shared/MovementConfig")
@@ -20,24 +19,22 @@ local StageGeometry = loader:require("src/shared/StageGeometry")
 local Stages = loader:require("src/shared/Stages")
 
 local STAGE = Stages.Test
+local TUNING = CombatConfig.TUNING
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
 local MAX_PERCENT = 300
 local MAX_TICKS = 900
 local PARTS = { "force", "sorties", "vols", "suites" }
 
-local character, letters, parts = Characters.Novice, {}, {}
+local character, parts = Characters.Novice, {}
 for _, arg in process.args do
 	if Characters[arg] then
 		character = Characters[arg]
 	elseif table.find(PARTS, arg) then
 		table.insert(parts, arg)
-	elseif #arg == 1 then
-		table.insert(letters, arg)
 	else
 		error("argument inconnu : " .. arg)
 	end
 end
-letters = if #letters > 0 then letters else { "A", "B" }
 parts = if #parts > 0 then parts else PARTS
 
 -- Cette méthode permet de lister les coups à mesurer : libellé et ce qu'ils infligent, charge pleine des smashes comprise.
@@ -66,20 +63,20 @@ local function hitsOf(): { { any } }
 end
 
 -- Cette méthode permet de calculer l'éjection d'une cible au sol (ou en l'air : projections) à un pourcentage avant le coup.
-local function launchOf(hit, slot: string, percent: number, tuning)
+local function launchOf(hit, slot: string, percent: number)
 	local after = Knockback.percentAfter(percent, hit)
-	return Knockback.launch(hit, after, character.movement.weight, 1, 1, tuning, not Moves.THROWS[slot])
+	return Knockback.launch(hit, after, character.movement.weight, 1, 1, TUNING, not Moves.THROWS[slot])
 end
 
 -- Cette méthode permet de suivre une cible frappée jusqu'à son repos ou sa sortie : hauteur, distance, temps en l'air (s) depuis
 -- le départ, sortie, et vitesse la plus haute relevée.
-local function fly(launch, tuning)
-	local target = Fighter.step(Fighter.newState(0, 0, -1, character, STAGE), NEUTRAL, character, STAGE, tuning)
-	target = Fighter.applyHit(target, launch, tuning)
+local function fly(launch)
+	local target = Fighter.step(Fighter.newState(0, 0, -1, character, STAGE), NEUTRAL, character, STAGE)
+	target = Fighter.applyHit(target, launch)
 	local result = { height = 0, distance = 0, air = 0, ko = false }
 	local flying = false
 	for _ = 1, MAX_TICKS do
-		target = Fighter.step(target, NEUTRAL, character, STAGE, tuning)
+		target = Fighter.step(target, NEUTRAL, character, STAGE)
 		local body = target.body
 		result.height = math.max(result.height, body.y)
 		result.distance = math.max(result.distance, math.abs(body.x))
@@ -115,13 +112,13 @@ end
 
 local MEASURES = {}
 
-function MEASURES.force(tuning)
+function MEASURES.force()
 	print("| Coup | 0 % | 50 % | 100 % | 150 % | (studs/s, ticks d'étourdissement)")
 	print("|---|---|---|---|---|")
 	for _, entry in hitsOf() do
 		local cells = {}
 		for _, percent in { 0, 50, 100, 150 } do
-			local launch = launchOf(entry[2], entry[3], percent, tuning)
+			local launch = launchOf(entry[2], entry[3], percent)
 			local speed = math.sqrt(launch.vx ^ 2 + launch.vy ^ 2)
 			table.insert(cells, string.format("%.1f, %d", speed, launch.hitstun))
 		end
@@ -129,7 +126,7 @@ function MEASURES.force(tuning)
 	end
 end
 
-function MEASURES.sorties(tuning)
+function MEASURES.sorties()
 	print("| Coup | Met à terre à partir de | Sort des limites à partir de |")
 	print("|---|---|---|")
 	for _, entry in hitsOf() do
@@ -138,21 +135,21 @@ function MEASURES.sorties(tuning)
 			"| %s | %s | %s |",
 			entry[1],
 			first(function(percent)
-				return Downed.knocksDown(launchOf(hit, slot, percent, tuning))
+				return Ejection.knocksDown(launchOf(hit, slot, percent).impulse)
 			end),
 			first(function(percent)
-				return fly(launchOf(hit, slot, percent, tuning), tuning).ko
+				return fly(launchOf(hit, slot, percent)).ko
 			end)
 		))
 	end
 end
 
-function MEASURES.vols(tuning)
+function MEASURES.vols()
 	print("| Coup | Hauteur | Distance au premier sol, puis au plus loin | Temps avant le sol | (studs, s)")
 	print("|---|---|---|---|")
 	for _, case in { { "TiltForward", 0 }, { "TiltForward", 50 }, { "TiltForward", 100 }, { "TiltUp", 50 } } do
 		local move = character.moves[case[1]]
-		local result = fly(launchOf(move.hit, case[1], case[2], tuning), tuning)
+		local result = fly(launchOf(move.hit, case[1], case[2]))
 		local time = string.format("%.2f", result.air * MovementConfig.TICK_DURATION)
 		print(string.format(
 			"| %s à %d %% | %.1f | %s, %.1f | %s |",
@@ -168,7 +165,7 @@ end
 
 -- Écart entre la fin de l'étourdissement et le premier tick libre de l'attaquant, le coup porté au premier tick de sa fenêtre et la
 -- cible au sol. Les deux arrêts sur image se valent. Positif : ticks où l'attaquant agit contre une cible encore étourdie
-function MEASURES.suites(tuning)
+function MEASURES.suites()
 	print("| Coup | 0 % | 30 % | 60 % | (avance de l'attaquant, ticks ; écart au moment où il est libre, studs)")
 	print("|---|---|---|---|")
 	for _, slot in { "GroundNeutral", "TiltDown", "TiltUp", "AirNeutral" } do
@@ -181,12 +178,12 @@ function MEASURES.suites(tuning)
 		for _, ending in endings do
 			cells = {}
 			for _, percent in { 0, 30, 60 } do
-				local launch = launchOf(move.hit, slot, percent, tuning)
+				local launch = launchOf(move.hit, slot, percent)
 				local target =
-					Fighter.step(Fighter.newState(0, 0, -1, character, STAGE), NEUTRAL, character, STAGE, tuning)
-				target = Fighter.applyHit(target, launch, tuning)
+					Fighter.step(Fighter.newState(0, 0, -1, character, STAGE), NEUTRAL, character, STAGE)
+				target = Fighter.applyHit(target, launch)
 				for _ = 1, launch.hitlag + ending[2] do
-					target = Fighter.step(target, NEUTRAL, character, STAGE, tuning)
+					target = Fighter.step(target, NEUTRAL, character, STAGE)
 				end
 				local gap = math.sqrt(target.body.x ^ 2 + target.body.y ^ 2)
 				table.insert(cells, string.format("%+d ; %.1f", launch.hitstun - ending[2], gap))
@@ -197,10 +194,7 @@ function MEASURES.suites(tuning)
 	end
 end
 
-for _, letter in letters do
-	local tuning = CombatPresets.tuning({ ejection = letter })
-	for _, part in parts do
-		print(string.format("\n%s, réglage %s, %s", character.id, letter, part))
-		MEASURES[part](tuning)
-	end
+for _, part in parts do
+	print(string.format("\n%s, %s", character.id, part))
+	MEASURES[part]()
 end

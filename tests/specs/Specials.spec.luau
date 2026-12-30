@@ -5,6 +5,7 @@
 -- l'éjection), trajet rejoué par le serveur, et les préréglages de comparaison.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local CombatPresets = loader:require("src/shared/CombatPresets")
@@ -248,7 +249,7 @@ return function(T, Loader)
 
 		T.it("recharge le spécial haut quand il subit un coup", function()
 			local state = untilHelpless(floating(0, 60))
-			state = Fighter.applyHit(state, { vx = 10, vy = 10, hitstun = 5, hitlag = 0 })
+			state = Fighter.applyHit(state, blow(10, 10, 5))
 			T.expect(not state.helpless, "plus impuissant une fois touché")
 			state = runUntil(state, NEUTRAL, function(s)
 				return s.hitstun == 0
@@ -393,7 +394,7 @@ return function(T, Loader)
 			state = run(state, NEUTRAL, BOMB.spawnTick - 2)
 			T.expect(Fighter.canSpecial(state, NOVICE, Slots.SpecialDown), "pas encore partie")
 			-- Touché avant le départ : la bombe ne part pas, le spécial reste disponible
-			state = Fighter.applyHit(state, { vx = 0, vy = 0, hitstun = 1, hitlag = 0 })
+			state = Fighter.applyHit(state, blow(0, 0, 1))
 			state = run(state, NEUTRAL, 5)
 			T.expect(Fighter.canSpecial(state, NOVICE, Slots.SpecialDown), "rien n'est parti")
 		end)

@@ -60,15 +60,16 @@ function Defense.anchor(holderX: number, holderY: number, facing: number, distan
 	return holderX + facing * distance, holderY
 end
 
--- Cette méthode permet de donner ce qu'inflige une projection lorsqu'elle part : le coup du kit, éjection (part
--- fixe et croissance) multipliée par le réglage en vigueur, dégâts inchangés.
+-- Cette méthode permet de donner ce qu'inflige une projection lorsqu'elle part : le coup du kit, éjection (base
+-- et croissance) multipliée par le réglage en vigueur, dégâts inchangés.
 function Defense.throwHit(hit: Types.Hit, stats: Types.GrabStats): Types.Hit
 	if stats.throwScale == 1 then
 		return hit
 	end
 	local scaled = table.clone(hit)
-	scaled.baseKnockback = hit.baseKnockback * stats.throwScale
-	scaled.knockbackGrowth = hit.knockbackGrowth * stats.throwScale
+	scaled.push = table.clone(hit.push)
+	scaled.push.base = hit.push.base * stats.throwScale
+	scaled.push.growth = hit.push.growth * stats.throwScale
 	return scaled
 end
 

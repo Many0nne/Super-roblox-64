@@ -30,7 +30,7 @@ export type State = {
 	y: number,
 	vx: number,
 	vy: number,
-	-- Poussée d'une éjection aux règles de la référence (issue #112) : elle s'ajoute à sa vitesse et s'use à part (0 : aucune)
+	-- Poussée d'une éjection (issue #112) : elle s'ajoute à sa vitesse et s'use à part (0 : aucune)
 	pushX: number,
 	pushY: number,
 	facing: number,
@@ -589,8 +589,8 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 	return s
 end
 
--- Cette méthode permet d'arracher un combattant à ce qu'il faisait et de lui donner une vitesse lorsqu'un coup
--- l'éjecte : il quitte le sol, et saut en cours, chute rapide, descente de plateforme et poussée sont abandonnés. Retourne
+-- Cette méthode permet d'arracher un combattant à ce qu'il faisait et de lui donner une vitesse (saut depuis le rebord, prise
+-- lâchée) : il quitte le sol, et saut en cours, chute rapide, descente de plateforme et poussée sont abandonnés. Retourne
 -- un nouvel état sans modifier celui qu'elle reçoit.
 function Movement.launch(state: State, vx: number, vy: number): State
 	local s = table.clone(state)
@@ -608,7 +608,7 @@ function Movement.launch(state: State, vx: number, vy: number): State
 	return s
 end
 
--- Cette méthode permet de donner une poussée à un combattant lorsqu'une éjection de la référence l'arrache à ce qu'il faisait :
+-- Cette méthode permet de donner une poussée à un combattant lorsqu'une éjection l'arrache à ce qu'il faisait :
 -- son élan est effacé. `lifts` faux : trop faible pour le soulever, elle le fait glisser au sol.
 function Movement.push(state: State, x: number, y: number, lifts: boolean): State
 	local s = Movement.launch(state, 0, 0)
@@ -623,8 +623,9 @@ function Movement.push(state: State, x: number, y: number, lifts: boolean): Stat
 end
 
 -- Cette méthode permet de déplacer un combattant d'un coup (studs) lorsqu'il se décale pendant un arrêt sur image : le stage
--- l'arrête, sa vitesse et ses sauts ne changent pas. Retourne un nouvel état, en l'air s'il quitte le bloc qui le portait.
-function Movement.displace(state: State, dx: number, dy: number, stats: Stats, stage: Stage): State
+-- l'arrête, sa vitesse et ses sauts ne changent pas. `lands` : arrivé sur un bloc en descendant, il s'y pose. Retourne un nouvel
+-- état, en l'air s'il quitte le bloc qui le portait.
+function Movement.displace(state: State, dx: number, dy: number, stats: Stats, stage: Stage, lands: boolean?): State
 	local dt = MovementConfig.TICK_DURATION
 	local probe = table.clone(state)
 	probe.vx, probe.vy = dx / dt, dy / dt
@@ -636,6 +637,8 @@ function Movement.displace(state: State, dx: number, dy: number, stats: Stats, s
 	s.x, s.y = probe.x, probe.y
 	if s.grounded and findSupport(stage, s.x, s.y, stats.bodyHalfWidth) == nil then
 		leaveGround(s)
+	elseif lands and not s.grounded and probe.grounded then
+		land(s, stats, stage, probe.platform :: number)
 	end
 	return s
 end

@@ -3,8 +3,10 @@
 -- serveur accepte d'une charge annoncée (Shared.Combat.HitValidation).
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
+	local Ejection = loader:require("src/shared/Combat/Ejection")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local HitValidation = loader:require("src/shared/Combat/HitValidation")
 	local Knockback = loader:require("src/shared/Combat/Knockback")
@@ -98,75 +100,55 @@ return function(T, Loader)
 		T.it("n'applique le facteur qu'une fois : l'éjection découle des dégâts multipliés", function()
 			local hit = MOVES.SmashForward.hit
 			local charged = Moves.chargedHit(hit, MAX)
-			local tuning = CombatConfig.TUNING
-			local percent = Knockback.percentAfter(50, charged)
-			local speed = math.sqrt(
-				Knockback.launch(charged, percent, 100, 1, 1, tuning).vx ^ 2
-					+ Knockback.launch(charged, percent, 100, 1, 1, tuning).vy ^ 2
-			)
-			-- Formule recalculée à la main avec les seuls dégâts multipliés (terme seul, terme croisé, pourcentage)
-			local damage = hit.damage * SCALE
-			local growth = hit.knockbackGrowth * (1 + CombatConfig.KNOCKBACK_DAMAGE_GROWTH * damage)
-			local expected = (
-				hit.baseKnockback
-				+ CombatConfig.KNOCKBACK_DAMAGE_SPEED * damage
-				+ growth * (50 + damage) / 100
-			) * tuning.knockbackScale
-			T.expectNear(speed, expected, 1e-6)
-			local plain = Knockback.speed(hit, Knockback.percentAfter(50, hit), 100, tuning)
-			T.expect(speed > plain, "la charge éjecte plus fort")
-			T.expect(speed < plain * SCALE, "pas d'éjection × 1,4 en plus")
+			-- Force recalculée à la main avec les seuls dégâts multipliés : 17 × 1,4 = 23,8 points, 73,8 % après le coup
+			local expected = (73.8 * 0.1 + 73.8 * 23.8 * 0.05) * 1.4 + 18 + 30
+			local force = Ejection.force(charged, Knockback.percentAfter(50, charged), 100)
+			T.expectNear(force, expected, 1e-6)
+			local plain = Ejection.force(hit, Knockback.percentAfter(50, hit), 100)
+			T.expect(force > plain, "la charge éjecte plus fort")
+			T.expect(force < plain * SCALE, "pas d'éjection × 1,4 en plus")
 		end)
 
-		T.it(
-			"fait sortir une cible ~20 points plus tôt à charge pleine, sans toucher à la sortie sans charge",
-			function()
-				-- Cette méthode permet de dire si une cible inerte au centre du sol sort des limites lorsqu'elle reçoit
-				-- ce coup à ce pourcentage (avant le coup), comme tools/measure-combat.luau.
-				local function knockedOut(hit, percent: number): boolean
-					local launch =
-						Knockback.launch(hit, Knockback.percentAfter(percent, hit), 100, 1, 1, CombatConfig.TUNING)
-					local state = Fighter.applyHit(standing(-1), launch)
-					for _ = 1, 900 do
-						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-						if StageGeometry.isOutsideBlastZone(STAGE, state.body.x, state.body.y) then
-							return true
-						end
-						if state.body.grounded and state.hitstun == 0 and state.hitlag == 0 and state.body.vx == 0 then
-							return false
-						end
+		T.it("fait sortir une cible bien plus tôt à charge pleine", function()
+			-- Cette méthode permet de dire si une cible inerte au centre du sol sort des limites lorsqu'elle reçoit
+			-- ce coup à ce pourcentage (avant le coup), comme tools/measure-combat.luau.
+			local function knockedOut(hit, percent: number): boolean
+				local launch =
+					Knockback.launch(hit, Knockback.percentAfter(percent, hit), 100, 1, 1, CombatConfig.TUNING)
+				local state = Fighter.applyHit(standing(-1), launch)
+				for _ = 1, 900 do
+					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+					if StageGeometry.isOutsideBlastZone(STAGE, state.body.x, state.body.y) then
+						return true
 					end
-					return false
-				end
-				-- Cette méthode permet de trouver, par dichotomie entre 0 et 300 %, le pourcentage à partir duquel le
-				-- coup fait sortir la cible lorsqu'un test compare des seuils de sortie.
-				local function threshold(hit): number
-					local low, high = 0, 300
-					while low < high do
-						local middle = (low + high) // 2
-						if knockedOut(hit, middle) then
-							high = middle
-						else
-							low = middle + 1
-						end
+					if state.body.grounded and state.hitstun == 0 and state.hitlag == 0 and state.body.pushX == 0 then
+						return false
 					end
-					return low
 				end
-				-- Seuils sans charge validés par l'utilisateur sur #17 et #28, à quelques points près. Celui du smash bas est
-				-- passé de 92 à 102 avec la fin du rebond (issue #103) : la cible s'écrase au lieu de repartir
-				local REFERENCE = { SmashForward = 81, SmashUp = 126, SmashDown = 102 }
-				for slot, expected in REFERENCE do
-					local hit = MOVES[slot].hit
-					local plain = threshold(hit)
-					local full = threshold(Moves.chargedHit(hit, MAX))
-					T.expect(math.abs(plain - expected) <= 4, string.format("%s sans charge : %d %%", slot, plain))
-					T.expect(
-						plain - full >= 17 and plain - full <= 23,
-						string.format("%s : %d points gagnés à charge pleine", slot, plain - full)
-					)
-				end
+				return false
 			end
-		)
+			-- Cette méthode permet de trouver, par dichotomie entre 0 et 300 %, le pourcentage à partir duquel le
+			-- coup fait sortir la cible lorsqu'un test compare des seuils de sortie.
+			local function threshold(hit): number
+				local low, high = 0, 300
+				while low < high do
+					local middle = (low + high) // 2
+					if knockedOut(hit, middle) then
+						high = middle
+					else
+						low = middle + 1
+					end
+				end
+				return low
+			end
+			-- Seuils de la règle choisie par l'utilisateur le 2026-12-30 (issue #112), sans charge et à charge pleine
+			local REFERENCE = { SmashForward = { 38, 17 }, SmashUp = { 72, 41 }, SmashDown = { 50, 26 } }
+			for slot, expected in REFERENCE do
+				local hit = MOVES[slot].hit
+				T.expectEqual(threshold(hit), expected[1], slot .. " sans charge")
+				T.expectEqual(threshold(Moves.chargedHit(hit, MAX)), expected[2], slot .. " à charge pleine")
+			end
+		end)
 
 		T.it("charge tant que l'attaque est tenue, sans rien toucher, puis part au relâchement", function()
 			local state = smashStarted()
@@ -227,7 +209,7 @@ return function(T, Loader)
 
 		T.it("abandonne la charge quand un coup est reçu", function()
 			local state = run(smashStarted(), HOLD, 10)
-			state = Fighter.applyHit(state, { vx = 10, vy = 10, hitstun = 20, hitlag = 3 })
+			state = Fighter.applyHit(state, blow(10, 10, 20, 3))
 			T.expectEqual(state.moveId, nil)
 			T.expect(not state.charging)
 			T.expectEqual(state.charge, 0)

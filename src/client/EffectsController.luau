@@ -216,7 +216,7 @@ local function predictStrike(
 	local now = os.clock()
 	local blocked = ShieldDisplay.remoteStatus(model, now) == ShieldConfig.KIND_UP
 		or CombatController.seemsCountering(model, now)
-	local angle, strength = EffectEvents.strikeAim(launch.vx, launch.vy, side, blocked, grounded)
+	local angle, strength = EffectEvents.strikeAim(launch.vx, launch.vy, side, blocked)
 	playStrike(model, dx, dy, angle, strength, blocked)
 end
 

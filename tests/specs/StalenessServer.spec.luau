@@ -69,13 +69,16 @@ return function(T, Loader)
 						local after = 40 + hit.damage
 						T.expectEqual(server.percents.B, after, id .. " " .. slot)
 						local tuning = server.CombatConfig.TUNING
-						local expected = Knockback.launch(hit, after, 100, 1, 1, tuning)
+						local expected = Knockback.launch(hit, after, 100, 1, 1, tuning, true)
 						local weight = b.combatant.character.movement.weight
 						if weight ~= 100 then
-							expected = Knockback.launch(hit, after, weight, 1, 1, tuning)
+							expected = Knockback.launch(hit, after, weight, 1, 1, tuning, true)
 						end
-						for key, value in expected do
-							T.expectEqual(b.launch[key], value, id .. " " .. slot .. " " .. key)
+						for key, value in expected.impulse do
+							T.expectEqual(b.launch.impulse[key], value, id .. " " .. slot .. " " .. key)
+						end
+						for _, key in { "vx", "vy", "hitstun", "hitlag" } do
+							T.expectEqual(b.launch[key], expected[key], id .. " " .. slot .. " " .. key)
 						end
 						tested += 1
 					end

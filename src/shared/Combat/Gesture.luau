@@ -65,7 +65,7 @@ function Gesture.newMemory(): Memory
 	}
 end
 
--- Cette méthode permet de décrire un coup reçu lorsqu'on choisit son geste. `heavy` : il met à terre (Downed.knocksDown) ;
+-- Cette méthode permet de décrire un coup reçu lorsqu'on choisit son geste. `heavy` : il met à terre (Ejection.knocksDown) ;
 -- `vx`, `vy` : éjection (studs/s) ; `facing` : regard de la cible. Poussée dans le sens de son regard, elle est prise de dos.
 function Gesture.hurtFlags(heavy: boolean, vx: number, vy: number, facing: number): Flags
 	return {

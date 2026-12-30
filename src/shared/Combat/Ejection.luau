@@ -1,6 +1,6 @@
--- Éjection aux règles de la référence en fonctions pures (issue #112) : force d'un coup, étourdissement, direction, et usure de
--- la poussée. Contrairement à l'éjection en place (Shared.Combat.Knockback), la poussée est une vitesse à part, qui s'ajoute à
--- celle du personnage (Movement.State.pushX, pushY). Valeurs dans Shared.EjectionConfig. Voir docs/combat.md.
+-- Éjection en fonctions pures, aux règles de la référence (issue #112) : force d'un coup, étourdissement, direction, et usure de
+-- la poussée, une vitesse à part qui s'ajoute à celle du personnage (Movement.State.pushX, pushY). Valeurs dans
+-- Shared.EjectionConfig. Voir docs/combat.md, « Dégâts et éjection ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
@@ -13,15 +13,10 @@ local Ejection = {}
 -- Studs/s pour une unité par image
 local SPEED = EjectionConfig.STUDS_PER_UNIT * MovementConfig.TICK_RATE
 
--- Cette méthode permet de savoir si les éjections suivent la référence lorsqu'un coup est résolu.
-function Ejection.isReference(tuning: Types.Tuning): boolean
-	return tuning.ejection == EjectionConfig.Rules.Reference
-end
-
 -- Cette méthode permet de calculer la force d'un coup (unités par image) lorsqu'il touche : `percent` est celui de la cible après
 -- le coup. Le poids ne multiplie que la part en pourcentage. Une force fixe ne dépend ni du pourcentage ni des dégâts.
 function Ejection.force(hit: Types.Hit, percent: number, weight: number): number
-	local push, law = hit.push :: Types.Push, EjectionConfig.FORCE
+	local push, law = hit.push, EjectionConfig.FORCE
 	local part = if push.fixed
 		then 1 + law.fixedDamage * push.fixed * law.cross
 		else percent * law.percent + percent * hit.damage * law.cross
@@ -48,7 +43,8 @@ function Ejection.angle(angle: number, force: number, grounded: boolean): number
 	return math.min((force - auto.threshold) / auto.ramp * auto.high + auto.low, auto.high)
 end
 
--- Cette méthode permet de savoir si une éjection de la référence met à terre lorsqu'elle est appliquée.
+-- Cette méthode permet de savoir si une éjection met à terre lorsqu'elle est appliquée. Le même seuil choisit le geste d'un gros
+-- coup.
 function Ejection.knocksDown(impulse: Types.Impulse): boolean
 	return impulse.force >= EjectionConfig.KNOCKDOWN_FORCE
 end
@@ -70,26 +66,11 @@ function Ejection.aim(impulse: Types.Impulse, grounded: boolean): (number, numbe
 	return vx, vy
 end
 
--- Cette méthode permet de calculer l'éjection d'une cible lorsqu'un coup la touche, comme Knockback.launch. La direction donnée
--- vaut pour la cible vue par l'appelant (`grounded`) ; sa simulation la recalcule d'après `impulse`.
-function Ejection.launch(
-	hit: Types.Hit,
-	percent: number,
-	weight: number,
-	facing: number,
-	side: number,
-	hitlag: number,
-	grounded: boolean
-): Types.Launch
-	local push = hit.push :: Types.Push
-	local force = Ejection.force(hit, percent, weight)
-	local impulse = {
-		force = force,
-		angle = push.angle,
-		direction = if hit.away then side elseif push.back then -facing else facing,
-	}
+-- Cette méthode permet de décrire une éjection lorsqu'un coup touche, ou que le serveur l'annonce au client de la cible. Sa
+-- direction vaut pour une cible `grounded` ou non ; Fighter.applyHit la reprend d'après ce qu'il sait.
+function Ejection.launch(impulse: Types.Impulse, grounded: boolean, hitlag: number): Types.Launch
 	local vx, vy = Ejection.aim(impulse, grounded)
-	return { vx = vx, vy = vy, hitstun = Ejection.hitstun(force), hitlag = hitlag, impulse = impulse }
+	return { vx = vx, vy = vy, hitstun = Ejection.hitstun(impulse.force), hitlag = hitlag, impulse = impulse }
 end
 
 -- Cette méthode permet d'user la poussée d'un tick lorsqu'elle déplace un combattant : elle perd toujours autant le long de sa
@@ -119,19 +100,6 @@ end
 function Ejection.landed(x: number): number
 	local most = EjectionConfig.GROUND_MAX * SPEED
 	return math.clamp(x, -most, most)
-end
-
--- Cette méthode permet de lire l'éjection de la référence reçue du serveur lorsqu'un message arrive ; nil si elle n'en porte pas,
--- ou pas une valable.
-function Ejection.parse(value: unknown): Types.Impulse?
-	if type(value) ~= "table" then
-		return nil
-	end
-	local force, angle, direction = (value :: any).force, (value :: any).angle, (value :: any).direction
-	if type(force) ~= "number" or type(angle) ~= "number" or type(direction) ~= "number" then
-		return nil
-	end
-	return { force = force, angle = angle, direction = direction }
 end
 
 return Ejection

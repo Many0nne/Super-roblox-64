@@ -3,6 +3,7 @@
 -- est vérifié dans CounterServer.spec.luau.
 return function(T, Loader)
 	local loader = Loader.new()
+	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Counter = loader:require("src/shared/Combat/Counter")
@@ -67,7 +68,7 @@ return function(T, Loader)
 		T.it("signale un contre incohérent", function()
 			local broken = table.clone(CHUD.moves)
 			local move = table.clone(MOVE)
-			move.hit = { damage = 1, angle = 0, baseKnockback = 1, knockbackGrowth = 1 }
+			move.hit = { damage = 1, push = { angle = 0, growth = 100, base = 1 } }
 			local riposte = table.clone(RIPOSTE)
 			riposte.hitboxes = {}
 			riposte.startup = 0
@@ -111,7 +112,7 @@ return function(T, Loader)
 			T.expectEqual(Counter.returned(25.2, DEF), 30, "maximum")
 			local hit = Counter.riposteHit(RIPOSTE.hit, 16.9)
 			T.expectEqual(hit.damage, 16.9)
-			T.expectEqual(hit.angle, RIPOSTE.hit.angle)
+			T.expectEqual(hit.push, RIPOSTE.hit.push)
 			T.expect(RIPOSTE.hit.damage ~= 16.9, "les données du kit ne changent pas")
 		end)
 
@@ -197,7 +198,7 @@ return function(T, Loader)
 			T.expectEqual(safe, Counter.riposteIntangible(RIPOSTE, 6) + 1, "arrêt sur image, préparation et actif")
 			T.expectEqual(state.moveTick, RIPOSTE.startup + RIPOSTE.active + 1)
 			-- Touché pendant sa récupération : éjecté comme d'habitude, la riposte est abandonnée
-			state = Fighter.applyHit(state, { vx = 30, vy = 10, hitstun = 12, hitlag = 0 })
+			state = Fighter.applyHit(state, blow(30, 10, 12))
 			T.expectEqual(state.riposte, nil)
 			T.expectEqual(state.moveId, nil)
 			T.expectEqual(state.name, Fighter.States.Tumble)
@@ -264,7 +265,7 @@ return function(T, Loader)
 			state = counterAt(state, LAST)
 			T.expect(Fighter.isCountering(state, CHUD), "le second contre encaisse")
 			T.expectNear(state.body.vy, -CHUD.movement.maxFallSpeed, 1e-6, "mais tombe à pleine vitesse")
-			local hit = Fighter.applyHit(state, { vx = 0, vy = 0, hitstun = 1, hitlag = 0 })
+			local hit = Fighter.applyHit(state, blow(0, 0, 1))
 			T.expectEqual(hit.counterAirSeq, 0, "rendu par un coup reçu")
 			local countered = Fighter.applyCounter(state, CHUD, SLOT, 1, 10, 0)
 			T.expect(countered.counterAirSeq ~= 0, "pas rendu par un contre réussi")

@@ -6,7 +6,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
-local EjectionConfig = require(ReplicatedStorage.Shared.EjectionConfig)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 -- Un préréglage : sa lettre, ce qu'il change en une phrase (affichée à l'écran), et les réglages qu'il remplace (un
@@ -28,42 +27,25 @@ export type Group = {
 }
 
 local CombatPresets = {
-	-- Les choix faits sont reportés dans CombatConfig (force d'éjection
-	-- × 0,8, choix de l'utilisateur du 2026-12-06 ; pause à l'impact, 2026-12-30), dans Shared.ShieldConfig (bouclier
+	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig (pause à
+	-- l'impact, 2026-12-30), Shared.EjectionConfig (éjection de la référence, choix de l'utilisateur, 2026-12-30), dans Shared.ShieldConfig (bouclier
 	-- « équilibré », 2026-12-06), Shared.DefenseConfig (prises et esquives, 2026-12-07), Shared.LedgeConfig (rebord,
 	-- 2026-12-07) et Shared.SpecialConfig (spéciaux du Novice, issue #29 : préréglage A des trois groupes, hauteur et
 	-- flottement du coil, vitesse de la fusée, choix de l'utilisateur du 2026-12-07). Pour la prochaine question de
 	-- ressenti, déclarer ici un groupe, par exemple :
 	-- {
-	-- 	id = "knockback",
-	-- 	title = "Force d'éjection",
-	-- 	attribute = "KnockbackPreset",
+	-- 	id = "pause",
+	-- 	title = "Pause à l'impact",
+	-- 	attribute = "PausePreset",
 	-- 	default = "A",
 	-- 	presets = {
 	-- 		{ id = "A", label = "réglage retenu", overrides = {} },
-	-- 		{ id = "B", label = "éjection plus forte", overrides = { knockbackScale = 1 } },
+	-- 		{ id = "B", label = "pause plus longue", overrides = { hitlagScale = 1.5 } },
 	-- 	},
 	-- },
 	-- puis lui donner une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de
 	-- Types.Tuning, ou des champs d'une table (`special = { upRiseScale = 1.1 }` : les champs non donnés restent).
-	groups = {
-		-- Éjection de Super Smash Bros. (Nintendo 64) (issue #112), à comparer à celle en place. Une fois le choix fait, retirer le
-		-- groupe et la règle écartée : docs/combat.md, « Éjection de la référence »
-		{
-			id = "ejection",
-			title = "Éjection",
-			attribute = "EjectionPreset",
-			default = "A",
-			presets = {
-				{ id = "A", label = "réglage actuel", overrides = {} },
-				{
-					id = "B",
-					label = "comme Smash 64 : départ vif puis freiné, étourdi plus longtemps, la direction ne dévie plus le vol",
-					overrides = { ejection = EjectionConfig.Rules.Reference },
-				},
-			},
-		},
-	} :: { Group },
+	groups = {} :: { Group },
 }
 
 -- Cette méthode permet de retrouver un groupe par son identifiant lorsqu'un outil le demande ; nil s'il n'existe pas.
