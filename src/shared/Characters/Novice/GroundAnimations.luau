@@ -315,7 +315,7 @@ local TUCKED: Pose = {
 }
 -- La frappe : en appui sur les mains, dos au sol, les deux jambes tendues à hauteur de hanche. `spin` dit de quel côté
 local SCISSOR: Pose = {
-	px = 1.7,
+	px = 1.8,
 	py = 0.2,
 	hip = -76,
 	lean = -104,
@@ -324,8 +324,8 @@ local SCISSOR: Pose = {
 	lz = 14,
 	ra = 4,
 	rz = 14,
-	llx = 0.5,
-	rlx = 0.6,
+	llx = 0.4,
+	rlx = 0.45,
 	lt = 112,
 	lk = 3,
 	lp = 84,
@@ -343,13 +343,13 @@ local function sweep(prepared: { Types.PoseKey }): Types.MoveAnimation
 	for _, key in
 		{
 			{ at = 20, pose = with(SCISSOR, { spin = 180 }) },
-			{ at = 21, pose = with(SCISSOR, { px = 1.75, spin = 186 }) },
+			{ at = 21, pose = with(SCISSOR, { px = 1.85, spin = 186 }) },
 			{
 				at = 23,
 				pose = with(SCISSOR, { px = 1.2, llx = 0, rlx = 0, lt = 134, lk = 70, rt = 126, rk = 76, spin = 270 }),
 			},
 			{ at = 25, pose = with(SCISSOR, { spin = 360 }) },
-			{ at = 29, pose = with(SCISSOR, { px = 1.75, spin = 364 }), ease = "out" },
+			{ at = 29, pose = with(SCISSOR, { px = 1.85, spin = 364 }), ease = "out" },
 			{ at = 36, pose = with(RISING, { spin = 366 }) },
 			{ at = 43, pose = with(TALL, { spin = 360 }) },
 			{ at = 49, pose = with(STANDING, { spin = 360 }) },

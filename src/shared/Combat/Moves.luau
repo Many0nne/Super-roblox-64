@@ -6,6 +6,7 @@ local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local EjectionConfig = require(ReplicatedStorage.Shared.EjectionConfig)
 local MoveAnimation = require(ReplicatedStorage.Shared.Combat.MoveAnimation)
+local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Move = Types.Move
@@ -325,6 +326,19 @@ function Moves.motionAt(move: Move, tick: number): Types.Motion?
 		end
 	end
 	return nil
+end
+
+-- Cette méthode permet de donner ce dont un coup a fait avancer son auteur (studs, vers son regard) pendant les `span` derniers ticks
+-- avant `tick` (compris) lorsque le serveur, qui voit le corps en retard, juge où il a pu frapper ; jamais négatif.
+function Moves.recentAdvance(move: Move, tick: number, span: number): number
+	local total = 0
+	for _, segment in move.motion or {} :: { Types.Motion } do
+		local from, to = math.max(segment.from, tick - span + 1), math.min(segment.to, tick)
+		if to >= from then
+			total += (segment.vx or 0) * (to - from + 1) * MovementConfig.TICK_DURATION
+		end
+	end
+	return math.max(total, 0)
 end
 
 -- Cette méthode permet de choisir le spécial et le sens du regard lorsque la touche spéciale est pressée, au sol

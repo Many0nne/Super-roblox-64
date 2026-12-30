@@ -78,6 +78,21 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("juge une Ruée là où son avance l'a menée, pas seulement là où le serveur la voit encore", function()
+			local moves = NOVICE.moves
+			local box = Hitboxes.hurtbox(NOVICE.hurtboxes)
+			-- Relevé en Studio : au 10e tick, l'attaquant est à -0,1, vu à -11,4 ; cible à 2
+			local function judged(slot: string, tick: number, seenX: number, targetX: number)
+				return HitValidation.checkHit(moves[slot], 1, tick, 1, seenX, 0, targetX, 0, box)
+			end
+			T.expect((judged("DashAttack", 10, -11.4, 2)), "accepté")
+			T.expect(not judged("DashAttack", 10, -17, 2), "au-delà de son avance et de la marge")
+			T.expect(not judged("GroundNeutral", 2, -13.5, 2), "un coup qui n'avance pas n'y gagne rien")
+			T.expectNear(Moves.recentAdvance(moves.DashAttack, 10, 18), 6.18, 0.01)
+			T.expectNear(Moves.recentAdvance(moves.DashAttack, 40, 18), 1.32, 0.01, "arrêté : presque plus de retard")
+			T.expectEqual(Moves.recentAdvance(moves.TiltDown, 21, 5), 0, "au retour, jamais négatif")
+		end)
+
 		T.it("perd le coup au sol dont l'avance le fait sortir du bord", function()
 			local edge = STAGE.platforms[1].rect.right
 			local state = Fighter.step(Fighter.newState(edge - 0.5, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)

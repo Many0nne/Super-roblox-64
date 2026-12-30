@@ -31,7 +31,7 @@ local JAB_ARMED: Pose = with(GUARD, {
 	rp = -26,
 })
 local JAB: Pose = {
-	px = 1.25,
+	px = 1.65,
 	py = -0.78,
 	hip = 20,
 	hipy = 30,
@@ -44,9 +44,9 @@ local JAB: Pose = {
 	lel = 70,
 	ra = 71,
 	rz = -4,
-	rax = 0.85,
-	lf = 2.25,
-	rf = -0.3,
+	rax = 0.45,
+	lf = 2.65,
+	rf = 0.05,
 	rp = -50,
 }
 
@@ -169,7 +169,7 @@ local KICK_ARMED: Pose = {
 	rp = -80,
 }
 local KICK: Pose = {
-	px = 3.85,
+	px = 4,
 	py = 0.05,
 	hip = -34,
 	hipy = 14,
@@ -182,8 +182,8 @@ local KICK: Pose = {
 	ra = -28,
 	rz = 14,
 	rel = 15,
-	rlx = 0.6,
-	lf = 3.25,
+	rlx = 0.45,
+	lf = 3.4,
 	lp = -38,
 	rf = 6.3,
 	rh = 1.65,
@@ -210,7 +210,7 @@ local UPPERCUT_ARMED: Pose = {
 }
 local UPPERCUT: Pose = {
 	px = 0.05,
-	py = 0.72,
+	py = 1.0,
 	hip = -6,
 	hipy = 24,
 	lean = -6,
@@ -223,12 +223,12 @@ local UPPERCUT: Pose = {
 	lel = 60,
 	ra = 181,
 	rz = -4,
-	rax = 0.85,
+	rax = 0.45,
 	lf = -0.15,
-	lh = 0.55,
+	lh = 0.83,
 	lp = -62,
 	rf = 0.45,
-	rh = 1.3,
+	rh = 1.58,
 	rp = -36,
 }
 
@@ -251,7 +251,7 @@ local SWEEP_ARMED: Pose = {
 	rp = -42,
 }
 local SWEEP: Pose = {
-	px = 3,
+	px = 3.15,
 	py = -1.14,
 	hip = -28,
 	lean = -46,
@@ -261,8 +261,8 @@ local SWEEP: Pose = {
 	lz = 12,
 	ra = -22,
 	rz = 12,
-	rlx = 0.6,
-	lf = 3.55,
+	rlx = 0.45,
+	lf = 3.7,
 	lp = 0,
 	rf = 5.4,
 	rh = 0.04,
@@ -722,7 +722,7 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 		keys = {
 			{ at = 1, pose = JAB_ARMED },
 			{ at = 2, pose = JAB },
-			{ at = 6, pose = with(JAB, { px = 1.32, twist = 50, ra = 69 }), ease = "out" },
+			{ at = 6, pose = with(JAB, { px = 1.72, twist = 50, ra = 69 }), ease = "out" },
 			{
 				at = 11,
 				pose = with(JAB, {
@@ -874,10 +874,10 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 				}),
 			},
 			{ at = 9, pose = KICK },
-			{ at = 13, pose = with(KICK, { px = 3.8, lean = -56, rf = 6.25 }), ease = "out" },
+			{ at = 13, pose = with(KICK, { px = 3.95, lean = -56, rf = 6.25 }), ease = "out" },
 			-- La jambe se replie : elle touche encore, moins loin
-			{ at = 14, pose = with(KICK, { px = 3.1, lean = -48, rlx = 0.5, lf = 2.6, rf = 5.45, rh = 1.45 }) },
-			{ at = 16, pose = with(KICK, { px = 2.75, lean = -36, rlx = 0.4, lf = 2.25, rf = 4.95, rh = 1.2 }) },
+			{ at = 14, pose = with(KICK, { px = 3.2, lean = -48, rlx = 0.4, lf = 2.6, rf = 5.45, rh = 1.45 }) },
+			{ at = 16, pose = with(KICK, { px = 2.85, lean = -36, rlx = 0.3, lf = 2.25, rf = 4.95, rh = 1.2 }) },
 			{
 				at = 17,
 				pose = with(KICK, {
@@ -935,8 +935,8 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			{
 				at = 5,
 				pose = with(UPPERCUT, {
-					px = 0.95,
-					py = 0.15,
+					px = 1.25,
+					py = 0.35,
 					lean = 14,
 					look = 22,
 					ra = 136,
@@ -951,16 +951,16 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 				at = 6,
 				pose = with(
 					UPPERCUT,
-					{ px = 0.95, py = 0.38, lean = 8, look = 28, ra = 146, lf = 0.1, lh = 0.2, rh = 1 }
+					{ px = 1.2, py = 0.6, lean = 8, look = 28, ra = 146, lf = 0.1, lh = 0.2, rh = 1 }
 				),
 			},
 			{ at = 7, pose = UPPERCUT },
-			{ at = 11, pose = with(UPPERCUT, { py = 0.8, lean = -10, ra = 184, rh = 1.45, lh = 0.65 }), ease = "out" },
+			{ at = 11, pose = with(UPPERCUT, { py = 1.08, lean = -10, ra = 184, rh = 1.73, lh = 0.93 }), ease = "out" },
 			{
 				at = 16,
 				pose = with(
 					UPPERCUT,
-					{ px = 0.05, py = 0.12, lean = -12, ra = 190, rax = 0.6, lf = 0.1, lh = 0, lp = -44, rh = 0.55 }
+					{ px = 0.05, py = 0.35, lean = -12, ra = 190, rax = 0.35, lf = 0.1, lh = 0, lp = -44, rh = 0.55 }
 				),
 				ease = "in",
 			},
@@ -998,8 +998,8 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 2, pose = SWEEP_ARMED },
 			{ at = 4, pose = with(SWEEP_ARMED, { px = 0.3, py = -1.12, lean = 40, twist = -30, lf = 0.7, rf = 0.4 }) },
 			{ at = 5, pose = SWEEP },
-			{ at = 6, pose = with(SWEEP, { px = 3.02, lean = -50 }) },
-			{ at = 7, pose = with(SWEEP, { px = 2.35, rlx = 0.5, lf = 2.95, rf = 4.65 }) },
+			{ at = 6, pose = with(SWEEP, { px = 3.17, lean = -50 }) },
+			{ at = 7, pose = with(SWEEP, { px = 2.45, rlx = 0.4, lf = 2.95, rf = 4.65 }) },
 			-- Le corps rattrape la jambe, qui reste tendue
 			{ at = 8, pose = with(SWEEP, { px = 1.45, lean = -44, rlx = 0.3, lf = 2.05, rf = 3.5 }) },
 			{ at = 14, pose = with(SWEEP, { px = 1.3, lean = -40, rlx = 0, lf = 1.95, rf = 3.1 }), ease = "out" },

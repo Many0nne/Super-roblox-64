@@ -30,10 +30,10 @@ local ANKLE_TO_SOLE = 0.2519
 local FOOT_HALF_LENGTH = 0.5
 
 -- Membre allongé le temps d'une frappe (issue #128) : là où la référence grossit le poing ou le pied, le nôtre s'étire en écartant ses
--- pièces, qui se recouvrent assez pour ne pas laisser de jour. Part prise à l'épaule ou à la hanche (le reste au coude ou au genou),
--- et allongement au plus (studs)
-local ARM_ROOT_SHARE, LEG_ROOT_SHARE = 0.45, 0.3
-BodyPose.ARM_STRETCH_MAX, BodyPose.LEG_STRETCH_MAX = 0.9, 0.6
+-- pièces, qui se recouvrent. Leurs bouts sont arrondis : au-delà des plafonds, le coude ou le genou s'ouvre à l'écran (vu en jeu à 0,85,
+-- invisible sur les rendus en blocs). Part prise à l'épaule ou à la hanche (le reste au coude ou au genou), et plafonds (studs)
+local ARM_ROOT_SHARE, LEG_ROOT_SHARE = 0.6, 0.35
+BodyPose.ARM_STRETCH_MAX, BodyPose.LEG_STRETCH_MAX = 0.45, 0.45
 
 -- Clés comprises par `solve` : une autre est une faute de frappe (contrôlée par Moves.validate)
 local CHANNELS = {}

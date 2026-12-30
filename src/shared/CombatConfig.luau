@@ -161,6 +161,9 @@ local CombatConfig = {
 	-- (studs) ajoutée aux zones pour juger la portée, et avance tolérée (ticks) pour enchaîner un coup sur le précédent
 	WINDOW_TOLERANCE_TICKS = 12,
 	RANGE_TOLERANCE = 8,
+	-- Un coup qui avance vite laisse le corps vu par le serveur loin derrière (8 à 11 studs pendant une Ruée, mesuré en Studio sans
+	-- latence ajoutée) : il compte aussi ce dont le coup l'a fait avancer pendant ces derniers ticks
+	MOTION_LAG_TICKS = 18,
 	START_TOLERANCE_TICKS = 6,
 	-- Charge d'un smash : le serveur la mesure lui-même (de "start" à "charge") et retient la plus petite de la
 	-- charge annoncée et de la sienne augmentée de cette marge (ticks), pour absorber l'irrégularité du réseau

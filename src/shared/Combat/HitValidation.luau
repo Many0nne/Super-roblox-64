@@ -179,7 +179,7 @@ end
 -- Cette méthode permet de décider si un coup porté est plausible lorsque le serveur reçoit "hit". `elapsedTicks` :
 -- ticks écoulés depuis le départ du coup, arrêts sur image accordés déduits ; `attackerX`, `attackerY`, `targetX`,
 -- `targetY` : pieds vus par le serveur ; `facing` : regard annoncé par l'attaquant au départ du coup. La zone est
--- placée de ce côté, agrandie de la marge de portée. `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
+-- placée de ce côté, agrandie de la marge de portée, et aussi là où le déplacement du coup a pu mener l'attaquant. `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
 -- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. Retourne vrai, ou faux et
 -- le motif.
 function HitValidation.checkHit(
@@ -210,9 +210,13 @@ function HitValidation.checkHit(
 		return false, Reasons.OutOfWindow
 	end
 	local rect = Hitboxes.hurtRect(targetX, targetY, hurtbox)
-	local shape = Hitboxes.place(hitbox, attackerX, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
-	if Hitboxes.overlaps(shape, rect) then
-		return true, nil
+	-- Là où il voit l'attaquant, ou là où son coup a déjà pu le mener
+	local advance = Moves.recentAdvance(move, elapsedTicks - (charge or 0), CombatConfig.MOTION_LAG_TICKS)
+	for _, x in { attackerX, attackerX + facing * advance } do
+		local shape = Hitboxes.place(hitbox, x, attackerY, facing, CombatConfig.RANGE_TOLERANCE)
+		if Hitboxes.overlaps(shape, rect) then
+			return true, nil
+		end
 	end
 	return false, Reasons.OutOfRange
 end
