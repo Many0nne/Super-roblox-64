@@ -12,7 +12,7 @@ exprimé dans le plan X/Y, en studs ; un rectangle est `{ left, right, bottom, t
 |---|---|
 | `platforms` | Blocs : `name`, `rect`, `passThrough` (faux = sol plein, vrai = plateforme traversable) |
 | `blastZone` | Limites d'éjection : en sortir fait perdre une vie |
-| `cameraBounds` | Cadre maximal de la caméra, contenu dans `blastZone` |
+| `cameraBounds` | Zone où la caméra suit un combattant, contenue dans `blastZone` ; le cadre montre un peu au-delà |
 | `spawnPoints` | Position des **pieds** (`x`, `y`) et sens du regard (`facing` : 1 vers +X, -1 vers -X) |
 | `visual` | Rendu seulement : profondeur des blocs en Z (`depth`), avancée de leur face avant vers la caméra (`front`), couleurs RVB |
 
@@ -29,7 +29,7 @@ exprimé dans le plan X/Y, en studs ; un rectangle est `{ left, right, bottom, t
 ### Stage de test
 
 Sol plein de 80 studs de large (x de -40 à 40, dessus à y = 0) ; plateforme basse à gauche (x de -30 à -8, dessus à
-y = 12) ; plateforme haute à droite, plus courte (x de 10 à 26, dessus à y = 22). Cadre de la caméra 140 × 80 studs,
+y = 12) ; plateforme haute à droite, plus courte (x de 10 à 26, dessus à y = 22). Zone de suivi de la caméra 140 × 80 studs,
 limites d'éjection 200 × 150. Quatre points d'apparition sur le sol : les deux premiers au centre, face à face.
 
 ## Apparition
@@ -82,36 +82,116 @@ Le zoom s'exprime en **hauteur de cadre** : la hauteur, en studs, de la tranche 
 La distance de la caméra s'en déduit (`demi-hauteur / tan(FOV / 2)`), ce qui rend les réglages indépendants du champ
 de vision et du ratio d'écran.
 
-`Shared.CameraFraming` (fonctions pures, testées sous Lune) :
+Le cadre suit les règles de Super Smash Bros. (Nintendo 64) depuis l'issue #114 (décision de l'utilisateur du 2026-12-30 :
+« tu fais pareil que Smash »), réglages dans `Shared.CameraConfig` :
 
-1. `computeTarget` : boîte englobante des combattants (ceux qui portent le tag `Fighter`), marges, puis la plus forte
-   des deux contraintes (hauteur, ou largeur ramenée au ratio d'écran) fixe la hauteur de cadre.
-2. `constrain` : borne le zoom (`MIN_FRAME_HEIGHT`, `MAX_FRAME_HEIGHT`, taille de `cameraBounds`), puis recale le
-   centre pour que le cadre reste dans `cameraBounds`.
-3. `step` : lissage par ressort amorti critique (pas de dépassement, départ à vitesse nulle donc pas d'à-coup quand la
-   cible saute, par exemple à une réapparition), avec le même temps sur les trois axes, puis `constrain` en garde-fou.
+1. `Client.CameraController` relève chaque modèle qui porte le tag `Fighter` : centre du corps, regard, occupation.
+2. `Shared.CameraSubjects` (pur) dit qui est au repos, et garde un instant le point de sortie d'un éjecté ou la place d'un
+   combattant remplacé.
+3. `Shared.CameraFraming.computeTarget` (pur) réserve une place autour de chacun ; la plus forte des deux contraintes
+   (hauteur, ou largeur ramenée au ratio d'écran) fixe la hauteur de cadre.
+4. `Shared.CameraFraming.step` (pur) lisse par ressort amorti critique : pas de dépassement, départ à vitesse nulle.
 
-Réglages dans `Shared.CameraConfig` : champ de vision, hauteurs de cadre minimale et maximale, marges, temps de
-lissage (`SMOOTH_TIME`, unique).
+`lune run tools/measure-camera.luau` donne le cadre de situations types sur cinq écrans.
 
-Pièges :
+### Règles de la référence
 
-- **Un seul temps de lissage pour x, y et le zoom.** La première version lissait la position en 0,25 s et le rezoom en
-  0,6 s : quand la caméra devait se décaler vers un bord et se resserrer à la fois (mannequin en haut à droite retiré,
-  joueur au bord gauche du sol), le centre arrivait contre le cadre du stage alors que le zoom était encore large,
-  butait dessus, puis rampait au rythme du zoom. À-coup signalé par l'utilisateur ; mesuré par le test « continuité » :
-  la vitesse en x chutait de 89 % en une image (image 42, 16:9). Avec le même ressort sur les trois axes, le cadre
-  lissé reste dans le cadre du stage sans jamais toucher la borne. Un dézoom plus vif que le rezoom devra se faire
-  sur la cible (retarder le resserrement de la boîte des combattants), pas par des temps de lissage différents.
-- **La vitesse n'est annulée que par une vraie butée.** Un cadre qui part du dézoom maximal vers un bord longe
-  exactement la borne et la franchit d'un arrondi à chaque image : annuler la vitesse à chaque correction hachait le
-  mouvement (chute de 85 % à l'image 6 en ratio 2,40). Tolérance `BOUND_EPSILON` dans `CameraFraming.step`.
-- Un combattant éjecté au-delà de `cameraBounds` est ramené au bord avant le calcul : la caméra ne le suit pas dehors.
-- Sans combattant (réapparition en cours), la caméra garde son dernier cadre.
+Relevées dans la décompilation (`gmcamera.c`, `ftcommondead.c`, `ftcommonrebirth.c`, `203_MarioMain.c`). Échelle : un
+personnage fait **447 unités** de haut là-bas (399 du modèle × 1,12) et 5,2 studs ici ; ne pas utiliser 399.
+
+| Règle | Référence | Ici |
+|---|---|---|
+| Champ de vision vertical | 38° | 38° |
+| Point suivi | 250 unités au-dessus des pieds (0,56 personnage) | centre du corps (2,9 studs, même hauteur) |
+| Place devant le regard, derrière, au-dessus et en dessous | 1000, 700, 700 unités | 11,6 ; 8,1 ; 8,1 studs |
+| Multiplicateur selon le nombre de combattants (1, 2, 3, 4) | 1,5 ; 1,32 ; 1,16 ; 1 | idem |
+| Combattant qui ne fait rien depuis 120 images | marges × 0,75 | idem, après 2 s |
+| Distance la plus courte, la plus longue | 2500 et 30000 unités, soit 1722 et 20660 de haut | cadre de 20,0 et 240 studs |
+| Centre abaissé vers le sol quand le cadre s'élargit | de 0 à 13,6 % de sa hauteur, quand la demi-étendue va de 1000 à 2000 unités | idem, de 11,6 à 23,3 studs |
+| Combattant hors de la zone de suivi | son point est ramené au bord ; ses marges restent montrées au-delà | idem (`cameraBounds`) |
+| Combattant éjecté | son point de sortie reste cadré 45 images, puis il ne compte plus jusqu'à son retour | idem, 0,75 s |
+| Combattant éliminé | ne compte plus | idem |
+| Personne à cadrer | cadre de 4000 unités centré sur l'origine | idem, 46,5 studs, au démarrage et après 3 s d'absence |
+| Projectiles | ignorés, sauf trois que l'on dirige ou rattrape (boomerang de Link, foudre de Ness, œuf de Yoshi) | aucun de nos projectiles n'est dans ce cas |
+
+`camera_zoom` vaut 1 pour tous les personnages : il n'y a pas de réglage par personnage. `camera_zoom_base` n'est pas un
+réglage de caméra : c'est la hauteur de l'étiquette du joueur (« 1P »).
+
+Les trois cadres mesurés sur la vidéo se retrouvent par ces règles, repos compris (le partenaire immobile de l'entraînement est
+au repos ; sans cette règle, le deuxième cadre sort 9 % trop large). Écran de la référence (15:11) :
+
+| Situation | Référence | Ici, avant | Ici | Ici en 16:9 | Ici en 2,40 |
+|---|---|---|---|---|---|
+| Côte à côte, tous deux au repos | 26 % (20 studs) | 17,3 % (30,0) | 26,0 % (20,0) | 26,0 % (20,0) | 26,0 % (20,0) |
+| Côte à côte, un seul au repos | | 17,3 % (30,0) | 24,2 % (21,5) | 24,2 % (21,5) | 24,2 % (21,5) |
+| Un en hauteur, un au sol | 18 % (29) | 17,3 % (30,0) | 17,9 % (29,1) | 17,9 % (29,1) | 17,9 % (29,1) |
+| Écartés de 33 studs | 12 % (44) | 12,4 % (42,1) | 11,8 % (44,2) | 15,3 % (33,9) | 18,1 % (28,7) |
+| Seul, au repos puis en action | | 17,3 % (30,0) | 26,0 puis 21,3 % (20,0 puis 24,4) | idem | idem |
+| Bords d'un sol de 54 studs (#10) | | 9,3 % (55,7) | 9,6 % (53,9) | 12,6 % (41,3) | 17,0 % (30,6) |
+| Bords du sol actuel (80 studs) | | 7,0 % (74,8) | 7,1 % (73,0) | 9,3 % (56,0) | 12,6 % (41,4) |
+
+**Sur un écran plus large que celui de la référence, un cadre fixé par la largeur est plus serré** : la règle divise par le
+ratio de l'écran, elle garantit la largeur montrée, pas la hauteur. C'est voulu, et cela agrandit les personnages.
+
+### Écarts avec la référence, et pourquoi
+
+- **La caméra ne pivote pas** (décision de l'utilisateur, et nos personnages dessinés sont plats). La référence tourne autour
+  du point visé : en largeur, jusqu'à **17,5°** de chaque côté (1° par 133 unités, soit 1,55 stud, d'écart au centre du
+  stage) ; en hauteur, elle regarde de **5 à 17°** vers le bas (10° propres au stage de la vidéo, corrigés de -5 à +7°
+  selon la hauteur du point visé). À ces angles, une hauteur à l'écran ne change que de quelques pour cent.
+- **Lissage par ressort.** La référence comble chaque image une part de l'écart : 5 à 10 % pour la position selon la
+  distance (9,8 % de près, 8 à 9 % de loin), 10 % pour le recul. Elle part donc d'un coup quand la cible saute. Le ressort a
+  le même retard sur un mouvement régulier (`SMOOTH_TIME` = 0,16 s, 9 à 10 images) mais part d'une vitesse nulle.
+- **Resserrement plus lent :** dans la référence l'élargissement est visé tout de suite, le resserrement perd 7,5 % de
+  l'écart par image. Ici ce retard porte sur la cible (`ZOOM_IN_DELAY` = 0,21 s), avant le ressort commun.
+- **Réapparition :** le combattant qui revient sur son socle prend 0,6 fois ses marges là-bas ; nous n'avons pas de socle, il
+  prend ses marges normales dès son retour.
+- **Pas de loupe :** la référence montre dans une bulle au bord de l'écran un combattant sorti du cadre. Nous n'en avons
+  pas ; notre zone de suivi (70 studs de chaque côté) va plus loin que la sienne (3900 unités, 45 studs), ce qui en tient lieu.
+- **Panneaux de vies (issue #87) :** taille fixe en points, ils couvrent 9 % d'un écran de 1080 de haut mais 34 % d'un petit
+  téléphone (Galaxy A06, marge de sécurité comprise). Le cadre descend pour que les pieds du plus bas passent au-dessus, et s'élargit un peu si la place
+  manque. Sans effet à partir de 536 de haut dans les situations du tableau ; sur le petit téléphone, « un en hauteur » passe de 29,1 à
+  33,9 studs. De même, le centre abaissé ne descend jamais jusqu'à couper la tête du plus haut.
+
+### Tremblement (relevé, pas appliqué)
+
+Quatre forces, `nEFKindQuakeMag0` à `2` et une force 3 inutilisée par ces déclencheurs. Le point visé est déplacé, en plus du
+suivi ; au-delà de 6500 unités de distance, l'amplitude grandit avec elle, pour garder la même taille à l'écran. La valeur
+change toutes les 2 images.
+
+| Force | Durée | Premier déplacement (vertical) | Forme |
+|---|---|---|---|
+| 0 | 18 images | 27 unités (0,3 stud) | vertical, va-et-vient constant de +27 à -21 |
+| 1 | 30 images | 96 (1,1 stud) | vertical, plus un horizontal jusqu'à 49 ; s'éteint |
+| 2 | 30 images | 160 (1,9 stud) | comme la force 1, horizontal jusqu'à 84 |
+| 3 | 22 images | 210 en 7 images (2,4 studs) | une seule bosse, retour à -60 puis 0 |
+
+Déclencheurs : **un coup ordinaire ne fait pas trembler l'image**, même fort. Force 2 : éjection hors des limites, choc contre un
+mur, bouclier brisé. Force 1 : corps qui tombe au sol après un vol, projections avant et arrière, et quelques coups
+de personnages lourds (Donkey Kong). Force 0 : corps envoyé au sol par un coup vers le bas, spécial haut de Fox.
+
+### Pièges
+
+- **Le cadre n'est plus borné par `cameraBounds`, le point suivi l'est.** Jusqu'à l'issue #114 le cadre entier devait tenir dans
+  ce rectangle : il butait dessus en se décalant et en se resserrant à la fois (à-coup signalé par l'utilisateur, la
+  vitesse en x chutait de 89 % en une image). Il fallait un seul temps de lissage et une tolérance d'arrondi pour
+  l'éviter. Sans butée, ni l'un ni l'autre n'est nécessaire. Ne pas remettre de borne après le lissage.
+- **Un dézoom et un rezoom de rythmes différents se font sur la cible**, pas par des temps de lissage différents par axe.
+- **Le repos se déduit de la position et des annonces du serveur**, pas de `MoveState` : cet attribut n'est pas répliqué, un
+  autre joueur ne serait jamais au repos et chacun verrait un cadre différent.
+- **Un combattant sans tag `Fighter` n'est pas forcément parti.** `Shared.CameraSubjects` distingue trois absences : éjecté (le serveur
+  a écrit `ExitPoint` sur le modèle avant de retirer le tag : ce point reste cadré 0,75 s), remplacé ou en chargement (sa place
+  reste cadrée jusqu'à 3 s, `ABSENCE_HOLD`), parti (son entrée a quitté `MatchState` : oublié aussitôt). Il est suivi par
+  `CombatantId`, pas par modèle, qui change à chaque apparition. Sans personne, le dernier cadre tient aussi 3 s : un
+  joueur seul ne voit pas la caméra partir vers l'origine puis revenir.
+- **Ne pas déduire la sortie de la dernière position vue** : à 250 studs/s, un client en retard de 0,2 s voit encore l'éjecté dans la
+  zone de suivi quand il sort.
+- **`Camera.ViewportSize` ne compte pas les marges de sécurité d'un téléphone, l'image si :** Galaxy A06, 338 points annoncés pour 359
+  dessinés (705 pour 799 en largeur), et le champ de vision couvre l'image entière. Le ratio et la place des panneaux se mesurent donc sur un
+  `ScreenGui` plein écran (`HudController.screen`, `CameraFraming.view`), jamais sur `ViewportSize` (premier essai : pieds encore cachés).
 - Le cadre est garanti dans le plan de combat (Z = `PLANE_Z`). Avec la perspective, ce qui est plus loin que le plan
-  (fond du décor) déborde du cadre : un décor d'arrière-plan devra être plus large que `cameraBounds`.
-- Sur un écran très large, `cameraBounds` l'emporte sur `MIN_FRAME_HEIGHT` : le zoom ne peut pas montrer plus large
-  que le stage.
+  déborde du cadre : un décor d'arrière-plan devra dépasser `cameraBounds` de plus de 18 studs de chaque côté.
+- La descente du centre se compte depuis y = 0 : un stage doit garder le dessus de son sol principal à cette hauteur.
 
 ## Déplacement
 
@@ -123,16 +203,21 @@ Piste rejetée, à ne pas reprendre : faire porter les plateformes traversables 
 `CanCollide`. La suspension du `Humanoid` fait osciller la vitesse verticale au repos (±5 studs/s mesurés) ;
 conditionner la collision à cette vitesse fait vibrer le personnage.
 
-## Mesures (playtest Studio, fenêtre 1289 × 536, ratio 2,40)
+## Mesures (playtest Studio, 2026-12-30)
 
-| Situation | Hauteur de cadre | Distance caméra |
+Tablette simulée (1179 × 819, ratio 1,44), Novice et mannequin, mêmes positions et mêmes touches avant et après l'issue #114 :
+
+| Situation | Avant | Après |
 |---|---|---|
-| Combattant seul | 30,0 studs | 41,2 studs |
-| 2 combattants écartés de 58 studs en X et 25 en Y | 43,1 studs | 59,2 studs |
-| Mannequin hors du cadre du stage (95, 90) | 58,1 studs (cadre x de -69,6 à 70,0 ; y de -3,1 à 55,0) | 79,8 studs |
+| Côte à côte, au repos | 30,0 studs (17,3 %) | 20,0 studs (26,0 %) |
+| Un au sol, un sur la plateforme basse (12 studs plus haut) | 30,0 studs, pieds sous les panneaux | 28,1 studs (18,5 %), pieds dégagés |
+| Écartés de 33 studs, au repos | non relevé (39,9 par le calcul) | 39,2 studs (13,3 %) |
+| Double saut, au plus haut | 47,2 studs | 49,8 studs |
+| Éjection à 180 % (ancienne formule, avant #112), 0,7 s après le coup | éjecté 10 studs au-delà du bord de l'image | 1 stud au-delà |
+| Après la sortie des limites | cadre resserré aussitôt | point de sortie cadré 0,75 s |
 
-Sur cette fenêtre très large, la largeur du cadre du stage (140 studs) plafonne la hauteur de cadre à 58,2 studs ; en
-16:9 le plafond calculé est de 78,75 studs (distance 108,2).
+Autres écrans vérifiés en jeu : 1279 × 720 (28,1 studs pour « un en hauteur »), fenêtre 1289 × 548, Galaxy A06. Quatre combattants et l'écran 15:11 : par
+le calcul seulement.
 
 ## Mannequin de test (Studio seulement)
 

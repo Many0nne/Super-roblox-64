@@ -103,7 +103,7 @@ end
 
 -- Cette méthode permet de retirer un combattant du jeu lorsqu'il sort des limites ou meurt : il perd une vie, puis
 -- après le délai prévu réapparaît invulnérable, ou perd son personnage s'il est éliminé (spectateur). Pendant ce
--- délai la caméra ne le cadre plus.
+-- délai la caméra ne cadre plus que son point de sortie, un instant.
 local function knockOut(player: Player, stage: Types.Stage)
 	if respawning[player] then
 		return
@@ -111,11 +111,12 @@ local function knockOut(player: Player, stage: Types.Stage)
 	respawning[player] = true
 	local character = player.Character
 	if character then
-		CollectionService:RemoveTag(character, GameConfig.FIGHTER_TAG)
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then
+			character:SetAttribute(GameConfig.EXIT_ATTRIBUTE, Vector2.new(root.Position.X, root.Position.Y))
 			EffectsService.knockOut(root.Position.X, root.Position.Y, slotColor(slots[player] or 1))
 		end
+		CollectionService:RemoveTag(character, GameConfig.FIGHTER_TAG)
 	end
 	groundedSince[player] = nil
 	local respawns = MatchService.knockOut(combatantId(player))

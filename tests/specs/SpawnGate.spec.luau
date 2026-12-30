@@ -272,9 +272,12 @@ return function(T, Loader)
 				for life = 1, 3 do
 					local character = world.player.Character
 					world.announce(character)
+					T.expectEqual(character:GetAttribute("ExitPoint"), nil)
 					world.receive(-101, 0)
 					world.wait(0.1)
 					T.expectEqual(world.losses, life)
+					-- La caméra des clients cadre ce point
+					T.expectEqual(character:GetAttribute("ExitPoint").X, -101)
 					world.wait(1.2)
 					T.expect(world.player.Character ~= character, "réapparu")
 					-- L'annonce de la vie d'avant ne vaut pas pour celle-ci

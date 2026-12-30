@@ -1,5 +1,6 @@
 -- Caméra de combat : vue de profil fixe, perpendiculaire au plan, qui cadre tous les combattants présents.
--- Le calcul du cadre est dans Shared.CameraFraming (fonctions pures) ; ce module l'applique à la caméra.
+-- Le calcul du cadre est dans Shared.CameraSubjects et Shared.CameraFraming (fonctions pures) ; ce module relève les
+-- combattants et applique le cadre à la caméra.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -8,41 +9,88 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraConfig = require(Shared.CameraConfig)
 local CameraFraming = require(Shared.CameraFraming)
+local CameraSubjects = require(Shared.CameraSubjects)
+local CombatConfig = require(Shared.CombatConfig)
+local DefenseConfig = require(Shared.DefenseConfig)
+local DownConfig = require(Shared.DownConfig)
 local GameConfig = require(Shared.GameConfig)
+local LedgeConfig = require(Shared.LedgeConfig)
+local ShieldConfig = require(Shared.ShieldConfig)
 local Types = require(Shared.Stages.Types)
+
+local HudController = require(script.Parent.HudController)
 
 local CameraController = {}
 
 local RENDER_STEP_NAME = "CombatCamera"
+-- Annonces du serveur sur le modèle qui disent un combattant occupé tant qu'elles ne sont pas vides. L'état nommé
+-- (MoveState) ne convient pas : seul le client qui simule un personnage le connaît
+local BUSY_ATTRIBUTES = {
+	CombatConfig.MOVE_ATTRIBUTE,
+	DefenseConfig.GRAB_ATTRIBUTE,
+	DownConfig.ATTRIBUTE,
+	LedgeConfig.ATTRIBUTE,
+	ShieldConfig.ATTRIBUTE,
+}
 
--- Cette méthode permet de relever la position (centre du corps) de chaque combattant présent lorsque le cadre
--- est recalculé ; les modèles sans HumanoidRootPart (en cours de chargement ou détruits) sont ignorés.
-local function collectFighterPoints(): { CameraFraming.Point }
-	local points = {}
+-- Cette méthode permet de savoir si un combattant est occupé (coup, garde, prise, rebord, au sol) lorsqu'il est relevé.
+local function isBusy(model: Instance): boolean
+	for _, name in BUSY_ATTRIBUTES do
+		local value = model:GetAttribute(name)
+		if value ~= nil and value ~= "" then
+			return true
+		end
+	end
+	return false
+end
+
+-- Cette méthode permet de relever chaque combattant présent (centre du corps, regard, occupation) lorsque le cadre est
+-- recalculé, par identifiant : il le garde en changeant de modèle, noté dans `models`. Sans HumanoidRootPart, il est ignoré.
+local function sightFighters(models: { [any]: Instance }): { [any]: CameraSubjects.Sighting }
+	local sightings = {}
 	for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") and model:IsDescendantOf(Workspace) then
-			table.insert(points, { x = root.Position.X, y = root.Position.Y })
+			local key = model:GetAttribute(CombatConfig.COMBATANT_ATTRIBUTE) or model
+			models[key] = model
+			sightings[key] = {
+				x = root.Position.X,
+				y = root.Position.Y,
+				facing = if root.CFrame.LookVector.X < 0 then -1 else 1,
+				busy = isBusy(model),
+			}
 		end
 	end
-	return points
+	return sightings
 end
 
--- Cette méthode permet de donner le cadre d'attente (vue d'ensemble des points d'apparition) lorsqu'aucun
--- combattant n'a encore été cadré.
-local function overviewFrame(stage: Types.Stage, aspect: number): CameraFraming.Frame
-	local points = {}
-	for _, spawn in stage.spawnPoints do
-		table.insert(points, { x = spawn.x, y = spawn.y })
+-- Cette méthode permet de lire ce que le serveur dit des combattants suivis qui ne sont plus en jeu lorsque le cadre est
+-- recalculé : point de sortie écrit sur leur dernier modèle, et entrée retirée de l'état de la partie.
+local function readAbsences(
+	models: { [any]: Instance },
+	sightings: { [any]: CameraSubjects.Sighting }
+): { [any]: CameraSubjects.Absence }
+	local match = ReplicatedStorage:FindFirstChild(CombatConfig.MATCH_FOLDER)
+	local absences = {}
+	for key, model in models do
+		if not sightings[key] then
+			local exit = model:GetAttribute(GameConfig.EXIT_ATTRIBUTE)
+			absences[key] = {
+				exit = if typeof(exit) == "Vector2" then { x = exit.X, y = exit.Y } else nil,
+				left = match ~= nil and typeof(key) == "string" and match:FindFirstChild(key) == nil,
+			}
+		end
 	end
-	return CameraFraming.computeTarget(points, stage.cameraBounds, aspect, CameraConfig) :: CameraFraming.Frame
+	return absences
 end
 
 -- Cette méthode permet de prendre le contrôle de la caméra pour la durée de la partie lorsque le client a reçu
 -- le stage : à chaque image, elle cadre les combattants, lisse le mouvement et place la caméra de profil.
 function CameraController.start(stage: Types.Stage)
 	local state: CameraFraming.State? = nil
-	local lastTarget: CameraFraming.Frame? = nil
+	local memory = CameraSubjects.newMemory()
+	-- Dernier modèle vu de chaque combattant suivi
+	local models: { [any]: Instance } = {}
 
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 		local camera = Workspace.CurrentCamera
@@ -55,16 +103,21 @@ function CameraController.start(stage: Types.Stage)
 		end
 		camera.FieldOfView = CameraConfig.FIELD_OF_VIEW
 
-		local bounds = stage.cameraBounds
-		local aspect = camera.ViewportSize.X / camera.ViewportSize.Y
-		-- Sans combattant (réapparition en cours), la caméra garde son dernier cadre
-		local target = CameraFraming.computeTarget(collectFighterPoints(), bounds, aspect, CameraConfig)
-			or lastTarget
-			or overviewFrame(stage, aspect)
-		lastTarget = target
+		local sightings = sightFighters(models)
+		local absences = readAbsences(models, sightings)
+		local subjects = CameraSubjects.update(memory, sightings, absences, os.clock(), CameraConfig)
+		for key in models do
+			if not memory.tracks[key] then
+				models[key] = nil
+			end
+		end
+
+		local viewport = camera.ViewportSize
+		local aspect, hudShare = CameraFraming.view(HudController.screen(), viewport.X, viewport.Y)
+		local target = CameraFraming.computeTarget(subjects, stage.cameraBounds, aspect, CameraConfig, hudShare)
 
 		local current = if state
-			then CameraFraming.step(state, target, dt, bounds, aspect, CameraConfig)
+			then CameraFraming.step(state, target, dt, CameraConfig)
 			else CameraFraming.newState(target)
 		state = current
 

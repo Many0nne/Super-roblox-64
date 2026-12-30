@@ -203,6 +203,7 @@ function TestDummy.start(stage: Types.Stage)
 			CombatService.standUp(combatant)
 		end
 		down = false
+		model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, nil)
 		refreshPresence()
 		render()
 		if shielded and isEnabled() then
@@ -217,6 +218,7 @@ function TestDummy.start(stage: Types.Stage)
 			return
 		end
 		down = true
+		model:SetAttribute(GameConfig.EXIT_ATTRIBUTE, Vector2.new(state.body.x, state.body.y + ROOT_HEIGHT))
 		refreshPresence()
 		EffectsService.knockOut(state.body.x, state.body.y + ROOT_HEIGHT, BODY_COLOR)
 		local respawns = MatchService.knockOut(COMBATANT_ID)

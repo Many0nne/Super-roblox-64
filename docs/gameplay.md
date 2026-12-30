@@ -18,7 +18,8 @@ Règles et valeurs du jeu. Ce document décrit ce qui est décidé ; les valeurs
 Décisions de l'utilisateur (2026-12-06) :
 
 - **Caméra dynamique :** vue de profil qui ne tourne jamais ; elle se déplace et zoome pour garder tous les combattants
-  à l'écran, sans sortir des limites du stage.
+  à l'écran. Depuis le 2026-12-30 (issue #114), son cadre suit les règles de Super Smash Bros. (Nintendo 64), sans la rotation : de près un
+  combattant fait 26 % de la hauteur de l'image (17 % avant). Règles, mesures et écarts dans `docs/stage-camera.md`, « Caméra ».
 - **Contrôles :** clavier et manette pour la première version jouable, tactile plus tard. Clavier : Q/D (et A/D en
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
   J attaque ; L bouclier (tenu ; pressé en l'air : esquive aérienne) ; M saisie (; en QWERTY, L + J aussi) ; K spécial (haut, bas ou
@@ -140,7 +141,7 @@ Choix techniques qui en découlent :
     un peu plus longtemps. Choisi le 2026-12-30 pour la fidélité à la référence, ressenti non confirmé par l'utilisateur. Détail dans
     `docs/combat.md`, « Pause à l'impact ».
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
-  d'apparition, cadre de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
+  d'apparition, zone de suivi de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
 - **Premier stage (test) :** un sol principal et deux plateformes traversables à des hauteurs différentes, en blocs
   unis.
 
