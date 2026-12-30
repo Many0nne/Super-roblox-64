@@ -363,7 +363,7 @@ function TestDummy.start(stage: Types.Stage)
 			slot = Moves.Slots.TiltForward
 		end
 		local keys = ANSWERS[slot]
-		local tick = seen.tick - (seen.charge or 0) + DebugConfig.DUMMY_ANSWER_LEAD_TICKS
+		local tick = seen.tick - (seen.charge or 0)
 		local ground = Moves.CATEGORY_OF[seen.move.id] == Moves.Categories.Ground
 		if not keys or not ground or tick > seen.move.startup + seen.move.active then
 			answered = seen.key
