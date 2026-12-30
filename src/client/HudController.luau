@@ -138,7 +138,7 @@ local function updatePanel(panel: Panel, entry: Instance)
 	local color = entry:GetAttribute(CombatConfig.COLOR_ATTRIBUTE)
 	local order = entry:GetAttribute(CombatConfig.ORDER_ATTRIBUTE)
 	local remaining = if typeof(lives) == "number" then lives else 0
-	-- Vies négatives : combattant hors partie (mannequin de mesure), qui réapparaît sans fin
+	-- Vies négatives : combattant hors partie (mannequin de mesure, entraînement), qui réapparaît sans fin
 	local endless = remaining < 0
 	local eliminated = remaining == 0
 
@@ -157,7 +157,9 @@ local function updatePanel(panel: Panel, entry: Instance)
 		panel.lives.Text = "Éliminé"
 		panel.lives.TextColor3 = MUTED_COLOR
 	elseif endless then
-		panel.lives.Text = "hors partie"
+		local parent = entry.Parent
+		local training = parent ~= nil and parent:GetAttribute(CombatConfig.TRAINING_ATTRIBUTE) == true
+		panel.lives.Text = if training then "entraînement" else "hors partie"
 		panel.lives.TextColor3 = MUTED_COLOR
 	else
 		local lost = math.max(CombatConfig.LIVES - remaining, 0)

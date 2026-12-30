@@ -1,0 +1,282 @@
+-- Vérifie ce que font les bots d'entraînement (issue #145) en les faisant jouer sans Studio (tests/lib/Arena.luau) : comportements
+-- simples, retour sur le stage, combat, niveaux. Un bot ne rend que des entrées ; la simulation est celle de tout le monde.
+return function(T, Loader)
+	local loader = Loader.new()
+	local Arena = loader:require("tests/lib/Arena")(loader)
+	local BotConfig = loader:require("src/shared/Bots/BotConfig")
+	local Brain = loader:require("src/shared/Bots/Brain")
+	local Dice = loader:require("src/shared/Bots/Dice")
+	local Fighter = loader:require("src/shared/Combat/Fighter")
+	local Moves = loader:require("src/shared/Combat/Moves")
+	local Reach = loader:require("src/shared/Bots/Reach")
+	local blow = loader:require("tests/lib/Blow")(loader)
+	local LEVELS = BotConfig.LEVELS
+	local States = Fighter.States
+	local floor = Arena.stage.platforms[1].rect
+
+	-- Cette méthode permet de faire tourner une arène un certain temps ; `each` lit ce qui se passe à chaque tick.
+	local function run(arena, ticks: number, each: (() -> ())?)
+		for _ = 1, ticks do
+			Arena.step(arena)
+			if each then
+				each()
+			end
+		end
+	end
+
+	T.describe("Bots d'entraînement", function()
+		T.it("immobile : il ne bouge pas et n'attaque pas", function()
+			local arena = Arena.new(1)
+			local bot = Arena.join(arena, "Novice", "Idle", nil, 0, 0)
+			Arena.join(arena, "Novice", nil, nil, 3, 0)
+			run(arena, 300)
+			T.expectEqual(bot.state.body.x, 0)
+			T.expectEqual(bot.state.moveSeq, 0)
+		end)
+
+		T.it("marche : il va d'un bout à l'autre sans tomber", function()
+			local arena = Arena.new(1)
+			local bot = Arena.join(arena, "Novice", "Walk", nil, 0, 0)
+			local left, right = 0, 0
+			run(arena, 1200, function()
+				T.expect(bot.state.body.grounded, "toujours au sol")
+				left, right = math.min(left, bot.state.body.x), math.max(right, bot.state.body.x)
+			end)
+			T.expect(left < floor.left + 5 and right > floor.right - 5, string.format("de %.1f à %.1f", left, right))
+		end)
+
+		T.it("saute : des sauts hauts, sur place", function()
+			local arena = Arena.new(1)
+			local bot = Arena.join(arena, "Novice", "Jump", nil, 0, 0)
+			local top = 0
+			run(arena, 300, function()
+				top = math.max(top, bot.state.body.y)
+			end)
+			T.expect(top > 14, "sommet " .. top)
+			T.expectEqual(bot.state.body.x, 0)
+		end)
+
+		T.it("attaque : chaque coup au sol à son tour, vers le joueur", function()
+			local arena = Arena.new(1)
+			local bot = Arena.join(arena, "Novice", "Attack", nil, 0, 0)
+			Arena.join(arena, "Novice", nil, nil, -20, 0)
+			run(arena, BotConfig.ATTACK_PERIOD * 7)
+			local slots = { "TiltForward", "TiltUp", "TiltDown", "SmashForward", "SmashUp", "SmashDown" }
+			for _, slot in slots do
+				T.expect((bot.stats.moves[slot] or 0) >= 1, slot)
+			end
+			T.expectEqual(bot.state.body.facing, -1)
+			T.expectEqual(bot.state.charge, 0)
+		end)
+
+		T.it("se protège : bouclier levé de près, baissé de loin, jamais cassé tout seul", function()
+			local arena = Arena.new(1)
+			local bot = Arena.join(arena, "Novice", "Shield", nil, 0, 0)
+			local other = Arena.join(arena, "Novice", nil, nil, 5, 0)
+			local up = 0
+			run(arena, 1800, function()
+				up += if Fighter.isShielding(bot.state) then 1 else 0
+				T.expect(bot.state.name ~= States.ShieldBreak, "bouclier cassé")
+			end)
+			T.expect(up > 650, "levé " .. up .. " ticks sur 1800")
+			other.state.body.x = 25
+			run(arena, 60)
+			T.expect(not Fighter.isShielding(bot.state), "personne de proche")
+		end)
+
+		T.it("revient sur le stage après une éjection, sauf immobile", function()
+			for _, behavior in { "Walk", "Jump", "Attack", "Shield" } do
+				local arena = Arena.new(1)
+				local bot = Arena.join(arena, "Novice", behavior, nil, floor.right - 2, 0)
+				bot.state = Fighter.applyHit(bot.state, blow(70, 45, 30))
+				run(arena, 600)
+				T.expectEqual(bot.stats.falls, 0, behavior)
+				T.expect(bot.state.body.y > -1, behavior)
+			end
+		end)
+	end)
+
+	T.describe("Bot qui se bat", function()
+		T.it("revient de chaque côté, à toutes les hauteurs jouables, et sans esquive aérienne", function()
+			for _, id in { "Novice", "Chud" } do
+				for _, side in { -1, 1 } do
+					for _, from in { { 12, 10 }, { 20, 15 }, { 10, -4 }, { 28, 25 } } do
+						local arena = Arena.new(3)
+						local edge = if side > 0 then floor.right else floor.left
+						local bot = Arena.join(arena, id, "Fight", LEVELS.Hard, edge + side * from[1], from[2])
+						local label = string.format("%s %d, %d studs, hauteur %d", id, side, from[1], from[2])
+						run(arena, 420, function()
+							T.expect(bot.state.name ~= States.AirDodge, label)
+						end)
+						T.expectEqual(bot.stats.falls, 0, label)
+					end
+				end
+			end
+		end)
+
+		T.it("ne se jette jamais dans le vide : deux minutes à trois, à chaque niveau", function()
+			for index, level in BotConfig.LEVEL_ORDER do
+				local arena = Arena.new(index)
+				for _, id in { "Novice", "Chud", "Novice" } do
+					Arena.join(arena, id, "Fight", LEVELS[level])
+				end
+				run(arena, 7200)
+				for _, bot in arena.fighters do
+					-- Facile et moyen ratent parfois leur retour après une accroche ; jamais plus d'une fois
+					T.expect(bot.stats.suicides <= (if level == "Hard" then 0 else 1), level .. " " .. bot.id)
+				end
+			end
+		end)
+
+		T.it("atteint un joueur immobile, où qu'il soit, et le touche", function()
+			for index, spot in { { -20, 0 }, { 20, 0 }, { -16, 10.6 }, { 0, 17.95 } } do
+				local arena = Arena.new(index)
+				local bot = Arena.join(arena, "Novice", "Fight", LEVELS.Medium, 5, 0)
+				Arena.join(arena, "Novice", nil, nil, spot[1], spot[2])
+				run(arena, 1200)
+				T.expect(bot.stats.hits >= 1, string.format("cible en %d, %d", spot[1], spot[2]))
+			end
+		end)
+
+		T.it("varie ses attaques et ne charge jamais un smash", function()
+			local arena = Arena.new(5)
+			local bots = {}
+			for _ = 1, 2 do
+				table.insert(bots, Arena.join(arena, "Novice", "Fight", LEVELS.Hard))
+			end
+			run(arena, 10800, function()
+				for _, bot in bots do
+					T.expect(not bot.state.charging, "charge")
+				end
+			end)
+			for _, bot in bots do
+				local kinds, total, most = 0, 0, 0
+				for slot, count in bot.stats.moves do
+					if Moves.strikes(bot.character.moves[slot]) then
+						kinds += 1
+						total += count
+						most = math.max(most, count)
+					end
+				end
+				T.expect(kinds >= 9, "coups différents : " .. kinds)
+				T.expect(most / total < 0.35, "coup le plus joué : " .. most .. " sur " .. total)
+			end
+		end)
+
+		T.it("se protège, et le difficile plus que le facile", function()
+			local up = {}
+			for _, level in { "Easy", "Hard" } do
+				up[level] = 0
+				for seed = 1, 3 do
+					local arena = Arena.new(seed)
+					local bot = Arena.join(arena, "Novice", "Fight", LEVELS[level])
+					Arena.join(arena, "Novice", "Fight", LEVELS.Medium)
+					run(arena, 3600, function()
+						up[level] += if Fighter.isShielding(bot.state) then 1 else 0
+					end)
+				end
+			end
+			T.expect(up.Hard > 60, "difficile : " .. up.Hard .. " ticks")
+			T.expect(up.Hard > 2 * up.Easy, string.format("facile %d, difficile %d", up.Easy, up.Hard))
+		end)
+
+		T.it("classe les niveaux : chacun domine le précédent", function()
+			for _, pair in { { "Easy", "Medium" }, { "Medium", "Hard" } } do
+				local dealt = { 0, 0 }
+				for seed = 1, 5 do
+					local arena = Arena.new(seed)
+					for _, level in pair do
+						Arena.join(arena, "Novice", "Fight", LEVELS[level])
+					end
+					run(arena, 3600)
+					for index, bot in arena.fighters do
+						dealt[index] += bot.stats.damage
+					end
+				end
+				local text = string.format("%s %d, %s %d", pair[1], dealt[1], pair[2], dealt[2])
+				T.expect(dealt[2] > 1.3 * dealt[1], text)
+			end
+		end)
+
+		T.it("ne réagit pas avant son temps de réaction", function()
+			-- La cible change de côté d'un coup : il doit continuer vers l'ancienne place pendant `reaction` ticks
+			local level = table.clone(LEVELS.Easy)
+			level.wander = 0
+			local character = loader:require("src/shared/Characters").Novice
+			local memory = Brain.newMemory(1)
+			local state = Fighter.newState(0, 0, 1, character, Arena.stage)
+			local world = { character = character, stage = Arena.stage, tick = 0 }
+			local sight = {
+				id = "cible",
+				x = 20,
+				y = 0,
+				facing = -1,
+				character = character,
+				moveSeq = 0,
+				move = nil,
+				shielding = false,
+				invulnerable = false,
+				down = false,
+				hanging = false,
+				percent = 0,
+			}
+			-- Cette méthode permet de lire la direction que tient le bot à un tick, sur place.
+			local function direction(): number
+				memory.plan, memory.planUntil = Brain.Plans.Approach, math.huge
+				local input = { moveX = 0, run = false, jump = false, down = false }
+				Brain.think(memory, state, input, { table.clone(sight) }, world, level)
+				return math.sign(input.moveX)
+			end
+			for _ = 1, 60 do
+				direction()
+			end
+			T.expectEqual(direction(), 1)
+			sight.x = -20
+			for tick = 1, level.reaction do
+				T.expectEqual(direction(), 1, "tick " .. tick)
+			end
+			local turned = false
+			for _ = 1, 6 do
+				turned = turned or direction() == -1
+			end
+			T.expect(turned, "il finit par se retourner")
+		end)
+
+		T.it("rejoue la même partie avec la même graine", function()
+			local places = {}
+			for try = 1, 2 do
+				local arena = Arena.new(9)
+				Arena.join(arena, "Novice", "Fight", LEVELS.Hard)
+				Arena.join(arena, "Chud", "Fight", LEVELS.Hard)
+				run(arena, 1200)
+				places[try] = arena.fighters[1].state.body.x
+			end
+			T.expectEqual(places[1], places[2])
+		end)
+	end)
+
+	T.describe("Bots : lecture des kits", function()
+		T.it("lit la portée dans le kit, pas en dur", function()
+			local move = loader:require("src/shared/Characters").Novice.moves.TiltForward
+			local longer = table.clone(move)
+			longer.hitboxes = table.clone(move.hitboxes)
+			for index, hitbox in longer.hitboxes do
+				longer.hitboxes[index] = table.clone(hitbox)
+				longer.hitboxes[index].x += 3
+			end
+			T.expectNear(Reach.of(longer).front, Reach.of(move).front + 3, 1e-6)
+		end)
+
+		T.it("tire au sort de façon égale et bornée", function()
+			local dice, sum = Dice.new(42), 0
+			for _ = 1, 4000 do
+				local roll = Dice.roll(dice)
+				T.expect(roll >= 0 and roll < 1)
+				sum += roll
+			end
+			T.expectNear(sum / 4000, 0.5, 0.03)
+			T.expectEqual(Dice.pick(dice, { seul = 1, jamais = 0 }), "seul")
+			T.expectEqual(Dice.pick(dice, {}), nil)
+		end)
+	end)
+end

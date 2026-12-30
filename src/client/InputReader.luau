@@ -36,6 +36,8 @@ local pressed = {
 	side = 0,
 }
 local stickWasDown = false
+-- Vrai pendant qu'un panneau se parcourt à la manette : la croix et A ne doivent pas aussi faire bouger le combattant
+local blocked = false
 -- Direction que donnent les touches de côté
 local sideKeys = KeyDirection.new()
 
@@ -119,6 +121,11 @@ function InputReader.clear()
 	pressed.tapX, pressed.tapUp, pressed.tapDown, pressed.side = 0, false, false, 0
 end
 
+-- Cette méthode permet de rendre le combattant sourd aux touches lorsqu'un panneau se parcourt à la manette, puis de les lui rendre.
+function InputReader.setBlocked(value: boolean)
+	blocked = value
+end
+
 -- Cette méthode permet de retenir une impulsion de direction lorsqu'une touche de direction du clavier ou de la
 -- croix vient d'être pressée : au clavier, pas si la touche de marche est tenue (direction douce, donc tilt).
 local function noteTap(keyCode: Enum.KeyCode, keyboard: boolean)
@@ -171,7 +178,7 @@ function InputReader.start()
 end
 
 -- Cette méthode permet de lire les entrées du joueur lorsqu'un tick de simulation va être calculé ; les appuis
--- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat).
+-- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat) ni pendant qu'un panneau se parcourt à la manette.
 function InputReader.read(): Input
 	local jumpPressed, downPressed, attackPressed, grabPressed =
 		pressed.jump, pressed.down, pressed.attack, pressed.grab
@@ -179,7 +186,7 @@ function InputReader.read(): Input
 	local tapX, tapUp, tapDown, side = pressed.tapX, pressed.tapUp, pressed.tapDown, pressed.side
 	InputReader.clear()
 	readCount += 1
-	if UserInputService:GetFocusedTextBox() then
+	if blocked or UserInputService:GetFocusedTextBox() then
 		stickWasDown = false
 		return {
 			moveX = 0,

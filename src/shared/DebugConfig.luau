@@ -52,6 +52,9 @@ local DebugConfig = {
 	-- Attribut booléen de Workspace, côté client : vrai, les boîtes des combattants et les zones des coups sont
 	-- dessinées (Client.Debug.HitboxDisplay)
 	HITBOX_DISPLAY_ATTRIBUTE = "HitboxDisplay",
+	-- Attribut booléen de Workspace : vrai, le serveur écrit dans la console le temps que lui prennent les bots d'entraînement, toutes
+	-- les 600 images (Server.Bots.BotService)
+	BOT_PROBE_ATTRIBUTE = "BotProbe",
 	-- RemoteEvent de ReplicatedStorage : le client demande le préréglage suivant d'un groupe de Shared.CombatPresets
 	PRESET_REMOTE = "DebugPreset",
 	-- RemoteEvent de ReplicatedStorage : le client demande à jouer tout de suite un personnage (clé de Shared.Characters), sans

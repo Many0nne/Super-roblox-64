@@ -212,6 +212,8 @@ local CombatConfig = {
 	PHASE_ENDED = "Ended",
 	WINNER_ATTRIBUTE = "Winner",
 	RESTART_AT_ATTRIBUTE = "RestartAt",
+	-- Attribut du dossier, absent hors entraînement : vrai, personne ne perd de vie et la partie ne finit pas (issue #145)
+	TRAINING_ATTRIBUTE = "Training",
 	-- Identifiant de combattant d'un joueur, et nom de son entrée : ce préfixe suivi de son UserId
 	PLAYER_ID_PREFIX = "Player",
 	-- Attributs d'une entrée : nom affiché, pourcentage, vies restantes, couleur du combattant (Color3), ordre d'arrivée
