@@ -138,10 +138,11 @@ Choix techniques qui en découlent :
     #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape.
     Allongée, elle ne se touche plus que par des coups bas, mais de plus loin : sa boîte est basse et longue (issue #109). Détail
     dans `docs/combat.md`, « Mis à terre ».
-  - Coups au sol, attaque en course, attaques de remontée et de relevé (issues #125 et #128, consigne de l'utilisateur du 2026-12-30 : « tu fais
+  - Coups au sol, attaque en course, attaques de remontée et de relevé, smashes, saisie et projections (issues #125 et #128, consigne de l'utilisateur du 2026-12-30 : « tu fais
     pareil que Smash ») : durées, portées, dégâts et avance du corps de Super Smash Bros. (Nintendo 64), les mêmes pour les deux personnages. Ils
-    touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. Pas de réglage à comparer. Smashes
-    et prises suivront. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
+    touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. La saisie, elle, ne coûte presque plus rien ratée, et la
+    projection arrière fait tournoyer la cible, dont le corps frappe les autres. Pas de réglage à comparer. La charge des smashes, absente de l'original, est gardée pour
+    l'instant. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
   - Coups aériens (issue #128, lot 3, même consigne) : ceux de la référence aussi. Ils durent environ 40 images au lieu de 25, touchent
     presque deux fois plus loin, forts au début puis plus faibles. Le Talon plongeant devient huit coups de 3 points : il ne tue plus sous le
     stage, il entraîne sa cible. La chute rapide ne se lance plus pendant une attaque aérienne ; lancée avant, elle continue. Détail dans

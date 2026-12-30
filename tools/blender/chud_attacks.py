@@ -142,10 +142,10 @@ SCYTHE_END = grip(hands({
 }, ra=(1.12, 1.56), la=(0.98, 1.52)), Keyboard=(-10, (0.22, 0.0), BOTH))
 # Puis il le relève devant lui, plus haut que sa tête : le dessin du coup de batte, renversé en arrière
 SCYTHE = [(4, SCYTHE_WIND), (2, SCYTHE_HIT), (4 + 10, moved(BAT_HIT, -0.2, 0.7, -30)), (18, SCYTHE_END)]
-# Attaque de relevé, sans dessin à elle : à genoux, clavier armé, puis le coup de batte derrière lui et devant lui. Jusqu'au tick donné par
-# MIRRORED, la piste se lit en miroir (Shared.Drawn.Choice)
+# Attaque de relevé, sans dessin à elle : à genoux, clavier armé, puis le coup de batte derrière lui et devant lui. Aux images données par
+# MIRRORED (de, à, à partir de 1), la piste se lit en miroir (Shared.Drawn.Choice)
 RISE = [(19, SCYTHE_WIND), (5, moved(BAT_HIT, 1.0, 0.15, -9)), (2 + 8, moved(BAT_HIT, 0.4, 0.15, -9)), (15, SCYTHE_END)]
-MIRRORED = {"GetUpAttack": 24}
+MIRRORED = {"GetUpAttack": ((1, 24),)}
 
 
 # --- Smashes haut et bas --------------------------------------------------------------------------------------------------
@@ -210,7 +210,11 @@ SOAR_GONE = {
     **FEET, "pf": -0.16, "pz": 1.10, "plean": -6, "clean": -10, "hnod": -52, "ra_sw": -34, "ra_el": 6, "la_sw": -14, "la_el": 6, "rf_f": -0.40, "lf_f": 0.36,
 }
 SOAR_SAG = but(STANCE, pz=1.24, pf=-0.12, plean=8, clean=36, hnod=38, ra_sw=4, ra_el=12, ra_wr=0, la_sw=16, la_el=12, la_wr=0)
-SOAR = strike("SmashUp", SOAR_WIND, SOAR_HIT, 14, (9, SOAR_GONE), (5, SOAR_SAG))
+# Comme le coup de tête de la référence (issue #128), la courbe part au-dessus de lui, puis se penche devant et y reste ; il retombe longtemps
+SOAR = [
+    (6, SOAR_WIND), (1, moved(SOAR_HIT, -0.5, 0.1, -12)), (4, moved(SOAR_HIT, 0.2, 0.34, 14)), (4 + 10, moved(SOAR_HIT, 0.4, 0.38, 26)),
+    (16, SOAR_GONE), (18, SOAR_SAG),
+]
 
 # « It's over » : la courbe rouge pèse sur son dos, il la hisse et l'écrase devant, puis derrière, et reste assis par terre
 SLAM_HOLD = hands({
@@ -230,7 +234,11 @@ SLAM_SIT = {
     **FEET, "pf": -0.50, "pz": 0.32, "plean": -10, "clean": 22, "hnod": 50, "ra_sw": 40, "ra_el": 24, "la_sw": 56, "la_el": 20,
     "rf_f": 0.50, "lf_f": 0.76, "lf_p": 14,
 }
-SLAM = [(MOVES["SmashDown"]["startup"], SLAM_WIND), (4, SLAM_FRONT), (4 + 12, SLAM_BACK), (16, SLAM_SIT)]
+# Un seul balayage, loin devant puis loin derrière (issue #128) : la courbe plonge, revient près de lui, et repart de l'autre côté
+SLAM = [
+    (7, SLAM_WIND), (4, moved(SLAM_FRONT, 2.9, 0.55, -21)), (7, moved(SLAM_FRONT, 0.6, 0.4, -12)), (5, moved(SLAM_BACK, -0.2)),
+    (6 + 8, moved(SLAM_BACK, -1.6, 0.1, 8)), (7, SLAM_SIT),
+]
 
 
 # --- En l'air : chaque coup finit sur le premier dessin de la chute ---------------------------------------------------------
@@ -320,4 +328,4 @@ TRACKS = {
 }
 CHARGES = {"SmashUp": "SmashUpCharge", "SmashDown": "SmashDownCharge"}
 STRIKES = tuple(name for name in TRACKS if name in MOVES)
-DRAWINGS = {name: (3, 4) for name in STRIKES} | {"AirNeutral": (7, 9)} | dict.fromkeys(("AirForward", "AirBack", "AirUp", "AirDown"), (4, 5)) | {name: (8, 12) for name in CHARGES.values()}
+DRAWINGS = {name: (3, 4) for name in STRIKES} | {"SmashUp": (3, 6), "SmashDown": (3, 6), "AirNeutral": (7, 9)} | dict.fromkeys(("AirForward", "AirBack", "AirUp", "AirDown"), (4, 5)) | {name: (8, 12) for name in CHARGES.values()}

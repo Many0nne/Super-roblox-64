@@ -100,18 +100,20 @@ local HAMMER_FULL: Pose = with(HAMMER_COIL, {
 	rp = -32,
 })
 local HAMMER: Pose = {
-	px = 1.1,
-	py = -0.84,
-	hip = 30,
-	lean = 56,
-	look = -2,
-	la = 101,
+	px = 3.55,
+	py = -0.62,
+	hip = 34,
+	lean = 54,
+	look = 4,
+	la = 85,
 	lz = -12,
-	ra = 101,
+	lax = 0.45,
+	ra = 85,
 	rz = -12,
-	lf = 1.95,
-	rf = -0.55,
-	rp = -50,
+	rax = 0.45,
+	lf = 4.5,
+	rf = 1.75,
+	rp = -60,
 }
 
 -- Fauchée : il se jette pieds devant, couché en arrière, et fauche en ciseaux : la jambe droite de haut en bas, puis la gauche
@@ -351,19 +353,19 @@ local RAM_FULL: Pose = with(RAM_COIL, {
 	rp = -44,
 })
 local RAM: Pose = {
-	px = 0.15,
-	py = 0.95,
-	hip = -6,
-	lean = -8,
-	look = 46,
-	la = 176,
+	px = 0.55,
+	py = 0.92,
+	hip = 8,
+	lean = 20,
+	look = 24,
+	la = -212,
 	lz = -13,
-	ra = 178,
+	ra = -212,
 	rz = -13,
-	lf = 0.1,
+	lf = 0.2,
 	lh = 0.78,
-	lp = -65,
-	rf = -0.2,
+	lp = -60,
+	rf = -0.15,
 	rh = 0.86,
 	rp = -65,
 }
@@ -418,20 +420,23 @@ local SPIN_FULL: Pose = with(SPIN_COIL, {
 	rp = -32,
 })
 local SPIN: Pose = {
-	px = 0.72,
-	py = -1.12,
-	hip = -8,
-	lean = -10,
-	look = 0,
-	la = -108,
-	lz = 10,
-	ra = 112,
-	rz = 12,
-	lf = 1.2,
-	lp = 0,
-	rf = 2.42,
-	rh = 0.04,
-	rp = 62,
+	px = 4.2,
+	py = -0.7,
+	hip = -58,
+	lean = -76,
+	look = 46,
+	la = -8,
+	lz = 24,
+	ra = 6,
+	rz = 24,
+	lf = 5.8,
+	lh = 1.7,
+	lp = 84,
+	llx = 0.45,
+	rf = 6.0,
+	rh = 2.1,
+	rp = 96,
+	rlx = 0.45,
 }
 
 -- Toupie : coup de pied de haie, tenu tout le saut. La jambe droite file devant et vers le bas, la gauche reste ouverte derrière : le
@@ -882,38 +887,77 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 		},
 		keys = {
 			{ at = 8, pose = HAMMER_FULL },
-			{ at = 13.5, pose = with(HAMMER_FULL, { px = -0.56, py = -0.84, lean = -32, la = 220, ra = 216 }) },
+			{ at = 14, pose = with(HAMMER_FULL, { px = -0.56, py = -0.84, lean = -32, la = 220, ra = 216 }) },
 			-- Une seule image de passage : les poings au-dessus de la tête, le corps déjà lancé
 			{
 				at = 15,
 				pose = with(HAMMER, {
-					px = 0.35,
-					py = -0.4,
+					px = 1.5,
+					py = -0.2,
 					hip = 8,
-					lean = 12,
-					la = 168,
-					ra = 168,
-					lf = 1.5,
-					lh = 0.35,
+					lean = 14,
+					la = 164,
+					lax = 0,
+					ra = 164,
+					rax = 0,
+					lf = 2.9,
+					lh = 0.4,
 					lp = 15,
-					rf = -0.6,
-					rp = -25,
+					rf = 0.1,
+					rp = -40,
 				}),
 				ease = "in",
 			},
 			{ at = 16, pose = HAMMER },
-			{ at = 18, pose = with(HAMMER, { py = -0.95, lean = 64, la = 92, ra = 92, look = -12 }), ease = "out" },
-			{ at = 28, pose = with(HAMMER, { py = -0.92, lean = 60, la = 86, ra = 86, look = -8 }) },
+			{ at = 17, pose = with(HAMMER, { lean = 57, la = 83, ra = 83 }) },
+			-- Le poids se rassoit : les poings touchent encore, de moins en moins loin
+			{ at = 18, pose = with(HAMMER, { px = 3.05, py = -0.7, lean = 58, la = 80, ra = 80, lf = 4.1, rf = 1.4 }) },
 			{
-				at = 36,
+				at = 19,
+				pose = with(HAMMER, { px = 2.75, py = -0.62, lean = 50, la = 84, ra = 84, lf = 3.8, rf = 1.1 }),
+			},
+			{
+				at = 20,
+				pose = with(HAMMER, {
+					px = 2.0,
+					py = -0.6,
+					lean = 42,
+					la = 84,
+					lax = 0.2,
+					ra = 84,
+					rax = 0.2,
+					lf = 3.1,
+					rf = 0.4,
+				}),
+			},
+			{
+				at = 27,
+				pose = with(HAMMER, {
+					px = 1.3,
+					py = -0.86,
+					lean = 56,
+					la = 66,
+					lax = 0,
+					ra = 66,
+					rax = 0,
+					look = -8,
+					lf = 2.3,
+					rf = -0.2,
+				}),
+				ease = "out",
+			},
+			{
+				at = 39,
 				pose = with(HAMMER, {
 					px = 0.5,
 					py = -0.5,
 					hip = 12,
 					lean = 26,
 					la = 48,
+					lax = 0,
 					lel = 40,
 					ra = 20,
+					rax = 0,
 					rel = 40,
 					lf = 1.2,
 					lh = 0.12,
@@ -921,8 +965,8 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 					rp = -26,
 				}),
 			},
-			{ at = 42, pose = REBOUND },
-			{ at = 48, pose = GUARD },
+			{ at = 46, pose = REBOUND },
+			{ at = 53, pose = GUARD },
 		},
 	},
 	TiltForward = {
@@ -1163,38 +1207,97 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 60, pose = RAM_FULL },
 		},
 		keys = {
-			{ at = 6, pose = RAM_FULL },
-			{ at = 9, pose = with(RAM_FULL, { py = -1.1, lean = 64, la = -84, ra = -94 }) },
+			{ at = 4, pose = RAM_FULL },
+			-- Une image de passage : il se redresse, les bras encore derrière
 			{
-				at = 10,
+				at = 6,
 				pose = with(RAM, {
-					py = -0.2,
-					hip = 4,
-					lean = 18,
-					look = 10,
-					la = 70,
-					ra = 66,
+					px = -0.1,
+					py = -0.35,
+					hip = 6,
+					lean = 14,
+					look = 6,
+					la = -112,
+					ra = -112,
 					lh = 0,
-					lp = -40,
+					lp = -20,
 					rh = 0,
-					rp = -45,
+					rp = -40,
 					lf = 0.3,
 					rf = -0.25,
 				}),
 			},
-			-- Les poings passent devant, puis au plus haut
-			{ at = 11, pose = with(RAM, { py = 0.78, lean = -4, look = 34, la = 160, ra = 158, lh = 0.6, rh = 0.68 }) },
-			{ at = 12, pose = RAM },
-			{ at = 15, pose = with(RAM, { py = 1.02, lean = -12, lh = 0.86, rh = 0.96 }), ease = "out" },
+			-- Les poings passent derrière la tête, puis au-dessus et devant lui, le corps décollé
 			{
-				at = 20,
-				pose = with(RAM, { py = 0.62, lean = -8, look = 30, la = 168, ra = 170, lh = 0.36, rh = 0.44 }),
+				at = 7,
+				pose = with(
+					RAM,
+					{ px = 0, py = 0.86, hip = -4, lean = -6, look = 34, la = -154, ra = -154, lf = 0.1, rf = -0.2 }
+				),
+			},
+			{ at = 8, pose = RAM },
+			{ at = 11, pose = with(RAM, { px = 0.6, py = 0.98, lean = 22 }), ease = "out" },
+			{
+				at = 12,
+				pose = with(
+					RAM,
+					{ px = 0.9, py = 0.8, hip = 14, lean = 30, look = 14, la = -222, ra = -222, lh = 0.62, rh = 0.7 }
+				),
+			},
+			{
+				at = 15,
+				pose = with(
+					RAM,
+					{ px = 1.0, py = 0.62, hip = 16, lean = 33, look = 10, la = -223, ra = -223, lh = 0.42, rh = 0.5 }
+				),
+			},
+			{
+				at = 19,
+				pose = with(RAM, {
+					px = 0.9,
+					py = 0.2,
+					hip = 16,
+					lean = 38,
+					look = 0,
+					la = -242,
+					ra = -244,
+					lh = 0.05,
+					rh = 0.12,
+					lf = 0.7,
+					rf = 0.1,
+				}),
 				ease = "in",
 			},
-			{ at = 23, pose = RAM_LAND, ease = "in" },
-			{ at = 30, pose = with(RAM_LAND, { py = -0.78, lean = 44, la = 34, ra = 14 }) },
-			{ at = 37, pose = REBOUND },
-			{ at = 43, pose = GUARD },
+			-- Il retombe tassé sur ses jambes et y reste, plié en deux : l'ouverture se voit
+			{
+				at = 22,
+				pose = with(RAM_LAND, { px = 0.55, la = -298, ra = -320, lf = 1.1, rf = 0.15, rp = -50 }),
+				ease = "in",
+			},
+			{
+				at = 30,
+				pose = with(
+					RAM_LAND,
+					{ px = 0.45, py = -0.88, lean = 56, look = -22, la = -320, ra = -338, lf = 1.0, rf = 0.1, rp = -62 }
+				),
+				ease = "out",
+			},
+			{
+				at = 40,
+				pose = with(
+					RAM_LAND,
+					{ px = 0.35, py = -0.84, lean = 52, look = -20, la = -330, ra = -348, lf = 0.9, rf = 0, rp = -60 }
+				),
+			},
+			{
+				at = 49,
+				pose = with(
+					RAM_LAND,
+					{ px = 0.1, py = -0.55, lean = 30, la = -320, ra = -366, rel = 40, lel = 45, lf = 0.7, rf = -0.35 }
+				),
+			},
+			{ at = 54, pose = with(REBOUND, { la = -308, ra = -384 }) },
+			{ at = 59, pose = with(GUARD, { la = -316, ra = -400 }) },
 		},
 	},
 	SmashDown = {
@@ -1221,17 +1324,86 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 60, pose = SPIN_FULL },
 		},
 		keys = {
-			{ at = 5, pose = SPIN_FULL },
-			{ at = 8, pose = with(SPIN_FULL, { py = -1.24, twist = -84, ra = -96 }) },
+			{ at = 4, pose = SPIN_FULL },
+			{ at = 6, pose = with(SPIN_FULL, { py = -1.24, twist = -84, ra = -96 }) },
+			-- Une image de passage : il bascule en arrière, les mains cherchent le sol
+			{
+				at = 7,
+				pose = with(SPIN_FULL, {
+					px = 0.9,
+					py = -1.05,
+					hip = -26,
+					hipy = -10,
+					lean = -30,
+					twist = -30,
+					look = 20,
+					la = 20,
+					lel = 20,
+					ra = -30,
+					rel = 10,
+					lf = 2.0,
+					lh = 0.5,
+					lp = 30,
+					rf = 0.9,
+					rp = -20,
+				}),
+			},
+			-- Il se jette sur les mains, les deux jambes lancées loin devant
+			{
+				at = 8,
+				pose = with(SPIN, { px = 2.35, lf = 3.85, lh = 1.3, rf = 4.05, rh = 1.7, llx = 0.2, rlx = 0.2 }),
+			},
 			{ at = 9, pose = SPIN },
-			{ at = 11, pose = with(SPIN, { px = 0.78, rf = 2.48 }), ease = "out" },
-			{ at = 12, pose = with(SPIN, { spin = -34 }) },
-			{ at = 13, pose = with(SPIN, { spin = -156 }) },
-			{ at = 14, pose = with(SPIN, { spin = -180 }) },
-			{ at = 16, pose = with(SPIN, { px = 0.78, rf = 2.48, spin = -184 }), ease = "out" },
-			{ at = 22, pose = with(SPIN, { py = -1.06, lean = -4, spin = -192 }) },
-			{ at = 30, pose = with(SPIN_COIL, { py = -0.85, twist = 0, la = 40, ra = 10, spin = -330, rp = -34 }) },
-			{ at = 37, pose = with(REBOUND, { spin = -366 }) },
+			{ at = 11, pose = with(SPIN, { px = 4.3, rf = 6.1, lf = 5.9 }), ease = "out" },
+			{ at = 12, pose = with(SPIN, { px = 2.6, lf = 4.1, lh = 1.5, rf = 4.3, rh = 1.9, llx = 0.2, rlx = 0.2 }) },
+			{ at = 16, pose = with(SPIN, { px = 2.1, lf = 3.6, lh = 1.4, rf = 3.8, rh = 1.8, llx = 0.1, rlx = 0.1 }) },
+			-- Le corps pivote sur ses mains, les jambes balaient au ras du sol, côté caméra
+			{
+				at = 17,
+				pose = with(SPIN, { px = 1.3, lf = 2.7, lh = 0.9, rf = 2.9, rh = 1.2, llx = 0, rlx = 0, spin = -60 }),
+				ease = "linear",
+			},
+			{
+				at = 18,
+				pose = with(SPIN, { px = 1.3, lf = 2.8, lh = 0.6, rf = 3.0, rh = 0.8, llx = 0, rlx = 0, spin = -120 }),
+				ease = "linear",
+			},
+			{
+				at = 19,
+				pose = with(SPIN, { px = 1.4, lf = 3.0, lh = 0.5, rf = 3.2, rh = 0.7, llx = 0, rlx = 0, spin = -165 }),
+				ease = "linear",
+			},
+			{
+				at = 20,
+				pose = with(SPIN, { px = 1.5, lf = 3.1, lh = 0.5, rf = 3.3, rh = 0.7, llx = 0, rlx = 0, spin = -180 }),
+			},
+			{
+				at = 23,
+				pose = with(SPIN, { px = 1.6, lf = 3.2, lh = 0.5, rf = 3.4, rh = 0.7, llx = 0, rlx = 0, spin = -180 }),
+			},
+			-- Dernière détente : elles repartent loin, derrière
+			{
+				at = 24,
+				pose = with(
+					SPIN,
+					{ px = 2.4, lf = 4.2, lh = 0.7, rf = 4.5, rh = 1.0, llx = 0.3, rlx = 0.3, spin = -180 }
+				),
+			},
+			{
+				at = 27,
+				pose = with(
+					SPIN,
+					{ px = 2.5, lf = 4.3, lh = 0.7, rf = 4.6, rh = 1.0, llx = 0.3, rlx = 0.3, spin = -182 }
+				),
+				ease = "out",
+			},
+			{
+				at = 29,
+				pose = with(SPIN, { px = 1.8, lf = 3.4, lh = 0.8, rf = 3.6, rh = 1.1, llx = 0, rlx = 0, spin = -186 }),
+			},
+			-- Il finit le tour en se ramassant, retour court
+			{ at = 35, pose = with(SPIN_COIL, { py = -1.0, twist = 0, la = 40, ra = 10, spin = -290, rp = -34 }) },
+			{ at = 40, pose = with(REBOUND, { spin = -366 }) },
 			{ at = 44, pose = with(GUARD, { spin = -360 }) },
 		},
 	},

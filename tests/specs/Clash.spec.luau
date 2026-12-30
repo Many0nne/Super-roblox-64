@@ -74,12 +74,12 @@ return function(T, Loader)
 			local expected = {
 				"= < · < <= < < < =",
 				"> = = = = = = = =",
-				"· = = · · = = · =",
+				"· = = · · = = = =",
 				"> = · = = = · = =",
-				"=> = · = = = = = =",
+				"=> = · = = = · = =",
 				"> = = = = = = = >",
-				"> = = · = = = · >",
-				"> = · = = = · = >",
+				"> = = · · = = = >",
+				"> = = = = = = = >",
 				"= = = = = < < < =",
 			}
 			for row, first in order do
@@ -121,18 +121,18 @@ return function(T, Loader)
 					{ "SmashForward", 10, 27 },
 					{ "SmashForward", 12, 45 },
 					{ "SmashForward", 13, 53 },
-					{ "SmashUp", 9, 9 },
-					{ "SmashUp", 10, 17 },
-					{ "SmashUp", 12, 34 },
-					{ "SmashUp", 13, 42 },
-					{ "SmashDown", 9, 29 },
-					{ "SmashDown", 10, 38 },
-					{ "SmashDown", 12, 57 },
+					{ "SmashUp", 9, 0 },
+					{ "SmashUp", 10, 8 },
+					{ "SmashUp", 12, 24 },
+					{ "SmashUp", 13, 32 },
+					{ "SmashDown", 9, 18 },
+					{ "SmashDown", 10, 27 },
+					{ "SmashDown", 12, 45 },
 				}
 			do
 				local slot, damage, ticks = case[1], case[2], case[3]
 				local tick = KIT[slot].startup + 1
-				for _, charge in { ticks - 1, ticks } do
+				for charge = math.max(ticks - 1, 0), ticks do
 					local own = Clash.zones(swing(slot, tick, 0, 1, { charge = charge }), "B")[1].damage
 					T.expectEqual(
 						Clash.isCancelled(own, damage),

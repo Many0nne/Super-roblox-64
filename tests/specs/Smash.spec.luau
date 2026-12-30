@@ -143,7 +143,7 @@ return function(T, Loader)
 				return low
 			end
 			-- Seuils de la règle choisie par l'utilisateur le 2026-12-30 (issue #112), sans charge et à charge pleine
-			local REFERENCE = { SmashForward = { 27, 8 }, SmashUp = { 79, 46 }, SmashDown = { 38, 17 } }
+			local REFERENCE = { SmashForward = { 27, 8 }, SmashUp = { 73, 41 }, SmashDown = { 34, 14 } }
 			for slot, expected in REFERENCE do
 				local hit = MOVES[slot].hit
 				T.expectEqual(threshold(hit), expected[1], slot .. " sans charge")
@@ -436,6 +436,66 @@ return function(T, Loader)
 			T.expect(not ok, "pas un Direct qui a déjà touché")
 			ok = HitValidation.checkStart(MOVES, "TiltUp", "GroundNeutral", 2, nil, false)
 			T.expect(not ok, "seulement vers un smash")
+		end)
+	end)
+
+	T.describe("Smash : charge retirée par son seul réglage", function()
+		T.it("garde des kits valides, des durées et des dégâts de base, touche tenue ou non", function()
+			local bare = Loader.new()
+			bare:require("src/shared/CombatConfig").SMASH_CHARGE_MAX_TICKS = 0
+			local BareMoves, BareFighter =
+				bare:require("src/shared/Combat/Moves"), bare:require("src/shared/Combat/Fighter")
+			T.expectEqual(BareMoves.chargeScale(0), 1)
+			for id, character in bare:require("src/shared/Characters") do
+				T.expectEqual(table.concat(BareMoves.validate(character.moves), " ; "), "", id)
+				for slot, tap in
+					{
+						SmashForward = { tapX = 1, moveX = 1 },
+						SmashUp = { tapUp = true },
+						SmashDown = { tapDown = true },
+					}
+				do
+					local move = character.moves[slot]
+					local state = BareFighter.newState(0, 0, 1, character, STAGE)
+					state = BareFighter.step(state, { moveX = 0 }, character, STAGE)
+					local held = { moveX = 0, run = false, jump = false, down = false, attack = true }
+					local press = table.clone(held)
+					press.attackPressed = true
+					for key, value in tap do
+						press[key] = value
+					end
+					state = BareFighter.step(state, press, character, STAGE)
+					local ticks, damage = 1, nil
+					while state.moveId == slot do
+						T.expect(not state.charging and state.charge == 0, slot .. " : aucune charge")
+						local box = character.hurtboxes.Standing
+						local target = {
+							id = "B",
+							x = 2,
+							y = 0,
+							hurtbox = { left = -box.back, right = box.front, height = box.height },
+						}
+						for _, strike in BareFighter.detectHits(state, character, { target }) do
+							damage = damage or strike.hit.damage
+						end
+						state = BareFighter.step(state, held, character, STAGE)
+						ticks += 1
+					end
+					T.expectEqual(ticks, BareMoves.duration(move), id .. " " .. slot)
+					T.expectEqual(damage, move.hit.damage, id .. " " .. slot)
+				end
+			end
+		end)
+
+		T.it("est jouée telle quelle par le serveur", function()
+			local server = Loader.new():require("tests/lib/CombatServer")(Loader)()
+			server.CombatConfig.SMASH_CHARGE_MAX_TICKS = 0
+			local a, b = server.join("A", "Novice", 0), server.join("B", "Novice", 4)
+			a.send("start", "SmashForward", 1)
+			a.send("charge", 60)
+			server.run(server.Characters.Novice.moves.SmashForward.startup)
+			a.send("hit", b.model, 1)
+			T.expectEqual(server.percents.B, 17)
 		end)
 	end)
 end

@@ -1,4 +1,4 @@
--- Vérifie les coups au sol tirés de la référence (issue #128, lot 1) : durées, dégâts, avance du corps et portée de chaque coup, tels
+-- Vérifie les coups au sol, les smashes et les prises tirés de la référence (issue #128) : durées, dégâts, avance du corps et portée de chaque coup, tels
 -- que le relevé les donne (docs/combat.md, « Zones tirées de la référence »), et ce qui en dépend dans les règles.
 return function(T, Loader)
 	local loader = Loader.new()
@@ -27,6 +27,9 @@ return function(T, Loader)
 		DashAttack = { 7, 21, 12, 12, 2.1, 13.9, 11.7 },
 		LedgeAttack = { 4, 6, 28, 6, -0.2, 7.3, 4.5 },
 		GetUpAttack = { 19, 7, 23, 6, -6.75, 6.2, 0 },
+		SmashForward = { 15, 5, 33, 17, -0.4, 9.35, 0 },
+		SmashUp = { 6, 9, 44, 19, -3.85, 6.0, 0 },
+		SmashDown = { 7, 22, 15, 17, -7.05, 9.12, 0 },
 	}
 
 	-- Cette méthode permet de donner les écarts extrêmes où un coup touche une cible debout, déplacement du coup compris, et la place du
@@ -69,6 +72,60 @@ return function(T, Loader)
 				T.expectNear(x, expected[7], 0.05, "avance du corps")
 			end)
 		end
+
+		T.it("saisit une image, à 5,4 studs, et projette aux images et aux dégâts de la référence", function()
+			for id, character in Characters do
+				local moves = character.moves
+				for slot, expected in
+					{ Grab = { 5, 1, 9 }, ThrowForward = { 13, 1, 13, 12, 80 }, ThrowBack = { 45, 1, 20, 16, 70 } }
+				do
+					local move = moves[slot]
+					T.expectEqual(move.startup, expected[1], id .. " " .. slot)
+					T.expectEqual(move.active, expected[2], id .. " " .. slot)
+					T.expectEqual(move.recovery, expected[3], id .. " " .. slot)
+					if move.hit then
+						T.expectEqual(move.hit.damage, expected[4], id .. " " .. slot)
+						T.expectEqual(move.hit.push.base, expected[5], id .. " " .. slot)
+					end
+				end
+				local zone = moves.Grab.hitboxes[1]
+				local front = Hitboxes.hurtbox(character.hurtboxes).right
+				T.expectNear(zone.x + zone.radius + front, 5.35, 0.05, id .. " : portée de la saisie")
+			end
+		end)
+
+		T.it("balaie devant puis derrière sans trou, et ne touche chaque cible qu'une fois", function()
+			local move = NOVICE.moves.SmashDown
+			for tick, side in { [8] = 1, [16] = 1, [21] = -1, [29] = -1 } do
+				for _, index in Moves.activeHitboxes(move, tick) do
+					T.expectEqual(math.sign(move.hitboxes[index].x), side, "tick " .. tick)
+				end
+			end
+			for tick = 8, 29 do
+				T.expect(#Moves.activeHitboxes(move, tick) > 0, "tick " .. tick)
+			end
+			local state = Fighter.step(Fighter.newState(0, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
+			state.moveId = "SmashDown"
+			local target = { id = "B", x = 0.5, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
+			local count = 0
+			for _ = 1, Moves.duration(move) do
+				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+				for _, strike in Fighter.detectHits(state, NOVICE, { target }) do
+					count += 1
+					state = Fighter.registerHit(state, strike.id, 0, strike.group)
+				end
+			end
+			T.expectEqual(count, 1)
+		end)
+
+		T.it(
+			"dure plus que l'intangibilité d'une roulade ou d'une esquive : rouler à travers ne suffit pas",
+			function()
+				local move, dodge = NOVICE.moves.SmashDown, CombatConfig.TUNING.dodge
+				T.expect(move.active > NOVICE.moves.DodgeRoll.active, "roulade")
+				T.expect(move.active < dodge.airIntangible, "l'esquive aérienne, elle, le couvre")
+			end
+		)
 
 		T.it("affaiblit la Ruée après ses quatre premières images", function()
 			local move = NOVICE.moves.DashAttack
@@ -136,15 +193,20 @@ return function(T, Loader)
 			T.expect(not state.body.grounded, "il tombe")
 		end)
 
-		T.it("retire un point de plus au bouclier avec la Ruée et l'attaque de relevé seulement", function()
-			local tuning = CombatConfig.TUNING
-			for slot in EXPECTED do
-				local hit = NOVICE.moves[slot].hit
-				local extra = if slot == "DashAttack" or slot == "GetUpAttack" then 1 else 0
-				local block = Shield.block(hit, 50, 1, tuning)
-				T.expectNear(50 - block.shield, (hit.damage + extra) * tuning.shield.damageScale, 1e-9, slot)
+		T.it(
+			"retire un point de plus au bouclier avec le corps lancé, la Ruée et l'attaque de relevé seulement",
+			function()
+				local tuning = CombatConfig.TUNING
+				for slot in EXPECTED do
+					local hit = NOVICE.moves[slot].hit
+					local extra = if slot == "DashAttack" or slot == "GetUpAttack" then 1 else 0
+					local block = Shield.block(hit, 50, 1, tuning)
+					T.expectNear(50 - block.shield, (hit.damage + extra) * tuning.shield.damageScale, 1e-9, slot)
+				end
+				local swung = NOVICE.moves.ThrowBack.hitboxes[1].hit
+				T.expectNear(50 - Shield.block(swung, 50, 1, tuning).shield, 11 * tuning.shield.damageScale, 1e-9)
 			end
-		end)
+		)
 
 		T.it(
 			"reste intangible jusqu'à la deuxième image de frappe au rebord, et jusqu'à la seconde frappe au relevé",

@@ -58,7 +58,9 @@ local function hitsOf(): { { any } }
 		for index, hitbox in move.hitboxes do
 			if hitbox.hit and not seen[hitbox.hit] then
 				seen[hitbox.hit] = true
-				table.insert(hits, { string.format("%s, zone %d", move.label, index), hitbox.hit, slot })
+				-- Le corps lancé frappe un tiers au sol, pas en l'air comme la cible projetée
+				local struckSlot = if Moves.THROWS[slot] then "" else slot
+				table.insert(hits, { string.format("%s, zone %d", move.label, index), hitbox.hit, struckSlot })
 			end
 		end
 	end
