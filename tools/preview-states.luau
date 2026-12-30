@@ -384,7 +384,7 @@ local function export(scene: any)
 					announce(target, CombatConfig.FREEZE_ATTRIBUTE, tostring(launch.hitlag))
 				end
 				if DownConfig then
-					local knocked = Downed.knocksDown(launch.vx, launch.vy)
+					local knocked = Downed.knocksDown(launch)
 					announce(target, DownConfig.ATTRIBUTE, if knocked then DownConfig.Kinds.Tumble .. ":0" else nil)
 				end
 				announce(target, CombatConfig.STUN_ATTRIBUTE, tostring(launch.hitlag + launch.hitstun))

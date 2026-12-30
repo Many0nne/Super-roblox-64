@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -58,15 +59,21 @@ end
 
 -- Cette méthode permet de calculer l'éjection d'une cible lorsqu'un coup la touche. `percent` : pourcentage de la
 -- cible après le coup ; `facing` : regard de l'attaquant ; `side` : côté où se trouve la cible (1 vers +X, -1 vers
--- -X), utilisé par les coups qui éjectent à l'opposé de l'attaquant.
+-- -X), utilisé par les coups qui éjectent à l'opposé de l'attaquant ; `grounded` : la cible est au sol (règles de la
+-- référence seulement, Shared.Combat.Ejection).
 function Knockback.launch(
 	hit: Hit,
 	percent: number,
 	weight: number,
 	facing: number,
 	side: number,
-	tuning: Tuning
+	tuning: Tuning,
+	grounded: boolean?
 ): Types.Launch
+	if Ejection.isReference(tuning) then
+		local hitlag = Knockback.hitlag(hit, tuning)
+		return Ejection.launch(hit, percent, weight, facing, side, hitlag, grounded == true)
+	end
 	local speed = Knockback.speed(hit, percent, weight, tuning)
 	local angle = math.rad(hit.angle)
 	local direction = if hit.away then side else facing

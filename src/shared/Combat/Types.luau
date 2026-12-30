@@ -24,6 +24,19 @@ export type Hit = {
 	-- Éjection fixe (studs/s) : remplace la formule (ni pourcentage, ni dégâts, ni poids, ni force globale). Sert aux
 	-- coups multiples, dont les premiers coups doivent garder la cible devant l'attaquant (issue #29)
 	setKnockback: number?,
+	-- Éjection aux règles de la référence (issue #112, Shared.Combat.Ejection) ; tous les coups d'un kit la donnent
+	push: Push?,
+}
+
+-- Paramètres d'éjection d'un coup dans les unités de la référence (Shared.EjectionConfig). `angle` : degrés, 0 devant, 90 vers le
+-- haut, négatif vers le bas, AUTO_ANGLE pour l'automatique ; `growth` : croissance (100 : entière) ; `base` : part fixe ;
+-- `fixed` : force fixe, sans pourcentage ni dégâts ; `back` : la cible part dans le dos de l'attaquant
+export type Push = {
+	angle: number,
+	growth: number,
+	base: number,
+	fixed: number?,
+	back: boolean?,
 }
 
 -- Zone qui touche. `x`, `y` : centre par rapport aux pieds de l'attaquant, x vers l'avant (son regard), y vers le haut.
@@ -293,7 +306,12 @@ export type Launch = {
 	vy: number,
 	hitstun: number,
 	hitlag: number,
+	-- Éjection de la référence : la vitesse est une poussée à part, dont la cible décide la direction selon qu'elle est au sol
+	impulse: Impulse?,
 }
+
+-- Force (unités par image), angle du coup (degrés, ou automatique) et côté (1 vers +X) d'une éjection de la référence
+export type Impulse = { force: number, angle: number, direction: number }
 
 -- Réglages du bouclier (Shared.ShieldConfig.STATS par défaut). Réserve en points, durées en ticks, vitesses en
 -- studs/s, usure et recharge par tick.
@@ -408,6 +426,8 @@ export type SpecialStats = {
 export type Tuning = {
 	knockbackScale: number,
 	hitlagScale: number,
+	-- Règles de l'éjection (EjectionConfig.Rules)
+	ejection: string,
 	shield: ShieldStats,
 	grab: GrabStats,
 	dodge: DodgeStats,

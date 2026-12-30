@@ -247,7 +247,7 @@ return function(T, Loader)
 					target.y, target.hurtbox = 0, NOVICE.hurtbox
 					for _, strike in Fighter.detectHits(state, NOVICE, { target }) do
 						hits[strike.id] = hits[strike.id] or state.moveTick
-						T.expect(Downed.knocksDown(strike.hit.setKnockback, 0), "elle met à terre")
+						T.expect(Downed.knocksDown({ vx = strike.hit.setKnockback, vy = 0 }), "elle met à terre")
 					end
 				end
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)

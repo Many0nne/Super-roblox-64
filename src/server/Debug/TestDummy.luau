@@ -27,6 +27,7 @@ local FixedTimestep = require(ReplicatedStorage.Shared.FixedTimestep)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
+local Movement = require(ReplicatedStorage.Shared.Movement)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
@@ -179,7 +180,8 @@ function TestDummy.start(stage: Types.Stage)
 		local body = state.body
 		local position = Vector3.new(body.x, body.y + ROOT_HEIGHT, GameConfig.PLANE_Z)
 		root.CFrame = CFrame.lookAt(position, position + Vector3.new(body.facing, 0, 0))
-		root.AssemblyLinearVelocity = if state.hitlag > 0 then Vector3.zero else Vector3.new(body.vx, body.vy, 0)
+		local vx, vy = Movement.velocity(body)
+		root.AssemblyLinearVelocity = if state.hitlag > 0 then Vector3.zero else Vector3.new(vx, vy, 0)
 		root.AssemblyAngularVelocity = Vector3.zero
 		if model:GetAttribute(MovementConfig.STATE_ATTRIBUTE) ~= state.name then
 			model:SetAttribute(MovementConfig.STATE_ATTRIBUTE, state.name)

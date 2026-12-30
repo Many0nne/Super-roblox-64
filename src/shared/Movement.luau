@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 
@@ -29,6 +30,9 @@ export type State = {
 	y: number,
 	vx: number,
 	vy: number,
+	-- Poussée d'une éjection aux règles de la référence (issue #112) : elle s'ajoute à sa vitesse et s'use à part (0 : aucune)
+	pushX: number,
+	pushY: number,
 	facing: number,
 	grounded: boolean,
 	platform: number?,
@@ -404,6 +408,38 @@ local function moveVertically(s: State, stats: Stats, stage: Stage, dt: number)
 	end
 end
 
+-- Cette méthode permet de déplacer le corps en x lorsqu'une poussée s'ajoute à sa vitesse : un mur arrête les deux, sauf une
+-- vitesse qui l'en éloigne.
+local function pushHorizontally(s: State, stats: Stats, stage: Stage, dt: number)
+	local own = s.vx
+	local total = own + s.pushX
+	s.vx = total
+	moveHorizontally(s, stats, stage, dt)
+	if s.vx == total then
+		s.vx = own
+	else
+		s.vx = if own * total > 0 then 0 else own
+		s.pushX = 0
+	end
+end
+
+-- Cette méthode permet de déplacer le corps en y lorsqu'une poussée s'ajoute à sa vitesse : un plafond annule la montée, et du
+-- sol touché il ne reste que la poussée horizontale.
+local function pushVertically(s: State, stats: Stats, stage: Stage, dt: number)
+	local own = s.vy
+	local total = own + s.pushY
+	s.vy = total
+	moveVertically(s, stats, stage, dt)
+	if s.grounded then
+		s.pushX, s.pushY = Ejection.landed(s.pushX), 0
+	elseif s.vy == total then
+		s.vy = own
+	else
+		s.vy = math.min(own, 0)
+		s.pushY = 0
+	end
+end
+
 -- Cette méthode permet de nommer l'état d'un combattant lorsqu'un tick se termine, à partir de sa situation
 -- (au sol ou en l'air, vitesses) et de la direction tenue.
 local function nameState(s: State, input: Input, stats: Stats): string
@@ -439,6 +475,8 @@ function Movement.newState(x: number, y: number, facing: number, stats: Stats, s
 		y = y,
 		vx = 0,
 		vy = 0,
+		pushX = 0,
+		pushY = 0,
 		facing = if facing < 0 then -1 else 1,
 		grounded = platform ~= nil,
 		platform = platform,
@@ -513,7 +551,14 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 		end
 	end
 
-	moveHorizontally(s, stats, stage, dt)
+	-- Poussée d'une éjection : usée, puis ajoutée au déplacement du tick
+	local pushed = s.pushX ~= 0 or s.pushY ~= 0
+	if pushed then
+		s.pushX, s.pushY = Ejection.wear(s.pushX, s.pushY, s.grounded)
+		pushHorizontally(s, stats, stage, dt)
+	else
+		moveHorizontally(s, stats, stage, dt)
+	end
 	if s.grounded then
 		-- Le bloc ne porte plus le corps : on passe sur un bloc voisin de même hauteur, sinon on tombe (la chute
 		-- commence au tick suivant, à vitesse verticale nulle)
@@ -529,6 +574,8 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 				leaveGround(s)
 			end
 		end
+	elseif pushed then
+		pushVertically(s, stats, stage, dt)
 	else
 		moveVertically(s, stats, stage, dt)
 	end
@@ -543,13 +590,15 @@ function Movement.step(state: State, input: Input, stats: Stats, stage: Stage): 
 end
 
 -- Cette méthode permet d'arracher un combattant à ce qu'il faisait et de lui donner une vitesse lorsqu'un coup
--- l'éjecte : il quitte le sol, et saut en cours, chute rapide et descente de plateforme sont abandonnés. Retourne un
--- nouvel état sans modifier celui qu'elle reçoit.
+-- l'éjecte : il quitte le sol, et saut en cours, chute rapide, descente de plateforme et poussée sont abandonnés. Retourne
+-- un nouvel état sans modifier celui qu'elle reçoit.
 function Movement.launch(state: State, vx: number, vy: number): State
 	local s = table.clone(state)
 	leaveGround(s)
 	s.vx = vx
 	s.vy = vy
+	s.pushX = 0
+	s.pushY = 0
 	s.jumpBuffer = 0
 	s.jumpCut = false
 	s.airJumping = false
@@ -557,6 +606,25 @@ function Movement.launch(state: State, vx: number, vy: number): State
 	s.fastFallArmed = false
 	s.dropPlatform = nil
 	return s
+end
+
+-- Cette méthode permet de donner une poussée à un combattant lorsqu'une éjection de la référence l'arrache à ce qu'il faisait :
+-- son élan est effacé. `lifts` faux : trop faible pour le soulever, elle le fait glisser au sol.
+function Movement.push(state: State, x: number, y: number, lifts: boolean): State
+	local s = Movement.launch(state, 0, 0)
+	s.pushX = x
+	s.pushY = y
+	if state.grounded and not lifts then
+		s.grounded = true
+		s.platform = state.platform
+		s.pushY = 0
+	end
+	return s
+end
+
+-- Cette méthode permet de donner la vitesse réelle d'un combattant lorsqu'on l'affiche ou la mesure : la sienne et sa poussée.
+function Movement.velocity(state: State): (number, number)
+	return state.vx + state.pushX, state.vy + state.pushY
 end
 
 -- Cette méthode permet de donner la position affichée entre deux ticks lorsqu'une image est rendue : alpha vaut 0

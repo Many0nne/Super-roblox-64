@@ -7,6 +7,7 @@ local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
+local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
@@ -61,7 +62,11 @@ local EXITS = { [Kinds.Stand] = true, [Kinds.RollForward] = true, [Kinds.RollBac
 
 -- Cette méthode permet de savoir si une éjection envoie en l'air et met à terre lorsqu'un coup touche : sa vitesse de départ
 -- atteint le seuil. Le même seuil choisit le geste d'un gros coup.
-function Downed.knocksDown(vx: number, vy: number): boolean
+function Downed.knocksDown(launch: Types.Launch): boolean
+	if launch.impulse then
+		return Ejection.knocksDown(launch.impulse)
+	end
+	local vx, vy = launch.vx, launch.vy
 	return vx * vx + vy * vy >= CombatConfig.KNOCKDOWN_SPEED ^ 2
 end
 
@@ -110,9 +115,11 @@ function Downed.rollSpeed(kind: string, tick: number): number
 end
 
 -- Cette méthode permet de donner la gravité et la chute maximale d'un corps en culbute lorsqu'on prévoit son atterrissage :
--- celles de l'éjection tant qu'il est étourdi, les siennes ensuite.
-function Downed.fallOf(stats: CharacterTypes.MovementStats, stunned: boolean): (number, number)
-	if stunned then
+-- celles de l'éjection tant qu'il est étourdi, les siennes ensuite. `pushed` : aux règles de la référence.
+function Downed.fallOf(stats: CharacterTypes.MovementStats, stunned: boolean, pushed: boolean?): (number, number)
+	if stunned and pushed then
+		return Ejection.stunnedGravity(), stats.maxFallSpeed
+	elseif stunned then
 		return stats.gravity * CombatConfig.TUMBLE_GRAVITY_SCALE, CombatConfig.TUMBLE_MAX_FALL_SPEED
 	end
 	return stats.gravity, stats.maxFallSpeed

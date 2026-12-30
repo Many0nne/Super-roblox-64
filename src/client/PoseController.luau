@@ -17,6 +17,7 @@ local Counter = require(Shared.Combat.Counter)
 local DefenseConfig = require(Shared.DefenseConfig)
 local DownConfig = require(Shared.DownConfig)
 local Downed = require(Shared.Combat.Downed)
+local Ejection = require(Shared.Combat.Ejection)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local Gesture = require(Shared.Combat.Gesture)
@@ -1014,7 +1015,8 @@ local function ticksToGround(model: Model, clearance: number, stunned: boolean):
 	if not root or not root:IsA("BasePart") then
 		return nil
 	end
-	local gravity, maxFall = Downed.fallOf(CharacterRegistry.of(model).movement, stunned)
+	local pushed = Ejection.isReference(CombatTuning.current())
+	local gravity, maxFall = Downed.fallOf(CharacterRegistry.of(model).movement, stunned, pushed)
 	return Downed.ticksToGround(clearance, root.AssemblyLinearVelocity.Y, gravity, maxFall)
 end
 

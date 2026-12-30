@@ -9,6 +9,7 @@ local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local EffectsConfig = require(ReplicatedStorage.Shared.EffectsConfig)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
+local Movement = require(ReplicatedStorage.Shared.Movement)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -79,7 +80,8 @@ function EffectEvents.motion(
 	end
 
 	if hasLanded(previous, current) then
-		local strength = ratio(-before.vy, EffectsConfig.LAND_MIN_SPEED, EffectsConfig.LAND_MAX_SPEED)
+		local _, vy = Movement.velocity(before)
+		local strength = ratio(-vy, EffectsConfig.LAND_MIN_SPEED, EffectsConfig.LAND_MAX_SPEED)
 		add(Kinds.Land, after.vx, strength)
 	end
 	-- Départ de course : premier tick du départ instantané, ou entrée en course d'un personnage qui n'en a pas. Se

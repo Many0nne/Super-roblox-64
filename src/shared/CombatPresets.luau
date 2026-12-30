@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local EjectionConfig = require(ReplicatedStorage.Shared.EjectionConfig)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 -- Un préréglage : sa lettre, ce qu'il change en une phrase (affichée à l'écran), et les réglages qu'il remplace (un
@@ -27,7 +28,7 @@ export type Group = {
 }
 
 local CombatPresets = {
-	-- Aucun groupe en place : tous les choix ont été faits et reportés dans CombatConfig.TUNING (force d'éjection
+	-- Les choix faits sont reportés dans CombatConfig.TUNING (force d'éjection
 	-- × 0,8 et arrêt sur image × 1, choix de l'utilisateur du 2026-12-06), dans Shared.ShieldConfig (bouclier
 	-- « équilibré », même date), Shared.DefenseConfig (prises et esquives, 2026-12-07), Shared.LedgeConfig (rebord,
 	-- 2026-12-07) et Shared.SpecialConfig (spéciaux du Novice, issue #29 : préréglage A des trois groupes, hauteur et
@@ -45,7 +46,24 @@ local CombatPresets = {
 	-- },
 	-- puis lui donner une touche dans Client.Debug.PresetSwitcher (COMBAT_KEYS). Un préréglage remplace un nombre de
 	-- Types.Tuning, ou des champs d'une table (`special = { upRiseScale = 1.1 }` : les champs non donnés restent).
-	groups = {} :: { Group },
+	groups = {
+		-- Éjection de Super Smash Bros. (Nintendo 64) (issue #112), à comparer à celle en place. Une fois le choix fait, retirer le
+		-- groupe et la règle écartée : docs/combat.md, « Éjection de la référence »
+		{
+			id = "ejection",
+			title = "Éjection",
+			attribute = "EjectionPreset",
+			default = "A",
+			presets = {
+				{ id = "A", label = "réglage actuel", overrides = {} },
+				{
+					id = "B",
+					label = "comme Smash 64 : départ vif puis freiné, étourdi plus longtemps, la direction ne dévie plus le vol",
+					overrides = { ejection = EjectionConfig.Rules.Reference },
+				},
+			},
+		},
+	} :: { Group },
 }
 
 -- Cette méthode permet de retrouver un groupe par son identifiant lorsqu'un outil le demande ; nil s'il n'existe pas.

@@ -420,7 +420,7 @@ return function(T, Loader)
 			T.expectEqual(LEDGE.climbTicks, 30)
 			T.expectEqual(LEDGE.rollTicks, 46)
 			T.expectEqual(LEDGE.attackClimbTicks, 20)
-			T.expectEqual(#CombatPresets.groups, 0, "groupe du rebord retiré une fois le choix fait")
+			T.expectEqual(CombatPresets.group("ledge"), nil, "groupe du rebord retiré une fois le choix fait")
 		end)
 	end)
 

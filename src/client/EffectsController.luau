@@ -210,12 +210,12 @@ local function predictStrike(
 	local shape = Hitboxes.place(move.hitboxes[strike.hitbox], body.x, body.y, body.facing)
 	local dx, dy = EffectEvents.contact(shape, x, y, target.hurtbox, side)
 	local percent = Knockback.percentAfter(percentOf(model), strike.hit)
-	local launch =
-		Knockback.launch(strike.hit, percent, target.movement.weight, body.facing, side, CombatTuning.current())
+	local grounded = Ledge.isGrounded(stage, x, y, target.movement)
+	local tuning = CombatTuning.current()
+	local launch = Knockback.launch(strike.hit, percent, target.movement.weight, body.facing, side, tuning, grounded)
 	local now = os.clock()
 	local blocked = ShieldDisplay.remoteStatus(model, now) == ShieldConfig.KIND_UP
 		or CombatController.seemsCountering(model, now)
-	local grounded = Ledge.isGrounded(stage, x, y, target.movement)
 	local angle, strength = EffectEvents.strikeAim(launch.vx, launch.vy, side, blocked, grounded)
 	playStrike(model, dx, dy, angle, strength, blocked)
 end

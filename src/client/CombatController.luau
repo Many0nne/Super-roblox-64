@@ -23,6 +23,7 @@ local Defense = require(Shared.Combat.Defense)
 local DefenseConfig = require(Shared.DefenseConfig)
 local DownConfig = require(Shared.DownConfig)
 local Downed = require(Shared.Combat.Downed)
+local Ejection = require(Shared.Combat.Ejection)
 local EjectionMeter = require(Shared.Combat.EjectionMeter)
 local Explosion = require(Shared.Combat.Explosion)
 local Fighter = require(Shared.Combat.Fighter)
@@ -357,7 +358,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(third) == "number"
 			and typeof(fourth) == "number"
 		then
-			table.insert(launches, { vx = first, vy = second, hitstun = third, hitlag = fourth })
+			local impulse = Ejection.parse(fifth)
+			table.insert(launches, { vx = first, vy = second, hitstun = third, hitlag = fourth, impulse = impulse })
 		elseif
 			action == CombatConfig.ACTION_BLOCK
 			and typeof(first) == "number"

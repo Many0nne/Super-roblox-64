@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
+local EjectionConfig = require(ReplicatedStorage.Shared.EjectionConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
@@ -123,6 +124,7 @@ local CombatConfig = {
 	TUNING = {
 		knockbackScale = 0.8,
 		hitlagScale = 1,
+		ejection = EjectionConfig.Rules.Current,
 		shield = ShieldConfig.STATS,
 		grab = DefenseConfig.GRAB,
 		dodge = DefenseConfig.DODGE,

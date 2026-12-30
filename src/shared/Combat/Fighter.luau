@@ -12,6 +12,7 @@ local Defense = require(ReplicatedStorage.Shared.Combat.Defense)
 local DefenseConfig = require(ReplicatedStorage.Shared.DefenseConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
+local Ejection = require(ReplicatedStorage.Shared.Combat.Ejection)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
@@ -88,6 +89,9 @@ export type State = {
 	-- Vrai tant qu'il tombe plus vite que sa chute maximale sur l'élan d'une éjection, contrôle repris : l'excès se
 	-- perd en douceur (Knockback.excessFallStats) au lieu d'être coupé, jusqu'à la chute maximale ou au sol
 	fallExcess: boolean,
+	-- Vrai si la dernière éjection suit la référence (issue #112) : étourdi, il tombe comme d'habitude, poussé à part
+	-- (body.pushX, pushY), et la direction tenue ne fait rien
+	pushed: boolean,
 	-- Ticks restants de la récupération d'un coup aérien interrompu par l'atterrissage ; vrai si c'est une attaque
 	-- aérienne (le bord l'arrête, issue #96)
 	landingLag: number,
@@ -643,6 +647,7 @@ local function stepLanding(s: State, input: Input, character: Character, stage: 
 		if leaving and not pushing then
 			body = table.clone(before)
 			body.vx = 0
+			body.pushX = 0
 		end
 	end
 	s.body = body
@@ -713,6 +718,7 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 		if not body.grounded then
 			body = table.clone(before)
 			body.vx = 0
+			body.pushX = 0
 		end
 		s.body = body
 	else
@@ -896,6 +902,7 @@ local function stepDown(
 		local body = Movement.step(moving, lockedInput(input), rollStats(character.movement), stage)
 		if not body.grounded then
 			body = table.clone(before)
+			body.pushX = 0
 		end
 		body.vx = if body.grounded and body.x ~= before.x then body.vx else 0
 		s.body = body
@@ -917,15 +924,17 @@ local function stepDown(
 end
 
 -- Cette méthode permet d'avancer d'un tick un combattant étourdi : son vol suit les stats d'éjection. Au sol, un coup qui met à
--- terre l'y laisse ou il se rattrape (issue #103) ; un coup plus faible le fait rebondir s'il tombe assez vite, sinon il se
--- pose et finit son étourdissement en glissant. Retourne le nom de l'état s'il vient de toucher le sol en culbute.
+-- terre l'y laisse ou il se rattrape (issue #103) ; un coup plus faible le fait rebondir s'il tombe assez vite (jamais aux
+-- règles de la référence), sinon il se pose et finit son étourdissement en glissant. Retourne le nom de l'état s'il vient de
+-- toucher le sol en culbute.
 local function stepTumble(s: State, input: Input, character: Character, stage: Stage): string?
 	local before = s.body
-	local stats = Knockback.tumbleStats(character.movement)
-	local body = Movement.step(before, tumbleInput(input, before.grounded), stats, stage)
+	-- Aux règles de la référence, sa chute est la sienne et la direction tenue n'a aucun effet
+	local stats = if s.pushed then character.movement else Knockback.tumbleStats(character.movement)
+	local body = Movement.step(before, tumbleInput(input, before.grounded or s.pushed), stats, stage)
 	local landed = not before.grounded and body.grounded
 	local tumbling = s.downKind == DownKinds.Tumble
-	if landed and not tumbling and -before.vy >= CombatConfig.BOUNCE_MIN_SPEED then
+	if landed and not tumbling and not s.pushed and -before.vy >= CombatConfig.BOUNCE_MIN_SPEED then
 		body =
 			Movement.launch(body, body.vx * CombatConfig.BOUNCE_FRICTION, -before.vy * CombatConfig.BOUNCE_RESTITUTION)
 	end
@@ -948,7 +957,28 @@ end
 -- Cette méthode permet de nommer l'état d'un combattant éjecté ou étourdi lorsqu'un tick se termine : en vol (ou
 -- figé par l'arrêt sur image du coup reçu), ou étourdi au sol.
 local function stunName(s: State): string
-	return if s.pending or not s.body.grounded then States.Tumble else States.Stunned
+	local pending = s.pending
+	local slides = false
+	if pending and pending.impulse and s.body.grounded then
+		local _, _, lifts = Ejection.aim(pending.impulse, true)
+		slides = not lifts
+	end
+	return if (pending and not slides) or not s.body.grounded then States.Tumble else States.Stunned
+end
+
+-- Cette méthode permet de faire partir une éjection lorsque l'arrêt sur image est fini : elle remplace la vitesse du corps, ou aux
+-- règles de la référence l'efface et le pousse à part.
+local function eject(s: State, launch: Types.Launch)
+	local impulse = launch.impulse
+	if impulse then
+		s.body = Movement.push(s.body, Ejection.aim(impulse, s.body.grounded))
+	else
+		s.body = Movement.launch(s.body, launch.vx, launch.vy)
+	end
+	s.pushed = impulse ~= nil
+	s.hitstun = launch.hitstun
+	s.launched = not s.pushed
+	s.fallExcess = not s.pushed
 end
 
 -- Cette méthode permet de savoir si un combattant libre lève (ou garde) son bouclier à ce tick : bouclier tenu, au
@@ -1164,7 +1194,7 @@ local function canCatch(s: State, input: Input, name: string, character: Charact
 		and move.grabsLedge == true
 		and Moves.phase(move, s.moveTick, s.charge) == Moves.Phases.Recovery
 	return not body.grounded
-		and body.vy <= 0
+		and body.vy + body.pushY <= 0
 		and not input.down
 		and s.ledgePlatform == nil
 		and s.ledgeCooldown == 0
@@ -1383,6 +1413,7 @@ function Fighter.newState(
 		hitstun = 0,
 		launched = false,
 		fallExcess = false,
+		pushed = false,
 		landingLag = 0,
 		attackLanding = false,
 		attackBuffer = 0,
@@ -1530,12 +1561,9 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			s.tumbleTick += 1
 		end
 		if s.pending then
-			name = States.Tumble
+			name = stunName(s)
 			if s.hitlag == 0 then
-				s.body = Movement.launch(s.body, s.pending.vx, s.pending.vy)
-				s.hitstun = s.pending.hitstun
-				s.launched = true
-				s.fallExcess = true
+				eject(s, s.pending)
 				s.pending = nil
 			end
 		elseif s.reboundVx and s.hitlag == 0 then
@@ -1765,27 +1793,27 @@ function Fighter.applyHit(state: State, launch: Types.Launch, tuning: Types.Tuni
 	s.shieldStun = 0
 	s.shieldDrop = 0
 	s.shieldBreak = 0
-	local vy = launch.vy
+	local vx, vy = launch.vx, launch.vy
 	-- Assez fort, il l'envoie en l'air : il culbutera jusqu'au sol (avant le renvoi d'un coup vers le bas, plus faible)
-	if Downed.knocksDown(launch.vx, launch.vy) then
+	if Downed.knocksDown(launch) then
 		s.downKind = DownKinds.Tumble
 		s.tumbleTick = 1
 		s.tumbleSpin = Downed.spinOf(launch.vx, s.body.facing)
 	end
-	if s.body.grounded and vy < 0 then
+	if launch.impulse then
+		vx, vy = Ejection.aim(launch.impulse, s.body.grounded)
+	elseif s.body.grounded and vy < 0 then
 		vy = -vy * CombatConfig.GROUND_REFLECT
 	end
-	local pending = { vx = launch.vx, vy = vy, hitstun = launch.hitstun, hitlag = launch.hitlag }
+	local pending: Types.Launch = table.clone(launch)
+	pending.vx, pending.vy = vx, vy
 	if launch.hitlag > 0 then
 		s.hitlag = launch.hitlag
 		s.pending = pending
 	else
 		s.hitlag = 0
 		s.pending = nil
-		s.body = Movement.launch(s.body, pending.vx, pending.vy)
-		s.hitstun = pending.hitstun
-		s.launched = true
-		s.fallExcess = true
+		eject(s, pending)
 	end
 	s.name = stunName(s)
 	s.ticksInState = 0
@@ -2050,6 +2078,7 @@ function Fighter.beginHold(state: State, id: any): State
 	s.pummelTick = 0
 	local body = table.clone(s.body)
 	body.vx = 0
+	body.pushX = 0
 	s.body = body
 	s.name = States.Hold
 	s.ticksInState = 0
