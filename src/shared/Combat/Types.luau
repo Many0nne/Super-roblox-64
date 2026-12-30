@@ -216,8 +216,11 @@ export type Move = {
 	startup: number,
 	active: number,
 	recovery: number,
-	-- Coups aériens : ticks sans contrôle après un atterrissage pendant le coup
+	-- Coups aériens : ticks sans contrôle après un atterrissage pendant le coup, et ticks du coup (premier et dernier)
+	-- pendant lesquels se poser les coûte ; en dehors, ou bouclier pressé juste avant le sol
+	-- (CombatConfig.SMOOTH_LANDING_TICKS), l'atterrissage est ordinaire (issue #96)
 	landingLag: number?,
+	landingWindow: { from: number, to: number }?,
 	-- Ce que le coup inflige ; absent pour la roulade et la saisie, qui ne frappent pas
 	hit: Hit?,
 	-- Dans l'ordre de priorité : la première zone qui recouvre la cible décide du coup reçu. Saisie : la zone qui

@@ -224,6 +224,7 @@ local Moves: Types.MoveSet = {
 		active = 12,
 		recovery = 12,
 		landingLag = 6,
+		landingWindow = { from = 4, to = 15 },
 		hit = { damage = 9, angle = 48, baseKnockback = 14.4, knockbackGrowth = 18.7, hitlag = 3, away = true },
 		hitboxes = {
 			{ shape = "circle", x = 0, y = 1.9, radius = 2.5 },
@@ -244,6 +245,7 @@ local Moves: Types.MoveSet = {
 		active = 4,
 		recovery = 16,
 		landingLag = 9,
+		landingWindow = { from = 8, to = 11 },
 		hit = { damage = 12, angle = 40, baseKnockback = 17.9, knockbackGrowth = 32.8, hitlag = 5 },
 		hitboxes = {
 			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
@@ -266,6 +268,7 @@ local Moves: Types.MoveSet = {
 		active = 3,
 		recovery = 17,
 		landingLag = 10,
+		landingWindow = { from = 7, to = 9 },
 		hit = { damage = 14, angle = 142, baseKnockback = 18.1, knockbackGrowth = 39.6, hitlag = 6 },
 		hitboxes = {
 			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
@@ -287,6 +290,7 @@ local Moves: Types.MoveSet = {
 		active = 5,
 		recovery = 14,
 		landingLag = 7,
+		landingWindow = { from = 6, to = 10 },
 		hit = { damage = 11, angle = 84, baseKnockback = 21.8, knockbackGrowth = 46, hitlag = 4 },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = 6.1, radius = 1.6 },
@@ -308,6 +312,7 @@ local Moves: Types.MoveSet = {
 		active = 4,
 		recovery = 20,
 		landingLag = 14,
+		landingWindow = { from = 13, to = 16 },
 		hit = { damage = 15, angle = 282, baseKnockback = 12.5, knockbackGrowth = 39.3, hitlag = 7 },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = -0.4, radius = 1.5 },

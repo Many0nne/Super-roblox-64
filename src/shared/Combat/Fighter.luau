@@ -83,8 +83,10 @@ export type State = {
 	-- Vrai tant qu'il tombe plus vite que sa chute maximale sur l'élan d'une éjection, contrôle repris : l'excès se
 	-- perd en douceur (Knockback.excessFallStats) au lieu d'être coupé, jusqu'à la chute maximale ou au sol
 	fallExcess: boolean,
-	-- Ticks restants de la récupération d'un coup aérien interrompu par l'atterrissage
+	-- Ticks restants de la récupération d'un coup aérien interrompu par l'atterrissage ; vrai si c'est une attaque
+	-- aérienne (le bord l'arrête, issue #96)
 	landingLag: number,
+	attackLanding: boolean,
 	-- Ticks pendant lesquels un appui sur attaque reste à servir
 	attackBuffer: number,
 	attackHeld: boolean,
@@ -99,6 +101,9 @@ export type State = {
 	shieldBreak: number,
 	-- Touches tenues au tick précédent (bouclier, saisie) et ticks pendant lesquels un appui sur saisie reste à servir
 	shieldHeld: boolean,
+	-- Ticks écoulés depuis le dernier appui sur bouclier (plafonnés) : juste avant le sol, il évite la récupération
+	-- d'une attaque aérienne
+	shieldAge: number,
 	grabHeld: boolean,
 	grabBuffer: number,
 	-- Sens de la direction tenue au dernier tick (-1, 0 ou 1)
@@ -395,8 +400,8 @@ local function controlStats(s: State, character: Character): CharacterTypes.Move
 	return if s.fallExcess then Knockback.excessFallStats(control, -body.vy) else control
 end
 
--- Âge plafond d'une impulsion de direction : au-delà, elle ne compte plus pour rien
-local TAP_AGE_CAP = 255
+-- Âge plafond d'une impulsion de direction ou d'un appui : au-delà, il ne compte plus pour rien
+local INPUT_AGE_CAP = 255
 
 -- Cette méthode permet de terminer le coup en cours lorsqu'il arrive au bout ou qu'il est interrompu.
 local function endMove(s: State)
@@ -586,6 +591,34 @@ local function takeCounterAir(s: State, move: Types.Move): Types.CounterAir?
 	return if s.counterAirSeq == s.moveSeq then counter.air else nil
 end
 
+-- Cette méthode permet de donner la récupération due lorsque l'atterrissage interrompt un coup à son tick `tick` : rien
+-- hors de la fenêtre du coup, ni si le bouclier vient d'être pressé (attaque aérienne seulement).
+local function landingCost(s: State, move: Types.Move, tick: number): number
+	local lag = Moves.landingLagAt(move, tick)
+	if lag == 0 or (move.air and s.shieldAge <= CombatConfig.SMOOTH_LANDING_TICKS) then
+		return 0
+	end
+	return lag
+end
+
+-- Cette méthode permet d'avancer d'un tick la récupération d'un combattant posé : il glisse sur son élan, sans
+-- contrôle. Une attaque aérienne qui glisse vers le bord s'y arrête et rend la main, s'il lui fait face sans pousser
+-- la direction à fond ; sinon, comme toute autre récupération, il tombe.
+local function stepLanding(s: State, input: Input, character: Character, stage: Stage)
+	local before = s.body
+	local body = Movement.step(before, lockedInput(input), actionStats(character.movement), stage)
+	s.landingLag = if body.grounded then s.landingLag - 1 else 0
+	if s.attackLanding and not body.grounded then
+		local leaving = before.vx * before.facing > 0
+		local pushing = input.run and input.moveX * before.facing > 0
+		if leaving and not pushing then
+			body = table.clone(before)
+			body.vx = 0
+		end
+	end
+	s.body = body
+end
+
 -- Cette méthode permet d'avancer d'un tick un combattant qui porte un coup : au sol il ne se déplace plus (il
 -- glisse sur son élan), en l'air il garde son élan et son regard ; l'atterrissage interrompt un coup aérien. Un
 -- smash charge tant que l'attaque est tenue, jusqu'au plafond où il part tout seul : le tick où la charge cesse est
@@ -630,7 +663,8 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 		s.body = body
 		if body.grounded and (move.air or move.landingLag) then
 			endMove(s)
-			s.landingLag = move.landingLag or 0
+			s.landingLag = landingCost(s, move, ownTick)
+			s.attackLanding = move.air
 			s.dodgeLanding = false
 			return
 		end
@@ -690,6 +724,7 @@ local function stepHelpless(s: State, input: Input, character: Character, stage:
 		s.helpless = false
 		s.helplessSlot = nil
 		s.landingLag = SpecialConfig.HELPLESS_LANDING_TICKS
+		s.attackLanding = false
 		s.dodgeLanding = false
 		return States.AttackLand
 	end
@@ -907,6 +942,7 @@ local function stepAirDodge(s: State, input: Input, character: Character, stage:
 	if body.grounded then
 		s.airDodgeTick = 0
 		s.landingLag = stats.airLandingLag
+		s.attackLanding = false
 		s.dodgeLanding = true
 	elseif s.airDodgeTick >= Defense.airDodgeDuration(s.airDodgeX, s.airDodgeY, stats) then
 		s.airDodgeTick = 0
@@ -1135,7 +1171,7 @@ function Fighter.newState(
 		charge = 0,
 		charging = false,
 		tap = nil,
-		tapAge = TAP_AGE_CAP,
+		tapAge = INPUT_AGE_CAP,
 		attackTap = nil,
 		struck = {},
 		hitlag = 0,
@@ -1144,6 +1180,7 @@ function Fighter.newState(
 		launched = false,
 		fallExcess = false,
 		landingLag = 0,
+		attackLanding = false,
 		attackBuffer = 0,
 		attackHeld = true,
 		downLock = false,
@@ -1152,6 +1189,7 @@ function Fighter.newState(
 		shieldDrop = 0,
 		shieldBreak = 0,
 		shieldHeld = true,
+		shieldAge = INPUT_AGE_CAP,
 		grabHeld = true,
 		grabBuffer = 0,
 		direction = 0,
@@ -1223,6 +1261,8 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	end
 	local shieldPressed = input.shield == true and not state.shieldHeld
 	s.shieldHeld = input.shield == true
+	-- Compté pendant un arrêt sur image aussi : l'appui fait à l'impact vaut encore à l'atterrissage qui suit
+	s.shieldAge = if shieldPressed then 0 else math.min(s.shieldAge + 1, INPUT_AGE_CAP)
 	local specialPressed = input.special == true and not state.specialHeld
 	if input.specialPressed ~= nil then
 		specialPressed = input.specialPressed
@@ -1239,7 +1279,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 		s.tap = tap
 		s.tapAge = 0
 	else
-		s.tapAge = math.min(s.tapAge + 1, TAP_AGE_CAP)
+		s.tapAge = math.min(s.tapAge + 1, INPUT_AGE_CAP)
 	end
 	if pressed then
 		s.attackBuffer = CombatConfig.ATTACK_BUFFER_TICKS
@@ -1320,8 +1360,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 			s.shieldStun = if s.body.grounded then s.shieldStun - 1 else 0
 			name = if s.body.grounded then States.ShieldStun else s.body.name
 		elseif s.landingLag > 0 then
-			s.body = Movement.step(s.body, lockedInput(input), actionStats(character.movement), stage)
-			s.landingLag = if s.body.grounded then s.landingLag - 1 else 0
+			stepLanding(s, input, character, stage)
 			name = if s.dodgeLanding then States.DodgeLand else States.AttackLand
 			if s.landingLag == 0 then
 				s.dodgeLanding = false

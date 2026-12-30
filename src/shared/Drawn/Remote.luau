@@ -34,6 +34,7 @@ export type Signals = {
 	grab: unknown,
 	helpless: unknown,
 	freeze: unknown,
+	landing: unknown,
 	base: string?,
 	-- État d'où il vient, quand la piste le dit (piste d'entrée propre à une origine)
 	via: string?,
@@ -193,6 +194,14 @@ local function readStrike(state: State, signals: Signals)
 	end
 end
 
+-- Cette méthode permet de lire la récupération d'un coup que l'atterrissage a interrompu lorsqu'elle est annoncée. Sans
+-- annonce, l'atterrissage est ordinaire (issue #96).
+local function readLanding(state: State, signals: Signals)
+	if changed(state, "landing", signals.landing) then
+		state.landing, state.landingState = tonumber(valueOf(signals.landing)) or 0, States.AttackLand
+	end
+end
+
 -- Cette méthode permet de lire le coup annoncé lorsqu'il change : un smash relâché garde les ticks de charge vus ici, une
 -- riposte attend la fin de son arrêt sur image. Une annonce vide arrête le coup.
 local function readMove(state: State, signals: Signals)
@@ -295,7 +304,7 @@ local function movementState(state: State, signals: Signals, landingTicks: numbe
 end
 
 -- Cette méthode permet de nommer l'état d'un combattant dont le coup annoncé se déroule encore ; nil s'il est fini. Un coup
--- aérien ou une esquive qui touche le sol passe à sa récupération.
+-- aérien s'arrête au sol, une esquive y passe à sa récupération.
 local function moveState(
 	state: State,
 	signals: Signals,
@@ -329,10 +338,10 @@ local function moveState(
 	elseif state.charging then
 		local limit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
 		return if state.moveTick <= limit then States.Attack else nil
-	elseif move.air and not move.anywhere and touched then
+	elseif move.air and touched then
+		-- Posé : le coup est fini. Sa récupération, s'il en doit une, est annoncée à part
 		state.move = nil
-		state.landing, state.landingState = move.landingLag or 0, States.AttackLand
-		return if state.landing > 0 then States.AttackLand else nil
+		return nil
 	elseif state.moveTick > Moves.duration(move) then
 		return nil
 	elseif slot == Slots.DodgeRoll then
@@ -364,6 +373,8 @@ function Remote.step(
 	end
 	-- L'étourdissement annoncé compte l'arrêt sur image : il s'écoule toujours
 	state.stun = math.max(state.stun - 1, 0)
+	-- Avant le reste : un coup reçu ou lancé depuis y met fin
+	readLanding(state, signals)
 	readStrike(state, signals)
 	readMove(state, signals)
 	readShield(state, signals, tuning.shield)
@@ -372,6 +383,7 @@ function Remote.step(
 		-- Premier regard : un coup ou une réaction annoncés avant ne se rejouent pas ; bouclier, rebord et prise durent
 		state.move, state.charging, state.riposting = nil, false, false
 		state.stun, state.frozen, state.shieldBreak, state.release = 0, 0, 0, 0
+		state.landing = 0
 	end
 
 	if signals.helpless == true then
@@ -406,7 +418,8 @@ function Remote.step(
 		name = moveState(state, signals, character, tuning.dodge)
 		if not name then
 			state.move = nil
-			name = if state.landing > 0
+			-- L'annonce d'un atterrissage devance le corps affiché : il finit d'abord de tomber
+			name = if state.landing > 0 and signals.grounded
 				then state.landingState
 				elseif state.grab == DefenseConfig.KIND_HOLD then States.Hold
 				elseif state.grab == DefenseConfig.KIND_HELD then States.Held

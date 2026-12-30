@@ -143,8 +143,10 @@ type Rig = {
 	-- Vrai à l'image où la prise annoncée prend fin (autrement que par une projection de son auteur)
 	grabEnded: boolean,
 	helplessStart: number?,
-	-- Récupération déduite de la fin d'une annonce (réception, bouclier baissé, prise lâchée) : état, début, durée (ticks)
-	after: { key: string, at: number, duration: number }?,
+	-- Récupération annoncée (atterrissage d'un coup) ou déduite de la fin d'une annonce (bouclier baissé, prise lâchée) : état,
+	-- début, durée (ticks) ; `falling` : son corps affiché n'a pas encore touché le sol
+	after: { key: string, at: number, duration: number, falling: boolean }?,
+	landingStamp: unknown,
 	-- Geste montré à cette image : la cible tenue y lit le sien
 	playing: Playing?,
 	-- Geste de cible tenue montré à l'image précédente, et ticks du fondu qui l'a suivi
@@ -223,6 +225,8 @@ local function rigOf(model: Model): Rig
 		grabEnded = false,
 		helplessStart = nil,
 		after = nil,
+		-- Une récupération annoncée avant qu'on ne l'affiche ne se rejoue pas
+		landingStamp = model:GetAttribute(CombatConfig.LANDING_ATTRIBUTE),
 		playing = nil,
 		victim = nil,
 		leaving = 0,
@@ -527,7 +531,7 @@ end
 -- pas, mais la fin de ce qu'il faisait suffit à la connaître. Rien pour une durée nulle.
 local function recover(rig: Rig, key: string, duration: number, now: number)
 	if duration > 0 then
-		rig.after = { key = key, at = now, duration = duration }
+		rig.after = { key = key, at = now, duration = duration, falling = false }
 	end
 end
 
@@ -562,20 +566,29 @@ local function shieldMoment(model: Model, rig: Rig, character: CharacterTypes.Ch
 	return { key = key, tick = tick, duration = nil, flags = {}, seq = rig.memory.seq }
 end
 
+-- Cette méthode permet de retenir la récupération d'un combattant distant lorsque le serveur annonce que l'atterrissage a
+-- interrompu son coup (issue #96) ; sans annonce, il s'est posé sans rien devoir.
+local function readLanding(model: Model, rig: Rig, now: number)
+	local stamp = model:GetAttribute(CombatConfig.LANDING_ATTRIBUTE)
+	if stamp ~= rig.landingStamp then
+		rig.landingStamp = stamp
+		recover(rig, Fighter.States.AttackLand, tonumber(parse(stamp)) or 0, now)
+		if rig.after then
+			rig.after.falling = true
+		end
+	end
+end
+
 -- Cette méthode permet de retenir le coup annoncé par le serveur pour un combattant distant lorsqu'une image est rendue : son
 -- heure est celle de l'arrivée de l'annonce, même si autre chose (la fin d'une remontée) l'empêche encore de se voir.
-local function readMove(model: Model, rig: Rig, character: CharacterTypes.Character, now: number)
+local function readMove(model: Model, rig: Rig, now: number)
 	local tickRate = MovementConfig.TICK_RATE
 	local moveStamp = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
 	if moveStamp ~= rig.moveStamp then
 		rig.moveStamp = moveStamp
 		local announced = parse(moveStamp)
 		local slot, suffix = string.match(announced or "", "^([^:]+):?(.*)$")
-		-- Coup en l'air interrompu près du sol : il vient de se recevoir
-		local cut = if not slot and rig.move then character.moves[rig.move] else nil
-		if cut and rig.clearance < AIRBORNE_HEIGHT then
-			recover(rig, Fighter.States.AttackLand, cut.landingLag or 0, now)
-		elseif slot then
+		if slot then
 			rig.after = nil
 		end
 		local released = rig.charging and slot == rig.move and suffix ~= CombatConfig.MOVE_CHARGE_SUFFIX
@@ -664,7 +677,9 @@ local function remotePose(
 	local tickRate = MovementConfig.TICK_RATE
 	local part = model:FindFirstChild("HumanoidRootPart")
 	local root = if part and part:IsA("BasePart") then part else nil
-	readMove(model, rig, character, now)
+	-- Avant le coup : celui qu'il a lancé depuis y met fin
+	readLanding(model, rig, now)
+	readMove(model, rig, now)
 	readLook(rig, root, now)
 	readGrab(model, rig, now)
 	local hurt = hurtMoment(model, rig, character, root, now)
@@ -791,9 +806,11 @@ local function remotePose(
 	if after and character.animations then
 		local tick = (now - after.at) * tickRate + 1
 		if tick <= after.duration and rig.clearance < AIRBORNE_HEIGHT then
+			after.falling = false
 			return show(character, { key = after.key, tick = tick, duration = after.duration, flags = {}, seq = 0 })
+		elseif tick > after.duration or not after.falling then
+			rig.after = nil
 		end
-		rig.after = nil
 	end
 	return nil, 0
 end

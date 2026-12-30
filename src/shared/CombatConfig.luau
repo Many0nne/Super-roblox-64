@@ -19,6 +19,11 @@ local CombatConfig = {
 	-- pendant la préparation d'un saut, le coup part dès que possible
 	ATTACK_BUFFER_TICKS = 6,
 
+	-- Atterrir pendant qu'un coup aérien touche coûte sa récupération, sauf si le bouclier a été pressé au plus ce
+	-- nombre de ticks avant le sol (0 : au même tick). Valeur de Super Smash Bros. (Nintendo 64), choix de
+	-- l'utilisateur du 2026-12-30 (issue #96)
+	SMOOTH_LANDING_TICKS = 10,
+
 	-- Smash (issue #28) : une impulsion de direction (touche fraîchement pressée, stick donné d'un coup, stick
 	-- droit) et l'attaque dans la même courte fenêtre donnent le smash de cette direction au sol ; sinon c'est un
 	-- tilt. Décision de l'utilisateur du 2026-12-06 : pas de bouton d'attaque forte dédié. Impulsion puis attaque :
@@ -97,7 +102,7 @@ local CombatConfig = {
 	SPECIAL_LATE_TICKS = 2,
 
 	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "charge" (fin de la
-	-- charge d'un smash, ticks chargés), "end" (coup interrompu), "hit" (cible, zone), "shield" (bouclier levé,
+	-- charge d'un smash, ticks chargés), "end" (coup interrompu, récupération d'atterrissage due), "hit" (cible, zone), "shield" (bouclier levé,
 	-- baissé ou cassé), "grab" (cible attrapée, zone), "pummel" (petit coup du maintien), "mash" (appui de
 	-- matraquage du combattant tenu) et "airdodge" (esquive aérienne, direction) ; le serveur envoie "launch"
 	-- (éjection à appliquer) ou "block" (coup bloqué) au client de la cible, "hold" (saisie confirmée, durée du
@@ -161,6 +166,10 @@ local CombatConfig = {
 	-- Arrêt sur image d'un coup porté ou reçu, vu par le serveur (« numéro:ticks ») : les autres clients figent aussi le
 	-- dessin d'un personnage dessiné (Shared.Drawn.Remote)
 	FREEZE_ATTRIBUTE = "CombatFreeze",
+	-- Récupération due par un coup que l'atterrissage vient d'interrompre (« numéro:ticks »), écrite avant la fin du
+	-- coup ; un atterrissage ordinaire n'écrit rien. Les autres clients ne peuvent pas la deviner : elle dépend du tick
+	-- exact et de l'appui sur le bouclier (issue #96)
+	LANDING_ATTRIBUTE = "CombatLanding",
 	-- Nom du ForceField posé sur un combattant invulnérable (réapparition)
 	SPAWN_SHIELD_NAME = "SpawnShield",
 

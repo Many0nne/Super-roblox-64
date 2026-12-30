@@ -76,7 +76,8 @@ export type Combatant = {
 -- accordés (ticks), cibles déjà touchées (et par quels groupes de zones : coups multiples), et charge retenue d'un
 -- smash (nil tant qu'elle n'est pas annoncée). `riposte` : dégâts à rendre, si le coup est la riposte d'un contre (c'est
 -- le serveur qui la lance). `fromTick` : départ du coup en ticks, au plus tôt à la fin possible du précédent ; un contre
--- annoncé en avance, dans la tolérance, compte depuis là, et le suivant aussi.
+-- annoncé en avance, dans la tolérance, compte depuis là, et le suivant aussi. `freeAt` : coup aérien écourté, ticks
+-- depuis son départ jusqu'à la fin de sa récupération (HitValidation.landingEnd) ; il ne touche plus.
 type Attack = {
 	moveId: string,
 	facing: number,
@@ -86,6 +87,7 @@ type Attack = {
 	charge: number?,
 	riposte: number?,
 	fromTick: number,
+	freeAt: number?,
 }
 
 -- Objet lancé par un combattant, vu par le serveur (issue #29) : emplacement du coup qui l'a lancé, heure de son
@@ -362,7 +364,8 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 			kitOf(defender, attack),
 			if attack then attack.moveId else nil,
 			elapsed,
-			if attack then attack.charge else nil
+			if attack then attack.charge else nil,
+			if attack then attack.freeAt else nil
 		)
 		if not ok then
 			probe(string.format("bouclier refusé à %s : %s", defender.name, reason or "?"))
@@ -469,9 +472,13 @@ function CombatService.announceMove(model: Model?, slot: string)
 end
 
 -- Cette méthode permet d'annoncer que le coup d'un combattant simulé par le serveur (mannequin) est fini ou interrompu :
--- les clients cessent d'en jouer l'animation, comme à l'annonce de fin d'un joueur.
-function CombatService.announceMoveEnd(model: Model?)
+-- les clients cessent d'en jouer l'animation, comme à l'annonce de fin d'un joueur. `landingLag` : récupération due par
+-- un atterrissage (ticks), annoncée avant pour qu'ils la montrent ; rien pour un atterrissage ordinaire.
+function CombatService.announceMoveEnd(model: Model?, landingLag: number)
 	if model then
+		if landingLag > 0 then
+			announce(model, CombatConfig.LANDING_ATTRIBUTE, landingLag)
+		end
 		model:SetAttribute(CombatConfig.MOVE_ATTRIBUTE, "")
 	end
 end
@@ -495,7 +502,8 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		if previous then previous.moveId else nil,
 		elapsed,
 		if previous then previous.charge else nil,
-		if previous then next(previous.struck) ~= nil else nil
+		if previous then next(previous.struck) ~= nil else nil,
+		if previous then previous.freeAt else nil
 	)
 	-- Prises : le teneur ne peut que projeter, le tenu rien du tout, une projection demande une prise ; roulade :
 	-- depuis le bouclier levé seulement. Une saisie réussie s'arrête dès qu'elle attrape : c'est la prise en cours,
@@ -564,7 +572,8 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 			moveId :: string,
 			if previous then previous.moveId else nil,
 			if previous then previous.fromTick else -math.huge,
-			if previous then previous.charge else nil
+			if previous then previous.charge else nil,
+			if previous then previous.freeAt else nil
 		)
 		fromTick = math.max(fromTick, earliest)
 		counters[attacker.id] = Counter.window(fromTick, moveId :: string, move, model)
@@ -583,6 +592,26 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		CombatConfig.MOVE_ATTRIBUTE,
 		if move.chargeable then moveId :: string .. ":" .. CombatConfig.MOVE_CHARGE_SUFFIX else moveId :: string
 	)
+end
+
+-- Cette méthode permet de traiter la fin d'un coup lorsqu'un client l'annonce avant son terme (atterrissage, coup reçu) :
+-- les autres clients cessent de le jouer, son objet ne part pas, son contre n'encaisse plus rien. Un coup aérien ne
+-- touche plus, et sa récupération annoncée (`landingLag`) repousse ce qui le suit ; seule la première annonce compte.
+local function onEnd(player: Player, attacker: Combatant, landingLag: unknown)
+	local attack = attacks[player]
+	local move = if attack then kitOf(attacker, attack)[attack.moveId] else nil
+	local lag = 0
+	if attack and move then
+		local tuning = CombatTuning.current()
+		lag = HitValidation.landingLag(move, landingLag)
+		if move.air and not attack.freeAt then
+			local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE
+			attack.freeAt = HitValidation.landingEnd(move, elapsed, lag, next(attack.struck) ~= nil, tuning)
+		end
+	end
+	CombatService.announceMoveEnd(attacker.model(), lag)
+	counters[attacker.id] = nil
+	pruneThrown(attacker.id, nowTicks(), true)
 end
 
 -- Cette méthode permet de traiter la fin de la charge d'un smash lorsqu'un client l'annonce : le serveur retient la
@@ -803,7 +832,9 @@ end
 -- (ou le fait bloquer par son bouclier). Une cible n'est touchée qu'une fois par groupe de
 -- zones du coup (coups multiples).
 local function onHit(player: Player, attacker: Combatant, targetModel: unknown, hitboxIndex: unknown)
-	local attack = attacks[player]
+	local current = attacks[player]
+	-- Un coup aérien fini au sol ne touche plus, même annoncé dans la tolérance de sa fenêtre
+	local attack = if current and not current.freeAt then current else nil
 	local target = combatantOf(targetModel)
 	local attackerModel = modelInPlay(attacker)
 	if not attack or not target or not attackerModel or target == attacker or not MatchService.isPlaying() then
@@ -1234,7 +1265,8 @@ local function onAirDodge(player: Player, combatant: Combatant, directed: unknow
 		kitOf(combatant, attack),
 		if attack then attack.moveId else nil,
 		elapsed,
-		if attack then attack.charge else nil
+		if attack then attack.charge else nil,
+		if attack then attack.freeAt else nil
 	)
 	if ok and (holds[combatant.id] or heldBy[combatant.id]) then
 		ok, reason = false, HitValidation.Reasons.Holding
@@ -1634,13 +1666,7 @@ function CombatService.start(stage: StageTypes.Stage)
 		elseif action == CombatConfig.ACTION_EXPLODE then
 			onExplode(attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_END then
-			local model = attacker.model()
-			if model then
-				model:SetAttribute(CombatConfig.MOVE_ATTRIBUTE, "")
-			end
-			-- Coup interrompu : l'objet qu'il devait lancer ne part pas, son contre n'encaisse plus rien
-			counters[attacker.id] = nil
-			pruneThrown(attacker.id, nowTicks(), true)
+			onEnd(player, attacker, first)
 		end
 	end)
 	event.Parent = ReplicatedStorage
