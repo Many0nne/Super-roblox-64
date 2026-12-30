@@ -132,15 +132,18 @@ Choix techniques qui en découlent :
   - Inchangés : course 24, marche 10, hauteurs et durées des sauts, chute 45 et chute rapide 70.
 - **Combat** (issue #17 ; format, formules, mesures et pièges dans `docs/combat.md`) :
   - Un coup est une table de données (durées en images, zones, dégâts, angle, éjection) ; le kit de
-    `Novice` donne à chaque coup un rôle : Direct (part à la 2e image, faible), Coup d'élan (coup de distance, fort), Montant
-    (anti-aérien), Balayage (le plus long, au ras du sol), Ruée (glissade qui traverse 11,7 studs), Toupie (tout autour, presque tout un saut), Fauchée (approche), Ruade (arrière, forte), Percée
+    `Novice` donne à chaque coup un rôle : Direct (part à la 2e image, faible), Coup d'élan (coup de pied haut, fort), Montant
+    (anti-aérien), Balayage (au ras du sol, sur place), Ruée (glissade qui traverse 11,7 studs), Toupie (tout autour, presque tout un saut), Fauchée (approche), Ruade (arrière, forte), Percée
     (en arc au-dessus de lui, immédiate), Talon plongeant (huit petits coups qui accompagnent la cible vers le bas).
-  - Un coup au sol immobilise (le combattant glisse sur son élan), sauf la Ruée, le Montant et le Balayage, qui avancent d'eux-mêmes ; un coup aérien garde l'élan et s'interrompt à
+  - **Un pied posé ne glisse pas** pendant un coup (issue #144, règle de l'utilisateur) : le corps n'avance que par un pas, une fente, un saut ou un appui
+    sur les mains, et la portée vient du membre ou de l'accessoire. Chaque personnage prend ses coups au sol chez celui de la référence qui frappe comme
+    lui : le Chud, avec ses objets, est plus lent et plus fort que le Novice (`docs/combat.md`, « Chacun son modèle »).
+  - Un coup au sol immobilise (le combattant glisse sur son élan d'avant), sauf la Ruée, qui avance d'elle-même ; un coup aérien garde l'élan et s'interrompt à
     l'atterrissage, avec une courte récupération.
   - Éjection : celle de Super Smash Bros. (Nintendo 64), choix de l'utilisateur du 2026-12-30 après comparaison en jeu (issue #112). La
     force croît avec le pourcentage de la cible et les dégâts du coup, et décroît avec le poids de la cible. Elle part vite puis
     freine, étourdie d'autant plus longtemps, et la direction tenue n'y change rien. Un coup faible la fait glisser au sol. Une cible
-    inerte sort du centre à 61 % sur un Coup d'élan, 135 % sur un Montant, 27 % sur une Frappe lourde (8 % à charge pleine), comme dans la référence.
+    inerte sort du centre à 65 % sur un Coup d'élan, 135 % sur un Montant, 27 % sur une Frappe lourde (8 % à charge pleine), comme dans la référence.
     Remplace une formule propre à ce jeu, qui sortait bien plus tard (117, 202 et 81 %). Un coup assez fort met à terre (issue
     #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape.
     Allongée, elle ne se touche plus que par des coups bas, mais de plus loin : sa boîte est basse et longue (issue #109). Détail

@@ -1,6 +1,7 @@
--- Kit de coups du Chud (issue #75) : durées, dégâts et zones du premier personnage, sur lesquels les dessins de ses accessoires sont
--- calés (docs/characters.md). Ce qui lui est propre : les noms et ses trois spéciaux, dont un contre. Rôles et mesures dans
--- docs/combat.md, « Kit du Chud ». Poses en blocs : vues le temps de charger ses dessins.
+-- Kit de coups du Chud (issue #75). Il frappe avec des objets, plus lent et plus fort que le Novice : ses coups au sol et ses smashes ont les
+-- durées, dégâts et zones des personnages de la référence qui frappent comme lui (issue #144, docs/combat.md, « Chacun son modèle »), ne
+-- pas les régler un à un. Coups aériens, prises, rebord et relevé : ceux du premier personnage. Rôles et mesures dans docs/combat.md, « Kit du
+-- Chud ». Poses en blocs : vues le temps de charger ses dessins (docs/characters.md).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ReferenceMoves = require(ReplicatedStorage.Shared.Characters.ReferenceMoves)
@@ -10,32 +11,32 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 local SWUNG_BODY: Types.Hit = { damage = 10, push = { angle = 361, growth = 80, base = 30 }, shieldDamage = 1 }
 
 local Moves: Types.MoveSet = {
-	-- Coup de souris : petit coup sec, il part à la 2e image. Interrompt ; raté, il laisse 14 images.
+	-- Coup de souris : la souris fouettée au bout du bras, de haut en bas. Plus lent que le Direct, plus fort.
 	GroundNeutral = {
 		id = "GroundNeutral",
 		label = "Coup de souris",
 		air = false,
-		startup = 1,
-		active = 2,
+		startup = 5,
+		active = 4,
 		recovery = 14,
-		hit = { damage = 2, push = { angle = 361, growth = 50, base = 8 } },
-		hitboxes = ReferenceMoves.hitboxes("GroundNeutral"),
+		hit = { damage = 5, push = { angle = 361, growth = 50, base = 8 } },
+		hitboxes = ReferenceMoves.hitboxes("Chud.GroundNeutral"),
 		pose = {
 			RightShoulder = { 95, 0, 0 },
 			LeftShoulder = { -30, 0, 0 },
 			Waist = { -5, -20, 0 },
 		},
 	},
-	-- Clavier : frappé comme une batte, le coup de distance, dangereux 10 images.
+	-- Clavier : levé derrière l'épaule, abattu devant lui jusqu'au sol, à deux mains. Lent, très fort. Pieds plantés.
 	TiltForward = {
 		id = "TiltForward",
 		label = "Clavier",
 		air = false,
-		startup = 7,
-		active = 10,
-		recovery = 25,
-		hit = { damage = 13, push = { angle = 361, growth = 100, base = 10 } },
-		hitboxes = ReferenceMoves.hitboxes("TiltForward"),
+		startup = 14,
+		active = 6,
+		recovery = 19,
+		hit = { damage = 18, push = { angle = 361, growth = 100, base = 0 } },
+		hitboxes = ReferenceMoves.hitboxes("Chud.TiltForward"),
 		pose = {
 			RightShoulder = { 100, 0, 0 },
 			LeftShoulder = { 100, 0, 0 },
@@ -45,18 +46,16 @@ local Moves: Types.MoveSet = {
 			RightHip = { -30, 0, 0 },
 		},
 	},
-	-- Écran : hissé au-dessus de la tête, anti-aérien, envoie à la verticale. Mêmes zones que le Montant du Novice : devant lui les deux
-	-- premières images, puis au-dessus.
+	-- Écran : hissé au-dessus de la tête et tenu, anti-aérien large et faible, qui soulève toujours à peu près autant.
 	TiltUp = {
 		id = "TiltUp",
 		label = "Écran",
 		air = false,
 		startup = 4,
-		active = 12,
-		recovery = 25,
-		motion = ReferenceMoves.motion("TiltUp"),
-		hit = { damage = 10, push = { angle = 86, growth = 150, base = 0 } },
-		hitboxes = ReferenceMoves.hitboxes("TiltUp"),
+		active = 15,
+		recovery = 15,
+		hit = { damage = 7, push = { angle = 100, growth = 40, base = 80 } },
+		hitboxes = ReferenceMoves.hitboxes("Chud.TiltUp"),
 		pose = {
 			RightShoulder = { 175, 0, 0 },
 			LeftShoulder = { -25, 0, 0 },
@@ -64,17 +63,16 @@ local Moves: Types.MoveSet = {
 			Neck = { 18, 0, 0 },
 		},
 	},
-	-- Fil de souris : fouetté au ras du sol, le plus long coup au sol ; il avance de 2,3 studs, puis revient.
+	-- Fil de souris : fouetté au ras du sol, il s'allonge jusqu'à 8 studs, puis revient. Lui ne bouge pas. Soulève la cible devant lui.
 	TiltDown = {
 		id = "TiltDown",
 		label = "Fil de souris",
 		air = false,
-		startup = 4,
-		active = 7,
-		recovery = 28,
-		motion = ReferenceMoves.motion("TiltDown"),
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 0 } },
-		hitboxes = ReferenceMoves.hitboxes("TiltDown"),
+		startup = 11,
+		active = 8,
+		recovery = 20,
+		hit = { damage = 12, push = { angle = 80, growth = 85, base = 30 } },
+		hitboxes = ReferenceMoves.hitboxes("Chud.TiltDown"),
 		pose = {
 			Root = { 0, 0, 0, 0, -1, 0 },
 			Waist = { -25, 0, 0 },
@@ -85,20 +83,18 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { -40, 0, 0 },
 		},
 	},
-	-- Chaise à roulettes : la dash attack. Il s'y jette tête en avant et traverse 11,7 studs ; plus faible après 4 images.
+	-- Chaise à roulettes : la dash attack. Il s'y jette tête en avant et traverse 15 studs, puis elle le verse et il finit sur le visage :
+	-- raté, 38 images d'ouverture.
 	DashAttack = {
 		id = "DashAttack",
 		label = "Chaise à roulettes",
 		air = false,
-		startup = 7,
-		active = 21,
-		recovery = 12,
-		motion = ReferenceMoves.motion("DashAttack"),
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 }, shieldDamage = 1 },
-		hitboxes = ReferenceMoves.hitboxes("DashAttack", {
-			-- Fin de la fenêtre : le coup touche moins fort
-			[2] = { damage = 10, push = { angle = 361, growth = 100, base = 10 }, shieldDamage = 1 },
-		}),
+		startup = 4,
+		active = 15,
+		recovery = 38,
+		motion = ReferenceMoves.motion("Chud.DashAttack"),
+		hit = { damage = 12, push = { angle = 361, growth = 70, base = 40 } },
+		hitboxes = ReferenceMoves.hitboxes("Chud.DashAttack"),
 		pose = {
 			Waist = { -25, 0, 0 },
 			LeftShoulder = { 70, 0, 0 },
@@ -108,17 +104,18 @@ local Moves: Types.MoveSet = {
 			RightHip = { -35, 0, 0 },
 		},
 	},
-	-- All in : le smash avant. Toute la pile de jetons poussée devant, le coup qui tue le plus tôt à l'horizontale.
+	-- All in : le smash avant. Toute la pile de jetons poussée devant lui, à bout de bras, d'un pas court. Part plus vite que la Frappe lourde,
+	-- porte moins loin.
 	SmashForward = {
 		id = "SmashForward",
 		label = "All in",
 		air = false,
 		chargeable = true,
-		startup = 15,
-		active = 5,
-		recovery = 33,
-		hit = { damage = 17, push = { angle = 361, growth = 100, base = 30 } },
-		hitboxes = ReferenceMoves.hitboxes("SmashForward"),
+		startup = 11,
+		active = 4,
+		recovery = 26,
+		hit = { damage = 18, push = { angle = 361, growth = 100, base = 15 } },
+		hitboxes = ReferenceMoves.hitboxes("Chud.SmashForward"),
 		pose = {
 			RightShoulder = { 100, 0, 0 },
 			LeftShoulder = { 100, 0, 0 },
@@ -135,18 +132,17 @@ local Moves: Types.MoveSet = {
 			RightKnee = { -25, 0, 0 },
 		},
 	},
-	-- We're so back : le smash haut. La courbe verte plantée vers le ciel, puis penchée devant lui, envoie à la verticale. Mêmes zones que le
-	-- Coup de bélier du Novice.
+	-- We're so back : le smash haut. La courbe verte plantée droit vers le ciel, au-dessus de lui seulement. Lent, étroit, le plus fort du kit.
 	SmashUp = {
 		id = "SmashUp",
 		label = "We're so back",
 		air = false,
 		chargeable = true,
-		startup = 6,
-		active = 9,
-		recovery = 44,
-		hit = { damage = 19, push = { angle = 85, growth = 120, base = 26 } },
-		hitboxes = ReferenceMoves.hitboxes("SmashUp"),
+		startup = 15,
+		active = 3,
+		recovery = 41,
+		hit = { damage = 21, push = { angle = 90, growth = 100, base = 40 }, shieldDamage = 4 },
+		hitboxes = ReferenceMoves.hitboxes("Chud.SmashUp"),
 		pose = {
 			RightShoulder = { 175, 0, 0 },
 			LeftShoulder = { 175, 0, 0 },
@@ -163,17 +159,17 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { -20, 0, 0 },
 		},
 	},
-	-- It's over : le smash bas. La courbe rouge écrasée devant puis derrière ; la cible part du côté où elle se trouve.
+	-- It's over : le smash bas. La courbe rouge écrasée loin devant (9 à 13), puis derrière (21 à 23) ; la cible part du côté où elle se trouve.
 	SmashDown = {
 		id = "SmashDown",
 		label = "It's over",
 		air = false,
 		chargeable = true,
-		startup = 7,
-		active = 22,
-		recovery = 15,
-		hit = { damage = 17, push = { angle = 361, growth = 100, base = 20 } },
-		hitboxes = ReferenceMoves.hitboxes("SmashDown"),
+		startup = 8,
+		active = 15,
+		recovery = 26,
+		hit = { damage = 16, push = { angle = 40, growth = 100, base = 35 } },
+		hitboxes = ReferenceMoves.hitboxes("Chud.SmashDown"),
 		pose = {
 			Root = { 0, 0, 0, 0, -1, 0 },
 			Waist = { -20, 0, 0 },
@@ -527,7 +523,6 @@ local Moves: Types.MoveSet = {
 		startup = 4,
 		active = 6,
 		recovery = 28,
-		motion = ReferenceMoves.motion("LedgeAttack"),
 		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 100 } },
 		hitboxes = ReferenceMoves.hitboxes("LedgeAttack"),
 		pose = {

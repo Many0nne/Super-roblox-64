@@ -73,7 +73,10 @@ return function(T, Loader)
 				end
 				for _, slot in { "DashAttack", "TiltUp", "TiltDown", "LedgeAttack" } do
 					local other = after.characters[id].moves[slot]
-					doubled(slot .. " : avance", character.moves[slot].motion[3].vx, other.motion[3].vx)
+					local motion = character.moves[slot].motion
+					if motion then
+						doubled(slot .. " : avance", motion[3].vx, other.motion[3].vx)
+					end
 					doubled(slot .. " : zone", character.moves[slot].hitboxes[1].y, other.hitboxes[1].y)
 					doubled(slot .. " : rayon", character.moves[slot].hitboxes[1].radius, other.hitboxes[1].radius)
 				end

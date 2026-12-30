@@ -4,11 +4,11 @@
 return function(T, Loader)
 	local newServer = Loader.new():require("tests/lib/CombatServer")(Loader)
 
-	-- Cette méthode permet de monter le cas courant : A (Novice, à gauche) face à B (Chud) à `distance` studs (6 : à portée d'un
+	-- Cette méthode permet de monter le cas courant : A (Novice, à gauche) face à B (Novice) à `distance` studs (6 : à portée d'un
 	-- Direct, dont les zones commencent à 2 studs des pieds).
 	local function duel(distance: number?)
 		local server = newServer()
-		return server, server.join("A", "Novice", 0), server.join("B", "Chud", distance or 6)
+		return server, server.join("A", "Novice", 0), server.join("B", "Novice", distance or 6)
 	end
 
 	-- Cette méthode permet de lancer un coup au sol de chacun pour que leurs fenêtres s'ouvrent ensemble, puis d'attendre ce
@@ -66,7 +66,7 @@ return function(T, Loader)
 			T.expectEqual(b.launches, 0)
 			T.expectEqual(server.percents.B, nil)
 			T.expectEqual(a.rebound.ticks, 26)
-			T.expectEqual(b.rebound.ticks, 24, "chacun selon ses propres dégâts")
+			T.expectEqual(b.rebound.ticks, 22, "chacun selon ses propres dégâts")
 		end)
 
 		T.it("croise aussi quand le coup porté arrive en avance sur l'horloge du serveur", function()
@@ -113,11 +113,11 @@ return function(T, Loader)
 		end)
 
 		T.it("croise hors de portée des corps, sans aucun coup porté", function()
-			local server, a, b = duel(15.5)
+			local server, a, b = duel(9)
 			strikeTogether(server, a, "TiltForward", b, "TiltForward")
 			server.run(2)
 			T.expectEqual(a.rebounds + b.rebounds, 2)
-			server, a, b = duel(17)
+			server, a, b = duel(10.6)
 			strikeTogether(server, a, "TiltForward", b, "TiltForward")
 			server.run(6)
 			T.expectEqual(a.rebounds + b.rebounds, 0, "au-delà de la tolérance de portée")
@@ -171,7 +171,7 @@ return function(T, Loader)
 		end)
 
 		T.it("compte la charge retenue d'un smash, et attend qu'elle soit annoncée", function()
-			for _, case in { { 44, 1 }, { 45, 0 } } do
+			for _, case in { { 35, 1 }, { 36, 0 } } do
 				local server, a, b = duel()
 				strikeTogether(server, a, "SmashForward", b, "TiltDown", case[1])
 				server.run(1)
@@ -291,7 +291,7 @@ return function(T, Loader)
 			a.send("start", "TiltForward", 1)
 			b.send("start", "TiltForward", 1)
 			c.send("start", "TiltForward", -1)
-			server.wait(14)
+			server.wait(10)
 			server.run(1)
 			T.expect(a.rebounds >= 1 and b.rebounds >= 1 and c.rebounds >= 1, "les trois")
 		end)
@@ -315,7 +315,7 @@ return function(T, Loader)
 				return false, 50
 			end
 			a.send("start", "TiltDown", 1)
-			server.wait(5)
+			server.wait(8)
 			local use = server.service.newUse("B", "TiltForward")
 			T.expectEqual(server.service.serverHit(b.combatant, "A", move.hit, use, -1, "Coup d'élan"), nil)
 			T.expectEqual(a.launches, 0)
@@ -337,8 +337,8 @@ return function(T, Loader)
 			strikeTogether(server, a, "TiltDown", b, "TiltDown")
 			server.run(1)
 			T.expectEqual(a.rebound.ticks, 0)
-			T.expectEqual(a.rebound.hitlag, 9)
-			T.expectEqual(b.rebound.ticks, 24)
+			T.expectEqual(a.rebound.hitlag, 8)
+			T.expectEqual(b.rebound.ticks, 22)
 			a.send("hit", b.model, 1)
 			T.expectEqual(b.launches, 0)
 			server.run(12)

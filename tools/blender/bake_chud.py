@@ -139,7 +139,7 @@ for owner in things.DRAWN:
         pieces.append(piece)
         triangles += count
 
-# Dessins : place de chaque pièce montrée (hauteur, recul, angle autour de l'axe latéral)
+# Dessins : place de chaque pièce montrée (hauteur, recul, angle autour de l'axe latéral, et allongement s'il y en a un)
 poses, tracks, worst = [], {}, 0.0
 bubble = 0.0
 for name in anims.TRACKS:
@@ -159,6 +159,10 @@ for name in anims.TRACKS:
             m = bone.matrix @ bone.bone.matrix_local.inverted()
             worst = max(worst, abs(m[0][3]), abs(m[0][0] - 1))
             pose[owner] = [round(m[2][3], 4) + 0.0, round(-m[1][3], 4) + 0.0, round(math.atan2(m[2][1], m[1][1]), 5) + 0.0]
+            # Accessoire allongé : son facteur, en plus
+            stretch = round(math.hypot(m[2][1], m[1][1]), 4)
+            if abs(stretch - 1) > 1e-3:
+                pose[owner].append(stretch)
             if name in ("Shield", "ShieldStun"):
                 obj = bpy.data.objects[owner]
                 for vertex in obj.data.vertices:

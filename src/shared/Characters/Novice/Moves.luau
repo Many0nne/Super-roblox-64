@@ -22,7 +22,7 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 local SWUNG_BODY: Types.Hit = { damage = 10, push = { angle = 361, growth = 80, base = 30 }, shieldDamage = 1 }
 
 local Moves: Types.MoveSet = {
-	-- Direct : part à la 2e image, faible, fait à peine glisser. Sert à interrompre ; raté, il laisse 14 images.
+	-- Direct : part à la 2e image, faible, fait à peine glisser. Sert à interrompre ; raté, il laisse 14 images. Un pas court, pied arrière planté.
 	GroundNeutral = {
 		id = "GroundNeutral",
 		label = "Direct",
@@ -31,22 +31,23 @@ local Moves: Types.MoveSet = {
 		active = 2,
 		recovery = 14,
 		hit = { damage = 2, push = { angle = 361, growth = 50, base = 8 } },
-		hitboxes = ReferenceMoves.hitboxes("GroundNeutral"),
+		hitboxes = ReferenceMoves.hitboxes("Novice.GroundNeutral"),
 		animation = MoveAnimations.GroundNeutral,
 	},
-	-- Coup d'élan : le coup de distance, fort et rapide à sortir. La jambe reste dangereuse 10 images, moins loin sur la fin.
+	-- Coup d'élan : coup de pied haut, fort, qui part à la 9e image et garde la jambe tendue 7 images. Pied d'appui planté : il touche moins loin
+	-- que ses poings.
 	TiltForward = {
 		id = "TiltForward",
 		label = "Coup d'élan",
 		air = false,
-		startup = 7,
-		active = 10,
-		recovery = 25,
-		hit = { damage = 13, push = { angle = 361, growth = 100, base = 10 } },
-		hitboxes = ReferenceMoves.hitboxes("TiltForward"),
+		startup = 8,
+		active = 7,
+		recovery = 14,
+		hit = { damage = 13, push = { angle = 361, growth = 100, base = 6 } },
+		hitboxes = ReferenceMoves.hitboxes("Novice.TiltForward"),
 		animation = MoveAnimations.TiltForward,
 	},
-	-- Montant : anti-aérien, balaie de devant lui au-dessus de la tête puis un peu derrière, envoie à la verticale ; il avance puis revient.
+	-- Montant : anti-aérien, balaie de devant lui au-dessus de la tête puis un peu derrière, envoie à la verticale. Il saute sur place.
 	TiltUp = {
 		id = "TiltUp",
 		label = "Montant",
@@ -54,22 +55,20 @@ local Moves: Types.MoveSet = {
 		startup = 4,
 		active = 12,
 		recovery = 25,
-		motion = ReferenceMoves.motion("TiltUp"),
 		hit = { damage = 10, push = { angle = 86, growth = 150, base = 0 } },
-		hitboxes = ReferenceMoves.hitboxes("TiltUp"),
+		hitboxes = ReferenceMoves.hitboxes("Novice.TiltUp"),
 		animation = MoveAnimations.TiltUp,
 	},
-	-- Balayage : le plus long coup au sol, au ras du sol ; il avance de 2,3 studs, puis revient. Raté, 28 images d'ouverture.
+	-- Balayage : accroupi sur un pied planté, l'autre jambe fauche au ras du sol. La cible décolle bas, vers l'avant.
 	TiltDown = {
 		id = "TiltDown",
 		label = "Balayage",
 		air = false,
-		startup = 4,
-		active = 7,
-		recovery = 28,
-		motion = ReferenceMoves.motion("TiltDown"),
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 0 } },
-		hitboxes = ReferenceMoves.hitboxes("TiltDown"),
+		startup = 7,
+		active = 8,
+		recovery = 15,
+		hit = { damage = 11, push = { angle = 30, growth = 80, base = 25 } },
+		hitboxes = ReferenceMoves.hitboxes("Novice.TiltDown"),
 		animation = MoveAnimations.TiltDown,
 	},
 	-- Ruée : la dash attack, lancée en pleine course. Une glissade basse qui traverse 11,7 studs, plus faible après 4 images. Au bouclier,
@@ -81,15 +80,16 @@ local Moves: Types.MoveSet = {
 		startup = 7,
 		active = 21,
 		recovery = 12,
-		motion = ReferenceMoves.motion("DashAttack"),
+		motion = ReferenceMoves.motion("Novice.DashAttack"),
 		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 }, shieldDamage = 1 },
-		hitboxes = ReferenceMoves.hitboxes("DashAttack", {
+		hitboxes = ReferenceMoves.hitboxes("Novice.DashAttack", {
 			-- Fin de la fenêtre : le coup touche moins fort
 			[2] = { damage = 10, push = { angle = 361, growth = 100, base = 10 }, shieldDamage = 1 },
 		}),
 		animation = MoveAnimations.DashAttack,
 	},
-	-- Frappe lourde : le smash avant. Préparation lente, il touche à 9,4 studs : le coup qui tue le plus tôt à l'horizontale.
+	-- Frappe lourde : le smash avant. Préparation lente, deux grands pas, et les poings s'abattent à 9,3 studs : le coup du Novice qui tue le plus tôt
+	-- à l'horizontale.
 	SmashForward = {
 		id = "SmashForward",
 		label = "Frappe lourde",
@@ -99,7 +99,7 @@ local Moves: Types.MoveSet = {
 		active = 5,
 		recovery = 33,
 		hit = { damage = 17, push = { angle = 361, growth = 100, base = 30 } },
-		hitboxes = ReferenceMoves.hitboxes("SmashForward"),
+		hitboxes = ReferenceMoves.hitboxes("Novice.SmashForward"),
 		animation = MoveAnimations.SmashForward,
 	},
 	-- Coup de bélier : le smash haut. Les deux poings passent de derrière à devant par-dessus la tête, il envoie à la verticale. Part vite ;
@@ -113,21 +113,24 @@ local Moves: Types.MoveSet = {
 		active = 9,
 		recovery = 44,
 		hit = { damage = 19, push = { angle = 85, growth = 120, base = 26 } },
-		hitboxes = ReferenceMoves.hitboxes("SmashUp"),
+		hitboxes = ReferenceMoves.hitboxes("Novice.SmashUp"),
 		animation = MoveAnimations.SmashUp,
 	},
-	-- Grand balayage : le smash bas. Un seul balayage de 22 images, devant puis derrière, une seule fois par cible ; elle part du côté où
-	-- elle se trouve.
+	-- Grand balayage : le smash bas. En appui sur les mains, les deux jambes frappent devant (8 à 12), puis derrière, un peu moins fort (19 à 22) ;
+	-- entre les deux, rien ne touche. La cible part du côté où elle se trouve.
 	SmashDown = {
 		id = "SmashDown",
 		label = "Grand balayage",
 		air = false,
 		chargeable = true,
 		startup = 7,
-		active = 22,
-		recovery = 15,
-		hit = { damage = 17, push = { angle = 361, growth = 100, base = 20 } },
-		hitboxes = ReferenceMoves.hitboxes("SmashDown"),
+		active = 15,
+		recovery = 27,
+		hit = { damage = 16, push = { angle = 60, growth = 100, base = 25 } },
+		hitboxes = ReferenceMoves.hitboxes("Novice.SmashDown", {
+			[4] = { damage = 14, push = { angle = 60, growth = 100, base = 25 } },
+			[5] = { damage = 14, push = { angle = 60, growth = 100, base = 25 } },
+		}),
 		animation = MoveAnimations.SmashDown,
 	},
 	-- Toupie : touche tout autour du corps presque tout un saut (34 images), fort les huit premières, plus faible ensuite. Le coup aérien

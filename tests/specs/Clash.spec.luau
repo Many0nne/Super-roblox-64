@@ -72,15 +72,15 @@ return function(T, Loader)
 				"LedgeAttack",
 			}
 			local expected = {
-				"= < · < <= < < < =",
-				"> = = = = = = = =",
-				"· = = · · = = = =",
-				"> = · = = = · = =",
+				"= < · = <= < < < =",
+				"> = = · = = = = =",
+				"· = = · · = = · =",
+				"= · · = = = · = =",
 				"=> = · = = = · = =",
 				"> = = = = = = = >",
-				"> = = · · = = = >",
-				"> = = = = = = = >",
-				"= = = = = < < < =",
+				"> = = · · = = · >",
+				"> = · = = = · = =>",
+				"= = = = = < < <= =",
 			}
 			for row, first in order do
 				local line = {}
@@ -93,18 +93,18 @@ return function(T, Loader)
 
 		T.it("croise les zones hors de portée des corps, pendant leurs fenêtres seulement", function()
 			local a = Clash.zones(swing("TiltForward", 10, 0, 1), "B")
-			local b = Clash.zones(swing("TiltForward", 10, 15.5, -1), "A")
+			local b = Clash.zones(swing("TiltForward", 10, 9, -1), "A")
 			local meeting = Clash.meet(a, b)
 			T.expect(meeting ~= nil, "zones qui se touchent")
-			T.expectNear(meeting.x, 7.75, 1e-6, "entre les deux")
+			T.expectNear(meeting.x, 4.5, 1e-6, "entre les deux")
 			T.expectEqual(meeting.first, 13)
-			local body = Hitboxes.hurtRect(15.5, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
+			local body = Hitboxes.hurtRect(9, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
 			T.expect(not Hitboxes.overlaps(a[1].shape, body), "le corps, lui, est hors de portée")
-			T.expectEqual(#Clash.zones(swing("TiltForward", 7, 0, 1), "B"), 0, "avant la fenêtre")
-			T.expectEqual(#Clash.zones(swing("TiltForward", 18, 0, 1), "B"), 0, "après")
-			T.expectEqual(#Clash.zones(swing("TiltForward", 5, 0, 1), "B", 0, 2), 0)
-			T.expectEqual(#Clash.zones(swing("TiltForward", 6, 0, 1), "B", 0, 2), 1, "tolérance")
-			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 10, 16.1, -1), "A")), nil, "trop loin")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 8, 0, 1), "B"), 0, "avant la fenêtre")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 16, 0, 1), "B"), 0, "après")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 6, 0, 1), "B", 0, 2), 0)
+			T.expectEqual(#Clash.zones(swing("TiltForward", 7, 0, 1), "B", 0, 2), 2, "tolérance")
+			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 10, 9.4, -1), "A")), nil, "trop loin")
 		end)
 
 		T.it("ignore un adversaire déjà touché ou déjà croisé", function()
@@ -125,9 +125,9 @@ return function(T, Loader)
 					{ "SmashUp", 10, 8 },
 					{ "SmashUp", 12, 24 },
 					{ "SmashUp", 13, 32 },
-					{ "SmashDown", 9, 18 },
-					{ "SmashDown", 10, 27 },
-					{ "SmashDown", 12, 45 },
+					{ "SmashDown", 9, 29 },
+					{ "SmashDown", 10, 38 },
+					{ "SmashDown", 12, 57 },
 				}
 			do
 				local slot, damage, ticks = case[1], case[2], case[3]

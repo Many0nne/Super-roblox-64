@@ -18,18 +18,33 @@ return function(T, Loader)
 	local STAGE = Stages.Main
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
 
-	-- Préparation, fenêtre, fin ; dégâts ; première et dernière portée debout depuis l'appui (studs) ; avance finale du corps
+	-- Préparation, fenêtre, fin ; dégâts ; première et dernière portée debout depuis l'appui (studs) ; avance finale du corps. Chacun a les
+	-- siennes (issue #144) : docs/combat.md, « Chacun son modèle »
 	local EXPECTED = {
-		GroundNeutral = { 1, 2, 14, 2, 1.1, 7.0, 0 },
-		TiltForward = { 7, 10, 25, 13, -0.3, 9.1, 0 },
-		TiltUp = { 4, 12, 25, 10, -2.7, 7.2, 0 },
-		TiltDown = { 4, 7, 28, 12, 0.8, 11.05, 0 },
-		DashAttack = { 7, 21, 12, 12, 2.1, 13.9, 11.7 },
-		LedgeAttack = { 4, 6, 28, 6, -0.2, 7.3, 4.5 },
-		GetUpAttack = { 19, 7, 23, 6, -6.75, 6.2, 0 },
-		SmashForward = { 15, 5, 33, 17, -0.4, 9.35, 0 },
-		SmashUp = { 6, 9, 44, 19, -3.85, 6.0, 0 },
-		SmashDown = { 7, 22, 15, 17, -7.05, 9.12, 0 },
+		Novice = {
+			GroundNeutral = { 1, 2, 14, 2, 1.1, 7.0, 0 },
+			TiltForward = { 8, 7, 14, 13, -0.6, 5.75, 0 },
+			TiltUp = { 4, 12, 25, 10, -2.95, 5.7, 0 },
+			TiltDown = { 7, 8, 15, 11, -1.3, 5.4, 0 },
+			DashAttack = { 7, 21, 12, 12, 2.1, 13.9, 11.7 },
+			LedgeAttack = { 4, 6, 28, 6, 0.4, 7.45, 4.5 },
+			GetUpAttack = { 19, 7, 23, 6, -6.75, 6.2, 0 },
+			SmashForward = { 15, 5, 33, 17, 0.35, 9.35, 0 },
+			SmashUp = { 6, 9, 44, 19, -3.85, 6.0, 0 },
+			SmashDown = { 7, 15, 27, 16, -6.4, 7.3, 0 },
+		},
+		Chud = {
+			GroundNeutral = { 5, 4, 14, 5, -0.8, 6.7, 0 },
+			TiltForward = { 14, 6, 19, 18, -3.6, 7.25, 0 },
+			TiltUp = { 4, 15, 15, 7, -3.8, 3.8, 0 },
+			TiltDown = { 11, 8, 20, 12, 0.5, 8.15, 0 },
+			DashAttack = { 4, 15, 38, 12, 0.3, 16.6, 15.1 },
+			LedgeAttack = { 4, 6, 28, 6, -1.45, 4.5, 0 },
+			GetUpAttack = { 19, 7, 23, 6, -6.75, 6.2, 0 },
+			SmashForward = { 11, 4, 26, 18, -0.2, 6.9, 0 },
+			SmashUp = { 15, 3, 41, 21, -2.8, 2.8, 0 },
+			SmashDown = { 8, 15, 26, 16, -6.8, 8.3, 0 },
+		},
 	}
 
 	-- Cette méthode permet de donner les écarts extrêmes où un coup touche une cible debout, déplacement du coup compris, et la place du
@@ -42,7 +57,7 @@ return function(T, Loader)
 		for _ = 1, Moves.duration(character.moves[slot]) do
 			state = Fighter.step(state, NEUTRAL, character, STAGE)
 			x = state.body.x
-			for step = -180, 320 do
+			for step = -180, 360 do
 				local at = step / 20
 				local target = { id = "B", x = at, y = 0, hurtbox = Hitboxes.hurtbox(character.hurtboxes) }
 				if #Fighter.detectHits(state, character, { target }) > 0 then
@@ -54,9 +69,9 @@ return function(T, Loader)
 	end
 
 	T.describe("Coups au sol de la référence", function()
-		for slot, expected in EXPECTED do
-			T.it(slot .. " : durées, dégâts, portée et avance du relevé", function()
-				for id, character in Characters do
+		for id, character in Characters do
+			for slot, expected in EXPECTED[id] do
+				T.it(id .. " " .. slot .. " : durées, dégâts, portée et avance du relevé", function()
 					local move = character.moves[slot]
 					T.expectEqual(move.startup, expected[1], id .. " préparation")
 					T.expectEqual(move.active, expected[2], id .. " fenêtre")
@@ -65,12 +80,12 @@ return function(T, Loader)
 					if move.motion then
 						T.expectEqual(#move.motion, Moves.duration(move), id .. " : la piste couvre tout le coup")
 					end
-				end
-				local near, far, x = reach(slot, NOVICE)
-				T.expectNear(near, expected[5], 0.15, "au plus près")
-				T.expectNear(far, expected[6], 0.1, "au plus loin")
-				T.expectNear(x, expected[7], 0.05, "avance du corps")
-			end)
+					local near, far, x = reach(slot, character)
+					T.expectNear(near, expected[5], 0.15, "au plus près")
+					T.expectNear(far, expected[6], 0.1, "au plus loin")
+					T.expectNear(x, expected[7], 0.05, "avance du corps")
+				end)
+			end
 		end
 
 		T.it("saisit une image, à 5,4 studs, et projette aux images et aux dégâts de la référence", function()
@@ -94,38 +109,40 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("balaie devant puis derrière sans trou, et ne touche chaque cible qu'une fois", function()
-			local move = NOVICE.moves.SmashDown
-			for tick, side in { [8] = 1, [16] = 1, [21] = -1, [29] = -1 } do
-				for _, index in Moves.activeHitboxes(move, tick) do
-					T.expectEqual(math.sign(move.hitboxes[index].x), side, "tick " .. tick)
+		T.it("frappe devant puis derrière au smash bas, une fois de chaque côté, rien entre les deux", function()
+			-- Dernière image devant, première derrière
+			for id, spans in { Novice = { 12, 19 }, Chud = { 13, 21 } } do
+				local character = Characters[id]
+				local move = character.moves.SmashDown
+				for tick = move.startup + 1, move.startup + move.active do
+					local index = Moves.activeHitboxes(move, tick)[1]
+					local quiet = tick > spans[1] and tick < spans[2]
+					T.expectEqual(index == nil, quiet, id .. " tick " .. tick)
+				end
+				for x, expected in { [4] = 1, [-4] = 1 } do
+					local state = Fighter.step(Fighter.newState(0, 0, 1, character, STAGE), NEUTRAL, character, STAGE)
+					state.moveId = "SmashDown"
+					local target = { id = "B", x = x, y = 0, hurtbox = Hitboxes.hurtbox(character.hurtboxes) }
+					local count = 0
+					for _ = 1, Moves.duration(move) do
+						state = Fighter.step(state, NEUTRAL, character, STAGE)
+						for _, strike in Fighter.detectHits(state, character, { target }) do
+							count += 1
+							state = Fighter.registerHit(state, strike.id, 0, strike.group)
+						end
+					end
+					T.expectEqual(count, expected, id .. " cible à " .. x)
 				end
 			end
-			for tick = 8, 29 do
-				T.expect(#Moves.activeHitboxes(move, tick) > 0, "tick " .. tick)
-			end
-			local state = Fighter.step(Fighter.newState(0, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
-			state.moveId = "SmashDown"
-			local target = { id = "B", x = 0.5, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
-			local count = 0
-			for _ = 1, Moves.duration(move) do
-				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-				for _, strike in Fighter.detectHits(state, NOVICE, { target }) do
-					count += 1
-					state = Fighter.registerHit(state, strike.id, 0, strike.group)
-				end
-			end
-			T.expectEqual(count, 1)
 		end)
 
-		T.it(
-			"dure plus que l'intangibilité d'une roulade ou d'une esquive : rouler à travers ne suffit pas",
-			function()
-				local move, dodge = NOVICE.moves.SmashDown, CombatConfig.TUNING.dodge
-				T.expect(move.active > NOVICE.moves.DodgeRoll.active, "roulade")
-				T.expect(move.active < dodge.airIntangible, "l'esquive aérienne, elle, le couvre")
+		T.it("laisse une roulade ou une esquive aérienne passer à travers un smash bas, au bon moment", function()
+			for id, character in Characters do
+				local move, dodge = character.moves.SmashDown, CombatConfig.TUNING.dodge
+				T.expect(move.hitboxes[1].to - move.hitboxes[1].from < character.moves.DodgeRoll.active, id)
+				T.expect(move.active < dodge.airIntangible, id .. " : l'esquive aérienne couvre les deux frappes")
 			end
-		)
+		end)
 
 		T.it("affaiblit la Ruée après ses quatre premières images", function()
 			local move = NOVICE.moves.DashAttack
@@ -178,14 +195,14 @@ return function(T, Loader)
 					0,
 					"un coup qui n'avance pas"
 				)
-				T.expectEqual(HitValidation.unseenAdvance(moves.TiltDown, 21, 1, 0, 1), 0, "revenu à sa place")
+				T.expectEqual(HitValidation.unseenAdvance(moves.TiltDown, 21, 1, 0, 1), 0, "sur place")
 			end
 		)
 
 		T.it("perd le coup au sol dont l'avance le fait sortir du bord", function()
 			local edge = STAGE.platforms[1].rect.right
 			local state = Fighter.step(Fighter.newState(edge - 0.5, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
-			state.moveId = "TiltDown"
+			state.moveId = "DashAttack"
 			for _ = 1, 6 do
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			end
@@ -197,7 +214,7 @@ return function(T, Loader)
 			"retire un point de plus au bouclier avec le corps lancé, la Ruée et l'attaque de relevé seulement",
 			function()
 				local tuning = CombatConfig.TUNING
-				for slot in EXPECTED do
+				for slot in EXPECTED.Novice do
 					local hit = NOVICE.moves[slot].hit
 					local extra = if slot == "DashAttack" or slot == "GetUpAttack" then 1 else 0
 					local block = Shield.block(hit, 50, 1, tuning)

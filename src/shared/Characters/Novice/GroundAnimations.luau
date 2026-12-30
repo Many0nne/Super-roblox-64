@@ -350,7 +350,9 @@ local function sweep(prepared: { Types.PoseKey }): Types.MoveAnimation
 			},
 			{ at = 25, pose = with(SCISSOR, { spin = 360 }) },
 			{ at = 29, pose = with(SCISSOR, { px = 1.85, spin = 364 }), ease = "out" },
-			{ at = 36, pose = with(RISING, { spin = 366 }) },
+			-- Les pieds passent sous lui sans toucher, puis se posent
+			{ at = 33, pose = with(RISING, { spin = 366, rise = 0.3 }) },
+			{ at = 36, pose = with(RISING, { spin = 362 }) },
 			{ at = 43, pose = with(TALL, { spin = 360 }) },
 			{ at = 49, pose = with(STANDING, { spin = 360 }) },
 		} :: { Types.PoseKey }

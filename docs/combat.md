@@ -12,7 +12,7 @@ un deuxième personnage et le contre (issue #75, sections « Kit du Chud » et �
 Nintendo 64 (issue #112, section « Dégâts et éjection »).
 Pas encore : bots, menus, autorité serveur du déplacement (issue #7). L'éjection suit la référence ; durées, zones et dégâts aussi pour
 les coups au sol et aériens, l'attaque en course, les attaques de remontée et de relevé, les smashes, la saisie et les projections (issue #128,
-lots 1 à 3). Seuls les spéciaux restent conçus pour ce jeu.
+lots 1 à 3), chacun prise chez le personnage de la référence qui frappe comme le nôtre (issue #144, « Chacun son modèle »). Seuls les spéciaux restent conçus pour ce jeu.
 
 La structure complète du moveset, elle, est arrêtée (issue #27) : les 21 emplacements sont réservés dans le code ;
 l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu cette action parmi celles du rebord), et
@@ -115,7 +115,7 @@ Ce que les spéciaux ont ajouté au moteur (issue #29), réutilisable par les au
 
 - **Entrées** : la touche spéciale (`K`, bouton `B`) et son tampon (`SPECIAL_BUFFER_TICKS`).
 - **Coup qui déplace son auteur** : `Types.Move.motion`, des segments de déplacement imposé (section « Attaques
-  spéciales »). La Ruée, le Montant, le Balayage et l'attaque de remontée s'en servent aussi, au sol (« Élan des coups au sol »).
+  spéciales »). La Ruée et l'attaque de remontée du Novice s'en servent aussi, au sol (« Élan des coups au sol »).
 - **Au sol comme en l'air** : `air` reste réservé aux emplacements préfixés `Air` ; un spécial porte `anywhere`
   (`Moves.validate` le réserve aux spéciaux).
 
@@ -178,13 +178,13 @@ Les 13 coups :
 | Coup | Entrée | Rôle | Prép. / active / récup. | Dégâts | Angle | Sort une cible inerte au centre | Pause, coup frais |
 |---|---|---|---|---|---|---|---|
 | Direct | au sol, sans direction | Part à la 2e image, touche à 7 studs : interrompt. Faible seul, il vaudra par sa suite (issue #98) | 1 / 2 / 14 | 2 | auto | jamais | 5 |
-| Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Le coup de distance : fort, vite sorti, dangereux 10 images (moins loin sur la fin) | 7 / 10 / 25 | 13 | auto | 61 % | 9 |
-| Montant | au sol + haut | Anti-aérien : devant lui deux images, puis au-dessus de la tête et un peu derrière ; envoie à la verticale | 4 / 12 / 25 | 10 | 86° | 135 % | 8 |
-| Balayage | au sol + bas | Le plus long coup au sol, au ras du sol (11 studs, avance comprise) ; la cible glisse, ou décolle une fois abîmée | 4 / 7 / 28 | 12 | auto | 78 % | 9 |
+| Coup d'élan | au sol + direction, à l'arrêt ou en marchant | Coup de pied haut, pied d'appui planté : fort, vite fini | 8 / 7 / 14 | 13 | auto | 65 % | 9 |
+| Montant | au sol + haut | Anti-aérien : devant lui deux images, puis au-dessus de la tête et un peu derrière ; envoie à la verticale. Il saute sur place | 4 / 12 / 25 | 10 | 86° | 135 % | 8 |
+| Balayage | au sol + bas | Au ras du sol, accroupi sur un pied planté ; la cible décolle bas, vers l'avant | 7 / 8 / 15 | 11 | 30° | 69 % | 8 |
 | Ruée | en pleine course | Glissade basse qui traverse 11,7 studs, dangereuse presque tout du long ; plus faible après 4 images (10 dégâts, sort à 82 %) | 7 / 21 / 12 | 12 | auto | 61 % | 9 (fin : 8) |
-| Frappe lourde | smash avant | Le coup qui tue le plus tôt à l'horizontale, à 9,3 studs ; lent, longue récupération | 15 / 5 / 33 | 17 | auto | 27 % (chargée : 8 %) | 10 (chargée : 12) |
+| Frappe lourde | smash avant | Deux grands pas, puis les poings : le coup du Novice qui tue le plus tôt à l'horizontale, à 9,3 studs ; lent, longue récupération | 15 / 5 / 33 | 17 | auto | 27 % (chargée : 8 %) | 10 (chargée : 12) |
 | Coup de bélier | smash haut | Sort vite : les deux poings passent de derrière à devant par-dessus la tête, il envoie à la verticale. Raté, 44 images d'ouverture | 6 / 9 / 44 | 19 | 85° | 73 % (chargé : 41 %) | 11 (chargé : 13) |
-| Grand balayage | smash bas | Un seul balayage de 22 images, devant (8 à 18) puis derrière (19 à 29), une fois par cible ; la cible part de son côté. Couvre une roulade | 7 / 22 / 15 | 17 | auto | 34 % (chargé : 14 %) | 10 (chargé : 12) |
+| Grand balayage | smash bas | En appui sur les mains : les deux jambes devant (8 à 12), puis derrière (19 à 22, 14 points, sort à 62 %) ; rien entre les deux. La cible part de son côté | 7 / 15 / 27 | 16 | 60° | 52 % (chargé : 28 %) | 10 (chargé : 12) |
 | Toupie | en l'air, sans direction | Touche tout autour presque tout un saut : le coup aérien sûr. Forte 8 images, puis 11 dégâts (sort à 85 %) | 2 / 34 / 13 | 14 | auto | 51 % | 9 (fin : 8) |
 | Fauchée | en l'air + avant | Pieds loin devant : le coup aérien d'approche, lent à sortir, dangereux 16 images. Fort 4 images, puis 10 dégâts (sort à 94 %) | 10 / 16 / 13 | 16 | auto | 46 % | 10 (fin : 8) |
 | Ruade | en l'air + arrière | Le plus long derrière lui ; touche aussi au contact, devant, les deux premières images. Forte 4 images, puis 10 dégâts (sort à 94 %) | 9 / 10 / 20 | 16 | auto | 46 % | 10 (fin : 8) |
@@ -213,12 +213,23 @@ L'éjection, elle, vient depuis de la référence (issue #112) et les raccourcit
 
 ## Kit du Chud (`Characters.Chud`)
 
-Issue #75. Deuxième personnage. Il se déplace comme le Novice (même table de stats) et son kit part de ses valeurs, sur
-lesquelles les dessins de ses accessoires sont calés (`docs/characters.md`) : **mêmes durées, mêmes dégâts**, et ses pauses à l'impact, qui suivent les dégâts, sont donc les mêmes. Un test
-tient ses coups au sol et aériens, smashes et prises égaux à ceux du Novice, zones et avance comprises (issue #128). Ses boîtes
-(« Boîte touchée ») sont celles du Novice : le dessin au repos fait 5,22 studs de haut, et 2,4 de large nez compris.
+Issue #75. Deuxième personnage. Il se déplace comme le Novice (même table de stats). Il frappe avec des objets : plus lent et plus fort que lui.
+Ses coups au sol et ses smashes ont leurs valeurs à lui depuis l'issue #144 (« Chacun son modèle ») ; ses coups aériens, prises, attaques de remontée
+et de relevé gardent celles du Novice (un test le tient). Ses boîtes (« Boîte touchée ») sont celles du Novice : le dessin au repos fait 5,22 studs
+de haut, et 2,4 de large nez compris.
 
-| Emplacement | Nom | Même coup que |
+| Coup | Prép. / active / récup. | Dégâts | Angle | Portée debout | Met à terre / sort | Rôle |
+|---|---|---|---|---|---|---|
+| Coup de souris | 5 / 4 / 14 | 5 | auto | 6,7 | 171 % / jamais | Fouettée de haut en bas ; interrompt moins vite que le Direct |
+| Clavier | 14 / 6 / 19 | 18 | auto | 7,2 | 12 % / 45 % | Passé par-dessus la tête, abattu jusqu'au sol ; lent, très fort |
+| Écran | 4 / 15 / 15 | 7 | 100° | 3,8 | 0 % / jamais | Tenu au-dessus de lui : soulève toujours à peu près autant, pour enchaîner |
+| Fil de souris | 11 / 8 / 20 | 12 | 80° | 8,2 | 6 % / 187 % | Le plus long coup sur place des deux kits ; soulève la cible devant lui |
+| Chaise à roulettes | 4 / 15 / 38 | 12 | auto | 16,6 | 0 % / 65 % | Traverse 15,1 studs tête en avant, puis il finit sur le visage : raté, 38 images d'ouverture |
+| All in | 11 / 4 / 26 | 18 | auto | 6,9 | 2 % / 34 % (chargé : 13 %) | Smash avant court et rapide |
+| We're so back | 15 / 3 / 41 | 21 | 90° | 2,8 | 0 % / 73 % (chargé : 40 %) | Au-dessus de lui seulement, trois images ; use 4 points de bouclier de plus |
+| It's over | 8 / 15 / 26 | 16 | 40° | 8,3 devant, 6,9 derrière | 0 % / 24 % (chargé : 8 %) | Devant (9 à 13), puis derrière (21 à 23) : le coup qui sort le plus tôt des deux kits |
+
+| Emplacement | Nom | Emplacement chez le Novice |
 |---|---|---|
 | `GroundNeutral`, `TiltForward`, `TiltDown` | Coup de souris, Clavier, Fil de souris | Direct, Coup d'élan, Balayage |
 | `TiltUp` | Écran | Montant |
@@ -230,9 +241,6 @@ tient ses coups au sol et aériens, smashes et prises égaux à ceux du Novice, 
 | `SpecialNeutral` | Truth Nuke | Fusée ; boîte de 2,2 × 1 stud, à la taille de sa bombe |
 | `SpecialUp` | Chuddha | Gravity coil |
 | `SpecialDown` | Nothing ever happens | aucun : le contre (section suivante) |
-
-**Mêmes zones que le Novice partout** depuis l'issue #128 : l'Écran et « We're so back » touchent de nouveau devant lui, là où leurs dessins passent
-désormais.
 
 **Apparence** : ses dessins, chez tous les joueurs (`docs/characters.md`, « Du modèle au jeu ») ; le rig en blocs, blanc et noir, ne
 se voit que le temps de les charger. Dans Studio, `C` échange Novice et Chud ; le Novice reste le personnage par défaut.
@@ -294,7 +302,7 @@ Mesures (`lune run tools/measure-counter.luau`), attaquant Novice inerte au cent
 | Frappe lourde | 17 → 22,1 | 16,0 (53) | sorti (111) | sorti (170) | 14 % |
 | Coup de bélier, charge pleine | 26,6 → 30 | sorti (73) | sorti (152) | sorti (230) | 1 % |
 
-La riposte atteint un attaquant debout à 5,3 studs au plus (Coup d'élan : 9,1). Chute pendant les 43 ticks du contre :
+La riposte atteint un attaquant debout à 5,3 studs au plus (Coup d'élan : 5,7 ; Clavier : 7,2). Chute pendant les 43 ticks du contre :
 
 | Départ | Sans contre | Avec contre | Second contre du même passage |
 |---|---|---|---|
@@ -454,6 +462,81 @@ Coups portés : `Fighter.detectHits(état, personnage, cibles)` rend les cibles 
 `Fighter.registerHit` les marque (un coup ne touche qu'une fois chaque cible) et fige l'attaquant. Coup reçu :
 `Fighter.applyHit(état, éjection)` interrompt ce que faisait la cible.
 
+### Un pied posé ne glisse pas (issue #144)
+
+Règle de l'utilisateur, après avoir joué en ligne (2026-12-30) : « ça déplace littéralement le sprite ». Depuis l'issue #128, le corps glissait vers sa
+cible, pieds au sol, pour atteindre la portée de la référence.
+
+- **Un pied posé ne glisse pas.** Le corps n'avance que si le geste le montre : pas, fente, saut, appui sur les mains.
+- **La portée vient du membre ou de l'accessoire.** Si elle ne peut pas être atteinte ainsi, c'est elle qui baisse.
+- **La Ruée glisse exprès**, pour les deux.
+- **Une zone sans membre ni accessoire dessiné n'a pas sa place** : son centre reste à 0,55 stud au plus de ce qu'on voit, à chaque image, zones du
+  corps et de passage comprises. Calées sur le corps de la référence, certaines flottaient dans le dos de celui qui frappe : `SEATED`
+  (`fit_hitboxes.py`) les pose sur notre geste. Aucune portée devant ne change.
+
+**Contrôle** (`tests/specs/Footing.spec.luau`) : pour chaque coup au sol des deux personnages, un pied à moins de 0,08 stud du sol ne bouge pas de plus de
+0,15 stud d'un tick au suivant, avance du coup comprise. Un pied qui roule sur sa pointe ou son talon ne glisse pas. Les exceptions y sont nommées
+une à une : la Ruée, les tours de la projection arrière, l'attaque de relevé tant qu'il est couché, et **chaque pas** du Chud (un dessin remplace
+l'autre d'un coup : tick, et quel pied ; l'autre doit rester fixe). Le même fichier juge les zones (`tests/lib/Shown.luau`). `lune run tools/measure-footing.luau [coup]` donne les pieds tick par tick.
+
+| Plus forte glisse d'un pied posé en un tick (studs) | Novice, avant → maintenant | Chud, avant → maintenant |
+|---|---|---|
+| Neutre | 1,84 → 0,15 au plus | 2,62 (les deux pieds) → un pas, l'autre pied fixe |
+| Incliné avant | 1,56 → 0,15 au plus | 2,86 → un pas |
+| Incliné haut | 0,84 → 0,15 au plus | 0,81 (les deux pieds) → aucune |
+| Incliné bas | 3,50 → 0,15 au plus | 3,07 (les deux pieds) → un pas de 0,28 |
+| Smash avant | 0,73 → 0,15 au plus | 3,36 → un pas |
+| Smash haut | 0,28 → 0,15 au plus | 0,76 → un pas de 0,28 |
+| Smash bas | 1,35 → 0,15 au plus | 2,00 (les deux pieds) → un pas |
+
+**Coups aériens** : la Percée et le Talon plongeant projetaient le corps de 3,1 et 2,7 studs vers l'avant en deux images (Chud : 2,6 et 3,1). Il reste
+à 1,6 stud au plus de sa trajectoire, et leur portée devant baisse d'autant : 8,1 → 6,0 et 8,1 → 6,4 studs. Durées, dégâts et zones derrière
+inchangés. Les autres coups aériens n'ont pas été touchés : la Fauchée avance encore de 2,3 studs, en deux images.
+
+**Vérifié en jeu** (Studio, 2026-12-30, seul, touches simulées) :
+
+- Pieds lus sur le vrai personnage : 0,14 stud au plus en un tick (Novice) ; chez le Chud, un seul pied bouge par pas.
+- Coups touchés à la portée annoncée, ratés un stud plus loin : Balayage, Frappe lourde, Grand balayage ; Coup de souris, Fil de souris, All in, It's over.
+- Distance entre le centre de chaque zone et la pièce affichée la plus proche, huit coups par personnage (neutre, inclinés avant et bas, trois
+  smashes, Percée, Talon plongeant) : 0,54 stud au plus (Novice), 0,45 (Chud). Incliné haut et Ruée : 0,18 et 0.
+- **Piège de mesure** : le corps articulé du Novice ne prend sa pose qu'au pas de simulation qui suit l'image. Jugée au rendu, la première image d'un coup
+  montre encore l'armé (3,8 studs d'écart à la Frappe lourde) ; lire les pièces après le `PostSimulation` suivant. Le Chud, dessiné, n'a pas ce retard.
+
+Non vérifié en jeu : deux joueurs, la manette.
+
+### Chacun son modèle (issue #144)
+
+Un coup au sol ou un smash prend ses valeurs chez le personnage de Super Smash Bros. (Nintendo 64) qui frappe comme lui, pas chez le même pour tous.
+Relevé des huit coups des douze personnages (durées, dégâts, portée, avance, appui des pieds, image par image) : `references/coups/persos/releve.md`, hors
+du dépôt. Choix de l'agent, laissés par l'utilisateur.
+
+| Coup | Novice | Pourquoi | Chud | Pourquoi |
+|---|---|---|---|---|
+| Neutre | Mario | Coup de poing en fente, pied arrière fixe : notre geste | Link | Objet fouetté au bout du bras, corps immobile |
+| Incliné avant | Captain Falcon | Coup de pied haut sur un pied planté : ce que notre jambe atteint sans bondir | Link | Arme levée derrière l'épaule, abattue jusqu'au sol, pieds plantés |
+| Incliné haut | Mario, sans son avance | Uppercut sauté ; il saute sur place | Ness | Les deux mains levées au-dessus de lui, tenues |
+| Incliné bas | Captain Falcon | Balayage de la jambe, accroupi sur l'autre | Link | Lame rasante, le corps ne bouge pas : le fil fait la portée |
+| Attaque en course | Mario | Glissade sur la hanche | Pikachu | Tête la première, puis étalé par terre |
+| Smash avant | Mario | Les poings loin devant ; il y va en deux pas | Samus | Une masse poussée à bout de bras, qui éclate |
+| Smash haut | Mario | Tout le corps jaillit vers le haut | Donkey Kong | Les deux mains au-dessus de la tête, pieds plantés, une frappe énorme et brève |
+| Smash bas | Captain Falcon | Un coup de pied devant, un derrière | Link | Lame devant puis derrière, sur les mêmes appuis |
+
+**En somme** : les poings de Mario et les jambes de Captain Falcon pour l'un ; une arme (Link surtout) et du poids pour l'autre.
+
+**Taille.** Un personnage de la référence ne mesure pas forcément nos 5,2 studs (447 unités, `Shared.ReferenceScale`) : ses distances sont ramenées à la hauteur du
+personnage moyen avant la conversion (Link × 0,74, Captain Falcon × 0,69, Samus × 0,76, Donkey Kong × 0,61, Ness × 1,03, Pikachu × 1,18). Sinon un
+géant prêterait une allonge qui n'est pas celle de son geste. Durées, dégâts et éjection ne changent pas.
+
+**Équilibre des deux kits au sol**, huit coups additionnés (un test borne l'écart à 15 %) :
+
+| | Préparation | Durée | Dégâts | Portée devant | Sort le plus tôt |
+|---|---|---|---|---|---|
+| Novice | 55 images | 318 | 100 | 60,3 studs | Frappe lourde, 27 % |
+| Chud | 72 | 341 | 109 | 60,5 | It's over, 24 % |
+
+Le Chud part 2 images plus tard en moyenne et frappe un peu plus fort. Son neutre part à la 6e image, celui du Novice à la 2e : de près, le Novice prend
+l'initiative ; à 8 studs, le Fil de souris le tient à distance.
+
 ### Élan des coups au sol (issues #47, #125, #128)
 
 Objectif de l'utilisateur (2026-12-30) : **reproduire le moteur de Super Smash Bros. (Nintendo 64)**. Règles relevées dans
@@ -461,8 +544,8 @@ sa décompilation publique (table des états communs), aucun code repris :
 
 | Action | Référence | Ici |
 |---|---|---|
-| Ruée, Montant, Balayage, attaque de remontée | la piste d'animation donne seule la vitesse, sans freinage | `motion`, un segment par tick tiré de la piste (`ReferenceMoves.motion`) |
-| Direct, Coup d'élan, smashes, saisie, attaque de relevé, bouclier, récupération d'atterrissage | freinage | freinage des actions |
+| Ruée, attaque de remontée du Novice | la piste d'animation donne seule la vitesse, sans freinage | `motion`, un segment par tick tiré de la piste (`ReferenceMoves.motion`) |
+| Les autres coups au sol, smashes, saisie, attaque de relevé, bouclier, récupération d'atterrissage | freinage | freinage des actions |
 | Sorti du bord pendant un coup au sol, par l'élan ou par son avance | il tombe | il tombe, coup abandonné |
 
 **L'élan d'avant ne compte plus** pendant un coup qui avance : lancé en pleine course ou à l'arrêt, il va au même endroit.
@@ -470,9 +553,14 @@ sa décompilation publique (table des états communs), aucun code repris :
 | Coup | Avance à la première image de frappe | Au plus loin | À la fin |
 |---|---|---|---|
 | Ruée | 5,1 studs (4,5 avant la frappe) | 11,7 | 11,7 |
-| Montant | 1,6 | 1,6 | 0 |
-| Balayage | 2,3 | 2,3 | 0 |
-| Attaque de remontée | 1,8 | 4,7 | 4,5 |
+| Ruée du Chud | 2,4 (1,7 avant la frappe) | 15,1 | 15,1 |
+| Attaque de remontée | 1,8 | 4,5, à la 24e image, quand ses pieds se posent | 4,5 |
+
+Le Montant (1,6 stud) et le Balayage (2,3) avançaient puis revenaient, comme là-bas : retiré à l'issue #144, nos pieds restaient posés.
+
+**Lancé avec de l'élan, un coup au sol glisse, et c'est voulu** (décision du 2026-12-30, issue #156) : le freinage est celui de l'original. « Un pied posé ne
+glisse pas » vise un corps que le geste déplace sans le montrer. Pour chaque coup au sol des deux personnages : 0,42 stud en marchant (16,8 studs/s), 0,64 à
+20, 1,63 en pleine course (30,7) ; un test tient ces 0,64.
 
 La Ruée avançait de 7,8 studs, à vitesse constante puis freinée (issue #47, distance choisie faute de relevé). La sienne vient de la piste
 `609_FTMarioAnimDashAttack` : 900 unités × 1,12. Vive au départ (50 studs/s à la 2e image), elle ralentit jusqu'à l'arrêt.
@@ -483,7 +571,8 @@ derrière lui, mais il a déjà parcouru 5 studs.
 ### Zones tirées de la référence (issue #128)
 
 `tools/reference/fit_hitboxes.py` écrit `src/shared/Characters/GroundMoves.json` : pour chaque coup, une à neuf zones fixes et l'avance du corps image par
-image, dans les unités de la référence. Il lit le relevé gardé sur le poste (`references/coups/`, hors du dépôt). **Ne pas retoucher le fichier à
+image, dans les unités de la référence. Il lit les relevés gardés sur le poste (`references/coups/` et
+`references/coups/persos/`, hors du dépôt). Un coup propre à un personnage y est nommé `Chud.TiltDown`, un coup commun `Grab`. **Ne pas retoucher le fichier à
 la main** : changer le découpage (`MOVES`) et relancer.
 
 ```bash
@@ -497,28 +586,35 @@ environ vers l'avant : c'est le bras de sa cible.
 
 | Coup | Zones | Recouvrement | Portée debout depuis l'appui : référence | Nous |
 |---|---|---|---|---|
-| Direct | 2 | 87 % | 1,1 à 7,0 | 1,1 à 7,0 |
-| Coup d'élan | 4 | 83 % | −0,4 à 9,1 (5,2 en fin de fenêtre) | −0,4 à 9,1 (5,3) |
-| Montant | 4 | 84 % | −2,6 à 7,2 | −2,7 à 7,2 |
-| Balayage | 4 | 89 % | 0,7 à 11,0 | 0,8 à 11,1 |
+| Direct (Mario) | 2 | 87 % | 1,1 à 7,0 | 1,1 à 7,0 |
+| Coup d'élan (Captain Falcon) | 2 | 90 % | −0,6 à 5,7 | −0,6 à 5,7 |
+| Montant (Mario, sans son avance) | 4 | 84 % | −2,6 à 7,2 | −3,0 à 5,7 |
+| Balayage (Captain Falcon) | 3 | 81 % | −1,3 à 5,5 | −1,4 à 5,4 |
 | Ruée | 2 | 84 % | 2,2 à 13,9 | 2,1 à 13,9 |
-| Attaque de remontée | 3 | 85 % | −0,5 à 7,3 | −0,2 à 7,4 |
+| Attaque de remontée | 3 | 80 % | −0,5 à 7,3 | 0,4 à 7,5 (Chud, sur place : −1,5 à 4,5) |
 | Attaque de relevé | 4 | 86 % | −6,8 à 6,2 | −6,8 à −1,9, puis 1,4 à 6,2 |
-| Frappe lourde | 5 | 90 % | −0,6 à 9,4 (7,0 en fin de fenêtre) | −0,4 à 9,3 (7,0) |
-| Coup de bélier | 3 | 86 % | −3,8 à 6,0 | −3,9 à 6,0 |
-| Grand balayage | 9 | 76 % | −7,2 à 9,1 | −7,0 à 9,2 |
+| Frappe lourde | 5 | 85 % | −0,6 à 9,4 (7,0 en fin de fenêtre) | 0,4 à 9,3 (7,0) |
+| Coup de bélier | 3 | 84 % | −3,8 à 6,0 | −3,9 à 6,0 |
+| Grand balayage (Captain Falcon) | 5 | 83 % | −6,5 à 7,3 | −6,4 à 7,3 |
+| Coup de souris (Link) | 4 | 83 % | −0,7 à 6,7 | −0,9 à 6,7 |
+| Clavier (Link) | 5 | 69 % : la lame tourne d'un quart de tour par image | −3,6 à 7,3 | −3,7 à 7,2 |
+| Écran (Ness) | 3 | 84 % | −3,9 à 3,8 | −3,8 à 3,8 |
+| Fil de souris (Link) | 5 | 85 % | 0,5 à 8,2 | 0,6 à 8,2 |
+| Chaise à roulettes (Pikachu) | 5 | 84 % | 0,3 à 16,6 | 0,3 à 16,6 |
+| All in (Samus) | 2 | 90 % | −0,4 à 6,9 | −0,3 à 6,9 |
+| We're so back (Donkey Kong) | 1 | 88 % | −2,8 à 2,8 | −2,8 à 2,8 |
+| It's over (Link) | 6 | 79 % | −6,8 à 8,3 | −6,9 à 8,3 |
 | Saisie | 1 | 86 % | −0,1 à 5,4 | −0,1 à 5,4 |
 | Projection arrière, corps de la cible | 5 | 65 % | −6,8 à 8,0 | −6,6 à 7,2 |
 
 Recouvrement : cibles touchées par les deux, sur cibles touchées par l'un ou l'autre, toutes images, tous écarts et toutes hauteurs confondus. Les
-zones du corps ou du passage du membre portent `body` : le contrôle des dessins du Chud ne juge que les autres.
+zones du corps ou du passage du membre portent `body` : la part couverte par les dessins du Chud ne se juge que sur les autres, mais toutes doivent
+toucher ce qui est dessiné. Une zone reposée sur notre geste recouvre un peu moins bien celle de la référence : c'est voulu (issue #144).
 
 - **Ordre du relevé vérifié** sur le modèle de la référence : il frappe derrière lui, puis devant (coup de tête d'un côté, puis de l'autre). Les
   nôtres étaient dans l'autre sens.
 - **Attaque de remontée** : une seule version, celle d'en dessous de 100 %. Intangible jusqu'à sa 2e image de frappe (`LedgeConfig`, 26 ticks depuis
   l'appui) ; notre remontée dure 20 ticks, celle de la référence 19.
-- **Grand balayage, ce que les zones ne rendent pas** : aux images 9 à 12, la seconde jambe de la référence monte à 4,6 studs et touche une cible au-dessus
-  de 4 studs ; la nôtre reste avec l'autre. Une zone de plus frapperait là où personne ne voit rien. De 17 à 20, une zone de passage relie les deux côtés.
 - **Projection arrière** : le corps de la cible décrit un cercle, donc passe devant et derrière le plan de combat. Aux images 21, 22 et 36, il est trop
   loin de ce plan : aucune zone, comme là-bas.
 - **Coup de bélier, tête intangible aux images 7 à 10 : non repris.** Notre boîte est d'un seul tenant. L'équivalent le plus simple serait d'en abaisser le
@@ -527,20 +623,22 @@ zones du corps ou du passage du membre portent `body` : le contrôle des dessins
 
 **Ce qui se punit** (calculé), en ticks où l'attaquant ne peut rien faire :
 
-| Coup | Raté, après sa dernière image de frappe : avant → maintenant | Bloqué à la première image, une fois le défenseur libre : avant → maintenant |
+| Coup | Raté, après sa dernière image de frappe | Bloqué à la première image, une fois le défenseur libre |
 |---|---|---|
-| Direct | 9 → 14 | 7 → 12 |
-| Coup d'élan | 22 → 25 | 16 → 25 |
-| Montant | 15 → 25 | 12 → 29 |
-| Balayage | 14 → 28 | 10 → 26 |
-| Ruée | 22 → 12 | 19 → 24 |
-| Frappe lourde | 30 → 33 | 21 → 26 |
-| Coup de bélier | 28 → 44 | 21 → 40 |
-| Grand balayage | 28 → 15 | 25 → 25 |
-| Saisie | 28 → 9 | passe au travers |
+| Direct | 14 | 12 |
+| Coup d'élan | 14 | 11 |
+| Montant | 25 | 29 |
+| Balayage | 15 | 14 |
+| Ruée | 12 | 24 |
+| Frappe lourde | 33 | 26 |
+| Coup de bélier | 44 | 40 |
+| Grand balayage | 27 | 31 |
+| Saisie | 9 | passe au travers |
+| Coup de souris, Clavier, Écran, Fil de souris | 14, 19, 15, 20 | 12, 13, 23, 19 |
+| Chaise à roulettes, All in, We're so back, It's over | 38, 26, 41, 26 | 44, 18, 30, 30 |
 
-**Grand balayage contre les esquives** : sa fenêtre (22 images) dépasse l'intangibilité d'une roulade (14) : rouler à travers ne suffit plus, il faut rouler
-hors de portée ou garder le bouclier. Une esquive aérienne (24) la couvre encore, au bon moment.
+**Smashes bas contre les esquives** : deux frappes courtes (4 à 5 images) séparées par 6 à 7 images sans zone, au lieu d'un seul balayage de 22 images. Une
+roulade (14 images intangibles) ou une esquive aérienne (24) les traverse, au bon moment.
 
 ### Coups aériens de la référence (issue #128, lot 3)
 
@@ -552,14 +650,14 @@ meilleure hauteur, de 0 à 7 studs au-dessus de la cible, comme dans le relevé.
 | Toupie | 4 | 85 % | −3,4 à 4,5 | −3,3 à 4,3 | −3,6 à 3,6 |
 | Fauchée | 8 | 83 % | −2,4 à 7,4 | −1,6 à 7,3 | −0,5 à 5,3 |
 | Ruade | 7 | 86 % | −6,7 à 4,1 | −6,7 à 4,0 | −5,2 à 0,4 |
-| Percée | 11 | 83 % | −4,2 à 8,1 | −3,8 à 8,1 | −1,7 à 2,3 |
-| Talon plongeant | 16 (2 par coup) | 83 % | −2,5 à 8,1 | −2,1 à 8,1 | −2,3 à 2,9 |
+| Percée | 11 | 73 % | −4,2 à 8,1 | −3,8 à 6,0 | −1,7 à 2,3 |
+| Talon plongeant | 16 (2 par coup) | 69 % | −2,5 à 8,1 | −3,0 à 6,4 | −2,3 à 2,9 |
 
 - **Coup à deux forces** (`ReferenceMoves.fading`) : la partie faible est du même groupe, elle ne retouche pas une cible déjà touchée. Elle en touche
   une autre.
 - **Coup multiple** : chaque paire de zones du Talon a son `group`, écrit par le script. L'image sans zone entre deux coups est celle de la référence.
 
-**Talon plongeant de bout en bout** (`lune run tools/measure-aerials.luau multiple`), attaquant et cible en l'air :
+**Talon plongeant de bout en bout** (`lune run tools/measure-aerials.luau multiple`), attaquant et cible en l'air, à 2,5 studs :
 
 | | Avant | Maintenant |
 |---|---|---|
@@ -567,10 +665,12 @@ meilleure hauteur, de 0 à 7 studs au-dessus de la cible, comme dans le relevé.
 | Durée vécue par l'attaquant | 46 ticks | 86 : 38, plus 8 pauses de 6 |
 | Cible | envoyée vers le bas, sort dès 104 % | descend de 14,6 studs avec lui (15,0), s'écarte de 4,0, encore étourdie 14 ticks à la fin |
 
+- **Les huit coups touchent une cible à 2,5 studs au plus** au départ (4,0 avant l'issue #144) : elle s'écarte de 4 studs pendant le coup, et le corps ne se
+  jette plus vers elle. Sept à 3 studs, quatre à 4.
 - **Usure** : une seule entrée dans la file par exécution. Ses 3 points n'en perdent aucun : l'arrondi les rend, comme au Direct.
 - **Bouclier** : 3,6 de réserve par coup, 28,8 pour les huit. Le défenseur reste figé d'un coup au suivant.
 - **Contre du Chud** : il ne rend que le premier coup, soit le minimum (8). La riposte est intangible jusqu'à la fin de sa frappe ; le
-  martèlement peut ensuite toucher sa récupération. Elle porte à 5,3 studs, le Talon à 8,1 : au loin, elle ne l'atteint pas.
+  martèlement peut ensuite toucher sa récupération. Elle porte à 5,3 studs, le Talon à 6,4 : au loin, elle ne l'atteint pas.
 - **Coup refusé par le serveur** (cible intangible, invulnérable ou hors de portée) : le client l'a vu toucher et s'est figé 6 ticks. Le serveur compte
   la même pause (`countRefused`), sinon trois refus de suite sortaient tous les coups suivants de leur fenêtre. Annuler la pause chez le client ne
   suffit pas : à 100 ms d'aller-retour, elle est déjà finie. Une fois par groupe, dans sa fenêtre, à 16 studs près
@@ -590,7 +690,7 @@ touche encore, et la prend en récupération.
 |---|---|---|---|---|
 | Toupie, 2,5 studs | 1 à 5 ; 23 à 43 | 1 à 44 | 1 ; 50 et plus | 1 à 2 ; 29 et plus |
 | Fauchée, 5 | 28 à 39 | 14 à 36 | 54 et plus | 40 et plus |
-| Ruade, 4,5 derrière | 1 à 2 ; 29 à 40 | 22 à 36 | 56 et plus | 48 et plus |
+| Ruade, 4,5 derrière | 1 à 2 ; 29 à 40 | 22 à 35 | 56 et plus | 48 et plus |
 | Percée, 4 | jamais | 1 à 6 ; 37 à 45 | jamais | 1 à 3 |
 | Talon plongeant, 4 | jamais | 1 à 37 | jamais | 28 et plus |
 
@@ -792,27 +892,32 @@ Là-bas, les boîtes suivent les membres : l'attaquant qui plonge s'expose, memb
 - Le corps du déplacement ne change pas.
 
 Pourquoi le geste, et pas le relevé : la boîte doit couvrir le corps qu'on voit, et nos gestes ne sont pas ceux de la référence. Ils en sont
-proches. Tronc et tête (de l'arrière à l'avant ; haut), puis bout du membre, en studs depuis les pieds, à l'image de frappe :
+proches. Tronc et tête (de l'arrière à l'avant ; haut), puis bout du membre le plus avancé, en studs depuis les pieds, à la deuxième image de frappe,
+depuis que les corps restent sur leurs appuis (issue #144) :
 
-| Coup (image) | Référence | Novice | Chud |
-|---|---|---|---|
-| Direct (3) | 0,8 à 4,3 ; 4,4 ; 5,1 | 0,8 à 3,6 ; 4,3 ; 5,5 | 1,6 à 4,3 ; 5,1 ; 4,1 |
-| Coup d'élan (10) | 0,8 à 3,9 ; 4,1 ; 5,5 | 1,9 à 4,6 ; 4,6 ; 6,7 | 2,1 à 5,3 ; 5,0 ; 5,1 |
-| Montant (9) | −0,9 à 1,8 ; 6,3 ; 6,8 de haut | −1,8 à 0,9 ; 6,3 ; 7,4 de haut | −3,1 à 0,6 ; 5,3 |
-| Balayage (5) | −1,7 à 0,9 ; 3,8 ; 3,4 | 1,2 à 3,6 ; 3,6 ; 5,8 | 1,9 à 4,8 ; 4,5 ; 4,0 |
-| Ruée (16) | −2,5 à 0,2 ; 3,8 ; 1,5 | −2,5 à 0,2 ; 3,4 ; 1,9 | −2,4 à 1,9 ; 2,3 |
+| Coup | Novice, avant | Novice | Chud, avant | Chud |
+|---|---|---|---|---|
+| Neutre | 0,8 à 3,6 ; 4,3 ; 5,5 | 0,2 à 3,1 ; 4,0 ; 5,0 | 1,6 à 4,3 ; 5,1 ; 4,1 | −0,3 à 2,6 ; 5,0 ; 2,6 |
+| Incliné avant | 1,9 à 4,6 ; 4,6 ; 6,7 | −0,9 à 1,9 ; 4,6 ; 3,8 | 2,1 à 5,3 ; 5,0 ; 5,1 | −1,7 à 1,6 ; 5,1 ; 1,0 |
+| Incliné bas | 1,2 à 3,6 ; 3,6 ; 5,8 | −0,7 à 1,6 ; 4,0 ; 3,5 | 1,9 à 4,8 ; 4,5 ; 4,0 | −0,8 à 1,6 ; 5,0 ; 1,6 |
 
-**Écart :** au Balayage et au Coup d'élan, notre corps plonge 1 à 3 studs plus loin que le leur, donc s'expose d'autant. C'est le geste qu'il faudrait
-retoucher, pas la boîte. L'accessoire du Chud (clavier, chaise...) n'est pas une partie du corps : il ne s'y touche pas.
+Le tronc ne s'avance plus de 1 à 3 studs de trop : **celui qui frappe s'expose moins**. L'accessoire du Chud (clavier, chaise...) n'est pas une partie du
+corps : il ne s'y touche pas. Il frappe donc de loin sans tendre le bras, et c'est sa lenteur qui le punit.
 
 **Ce que cela change** : jusqu'où un coup touche un adversaire de face, au repos puis pendant qu'il frappe (studs entre les pieds à cet instant ;
-`measure-reach.luau`). Avant, c'était la colonne « au repos » partout.
+`measure-reach.luau`), chacun contre son semblable.
 
-| Coup (Novice ; Chud) | Au repos | Direct | Coup d'élan | Montant | Balayage | Ruée |
+| Coup du Novice | Au repos | Direct | Coup d'élan | Montant | Balayage | Ruée |
 |---|---|---|---|---|---|---|
-| Direct | 7,0 | 11,4 ; 10,2 | 12,6 ; 11,2 | 8,1 ; 8,3 | 11,5 ; 10,7 | 7,7 ; 8,8 |
-| Coup d'élan | 9,1 | 13,5 ; 12,2 | 14,7 ; 13,3 | 10,2 ; 10,4 | 13,6 ; 12,8 | 9,8 ; 10,9 |
-| Balayage | 11,1 | 15,3 ; 14,2 | 16,2 ; 15,2 | 12,2 ; 12,4 | 15,8 ; 14,7 | 12,0 ; 12,9 |
+| Direct | 7,0 | 10,9 | 9,7 | 8,1 | 9,3 | 7,7 |
+| Coup d'élan | 5,7 | 9,0 | 8,4 | 8,2 | 7,2 | 5,0 |
+| Balayage | 5,4 | 9,3 | 7,8 | 6,6 | 7,8 | 6,3 |
+
+| Coup du Chud | Au repos | Coup de souris | Clavier | Écran | Fil de souris | Chaise à roulettes |
+|---|---|---|---|---|---|---|
+| Coup de souris | 6,7 | 8,2 | 8,2 | 6,4 | 8,3 | 10,2 |
+| Clavier | 7,2 | 8,8 | 8,8 | 7,0 | 8,9 | 10,8 |
+| Fil de souris | 8,2 | 9,6 | 9,7 | 7,8 | 9,8 | 11,7 |
 
 Entre deux coups au sol, le croisement passe toujours avant les corps : l'exposition compte surtout contre un coup déjà raté, un coup aérien ou un objet.
 
@@ -847,29 +952,41 @@ accepte `boite=0.9x5.2` pour comparer à la boîte d'avant l'issue #109). « De 
 | Coup (Novice) | Debout, avant l'issue #128 | Debout | Ventre : face, dos tourné | Dos : face, dos tourné |
 |---|---|---|---|---|
 | Direct | −0,4 à 4,2 | 1,1 à 7,0 | 0,2 à 9,0 ; −1,0 à 7,8 | −0,9 à 7,6 ; 0,4 à 8,9 |
-| Coup d'élan | −1,1 à 5,6 | −0,4 à 9,1 | −1,2 à 11,1 ; −2,4 à 9,9 | −2,3 à 9,7 ; −1,0 à 11,1 |
-| Montant | −1,1 à 3,6 | −2,7 à 7,2 | **non** | **non** |
-| Balayage | −1,1 à 5,3 | 0,8 à 11,1 | −0,1 à 13,1 ; −1,2 à 11,9 | −1,2 à 11,7 ; 0,2 à 13,0 |
+| Coup d'élan | −1,1 à 5,6 | −0,6 à 5,7 | −1,4 à 7,2 ; −2,6 à 6,1 | −2,6 à 6,0 ; −1,2 à 7,4 |
+| Montant | −1,1 à 3,6 | −3,0 à 5,7 | **non** | **non** |
+| Balayage | −1,1 à 5,3 | −1,4 à 5,4 | −2,2 à 7,4 ; −3,4 à 6,2 | −3,3 à 6,1 ; −2,0 à 7,4 |
 | Ruée | 2,7 à 10,6 | 2,1 à 13,9 | 1,2 à 15,9 ; 0,1 à 14,7 | 0,1 à 14,5 ; 1,5 à 15,8 |
-| Frappe lourde | −1,0 à 6,0 | −0,4 à 9,3 | −1,2 à 11,4 ; −2,4 à 10,2 | −2,4 à 10,0 ; −1,1 à 11,4 |
+| Frappe lourde | −1,0 à 6,0 | 0,4 à 9,3 | −0,5 à 11,4 ; −1,7 à 10,2 | −1,6 à 10,0 ; −0,3 à 11,4 |
 | Coup de bélier | −1,4 à 3,9 | −3,9 à 6,0 | **non** | **non** |
-| Grand balayage | −5,1 à 5,1 | −7,0 à 9,2 | −7,9 à 11,2 ; −9,1 à 10,0 | −9,0 à 9,8 ; −7,7 à 11,1 |
+| Grand balayage | −5,1 à 5,1 | −6,4 à 7,3 | −7,2 à 9,3 ; −8,5 à 8,2 | −8,4 à 8,0 ; −7,1 à 9,2 |
 | Toupie | −3,6 à 3,6 | −3,3 à 4,3 | −4,2 à 6,3 ; −5,3 à 5,2 | −5,2 à 5,0 ; −4,0 à 6,2 |
 | Fauchée | −0,5 à 5,3 | −1,6 à 7,3 | −2,4 à 9,3 ; −3,6 à 8,2 | −3,6 à 8,0 ; −2,2 à 9,3 |
-| Ruade | −5,2 à 0,4 | −6,7 à 4,0 | −7,5 à 6,1 ; −8,7 à 4,9 | −8,6 à 4,7 ; −7,3 à 6,0 |
-| Percée | −1,7 à 2,3 | −3,8 à 8,1 | −1,1 à 9,8 ; −2,2 à 8,7 | −2,2 à 8,5 ; −0,9 à 9,8 |
-| Talon plongeant | −2,3 à 2,9 | −2,1 à 8,1 | −3,0 à 10,1 ; −4,1 à 8,9 | −4,0 à 8,7 ; −2,8 à 10,1 |
+| Ruade | −5,2 à 0,4 | −6,7 à 4,1 | −7,5 à 6,1 ; −8,7 à 5,0 | −8,6 à 4,8 ; −7,3 à 6,1 |
+| Percée | −1,7 à 2,3 | −3,8 à 6,0 | −2,0 à 7,7 ; −3,2 à 6,6 | −3,1 à 6,4 ; −1,8 à 7,8 |
+| Talon plongeant | −2,3 à 2,9 | −3,0 à 6,4 | −3,8 à 8,5 ; −5,0 à 7,2 | −4,9 à 7,1 ; −3,6 à 8,4 |
 | Fusée, contact en vol | inchangé | −0,3 à 36,5 | **non** | **non** |
 | Gravity coil | inchangé | −3,0 à 3,8 | −3,5 à 5,5 ; −4,7 à 4,3 | −4,7 à 4,2 ; −3,4 à 5,5 |
 | Bombe, explosion | inchangé | −4,2 à 7,0 | −5,1 à 9,0 ; −6,2 à 7,9 | −6,2 à 7,7 ; −4,9 à 9,0 |
 | Saisie | −0,4 à 3,8 | −0,1 à 5,4 | insaisissable allongé ; écrasé : −1,0 à 7,4 ; −2,1 à 6,2 | écrasé : −2,1 à 6,0 ; −0,8 à 7,3 |
 | Projection arrière, sur un tiers | | −6,6 à 7,2 | −7,5 à 9,2 ; −8,7 à 8,1 | −8,6 à 7,9 ; −7,2 à 9,2 |
-| Attaque de remontée | −1,4 à 5,0 | −0,2 à 7,4 | −0,8 à 8,3 ; −2,0 à 7,2 | −2,0 à 7,0 ; −0,7 à 8,3 |
+| Attaque de remontée | −1,4 à 5,0 | 0,4 à 7,5 | −0,4 à 8,5 ; −1,5 à 7,2 | −1,5 à 7,1 ; −0,2 à 8,4 |
 | Attaque de relevé | −5,0 à 5,0 | −6,8 à −1,9, puis 1,4 à 6,2 | −7,5 à 0,0, puis 0,8 à 8,1 ; −8,7 à −1,2, puis −0,4 à 6,9 | −8,7 à −1,4, puis −0,4 à 6,7 ; −7,4 à 0,0, puis 0,9 à 8,1 |
+
+| Coup (Chud) | Debout | Ventre : face, dos tourné | Dos : face, dos tourné |
+|---|---|---|---|
+| Coup de souris | −0,9 à 6,7 | −1,7 à 8,7 ; −2,9 à 7,5 | −2,8 à 7,4 ; −1,5 à 8,7 |
+| Clavier | −3,7 à 7,2 | −1,2 à 9,2 ; −2,4 à 8,1 | −2,4 à 7,9 ; −1,1 à 9,2 |
+| Écran | −3,8 à 3,8 | **non** | **non** |
+| Fil de souris | 0,6 à 8,2 | −0,3 à 10,2 ; −1,5 à 9,0 | −1,4 à 8,8 ; −0,1 à 10,1 |
+| Chaise à roulettes | 0,3 à 16,6 | −0,6 à 18,6 ; −1,7 à 17,4 | −1,7 à 17,2 ; −0,4 à 18,6 |
+| All in | −0,3 à 6,9 | −1,0 à 8,9 ; −2,1 à 7,7 | −2,1 à 7,6 ; −0,8 à 8,8 |
+| We're so back | −2,8 à 2,8 | **non** | **non** |
+| It's over | −6,9 à 0,5, puis 1,1 à 8,3 | −7,7 à 10,4 ; −8,8 à 9,2 | −8,8 à 9,0 ; −7,5 à 10,3 |
+| Clavier rasant | −1,5 à 4,5 | −2,2 à 6,3 ; −3,4 à 5,1 | −3,4 à 4,9 ; −2,1 à 6,2 |
 
 - **Ne touchent plus une cible allongée :** Montant, Coup de bélier et le contact de la fusée. Chez le Chud : Écran, We're so back et le contact de
   Truth Nuke. La Percée (29 ans), elle, la touche depuis l'issue #128, en passant devant lui.
-- Le Chud a les mêmes valeurs.
+- Le Chud a les mêmes valeurs que le Novice pour tout ce que son tableau ne donne pas.
 - Un coup qui touche au sol porte environ 2 studs plus loin sur un corps allongé vers l'attaquant.
 
 **Vérifié en jeu** (Studio, 2026-12-30). Seul, avant le passage à l'échelle exacte, boîtes à 0,05 stud près : mannequin debout, sur le ventre et sur le dos, des deux côtés, Montant et Balayage ; fusée qui passe au-dessus et
@@ -935,8 +1052,8 @@ ne touche plus cet adversaire. Une attaque qui l'a déjà touché ne se croise p
 
 **Qui passe :** chaque attaque est annulée si ses dégâts moins 10 sont sous ceux de l'autre. À moins de 10 points d'écart, les
 deux sont donc annulées ; à 10 et plus, la plus forte continue sans pause et peut toucher aussitôt. Les dégâts chargés
-comptent, sans arrondi, et ceux d'un coup répété sont usés (« Usure des coups ») : un Coup d'élan usé ne passe plus devant un
-Direct, un Grand balayage au plus usé non plus. Les tableaux ci-dessous valent pour des coups frais.
+comptent, sans arrondi, et ceux d'un coup répété sont usés (« Usure des coups ») : au plus usés, un Coup d'élan et la frappe arrière d'un Grand
+balayage ne passent plus devant un Direct. Les tableaux ci-dessous valent pour des coups frais.
 
 | Cas | Résultat |
 |---|---|
@@ -950,28 +1067,42 @@ Direct, un Grand balayage au plus usé non plus. Les tableaux ci-dessous valent 
 (arrondi au-dessus) sans contrôle, parti à 1,396 stud/s (2 unités par image) par tick de cette durée, à l'opposé de l'adversaire, freiné comme un
 coup au sol. Il remplace l'élan. On en tombe du bord, et on y reprend la main ; un coup reçu ou une saisie l'interrompt.
 
-Mesuré par la simulation (`lune run tools/measure-clash.luau`), mêmes valeurs pour le Novice et le Chud :
+Mesuré par la simulation (`lune run tools/measure-clash.luau [Novice|Chud]`) :
 
-| Coup annulé | Dégâts | Pause | Recul | Total | Vitesse | Distance |
+| Coup annulé (Novice ; Chud) | Dégâts | Pause | Recul | Total | Vitesse | Distance |
 |---|---|---|---|---|---|---|
 | Direct | 2 | 5 | 8 | 13 (0,22 s) | 10,1 studs/s | 0,13 stud |
-| Montant ; Ruée, fin de fenêtre | 10 | 8 | 21 | 29 (0,48 s) | 28,2 | 1,35 |
-| Balayage, Ruée | 12 | 9 | 24 | 33 (0,55 s) | 32,7 | 1,86 |
+| ; Coup de souris | 5 | 6 | 13 | 19 (0,32 s) | 16,9 | 0,43 |
+| ; Écran | 7 | 7 | 16 | 23 (0,38 s) | 21,4 | 0,74 |
+| Montant, Ruée en fin de fenêtre | 10 | 8 | 21 | 29 (0,48 s) | 28,2 | 1,35 |
+| Balayage | 11 | 8 | 22 | 30 (0,50 s) | 30,5 | 1,60 |
+| Ruée ; Fil de souris, Chaise à roulettes | 12 | 9 | 24 | 33 (0,55 s) | 32,7 | 1,86 |
 | Coup d'élan | 13 | 9 | 26 | 35 (0,58 s) | 35,0 | 2,15 |
-| Frappe lourde, Grand balayage | 17 | 10 | 32 | 42 (0,70 s) | 44,0 | 3,50 |
+| Grand balayage, frappe arrière | 14 | 9 | 27 | 36 (0,60 s) | 37,2 | 2,45 |
+| Grand balayage ; It's over | 16 | 10 | 30 | 40 (0,67 s) | 41,8 | 3,12 |
+| Frappe lourde | 17 | 10 | 32 | 42 (0,70 s) | 44,0 | 3,50 |
+| ; Clavier, All in | 18 | 11 | 34 | 45 (0,75 s) | 46,3 | 3,88 |
 | Coup de bélier | 19 | 11 | 35 | 46 (0,77 s) | 48,6 | 4,29 |
-| Frappe lourde, Grand balayage, charge pleine | 23,8 | 12 | 43 | 55 (0,92 s) | 59,4 | 6,53 |
+| ; We're so back | 21 | 12 | 39 | 51 (0,85 s) | 53,1 | 5,17 |
+| Grand balayage ; It's over, charge pleine | 22,4 | 12 | 41 | 53 (0,88 s) | 56,2 | 5,83 |
+| Frappe lourde, charge pleine | 23,8 | 12 | 43 | 55 (0,92 s) | 59,4 | 6,53 |
+| ; All in, charge pleine | 25,2 | 13 | 45 | 58 (0,97 s) | 62,6 | 7,27 |
 | Coup de bélier, charge pleine | 26,6 | 13 | 48 | 61 (1,02 s) | 65,7 | 8,06 |
-| Attaques de remontée et de relevé | 6 | 7 | 0 | 7 | - | - |
+| ; We're so back, charge pleine | 29,4 | 14 | 52 | 66 (1,10 s) | 72,1 | 9,74 |
+| Attaques de remontée et de relevé, des deux | 6 | 7 | 0 | 7 | - | - |
 
-Sans charge, presque tout s'annule. Seul le Direct (2 points) cède devant tout ce qui en fait 12 ou plus : Coup d'élan, Balayage, début de la Ruée,
-smashes. Les smashes passent aussi devant l'attaque de remontée (6 points). La grille complète est dans `Clash.spec`. Charge à partir de laquelle un
-smash passe (ticks) :
+Sans charge, presque tout s'annule. Chez le Novice, seul le Direct (2 points) cède devant tout ce qui en fait 12 ou plus : Coup d'élan, début de la Ruée,
+smashes ; plus le Balayage (11). Chez le Chud, le Coup de souris (5) cède à partir de 15 points et l'Écran (7) à partir de 17 : Clavier, All in, We're so
+back ; It's over ne passe que le premier. Les smashes passent aussi devant l'attaque de remontée (6 points). La grille complète est dans `Clash.spec`.
+Charge à partir de laquelle un smash passe (ticks) :
 
-| Smash | 6 points (remontée, relevé) | 10 (Montant, fin de Ruée) | 12 (Balayage, Ruée) | 13 (Coup d'élan) | Smash sans charge |
+| Smash | 6 points (remontée, relevé) | 10 (Montant, fin de Ruée) | 12 (Ruée, Fil de souris, Chaise) | 13 (Coup d'élan) | 16 (Grand balayage, It's over) |
 |---|---|---|---|---|---|
-| Frappe lourde, Grand balayage | 0 | 27 | 45 | 53 | jamais |
-| Coup de bélier | 0 | 8 | 24 | 32 | jamais |
+| Frappe lourde | 0 | 27 | 45 | 53 | jamais |
+| Coup de bélier | 0 | 8 | 24 | 32 | 56 |
+| Grand balayage, It's over | 0 | 38 | 57 | jamais | jamais |
+| All in | 0 | 17 | 34 | 42 | jamais |
+| We're so back | 0 | 0 | 8 | 15 | 36 |
 
 **Le serveur détecte et juge seul** (`CombatService`) : un client qui l'annoncerait pourrait tout annuler, et les deux écrans
 se contrediraient. À chaque `Heartbeat`, il place les zones actives de chaque attaque (son horloge, arrêts sur image déduits, pieds
@@ -1008,18 +1139,22 @@ passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'u
 - **Invulnérable** à la réapparition, un combattant peut déjà frapper : ses attaques se croisent aussi, et il recule.
 - **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, jugés avec la même tolérance.
 
-**Croisements bien jugés**, sans puis avec l'issue #135, durées de la référence comprises (`lune run tools/measure-clash-network.luau 150`, vrai serveur,
-réseau simulé). « Vraiment croisées » : les zones se touchent avant que l'un des deux écrans ait vu un contact.
+**Croisements bien jugés**, kit de l'issue #144 (`lune run tools/measure-clash-network.luau 150`, vrai serveur, réseau simulé). « Vraiment croisées » : les
+zones se touchent avant que l'un des deux écrans ait vu un contact. Entre parenthèses, le nombre de ces rencontres.
 
-| Rencontre | 0 ms | 100 ms | 200 ms |
+| Rencontre (Novice) | 0 ms | 100 ms | 200 ms |
 |---|---|---|---|
-| Direct contre Direct | 50 → 100 % | 89 → 100 % | 100 → 100 % |
-| Ruée contre Direct | 61 → 99 % | 73 → 100 % | 90 → 100 % |
-| Ruée contre Ruée | 0 → 98 % | 20 → 100 % | 99 → 100 % |
-| Grand balayage contre Coup d'élan | 100 → 100 % | 100 → 100 % | 100 → 100 % |
-| Frappe lourde contre Coup d'élan | 100 → 100 % | 100 → 100 % | 100 → 100 % |
+| Direct contre Direct | 100 % (9) | 100 % (11) | 100 % (11) |
+| Ruée contre Direct | 99 % (95) | 100 % (92) | 100 % (96) |
+| Ruée contre Ruée | 98 % (118) | 100 % (141) | 100 % (136) |
+| Grand balayage contre Balayage | 100 % (61) | 100 % (76) | 100 % (73) |
+| Frappe lourde contre Coup d'élan | 100 % (35) | 100 % (42) | 100 % (52) |
 
-Nettement pas croisées, jugées croisées à tort : 0 sur 643 sans, 3 sur 618 avec. Peu de Directs sont vraiment simultanés (4 à 11 par case).
+Nettement pas croisées, jugées croisées à tort : 2 sur 474. Avant l'issue #135, ces rencontres n'étaient bien jugées qu'à 50 % (Directs), 61 % (Ruée contre
+Direct) et 0 % (deux Ruées) à 0 ms.
+
+**Le Grand balayage ne croise plus le Coup d'élan** : sa zone au ras du sol passe sous le coup de pied haut (aucun croisement sur 493 départs essayés, de 5 à 13
+studs et jusqu'à 14 ticks d'écart). Le premier qui frappe touche.
 
 **En jeu** (Studio, deux joueurs, 2026-12-30, rencontres vraiment simultanées), sans puis avec l'issue #135 :
 
@@ -1092,18 +1227,27 @@ stage a ses dimensions (issue #10) : les pourcentages de sortie sont donc les si
 
 ### Paramètres des coups
 
-Contrôlés dans `202_MarioMainMotion.c` (coup de même rôle du personnage moyen). Dégâts, durées et zones : ceux de la référence, sauf pour les spéciaux (issue #128).
+Relevés dans les scripts `*MainMotion.c` du personnage dont vient chaque coup (« Chacun son modèle » ; sinon le personnage moyen). Dégâts, durées et zones : ceux de la référence, sauf pour les spéciaux (issue #128).
 
 | Coup | Angle | Croissance | Base |
 |---|---|---|---|
 | Direct | 361 | 50 | 8 |
-| Coup d'élan ; Fauchée et Ruade (partie faible) | 361 | 100 | 10 (0) |
+| Coup d'élan | 361 | 100 | 6 |
+| Fauchée et Ruade (partie faible) | 361 | 100 | 10 (0) |
 | Montant | 86 | 150 | 0 |
-| Balayage | 361 | 100 | 0 |
+| Balayage | 30 | 80 | 25 |
 | Ruée (fin de fenêtre) | 361 | 100 | 16 (10) |
 | Frappe lourde | 361 | 100 | 30 |
 | Coup de bélier | 85 | 120 | 26 |
-| Grand balayage | 361 | 100 | 20 |
+| Grand balayage | 60 | 100 | 25 |
+| Coup de souris | 361 | 50 | 8 |
+| Clavier | 361 | 100 | 0 |
+| Écran | 100 | 40 | 80 |
+| Fil de souris | 80 | 85 | 30 |
+| Chaise à roulettes | 361 | 70 | 40 |
+| All in | 361 | 100 | 15 |
+| We're so back | 90 | 100 | 40 |
+| It's over | 40 | 100 | 35 |
 | Toupie (partie faible) | 361 | 100 | 15 (0) |
 | Percée (partie faible) | 80 (70) | 120 | 0 |
 | Talon plongeant, chaque coup | −70 | 100 | 0, force fixe 30 |
@@ -1124,23 +1268,35 @@ Sans équivalent, choisis pour garder leur rôle à la même échelle (angle d'a
 ### Mesures de l'éjection
 
 `lune run tools/measure-ejection.luau [Novice|Chud] [force|sorties|vols|suites]`, cible inerte au centre du sol, pourcentages avant le
-coup ; mêmes valeurs pour le Chud. Vitesse de départ (studs/s) et étourdissement (ticks), puis pourcentages qui mettent à terre et qui
+coup ; coups aériens et prises : mêmes valeurs pour le Chud. Vitesse de départ (studs/s) et étourdissement (ticks), puis pourcentages qui mettent à terre et qui
 sortent des limites (un test les tient) :
 
 | Coup | 0 % | 50 % | 100 % | 150 % | Met à terre | Sort |
 |---|---|---|---|---|---|---|
 | Direct | 12,1 ; 9 | 16,9 ; 12 | 21,8 ; 16 | 26,7 ; 20 | jamais | jamais |
-| Coup d'élan | 29,1 ; 22 | 65,7 ; 50 | 102,4 ; 78 | 139,0 ; 106 | 18 % | 61 % |
+| Coup d'élan | 26,3 ; 20 | 62,9 ; 48 | 99,6 ; 76 | 136,2 ; 104 | 22 % | 65 % |
 | Montant | 27,6 ; 21 | 71,6 ; 54 | 115,6 ; 88 | 159,6 ; 121 | 17 % | 135 % |
-| Balayage | 20,8 ; 15 | 55,0 ; 42 | 89,2 ; 68 | 123,4 ; 94 | 31 % | 78 % |
+| Balayage | 33,1 ; 25 | 58,5 ; 44 | 83,9 ; 64 | 109,3 ; 83 | 18 % | 69 % |
 | Ruée | 31,9 ; 24 | 66,1 ; 50 | 100,3 ; 76 | 134,5 ; 102 | 15 % | 61 % |
 | Ruée, zone 2 | 25,4 ; 19 | 54,7 ; 41 | 84,0 ; 64 | 113,4 ; 86 | 29 % | 82 % |
 | Frappe lourde | 49,3 ; 37 | 95,7 ; 73 | 142,1 ; 108 | 188,5 ; 144 | 0 % | 27 % |
 | Frappe lourde, charge pleine | 63,5 ; 48 | 126,5 ; 96 | 189,6 ; 144 | 252,6 ; 193 | 0 % | 8 % |
 | Coup de bélier | 56,6 ; 43 | 118,2 ; 90 | 179,7 ; 137 | 241,3 ; 184 | 0 % | 73 % |
 | Coup de bélier, charge pleine | 77,8 ; 59 | 161,7 ; 123 | 245,5 ; 187 | 329,4 ; 251 | 0 % | 41 % |
-| Grand balayage | 42,3 ; 32 | 88,7 ; 67 | 135,1 ; 103 | 181,6 ; 138 | 0 % | 34 % |
-| Grand balayage, charge pleine | 56,5 ; 43 | 119,6 ; 91 | 182,6 ; 139 | 245,6 ; 187 | 0 % | 14 % |
+| Grand balayage | 44,1 ; 33 | 88,1 ; 67 | 132,0 ; 100 | 176,0 ; 134 | 0 % | 52 % |
+| Grand balayage, derrière | 41,0 ; 31 | 80,0 ; 61 | 119,1 ; 91 | 158,2 ; 120 | 2 % | 62 % |
+| Grand balayage, charge pleine | 56,7 ; 43 | 116,3 ; 88 | 175,9 ; 134 | 235,5 ; 179 | 0 % | 28 % |
+| Coup de souris | 12,7 ; 9 | 21,3 ; 16 | 29,8 ; 22 | 38,4 ; 29 | 171 % | jamais |
+| Clavier | 30,2 ; 23 | 79,0 ; 60 | 127,9 ; 97 | 176,7 ; 135 | 12 % | 45 % |
+| Écran | 62,1 ; 47 | 70,9 ; 54 | 79,7 ; 60 | 88,5 ; 67 | 0 % | jamais |
+| Fil de souris | 38,6 ; 29 | 67,7 ; 51 | 96,7 ; 73 | 125,8 ; 96 | 6 % | 187 % |
+| Chaise à roulettes | 42,5 ; 32 | 66,4 ; 50 | 90,3 ; 69 | 114,3 ; 87 | 0 % | 65 % |
+| All in | 40,6 ; 31 | 89,5 ; 68 | 138,3 ; 105 | 187,2 ; 143 | 2 % | 34 % |
+| All in, charge pleine | 56,5 ; 43 | 123,0 ; 93 | 189,4 ; 144 | 255,9 ; 195 | 0 % | 13 % |
+| We're so back | 64,1 ; 48 | 120,3 ; 91 | 176,5 ; 134 | 232,6 ; 177 | 0 % | 73 % |
+| We're so back, charge pleine | 85,6 ; 65 | 162,3 ; 124 | 239,0 ; 182 | 315,7 ; 241 | 0 % | 40 % |
+| It's over | 51,1 ; 39 | 95,0 ; 72 | 139,0 ; 106 | 183,0 ; 139 | 0 % | 24 % |
+| It's over, charge pleine | 63,7 ; 48 | 123,3 ; 94 | 182,9 ; 139 | 242,5 ; 185 | 0 % | 8 % |
 | Toupie | 34,0 ; 25 | 73,1 ; 55 | 112,2 ; 85 | 151,2 ; 115 | 11 % | 51 % |
 | Toupie, faible | 19,6 ; 14 | 51,3 ; 39 | 83,1 ; 63 | 114,8 ; 87 | 36 % | 85 % |
 | Fauchée, Ruade | 33,6 ; 25 | 77,6 ; 59 | 121,6 ; 92 | 165,5 ; 126 | 10 % | 46 % |
@@ -1157,7 +1313,7 @@ sortent des limites (un test les tient) :
 | Attaque de remontée | 62,4 ; 47 | 62,4 ; 47 | 62,4 ; 47 | 62,4 ; 47 | 0 % | jamais |
 | Attaque de relevé | 57,5 ; 43 | 57,5 ; 43 | 57,5 ; 43 | 57,5 ; 43 | 0 % | jamais |
 
-Trajectoires (studs) :
+Trajectoires (studs), Coup d'élan d'avant l'issue #144 :
 
 | Coup | Hauteur | Distance au premier sol | Temps avant le sol |
 |---|---|---|---|
@@ -1174,12 +1330,15 @@ fenêtre (négatif : c'est la cible qui agit d'abord), puis écart des deux en s
 | Coup | 0 % | 30 % | 60 % |
 |---|---|---|---|
 | Direct | -6 ; 1,1 | -4 ; 1,7 | -2 ; 2,4 |
-| Balayage | -19 ; 3,3 | -3 ; 8,4 | +13 ; 17,4 |
+| Balayage | +3 ; 6,2 | +14 ; 11,0 | +26 ; 16,0 |
 | Montant | -15 ; 0,3 | +5 ; 5,4 | +25 ; 21,1 |
+| Coup de souris | -8 ; 1,2 | -4 ; 2,4 | 0 ; 2,5 |
+| Fil de souris | +2 ; 1,8 | +15 ; 8,7 | +29 ; 16,4 |
+| Écran | +18 ; 11,3 | +22 ; 13,8 | +26 ; 16,4 |
 | Toupie, posée, bouclier | +25 ; 0,0 | +43 ; 0,0 | +61 ; 0,0 |
 | Toupie, posée | +11 ; 4,4 | +29 ; 9,6 | +47 ; 15,0 |
 
-La Toupie valait +7, +19 et +31 avant l'issue #128 (posée). Les coups au sol, à 0, 30 et 60 % : Direct −2, +1, +3 ; Balayage −3, +10, +23 ; Montant +2, +22, +42. Réussis à bas pourcentage, ces coups laissent
+La Toupie valait +7, +19 et +31 avant l'issue #128 (posée). Les coups au sol, à 0, 30 et 60 % : Direct −2, +1, +3 ; Balayage −3, +10, +23 (puis −19, −3, +13 jusqu'à l'issue #144) ; Montant +2, +22, +42. Réussis à bas pourcentage, ces coups laissent
 désormais la main à la cible : c'est la règle de la référence, où le Direct vaut par sa suite (issue #98).
 
 **Recoupé avec les règles réécrites en unités** (`sim_ref.mjs`, hors du dépôt, échelle 447), sur le même stage : Coup d'élan 61 %, Montant
@@ -1329,7 +1488,8 @@ départ accepté. Relancer `start` ne rafraîchit rien : un nouveau numéro use 
 seul endroit pour les coups, explosions et ripostes (`applyStrike`), et dans `resolveThrow` pour les projections ; `Clash.zones` et
 `clashObjects` la lisent pour comparer.
 
-Dégâts du Novice (`lune run tools/measure-staling.luau`, moins de 10 s) ; mêmes valeurs pour le Chud, emplacement par emplacement :
+Dégâts (`lune run tools/measure-staling.luau [Novice|Chud]`, moins de 10 s). Coups aériens, spéciaux, prises, attaques de remontée et de relevé : mêmes valeurs
+pour les deux.
 
 | Coup | × 1 | × 0,96 | × 0,89 | × 0,82 | × 0,75 |
 |---|---|---|---|---|---|
@@ -1338,35 +1498,45 @@ Dégâts du Novice (`lune run tools/measure-staling.luau`, moins de 10 s) ; mêm
 | Talon plongeant, chaque coup | 3 | 3 | 3 | 3 | 3 |
 | Percée (faible), Fusée | 9 | 9 | 9 | 8 | 7 |
 | Montant, Ruée (fin), Fauchée et Ruade (faibles), corps lancé par la projection arrière | 10 | 10 | 9 | 9 | 8 |
-| Toupie (faible) | 11 | 11 | 10 | 10 | 9 |
-| Balayage, Ruée, Percée, Bombe, Projection avant | 12 | 12 | 11 | 10 | 9 |
+| Balayage, Toupie (faible) | 11 | 11 | 10 | 10 | 9 |
+| Ruée, Percée, Bombe, Projection avant | 12 | 12 | 11 | 10 | 9 |
 | Coup d'élan | 13 | 13 | 12 | 11 | 10 |
-| Toupie | 14 | 14 | 13 | 12 | 11 |
+| Toupie ; Grand balayage, frappe arrière | 14 | 14 | 13 | 12 | 11 |
 | Fauchée, Ruade, Projection arrière | 16 | 16 | 15 | 14 | 12 |
-| Frappe lourde, Grand balayage (charge pleine) | 17 (23,8) | 17 (23) | 16 (22) | 14 (20) | 13 (18) |
+| Grand balayage (charge pleine) | 16 (22,4) | 16 (22) | 15 (20) | 14 (19) | 12 (17) |
+| Frappe lourde (charge pleine) | 17 (23,8) | 17 (23) | 16 (22) | 14 (20) | 13 (18) |
 | Coup de bélier (charge pleine) | 19 (26,6) | 19 (26) | 17 (24) | 16 (22) | 15 (20) |
+
+| Coup du Chud | × 1 | × 0,96 | × 0,89 | × 0,82 | × 0,75 |
+|---|---|---|---|---|---|
+| Coup de souris | 5 | 5 | 5 | 5 | 4 |
+| Écran | 7 | 7 | 7 | 6 | 6 |
+| Fil de souris, Chaise à roulettes | 12 | 12 | 11 | 10 | 9 |
+| It's over (charge pleine) | 16 (22,4) | 16 (22) | 15 (20) | 14 (19) | 12 (17) |
+| Clavier ; All in (charge pleine) | 18 (25,2) | 18 (25) | 17 (23) | 15 (21) | 14 (19) |
+| We're so back (charge pleine) | 21 (29,4) | 21 (29) | 19 (27) | 18 (25) | 16 (23) |
 
 - **Le Direct et le Talon plongeant ne s'usent jamais** : l'arrondi rend leurs 2 et 3 points. **Le 4e rang ne change rien** à un coup entier de moins de 25 points.
   Les deux viennent de l'arrondi de la référence.
 
 Sortie des limites (cible inerte au centre), frais puis au plus usé :
 
-| Coup | Frais | × 0,75 |
-|---|---|---|
-| Coup d'élan | 61 % | 82 % |
-| Frappe lourde | 27 % | 42 % |
-| Grand balayage | 34 % | 52 % |
-| Coup de bélier | 73 % | 99 % |
-| Ruade | 46 % | 67 % |
+| Coup du Novice | Frais | × 0,75 | Coup du Chud | Frais | × 0,75 |
+|---|---|---|---|---|---|
+| Coup d'élan | 65 % | 87 % | Clavier | 45 % | 64 % |
+| Frappe lourde | 27 % | 42 % | All in | 34 % | 51 % |
+| Grand balayage | 52 % | 75 % | It's over | 24 % | 40 % |
+| Coup de bélier | 73 % | 99 % | We're so back | 73 % | 104 % |
+| Ruade | 46 % | 67 % | Écran cathodique | 46 % | 67 % |
 
-L'usure pèse plus qu'avec l'ancienne formule (15 à 26 points au lieu de 11 à 14) : les dégâts comptent davantage dans la force.
+L'usure pèse plus qu'avec l'ancienne formule (15 à 31 points au lieu de 11 à 14) : les dégâts comptent davantage dans la force.
 
 Nombre de coups, cible partie de 0 %, sans → avec l'usure :
 
 | Coups, en boucle | Pour atteindre 100 % | Pour la sortir |
 |---|---|---|
 | Direct | 50 → 50 | jamais |
-| Coup d'élan | 8 → 10 | 6 → 9 |
+| Coup d'élan | 8 → 10 | 6 → 10 |
 | Montant | 10 → 13 | 15 → 22 |
 | Frappe lourde | 6 → 8 | 3 → 4 |
 | Fauchée | 7 → 8 | 4 → 7 |
@@ -1374,6 +1544,10 @@ Nombre de coups, cible partie de 0 %, sans → avec l'usure :
 | Coup d'élan, Montant | 9 → 10 | 7 → 9 |
 | Coup d'élan, Fauchée | 7 → 8 | 6 → 6 |
 | Cinq coups différents | 8 → 8 | 5 → 5 |
+| Coup de souris (Chud) | 20 → 25 | 73 → 105 |
+| Clavier (Chud) | 6 → 7 | 4 → 6 |
+| Écran (Chud) | 15 → 17 | 71 → 92 |
+| All in (Chud) | 6 → 7 | 3 → 5 |
 
 **Vérifié en jeu** (Studio, 2026-12-30, clavier simulé, sonde) : cinq Coups d'élan (13, puis 10 quatre fois) ; alternance avec le
 Balayage (11 et 9) ; bouclier (réserve −12 frais, −9,6 usé, et un coup bloqué n'use rien) ; trois fusées, deux en vol à la fois (9, 9, 7) ;
@@ -1410,16 +1584,16 @@ décision à l'orchestrateur, qui a pris la règle complète pour la fidélité 
   faut revenir au centre pour recommencer. Un geste commencé avant l'impact ne compte pas.
 - **Rien ne part ensuite tout seul** : la direction pressée ne donne ni saut, ni chute rapide, ni descente (test, du clavier à la simulation).
 
-| Coup (Novice ; mêmes valeurs pour le Chud) | Avant | Frais | Au plus usé | Usé, cible à terre |
+| Coup (Novice) | Avant | Frais | Au plus usé | Usé, cible à terre |
 |---|---|---|---|---|
 | Direct | 3 | 5 | 5 | 5 |
 | Coup d'élan | 8 | 9 | 8 | 6 |
 | Montant | 5 | 8 | 7 | 6 |
-| Balayage | 4 | 9 | 8 | 6 |
+| Balayage | 4 | 8 | 8 | 6 |
 | Ruée (fin) | 6 (4) | 9 (8) | 8 (7) | 6 (6) |
 | Frappe lourde (charge pleine) | 10 (10) | 10 (12) | 9 (11) | 7 (8) |
 | Coup de bélier (charge pleine) | 8 (8) | 11 (13) | 10 (11) | 7 (8) |
-| Grand balayage (charge pleine) | 8 (8) | 10 (12) | 9 (11) | 7 (8) |
+| Grand balayage (charge pleine) ; frappe arrière | 8 (8) | 10 (12) ; 9 | 9 (10) ; 8 | 7 (7) ; 6 |
 | Toupie (faible) | 3 | 9 (8) | 8 (8) | 6 (6) |
 | Fauchée, Ruade (faibles) | 5, 6 | 10 (8) | 9 (7) | 7 (6) |
 | Percée (faible) | 4 | 9 (8) | 8 (7) | 6 (6) |
@@ -1431,32 +1605,46 @@ décision à l'orchestrateur, qui a pris la règle complète pour la fidélité 
 | Corps lancé sur un tiers | | 8 | 7 | 6 |
 | Attaque de remontée, de relevé | 5, 5 | 7, 7 | 6, 6 | 5, 5 |
 
-Temps vécu, en ticks (`lune run tools/measure-pause.luau`, moins de 10 s ; mêmes valeurs pour le Chud), éjection de l'issue #112 comprise.
+Le Chud a les mêmes pauses, sauf au sol :
+
+| Coup du Chud | Frais | Au plus usé | Usé, cible à terre |
+|---|---|---|---|
+| Coup de souris | 6 | 6 | 5 |
+| Écran | 7 | 7 | 6 |
+| Fil de souris, Chaise à roulettes | 9 | 8 | 6 |
+| It's over (charge pleine) | 10 (12) | 9 (10) | 7 (7) |
+| Clavier ; All in (charge pleine) | 11 (13) | 9 (11) | 7 (8) |
+| We're so back (charge pleine) | 12 (14) | 10 (12) | 7 (8) |
+
+Temps vécu, en ticks (`lune run tools/measure-pause.luau [Novice|Chud]`, moins de 10 s), éjection de l'issue #112 comprise.
 Attaquant : de l'appui à la fin du coup ; cible : de l'impact au contrôle rendu. La pause est la même pour les deux.
 
 | Coup | Attaquant | Cible à 0 % | Cible à 100 % | Avance de l'attaquant, 0 % / 100 % |
 |---|---|---|---|---|
 | Direct | 22 | 14 | 21 | −6 / 1 |
-| Balayage | 48 | 24 | 77 | −19 / 34 |
-| Toupie | 58 | 34 | 94 | −21 / 39 |
+| Balayage | 38 | 33 | 72 | 3 / 42 |
+| Toupie ; Chaise tournante | 58 | 34 | 94 | −21 / 39 |
 | Frappe lourde | 63 | 47 | 118 | 0 / 71 |
+| Coup de souris | 29 | 15 | 28 | −8 / 5 |
+| Fil de souris | 48 | 38 | 82 | 2 / 46 |
+| All in | 52 | 42 | 116 | 2 / 76 |
 
 **Sorties des limites** : se décaler les bouge ; vers l'attaquant, on survit plus longtemps (cible inerte au centre, un puis deux coups
 secs) :
 
-| Décalage | Coup d'élan (61 %) | Frappe lourde (27 %) |
-|---|---|---|
-| Vers l'attaquant (avec le haut) | 65 %, 68 % (66 %, 68 %) | 29 %, 32 % (31 %, 32 %) |
-| Vers le haut, vers le bas | 61 %, 61 % | 27 %, 27 % |
-| À l'opposé (avec le haut) | 57 %, 54 % (57 %, 56 %) | 24 %, 21 % (24 %, 23 %) |
+| Décalage | Coup d'élan (65 %) | Frappe lourde (27 %) | Clavier (45 %) | All in (34 %) |
+|---|---|---|---|---|
+| Vers l'attaquant (avec le haut) | 68 %, 72 % (70 %, 72 %) | 29 %, 32 % (31 %, 32 %) | 47 %, 50 % (49 %, 50 %) | 37 %, 39 % (38 %, 39 %) |
+| Vers le haut, vers le bas | 65 %, 65 % | 27 %, 27 % | 45 %, 45 % | 34 %, 34 % |
+| À l'opposé (avec le haut) | 61 %, 58 % (61 %, 60 %) | 24 %, 21 % (24 %, 23 %) | 42 %, 39 % (42 %, 41 %) | 31 %, 29 % (31 %, 31 %) |
 
 **Décalages possibles au clavier** (le moins et le plus, selon l'instant du premier appui ; 1,95 stud chacun) :
 
 | Pause | Un appui tous les 6 ticks | 8 ticks | 10 ticks |
 |---|---|---|---|
 | 6 ticks | 0 à 1 | 0 à 1 | 0 à 1 |
-| 8 ticks (Montant) | 1 à 2 | 0 à 1 | 0 à 1 |
-| 9 ticks (Coup d'élan, Balayage) | 1 à 2 | 1 | 0 à 1 |
+| 8 ticks (Montant, Balayage) | 1 à 2 | 0 à 1 | 0 à 1 |
+| 9 ticks (Coup d'élan) | 1 à 2 | 1 | 0 à 1 |
 | 10 ticks (Frappe lourde) | 1 à 2 | 1 à 2 | 0 à 1 |
 | 13 ticks (Coup de bélier, charge pleine) | 2 | 1 à 2 | 1 à 2 |
 
@@ -1706,7 +1894,7 @@ section « Comparer des réglages en jeu »).
     saut en l'air gardé ; intangible 0,20 s ;
   - **lâcher** : bas, ou la direction opposée au stage ; il tombe de là où il pendait, saut en l'air gardé ;
   - **attaque de remontée** : attaque ; 0,33 s de remontée, puis le coup `LedgeAttack` du kit (issue #128 : 6 dégâts, force
-    fixe, 0,63 s, 4,5 studs d'avance) ; intangible 0,43 s, jusqu'à la 2e image de sa frappe ;
+    fixe, 0,63 s ; 4,5 studs d'avance pour le Novice, sur place pour le Chud) ; intangible 0,43 s, jusqu'à la 2e image de sa frappe ;
   - **roulade de remontée** : bouclier ; monte puis roule jusqu'à 8 studs du bord, debout sur le stage : 0,77 s,
     intangible 0,60 s.
 - **Contre l'abus** :
@@ -2130,6 +2318,8 @@ penche le buste de 40° même si le bassin est incliné. Au sol, `rf`, `rh`, `rp
 
 **Écrire un coup :**
 
+- **Les pieds d'abord** (issue #144) : choisir le pied d'appui et ne plus changer son `rf` ou son `lf`. Talon qui décolle : `onToe(pointe, angle)`
+  (`MoveAnimations.luau`) garde la pointe fixe. Pour déplacer un pied, le lever (`rh`, `lh`), puis le poser. `Footing.spec` échoue sinon.
 - Une pose clé au dernier tick de préparation (l'armé), une au tick `startup + 1` (la frappe) : rien entre les deux, la frappe
   est sèche. Au plus une image de passage avant un smash. Un test exige la seconde et une dernière clé sur la durée du coup :
   **changer les durées d'un coup demande de recaler ses poses clés**.
@@ -2159,27 +2349,27 @@ zone. En studs, avant → après (`lune run tools/preview-moves.luau`) :
 
 | Coup | Geste | Centre | Bord |
 |---|---|---|---|
-| Direct | Direct du droit en fente plongeante, le corps part derrière le poing | 0 | 0,44 |
-| Coup d'élan | Jambe lancée derrière, il bondit derrière un coup de pied de côté, couché en arrière ; la jambe se replie avant de perdre sa force | 0,36 | 1,67 |
-| Montant | Ramassé au sol, uppercut droit qui part de devant lui, l'arrache du sol et finit au-dessus de la tête | 0 | 1,29 |
-| Balayage | Il se jette assis, jambe droite au ras du sol ; le corps la rattrape aussitôt | 0,41 | 1,91 |
+| Direct | Direct du droit en fente : le pied avant se pose loin, la pointe du pied arrière ne bouge pas | 0,13 | 0,88 |
+| Coup d'élan | Un petit pas du pied gauche, qui reste planté, genou droit contre la poitrine, puis coup de pied haut, buste couché en arrière | 0,37 | 0,90 |
+| Montant | Ramassé au sol, uppercut droit qui part de devant lui, l'arrache du sol et finit au-dessus de la tête ; il retombe à sa place | 0 | 1,42 |
+| Balayage | Assis sur le talon gauche, planté ; la jambe droite passe sous lui et file au ras du sol | 0,21 | 0,88 |
 | Ruée | Glissade sur la hanche, jambe droite devant, l'autre repliée, une main qui traîne, tenue 21 images | 0 | dépasse de 0,43 |
-| Frappe lourde | Les deux poings par-dessus la tête, abattus loin devant en fente profonde ; le poids se rassoit, ils touchent encore, moins loin | 0 | 1,00 |
+| Frappe lourde | Un pas du gauche, un grand pas du droit, les deux poings par-dessus la tête, abattus loin devant ; il se rassoit sur ses appuis, puis revient en deux pas | 0,03 | 1,45 |
 | Coup de bélier | Accroupi, bras derrière ; les poings passent derrière la tête puis au-dessus et devant, le corps décolle ; il retombe plié en deux et y reste | 0 | 1,99 |
-| Grand balayage | Jeté sur les mains, les deux jambes partent loin devant, balaient près du sol côté caméra, puis se détendent derrière | 0,54 | 1,73 |
+| Grand balayage | Jeté sur les mains, posées là où il était, les deux jambes partent devant ; tout le corps tourne autour des mains, puis se détend derrière | 0,54 | 1,71 |
 | Toupie | Coup de pied de haie tenu 34 images : jambe droite devant et vers le bas, gauche ouverte derrière. L'ancienne vrille n'aurait montré sa jambe qu'une image sur deux | 0 | 0,56 |
 | Fauchée | Il se jette pieds devant, couché en arrière, et fauche en ciseaux : la droite de haut en bas, puis la gauche | 0 | 1,61 |
 | Ruade | Genoux contre le ventre, devant lui, puis les deux pieds loin derrière, corps à plat, tenus | 0 | 1,84 |
-| Percée | Il se jette sur le dos, le pied droit part de devant lui et passe au-dessus en 10 images, le corps suit et finit son tour | 0,19 | 1,58 |
+| Percée | Renversé sur sa trajectoire, le pied droit part de devant lui et passe au-dessus en 10 images, le corps suit et finit son tour | 0,19 | 1,58 |
 | Talon plongeant | Couché en arrière derrière ses talons, il martèle d'une jambe tendue pendant que l'autre se replie, genou haut ; elles s'inversent à chaque appui, toutes les 3 images. Bras écartés | 0,36 | 2,14 |
-| Attaque de remontée | Mains au sol, tête en bas, les deux pieds passent par-dessus et partent devant ; un tour complet le remet debout | 0,39 | 1,02 |
+| Attaque de remontée | Mains au sol, au même endroit de la 4e à la 12e image, tête en bas, les deux pieds passent par-dessus et partent devant ; un tour complet le remet debout | 0,43 | 1,35 |
 | Attaque de relevé | Appui sur les mains, dos au sol, les deux jambes tendues à hauteur de hanche, derrière puis devant | 0,37 | 1,47 |
 | Saisie | Bras armés aux hanches, puis jetés devant ; il se redresse aussitôt | 0,08 | 0,64 |
 | Projection arrière | Il passe sous la cible, l'arrache du sol et tourne deux fois et demie, elle à l'horizontale au bout de ses bras, puis la hisse et la lâche dans son dos | 0 à 0,70 (corps de la cible ; 1,72 à l'image 28) | |
 
 Une seule valeur pour les coups refaits à l'issue #128, dont les zones ont changé (`preview-moves.luau` donne le détail). Le bout des grandes zones reste devant le membre : un bras
-fait 1,8 stud, une jambe 2. La référence comble cet écart en grossissant le membre qui frappe et en faisant plonger le corps (1,6 stud au
-Direct, 3 au Coup d'élan). Ici, le bassin avance (`px`, jusqu'à 4 studs au Coup d'élan) et le membre s'allonge (`rax`, `lax`, `rlx`, `llx`, 0,45 stud
+fait 1,8 stud, une jambe 2. La référence comble cet écart en grossissant le membre qui frappe et en faisant plonger le corps. Ici, le bassin n'avance
+(`px`) que de ce que permettent des pieds plantés : 1,1 stud en fente, 3 après deux pas (Frappe lourde). Le membre s'allonge (`rax`, `lax`, `rlx`, `llx`, 0,45 stud
 au plus : au-delà, le coude s'ouvre à l'écran). La boîte touchée suit ce corps depuis l'issue #133 (« Boîte touchée »).
 
 **Fusée** (lot 3, 2026-12-29), d'après le tir chargé de Samus et le laser de Fox : il hisse le lance-fusée (tick 4), se laisse
@@ -2446,13 +2636,13 @@ attaquant tourné vers +X. À relancer après chaque réglage.
 | Coup | 0 % | 50 % | 100 % | 150 % |
 |---|---|---|---|---|
 | Direct | 1,1 | 2,1 | 3,6 | 3,4 |
-| Coup d'élan | 4,1 | 21,9 | sorti | sorti |
+| Coup d'élan | 3,3 | 20,0 | sorti | sorti |
 | Montant | 2,0 | 15,9 | 54,4 | sorti |
-| Balayage | 3,3 | 15,2 | sorti | sorti |
+| Balayage | 6,4 | 20,3 | sorti | sorti |
 | Ruée | 5,0 | 22,2 | sorti | sorti |
 | Frappe lourde | 12,1 | sorti | sorti | sorti |
 | Coup de bélier | 9,0 | 57,6 | sorti | sorti |
-| Grand balayage | 8,8 | sorti | sorti | sorti |
+| Grand balayage | 6,6 | 32,0 | sorti | sorti |
 | Toupie | 5,6 | 27,2 | sorti | sorti |
 | Fauchée, Ruade | 5,5 | sorti | sorti | sorti |
 | Percée | 1,6 | 13,2 | 45,4 | sorti |
@@ -2470,7 +2660,7 @@ Smashes selon la charge, cible inerte au centre du sol :
 | Coup | Sans charge | Charge 30 ticks | Charge pleine (60) | Gagné à charge pleine | Dégâts (0 / 30 / 60) | Durée (0 / 60) |
 |---|---|---|---|---|---|---|
 | Frappe lourde | 27 % | 17 % | 8 % | 19 points | 17 / 20,4 / 23,8 | 0,88 s / 1,88 s |
-| Grand balayage | 34 % | 23 % | 14 % | 20 points | 17 / 20,4 / 23,8 | 0,73 s / 1,73 s |
+| Grand balayage | 52 % | 38 % | 28 % | 24 points | 16 / 19,2 / 22,4 | 0,82 s / 1,82 s |
 | Coup de bélier | 73 % | 55 % | 41 % | 32 points | 19 / 22,8 / 26,6 | 0,98 s / 1,98 s |
 
 Le facteur × 1,4 ne s'applique qu'une fois, aux dégâts (test).
@@ -2506,24 +2696,24 @@ invalide »). Non vérifié en jeu : la manette (stick gauche donné d'un coup, 
 | Coup | Sans bouclier : % après, éloignement (studs) | Bloqué : % après, poussée (studs) | Figement (ticks) | Réserve retirée |
 |---|---|---|---|---|
 | Direct | 2 %, 1,1 | 0 %, 0,05 | 3 | 2,4 |
-| Coup d'élan | 13 %, 4,1 | 0 %, 0,59 | 9 | 15,6 |
+| Coup d'élan | 13 %, 3,3 | 0 %, 0,59 | 9 | 15,6 |
 | Montant | 10 %, 2,0 | 0 %, 0,38 | 7 | 12,0 |
-| Balayage | 12 %, 3,3 | 0 %, 0,52 | 8 | 14,4 |
+| Balayage | 11 %, 6,4 | 0 %, 0,44 | 8 | 13,2 |
 | Ruée | 12 %, 5,0 | 0 %, 0,52 | 8 | 15,6 (un point en plus) |
 | Frappe lourde | 17 %, 12,1 | 0 %, 0,93 | 11 | 20,4 |
 | Coup de bélier | 19 %, 9,0 | 0 %, 1,12 | 12 | 22,8 |
-| Grand balayage | 17 %, 8,8 | 0 %, 0,93 | 11 | 20,4 |
+| Grand balayage | 16 %, 6,6 | 0 %, 0,84 | 10 | 19,2 |
 | Toupie | 14 %, 5,6 | 0 %, 0,66 | 9 | 16,8 |
 | Fauchée, Ruade | 16 %, 5,5 | 0 %, 0,84 | 10 | 19,2 |
 | Percée | 12 %, 1,6 | 0 %, 0,52 | 8 | 14,4 |
 | Talon plongeant, un seul coup | 3 %, 0,7 | 0 %, 0,07 | 4 | 3,6 |
 | Gravity coil | 6 %, 2,2 | 0 %, 0,18 | 5 | 7,2 |
-| Attaque de remontée | 9 %, 19,7 | 0 %, 0,33 | 7 | 10,8 |
-| Attaque de relevé | 6 %, 16,6 | 0 %, 0,18 | 5 | 7,2 |
+| Attaque de remontée | 6 %, 19,7 | 0 %, 0,18 | 5 | 7,2 |
+| Attaque de relevé | 6 %, 16,6 | 0 %, 0,18 | 5 | 8,4 (un point en plus) |
 
 Le bouclier perd ses dégâts × 1,2 : avec les dégâts relevés par l'issue #36, la plupart des coups l'usent plus
 qu'avant (Montant 9,6 → 12, Toupie 6 → 10,8), le Coup d'élan un peu moins (16,8 → 15,6). Le tableau suivant n'a pas
-été refait depuis l'issue #128 : avec le réglage retenu, 3 Coups d'élan (1,7 s) ou 10 Directs (3,5 s) avant casse.
+été refait depuis l'issue #128 : avec le réglage retenu, 3 Coups d'élan (1,3 s) ou 10 Directs (3,5 s) avant casse.
 
 Coups répétés au plus vite (durée du coup + arrêt sur image) sur un bouclier plein tenu entre deux coups, pour les
 trois préréglages comparés par l'utilisateur (A retenu ; l'outil ne mesure plus que le réglage en place) :

@@ -164,9 +164,11 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"suit la piste de la référence pendant une attaque en course : 11,7 studs, arrêté à la fin (#125)",
+			"suit la piste de la référence pendant une attaque en course : 11,7 studs, 15,1 pour le Chud, arrêté à la fin (#125, #144)",
 			function()
-				for _, character in { Characters.Novice, Characters.Chud } do
+				-- Avance avant la frappe, puis en tout
+				for id, expected in { Novice = { 4.45, 11.73 }, Chud = { 1.69, 15.12 } } do
+					local character = Characters[id]
 					local move = character.moves.DashAttack
 					-- En pleine course vers la droite, vers la gauche, et dès le départ de course : l'allure d'avant ne compte pas
 					for _, case in { { 1, 30 }, { -1, 30 }, { 1, 6 } } do
@@ -189,35 +191,27 @@ return function(T, Loader)
 							state = Fighter.step(state, NEUTRAL, character, STAGE)
 						end
 						T.expectNear(state.body.vx, 0, 1e-6, "arrêté à la fin du coup")
-						T.expectNear(before, 4.45, 0.01, "avance avant la frappe")
-						T.expectNear((state.body.x - startX) * side, 11.73, 0.01, "avance en tout")
+						T.expectNear(before, expected[1], 0.01, "avance avant la frappe")
+						T.expectNear((state.body.x - startX) * side, expected[2], 0.01, "avance en tout")
 					end
 				end
 			end
 		)
 
-		T.it("avance pendant le Montant et le Balayage, puis revient, sans garder l'élan d'avant (#128)", function()
-			for _, case in
-				{ { "TiltUp", { up = true, jump = true }, 1.56, 5 }, { "TiltDown", { down = true }, 2.26, 5 } } :: { any }
-			do
-				for _, side in { 1, -1 } do
-					local state = Fighter.newState(0, 0, side, NOVICE, STAGE)
-					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-					state.body.vx = 20 * side
+		T.it("reste sur place pendant le Montant et le Balayage, des deux personnages (#144)", function()
+			for _, case in { { "TiltUp", { up = true, jump = true } }, { "TiltDown", { down = true } } } :: { any } do
+				for _, character in { NOVICE, Characters.Chud } do
+					local side = 1
+					local state = Fighter.newState(0, 0, side, character, STAGE)
+					state = Fighter.step(state, NEUTRAL, character, STAGE)
 					local keys = table.clone(case[2])
 					keys.attack = true
-					state = Fighter.step(state, input(keys), NOVICE, STAGE)
+					state = Fighter.step(state, input(keys), character, STAGE)
 					T.expectEqual(state.moveId, case[1])
-					local farthest = 0
 					while state.moveId do
-						farthest = math.max(farthest, state.body.x * side)
-						if state.moveTick == case[4] then
-							T.expectNear(state.body.x * side, case[3], 0.01, case[1] .. " : avance à la frappe")
-						end
-						state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
+						T.expectNear(state.body.x, 0, 1e-6, case[1] .. " : ne bouge pas")
+						state = Fighter.step(state, NEUTRAL, character, STAGE)
 					end
-					T.expectNear(farthest, case[3], 0.01, case[1] .. " : jamais plus loin")
-					T.expectNear(state.body.x, 0, 0.05, case[1] .. " : revenu à sa place")
 				end
 			end
 		end)
@@ -229,6 +223,33 @@ return function(T, Loader)
 			T.expectEqual(state.moveId, Slots.GroundNeutral)
 			state = run(state, NEUTRAL, Moves.duration(MOVES.GroundNeutral) - 2)
 			T.expect(state.body.vx < 20 and state.body.x > 0.5, string.format("glisse de %.2f studs", state.body.x))
+		end)
+
+		T.it("glisse sur son élan, et pas plus, pendant un coup lancé en marchant (#144, #156)", function()
+			-- Voulu : c'est le freinage de l'original. 20 studs/s donnent 0,64 stud, quel que soit le coup ou le personnage
+			for _, case in
+				{
+					{ Slots.GroundNeutral, {} },
+					{ Slots.TiltForward, { moveX = 1 } },
+					{ Slots.TiltUp, { up = true, jump = true } },
+					{ Slots.TiltDown, { down = true } },
+				} :: { any }
+			do
+				for _, character in { NOVICE, Characters.Chud } do
+					local state = Fighter.newState(0, 0, 1, character, STAGE)
+					state = Fighter.step(state, NEUTRAL, character, STAGE)
+					state.body.vx = 20
+					local keys = table.clone(case[2])
+					keys.attack = true
+					state = Fighter.step(state, input(keys), character, STAGE)
+					T.expectEqual(state.moveId, case[1])
+					while state.moveId do
+						state = Fighter.step(state, NEUTRAL, character, STAGE)
+					end
+					T.expectNear(state.body.x, 0.635, 0.02, case[1] .. " : glisse")
+					T.expectNear(state.body.vx, 0, 1e-6, case[1] .. " : arrêté à la fin")
+				end
+			end
 		end)
 
 		T.it("choisit le coup au sol d'après les directions tenues", function()
@@ -530,11 +551,11 @@ return function(T, Loader)
 				{ Slots.GroundNeutral, 0, target("à distance", 6.8, 0) },
 				-- Collée à lui, la jambe la touche en passant ; puis elle va la chercher loin
 				{ Slots.TiltForward, 0, target("collée", 0, 0) },
-				{ Slots.TiltForward, 0, target("loin", 8.9, 0), 9 },
+				{ Slots.TiltForward, 0, target("loin", 5.6, 0), 9 },
 				{ Slots.TiltUp, 0, target("devant", 5.5, 0) },
 				{ Slots.TiltUp, 0, target("au-dessus", 0.5, 8), 7 },
 				{ Slots.TiltUp, 0, target("dans son dos", -2.8, 0), 12 },
-				{ Slots.TiltDown, 0, target("loin au ras du sol", 8.6, 0) },
+				{ Slots.TiltDown, 0, target("loin au ras du sol", 5.3, 0), 9 },
 				{ Slots.DashAttack, 0, target("sous lui", 0, 0) },
 				{ Slots.LedgeAttack, 0, target("devant", 4, 0) },
 				{ Slots.LedgeAttack, 0, target("au-dessus", 2, 6), 7 },
@@ -545,11 +566,11 @@ return function(T, Loader)
 				{ Slots.AirBack, 10, target("au contact, devant", 3, 10) },
 				{ Slots.AirBack, 10, target("derrière", -6, 10), 12 },
 				-- Devant lui, au-dessus, puis derrière
-				{ Slots.AirUp, 10, target("devant", 7, 10) },
+				{ Slots.AirUp, 10, target("devant", 5, 10) },
 				{ Slots.AirUp, 10, target("au-dessus", 1, 17.5), 7 },
 				{ Slots.AirUp, 10, target("derrière", -3.5, 14), 11 },
 				{ Slots.AirDown, 10, target("dessous", 0, 4.2) },
-				{ Slots.AirDown, 10, target("devant, plus bas", 7, 6), 13 },
+				{ Slots.AirDown, 10, target("devant, plus bas", 5.6, 6), 13 },
 			}
 			for _, case in cases do
 				local slot, y, victim = case[1], case[2], case[3]

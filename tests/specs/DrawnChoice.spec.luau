@@ -356,6 +356,26 @@ return function(T, Loader)
 			T.expectEqual((Placement.shadow(math.huge)), nil)
 		end)
 
+		T.it("allonge un accessoire depuis sa prise, sans déplacer ni déformer le reste (#144)", function()
+			local piece = { name = "Fil", owner = "Fil", center = { 0, 3, -1.5 }, half = { 0.06, 0.5, 1.5 } }
+			-- Cette méthode permet de donner jusqu'où vont les deux bouts de la pièce, comptés vers l'avant : le bout libre, puis celui qu'il tient.
+			local function ends(pose): (number, number)
+				local at = Placement.piece(pose, piece) :: CFrame
+				local half = piece.half[3] * Placement.stretch(pose, piece)
+				return -(at * Vector3.new(0, 0, -half)).Z, -(at * Vector3.new(0, 0, half)).Z
+			end
+			local tip, grip = ends({ Fil = { 0, 0, 0 } })
+			local far, held = ends({ Fil = { 0, 0, 0, 1.5 } })
+			T.expectNear(held, grip, 1e-5, "la prise ne bouge pas")
+			T.expectNear(far - held, (tip - grip) * 1.5, 1e-5)
+			-- Dans les vrais dessins, seuls des accessoires s'allongent
+			for _, pose in SET.poses do
+				for owner, at in pose do
+					T.expect(at[4] == nil or string.find(owner, "^Crash") ~= nil, owner .. " allongé")
+				end
+			end
+		end)
+
 		T.it("amène la poitrine de la proie sur l'hameçon, quelle que soit sa bascule", function()
 			for _, lean in { 0, 25, 50 } do
 				local hips = Placement.hang(0.26, 2.92, lean)
