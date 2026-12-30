@@ -180,12 +180,12 @@ local function finish(entry: Shown, reveal: boolean)
 end
 
 -- Cette méthode permet de lire le déplacement que montre l'Animator d'un autre joueur lorsqu'un tick passe : la piste vers
--- laquelle il va (la plus lourde à terme) ; nil sans Animator ou sans piste connue.
-local function movementOf(model: Model, character: CharacterTypes.Character): Remote.Movement?
+-- laquelle il va (la plus lourde à terme), et sa position de lecture si elle ne boucle pas ; nil sans Animator ou sans piste connue.
+local function movementOf(model: Model, character: CharacterTypes.Character): (Remote.Movement?, number?)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
 	if not animator then
-		return nil
+		return nil, nil
 	end
 	local setId = character.animationSet
 	local known = movementTracks[setId]
@@ -193,21 +193,22 @@ local function movementOf(model: Model, character: CharacterTypes.Character): Re
 		known = Remote.movementTracks(Animations[setId])
 		movementTracks[setId] = known
 	end
-	local best, weight = nil, 0
+	local best, weight, position = nil, 0, nil
 	for _, track in animator:GetPlayingAnimationTracks() do
 		local animation = track.Animation
 		local found = if animation then known[animation.AnimationId] else nil
 		if found and track.WeightTarget > weight then
 			best, weight = found, track.WeightTarget
+			position = if track.Looped then nil else track.TimePosition
 		end
 	end
-	return best
+	return best, position
 end
 
 -- Cette méthode permet de réunir ce qui est répliqué d'un autre combattant lorsqu'une image est rendue.
 local function signalsOf(entry: Shown, height: number, rise: number): Remote.Signals
 	local model = entry.model
-	local movement = movementOf(model, entry.character)
+	local movement, position = movementOf(model, entry.character)
 	return {
 		move = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE),
 		stun = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE),
@@ -222,6 +223,7 @@ local function signalsOf(entry: Shown, height: number, rise: number): Remote.Sig
 		base = if movement then movement.state else nil,
 		via = if movement then movement.via else nil,
 		late = movement ~= nil and movement.late == true,
+		position = position,
 		backwards = movement ~= nil and movement.backwards,
 		grounded = height <= DrawnConfig.GROUND_TOLERANCE and rise <= DrawnConfig.GROUND_MAX_RISE,
 	}

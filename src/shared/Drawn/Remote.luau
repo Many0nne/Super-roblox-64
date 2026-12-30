@@ -44,6 +44,8 @@ export type Signals = {
 	via: string?,
 	-- La piste est la suite de l'état (`late`), pas son début
 	late: boolean?,
+	-- Position de lecture (secondes) de la piste de déplacement, si elle ne boucle pas
+	position: number?,
 	backwards: boolean,
 	grounded: boolean,
 }
@@ -95,6 +97,9 @@ export type State = {
 	shownBase: string?,
 	via: string?,
 	helpless: boolean,
+	-- État de déplacement lu au tick précédent, et position de lecture de sa piste
+	base: string?,
+	position: number?,
 }
 
 local Remote = {}
@@ -156,6 +161,8 @@ function Remote.new(): State
 		shownBase = nil,
 		via = nil,
 		helpless = false,
+		base = nil,
+		position = nil,
 	}
 end
 
@@ -390,6 +397,15 @@ local function movementState(state: State, signals: Signals, landingTicks: numbe
 	return if state.landed > 0 then States.Land else States.Idle
 end
 
+-- Cette méthode permet de savoir si un déplacement recommence sans changer d'état lorsqu'un tick passe (départ relancé) : sa piste est
+-- lue plus près du début qu'au tick précédent.
+local function restarts(state: State, signals: Signals): boolean
+	local last, position = state.position, signals.position
+	local again = signals.base == state.base and last ~= nil and position ~= nil and position < last
+	state.base, state.position = signals.base, position
+	return again
+end
+
 -- Cette méthode permet de nommer l'état d'un combattant dont le coup annoncé se déroule encore ; nil s'il est fini. Un coup
 -- aérien s'arrête au sol, une esquive y passe à sa récupération.
 local function moveState(
@@ -492,6 +508,7 @@ function Remote.step(
 		end
 	end
 
+	local again = restarts(state, signals)
 	local base = movementState(state, signals, character.movement.landingTicks)
 	if FREE[base] then
 		state.shieldDrop, state.release = 0, 0
@@ -571,6 +588,7 @@ function Remote.step(
 		prone = state.prone,
 		downTick = downTick,
 		late = signals.late == true and name == signals.base,
+		restarted = again and name == signals.base,
 	}
 end
 

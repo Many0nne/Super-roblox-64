@@ -342,6 +342,34 @@ return function(T, Loader)
 			end
 		)
 
+		T.it(
+			"voit un départ relancé à la piste qui repart du début, même sans autre piste entre les deux (revue de #122)",
+			function()
+				local fighter, memory = watch(), Choice.newMemory()
+				-- Cette méthode permet de faire passer `ticks` ticks, piste du départ à `position` secondes, et de rendre le dernier dessin.
+				local function at(position: number, ticks: number): string
+					fighter.signals.position = position
+					local shown
+					for _ = 1, ticks do
+						shown = Choice.next(memory, fighter.run(1), SET, CHUD.movement)
+					end
+					return shown.track .. shown.frame
+				end
+				fighter.signals.base = States.Dash
+				T.expectEqual(at(0.02, 4), "RunStart4")
+				at(0.12, 8)
+				T.expectEqual(at(0.22, 6), "Skid4")
+				-- Image de rendu lente : la même lecture vaut pour 4 ticks, le dessin ne repart qu'une fois
+				T.expectEqual(at(0.03, 4), "RunStart4", "relancé")
+				T.expectEqual(at(0.09, 4), "RunStart8")
+				-- Une autre piste, ou aucune position lue : rien à relancer
+				fighter.signals.base = States.Skid
+				T.expectEqual(at(0.01, 2), "Skid2")
+				fighter.signals.position = nil
+				T.expectEqual(Choice.next(memory, fighter.run(1), SET, CHUD.movement).frame, 3)
+			end
+		)
+
 		T.it("montre un demi-tour en course dont le freinage est passé entre deux images", function()
 			local fighter = watch()
 			fighter.signals.base = States.Run

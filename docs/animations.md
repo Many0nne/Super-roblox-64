@@ -70,7 +70,8 @@ départ et son freinage (`GROUND_TRACKS`), aux ticks que donnent les stats du pe
 
 Un départ relancé avant la fin du précédent garde le même état : `AnimationPlayback.isEntering` le voit à l'âge du déplacement qui repart en
 arrière, et rejoue la piste. Chez les autres, la piste `TurnRun` n'arrive qu'au moment de la bascule : `Drawn.Remote` la marque `late`, et le
-Chud passe aussitôt à sa relance.
+Chud passe aussitôt à sa relance. Un départ relancé s'y voit à la position de lecture de la piste, qui repart du début : la pose de freinage entre les
+deux ne dure que 6 ticks et saute parfois entre deux images (vu au test à deux clients).
 
 La tête de `TurnRun` est en retard par l'inclinaison, pas par le lacet : le pivot passe toujours face à la caméra, un regard en retard
 changerait de côté selon le sens du demi-tour et demanderait deux pistes.
