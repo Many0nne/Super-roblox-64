@@ -26,11 +26,33 @@ exprimé dans le plan X/Y, en studs ; un rectangle est `{ left, right, bottom, t
 - **`front` reste petit (1,5 stud) :** en perspective, une face avant avancée se dessine devant un combattant suspendu au
   rebord et n'en laisse que la tête et les mains (vu avec 6 studs, issue #90). En dessous de 1,3, l'ombre dépasse du bloc.
 
-### Stage de test
+### Stage du jeu (`Shared.Stages.MainStage`)
 
-Sol plein de 80 studs de large (x de -40 à 40, dessus à y = 0) ; plateforme basse à gauche (x de -30 à -8, dessus à
-y = 12) ; plateforme haute à droite, plus courte (x de 10 à 26, dessus à y = 22). Zone de suivi de la caméra 140 × 80 studs,
-limites d'éjection 200 × 150. Quatre points d'apparition sur le sol : les deux premiers au centre, face à face.
+Un sol plein, deux plateformes basses symétriques et une haute au centre, traversables, en blocs unis. Il a remplacé le stage de test
+(sol de 80 studs, plateformes à 12 et 22) avec l'issue #10 : ce sont les dimensions de Dream Land (Super Smash Bros., Nintendo 64), relevées
+dans la décompilation (`104_StagePupupuFile2.c`, `255_GRPupupuMap.c`), écrites en unités et converties par `Shared.ReferenceScale`.
+**Dimensions seulement** : ni décor, ni nom repris.
+
+| Élément | Unités | Studs | Avant |
+|---|---|---|---|
+| Sol | x de −2 318 à 2 318, dessus à 0, dessous à −1 072 | 53,9 de large, 12,5 de haut | 80 et 10 |
+| Plateforme gauche | x de −1 841 à −951, dessus à 904 | 10,4 de large, à 10,5 | 22, à 12 |
+| Plateforme droite | x de 951 à 1 892, dessus à 907 | 10,9 de large, à 10,6 | aucune |
+| Plateforme haute | x de −570 à 570, dessus à 1 542 | 13,3 de large, à 17,9 | 16, à 22, décalée à droite |
+| Limites d'éjection | ±9 000, haut 8 300, bas −3 500 | ±104,7 ; 96,6 ; −40,7 | ±100 ; 95 ; −55 |
+| Suivi de la caméra | ±3 900, haut 4 000, bas −2 000 | ±45,4 ; 46,5 ; −23,3 | ±70 ; 55 ; −25 |
+
+- **Traversée en courant** : 1,75 s (2,3 avant). Saut haut (15,8 studs) vers les plateformes basses, saut haut et saut en l'air (28,5) vers
+  la haute, avec les deux personnages (test, et vérifié en jeu). D'une plateforme basse, un seul saut haut suffit pour la haute.
+- **Flancs droits** : là-bas le sol se rétrécit vers le bas (±1 972 à −1 072) ; la simulation ne connaît que des rectangles. On ne peut donc
+  pas se glisser sous le bord en longeant le flanc.
+- **Épaisseur des plateformes** (1,5 stud) : à nous, ce sont de simples lignes dans la référence.
+- **Points d'apparition**, dans l'ordre des joueurs de la référence : centre du sol, plateforme gauche, haute, droite, chacun tourné vers le plus
+  proche (`scVSBattleGetStartPlayerLR`). À deux, le premier est donc au centre, tourné vers la gauche, et le second sur la plateforme
+  gauche, tourné vers lui : 16,3 studs d'écart, 10,5 de haut. Gardé tel quel : ils se font face et tiennent dans un cadre de 32 studs. Le regard est
+  fixe ici ; là-bas il dépend du nombre de joueurs (à trois ou plus, le premier regarderait à droite).
+- **Les limites se jugent aux pieds**, pour les joueurs comme pour le mannequin et les outils : avant l'issue #10, le serveur prenait le
+  centre du corps d'un joueur, 3 studs plus haut.
 
 ## Apparition
 
@@ -63,7 +85,7 @@ Pièges :
 - Le chargement rend la main après plusieurs images, pendant lesquelles l'ancien personnage est encore hors limites.
   Le joueur reste marqué « en réapparition » jusqu'à la fin du chargement, sinon le contrôle des limites le fait
   réapparaître une deuxième fois (constaté en playtest : retour brutal au point d'apparition 0,8 s après).
-- Roblox charge un personnage en (0 ; 103), **au-dessus des limites** du stage de test (plafond à 95), et en donne aussitôt la
+- Roblox charge un personnage en (0 ; 103), **au-dessus des limites** du stage (plafond à 96,6), et en donne aussitôt la
   propriété réseau au client. Celui-ci le reçoit là-haut et y renvoie sa position tant qu'il n'a pas traité la pose sur le point
   d'apparition. Un délai fixe (l'ancien `SPAWN_GRACE`, 1 s) n'y suffit pas : relevé côté serveur, un client figé au mauvais
   moment a renvoyé y = 105,7 **3,7 s** après la pose (jusqu'à 12 s sur un poste saturé), une vie perdue sans être sorti.
@@ -96,8 +118,8 @@ Le cadre suit les règles de Super Smash Bros. (Nintendo 64) depuis l'issue #114
 
 ### Règles de la référence
 
-Relevées dans la décompilation (`gmcamera.c`, `ftcommondead.c`, `ftcommonrebirth.c`, `203_MarioMain.c`). Échelle : un
-personnage fait **447 unités** de haut là-bas (399 du modèle × 1,12) et 5,2 studs ici ; ne pas utiliser 399.
+Relevées dans la décompilation (`gmcamera.c`, `ftcommondead.c`, `ftcommonrebirth.c`, `203_MarioMain.c`). Échelle :
+`Shared.ReferenceScale` (447 unités pour 5,2 studs), comme tout le reste.
 
 | Règle | Référence | Ici |
 |---|---|---|
@@ -127,8 +149,11 @@ au repos ; sans cette règle, le deuxième cadre sort 9 % trop large). Écran de
 | Un en hauteur, un au sol | 18 % (29) | 17,3 % (30,0) | 17,9 % (29,1) | 17,9 % (29,1) | 17,9 % (29,1) |
 | Écartés de 33 studs | 12 % (44) | 12,4 % (42,1) | 11,8 % (44,2) | 15,3 % (33,9) | 18,1 % (28,7) |
 | Seul, au repos puis en action | | 17,3 % (30,0) | 26,0 puis 21,3 % (20,0 puis 24,4) | idem | idem |
-| Bords d'un sol de 54 studs (#10) | | 9,3 % (55,7) | 9,6 % (53,9) | 12,6 % (41,3) | 17,0 % (30,6) |
-| Bords du sol actuel (80 studs) | | 7,0 % (74,8) | 7,1 % (73,0) | 9,3 % (56,0) | 12,6 % (41,4) |
+| Aux deux bords du sol | | 7,0 % (74,8, sol de 80) | 9,7 % (53,8) | 12,6 % (41,3) | 17,0 % (30,5) |
+| Départ à deux joueurs | | non relevé | 16,2 % (32,0) | 16,2 % (32,0) | 16,2 % (32,0) |
+| Départ à quatre joueurs | | non relevé | 14,5 % (36,0) | 15,2 % (34,2) | 14,1 % (37,0) |
+| Un au centre, un au bord de la zone suivie | | non relevé | 10,6 % (49,0) | 13,8 % (37,6) | 18,7 % (27,8) |
+| Un au centre, un en haut de la zone suivie | | non relevé | 8,0 % (65,1) | 8,0 % (65,1) | 7,6 % (68,7) |
 
 **Sur un écran plus large que celui de la référence, un cadre fixé par la largeur est plus serré** : la règle divise par le
 ratio de l'écran, elle garantit la largeur montrée, pas la hauteur. C'est voulu, et cela agrandit les personnages.
@@ -147,7 +172,8 @@ ratio de l'écran, elle garantit la largeur montrée, pas la hauteur. C'est voul
 - **Réapparition :** le combattant qui revient sur son socle prend 0,6 fois ses marges là-bas ; nous n'avons pas de socle, il
   prend ses marges normales dès son retour.
 - **Pas de loupe :** la référence montre dans une bulle au bord de l'écran un combattant sorti du cadre. Nous n'en avons
-  pas ; notre zone de suivi (70 studs de chaque côté) va plus loin que la sienne (3900 unités, 45 studs), ce qui en tient lieu.
+  pas. L'ancien stage compensait par une zone de suivi plus large (70 studs de chaque côté) ; elle vaut maintenant celle de la référence (45),
+  et un combattant à plus de 57 studs du centre environ sort de l'image, alors que la limite est à 105 et qu'on revient de 85 : issue #121.
 - **Panneaux de vies (issue #87) :** taille fixe en points, ils couvrent 9 % d'un écran de 1080 de haut mais 34 % d'un petit
   téléphone (Galaxy A06, marge de sécurité comprise). Le cadre descend pour que les pieds du plus bas passent au-dessus, et s'élargit un peu si la place
   manque. Sans effet à partir de 536 de haut dans les situations du tableau ; sur le petit téléphone, « un en hauteur » passe de 29,1 à
@@ -203,7 +229,7 @@ Piste rejetée, à ne pas reprendre : faire porter les plateformes traversables 
 `CanCollide`. La suspension du `Humanoid` fait osciller la vitesse verticale au repos (±5 studs/s mesurés) ;
 conditionner la collision à cette vitesse fait vibrer le personnage.
 
-## Mesures (playtest Studio, 2026-12-30)
+## Mesures (playtest Studio, 2026-12-30, ancien stage et ancienne échelle)
 
 Tablette simulée (1179 × 819, ratio 1,44), Novice et mannequin, mêmes positions et mêmes touches avant et après l'issue #114 :
 
@@ -224,7 +250,7 @@ le calcul seulement.
 `Server.Debug.TestDummy` crée `Workspace.TestDummy`, un deuxième combattant sans entrées que la caméra cadre. Depuis
 le combat (issue #17) il est simulé par le serveur avec la même machine à états que les joueurs : il encaisse les
 coups, est éjecté, sort des limites et réapparaît (`docs/combat.md`). Il a le corps articulé d'un joueur (issue #103). Il apparaît sur le deuxième point du stage,
-face au premier joueur.
+face au premier joueur, sur la plateforme gauche.
 
 - En jeu : `T` le téléporte sous la souris, `Y` le retire ou le remet, `U` fait défiler son pourcentage de dégâts.
 - Par le MCP (DataModel **Server**) : attributs `PlanePosition` (Vector2, centre du corps : une commande de

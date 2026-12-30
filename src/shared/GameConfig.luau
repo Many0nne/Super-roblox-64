@@ -4,7 +4,7 @@ local GameConfig = {
 	PLANE_Z = 0,
 
 	-- Stage chargé au démarrage du serveur (clé du registre `Shared.Stages`)
-	DEFAULT_STAGE = "Test",
+	DEFAULT_STAGE = "Main",
 	-- Dossier de Workspace qui contient les pièces du stage ; son attribut STAGE_ID_ATTRIBUTE donne le stage en cours
 	STAGE_FOLDER = "Stage",
 	STAGE_ID_ATTRIBUTE = "StageId",

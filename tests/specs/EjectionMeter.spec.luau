@@ -11,7 +11,7 @@ return function(T, Loader)
 	local Stages = loader:require("src/shared/Stages")
 
 	local NOVICE = Characters.Novice
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
 	local HIT = NOVICE.moves.TiltForward.hit
 

@@ -1,4 +1,4 @@
--- Vérifie la simulation du déplacement (Shared.Movement) avec les stats du premier personnage, sur le stage de test :
+-- Vérifie la simulation du déplacement (Shared.Movement) avec les stats du premier personnage, sur le stage du jeu :
 -- vitesses au sol, sauts, chute rapide, plateformes traversables, bords, murs, et continuité du mouvement.
 return function(T, Loader)
 	local loader = Loader.new()
@@ -8,14 +8,17 @@ return function(T, Loader)
 	local Stages = loader:require("src/shared/Stages")
 
 	local STATS = Characters.Novice.movement
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local DT = MovementConfig.TICK_DURATION
 	local States = Movement.States
 
-	-- Blocs du stage de test (index dans STAGE.platforms)
+	-- Blocs du stage (index dans STAGE.platforms) ; milieu de la plateforme basse de gauche
 	local LOW = STAGE.platforms[2].rect
-	local HIGH = STAGE.platforms[3].rect
+	local HIGH = STAGE.platforms[4].rect
 	local FLOOR = STAGE.platforms[1].rect
+	local LOW_X = (LOW.left + LOW.right) / 2
+	-- Départ d'une course vers la droite : au bord gauche du sol
+	local START_X = FLOOR.left + 1
 
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false }
 	local RIGHT = { moveX = 1, run = true, jump = false, down = false }
@@ -127,7 +130,7 @@ return function(T, Loader)
 		end)
 
 		T.it("atteint la vitesse de course et la garde", function()
-			local state = run(standing(-30, 0), RIGHT, STATS.dashTicks)
+			local state = run(standing(START_X, 0), RIGHT, STATS.dashTicks)
 			T.expectNear(state.vx, STATS.runSpeed)
 			T.expectEqual(state.name, States.Run)
 			local startX = state.x
@@ -225,7 +228,7 @@ return function(T, Loader)
 
 		T.it("repart dans la direction tenue avec le saut en l'air, quand le personnage a une relance", function()
 			local stats = statsWith({ airJumpRelaunchSpeed = STATS.airMaxSpeed })
-			local state = run(standing(-20, 0), RIGHT, 30)
+			local state = run(standing(START_X, 0), RIGHT, 30)
 			state = runUntil(state, { moveX = 1, run = true, jump = true, down = false }, function(s)
 				return not s.grounded and s.vy <= 0
 			end)
@@ -240,7 +243,7 @@ return function(T, Loader)
 		T.it("recule au saut en l'air arrière sans jamais inverser sa vitesse d'un coup", function()
 			-- Avec les stats du personnage : à contresens, la vitesse après le saut en l'air ne dépasse pas la relance
 			-- du personnage, plus un tick de contrôle aérien
-			local state = run(standing(-20, 0), RIGHT, 30)
+			local state = run(standing(START_X, 0), RIGHT, 30)
 			state = runUntil(state, { moveX = 1, run = true, jump = true, down = false }, function(s)
 				return not s.grounded and s.vy <= 0
 			end)
@@ -259,7 +262,7 @@ return function(T, Loader)
 			-- En pleine course : la vitesse du décollage ne dépend que du stick (plus un tick de contrôle aérien)
 			for _, tilt in { -1, -0.5, 0, 0.5, 1 } do
 				local hold = { moveX = tilt, run = false, jump = true, down = false }
-				local state = run(standing(-30, 0), RIGHT, 20)
+				local state = run(standing(START_X, 0), RIGHT, 20)
 				state = runUntil(state, hold, function(s)
 					return not s.grounded
 				end)
@@ -280,7 +283,7 @@ return function(T, Loader)
 			local stats = statsWith(LEGACY)
 			local leftJump = { moveX = -1, run = true, jump = true, down = false }
 			local rightJump = { moveX = 1, run = true, jump = true, down = false }
-			local state = runWith(stats, standing(-20, 0), RIGHT, 30)
+			local state = runWith(stats, standing(START_X, 0), RIGHT, 30)
 			state = runWith(stats, state, rightJump, 30)
 			T.expectEqual(state.grounded, false)
 			local drifting = runWith(stats, state, RIGHT, 1)
@@ -307,7 +310,7 @@ return function(T, Loader)
 				local walkJump = { moveX = 1, run = false, jump = true, down = false }
 				for _, case in { { stats = kept, loss = 0 }, { stats = braked, loss = STATS.groundDeceleration * DT } } do
 					for _, input in { JUMP, walkJump } do
-						local state = runWith(case.stats, standing(-30, 0), RIGHT, 30)
+						local state = runWith(case.stats, standing(START_X, 0), RIGHT, 30)
 						T.expectNear(state.vx, STATS.runSpeed)
 						state = runWith(case.stats, state, input, case.stats.jumpSquatTicks, function(before, after)
 							T.expectEqual(after.name, States.JumpSquat)
@@ -358,7 +361,7 @@ return function(T, Loader)
 
 		T.it("ignore un appui que les entrées déclarent pris par l'interface, même touche tenue", function()
 			local taken = { moveX = 0, run = false, jump = true, down = true, jumpPressed = false, downPressed = false }
-			local state = run(standing(-20, LOW.top), taken, 10)
+			local state = run(standing(LOW_X, LOW.top), taken, 10)
 			T.expectEqual(state.grounded, true)
 			T.expectEqual(state.y, LOW.top, "ne descend pas de la plateforme")
 			T.expectEqual(state.name, States.Idle)
@@ -395,13 +398,13 @@ return function(T, Loader)
 
 		T.it("atteint la plateforme basse d'un saut haut, la plus haute avec le saut en l'air", function()
 			local hold = { moveX = 0, run = false, jump = true, down = false }
-			local state = runUntil(standing(-20, 0), hold, function(s)
+			local state = runUntil(standing(LOW_X, 0), hold, function(s)
 				return s.grounded and s.y > 0
 			end)
 			T.expectEqual(state.y, LOW.top)
-			T.expectEqual(STAGE.platforms[state.platform].name, "PlateformeBasse")
+			T.expectEqual(state.platform, 2)
 
-			state = runUntil(standing(18, 0), hold, function(s)
+			state = runUntil(standing((HIGH.left + HIGH.right) / 2, 0), hold, function(s)
 				return not s.grounded and s.vy <= 0
 			end)
 			T.expect(state.y < HIGH.top, "le saut haut seul n'atteint pas la plateforme haute")
@@ -526,7 +529,7 @@ return function(T, Loader)
 				local stats = statsWith(LEGACY)
 				stats.airMaxSpeed, stats.airDeceleration = 19, 30
 				local hold = { moveX = 1, run = true, jump = true, down = false }
-				local state = runWith(stats, standing(-30, 0), RIGHT, 30)
+				local state = runWith(stats, standing(START_X, 0), RIGHT, 30)
 				local worstDrop = 0
 				-- Préparation du saut, puis quelques ticks en l'air : l'élan de la course est encore là
 				state = runWith(stats, state, hold, stats.jumpSquatTicks + 6, function(before, after)
@@ -611,7 +614,7 @@ return function(T, Loader)
 
 	T.describe("Movement, plateformes traversables", function()
 		T.it("traverse la plateforme en montant, sans être freiné", function()
-			local state = standing(-20, 0)
+			local state = standing(LOW_X, 0)
 			local crossed = false
 			runUntil(state, JUMP, function(s)
 				return not s.grounded and s.vy <= 0
@@ -626,7 +629,7 @@ return function(T, Loader)
 		end)
 
 		T.it("atterrit dessus en descendant, exactement sur le dessus", function()
-			local state = runUntil(standing(-20, 0), JUMP, function(s)
+			local state = runUntil(standing(LOW_X, 0), JUMP, function(s)
 				return s.grounded and s.y > 0
 			end)
 			T.expectEqual(state.y, LOW.top)
@@ -640,13 +643,13 @@ return function(T, Loader)
 
 		T.it("ne s'y pose pas quand le sommet du saut reste sous le dessus", function()
 			-- Saut court sous la plateforme basse : les pieds restent sous le dessus, on retombe au sol
-			local profile = jumpProfile(1, -20)
+			local profile = jumpProfile(1, LOW_X)
 			T.expect(profile.apex < LOW.top, "le saut court n'atteint pas la plateforme")
 			T.expectEqual(profile.state.y, 0)
 		end)
 
 		T.it("en descend avec bas, puis se pose sur le sol", function()
-			local state = standing(-20, LOW.top)
+			local state = standing(LOW_X, LOW.top)
 			T.expectEqual(state.platform, 2)
 			state = Movement.step(state, DOWN, STATS, STAGE)
 			T.expectEqual(state.grounded, false)
@@ -665,7 +668,7 @@ return function(T, Loader)
 		end)
 
 		T.it("se repose dessus si l'on remonte au travers après en être descendu", function()
-			local state = Movement.step(standing(-20, LOW.top), DOWN, STATS, STAGE)
+			local state = Movement.step(standing(LOW_X, LOW.top), DOWN, STATS, STAGE)
 			state = run(state, NEUTRAL, 6)
 			T.expect(state.y < LOW.top, "sous la plateforme")
 			state = Movement.step(state, JUMP, STATS, STAGE)
@@ -683,7 +686,7 @@ return function(T, Loader)
 		end)
 
 		T.it("retombe sur la plateforme après une chute rapide, bas tenu", function()
-			local state = runUntil(standing(-20, 0), JUMP, function(s)
+			local state = runUntil(standing(LOW_X, 0), JUMP, function(s)
 				return not s.grounded and s.vy <= 0 and s.y > LOW.top
 			end)
 			state = runUntil(state, DOWN, function(s)
@@ -713,7 +716,7 @@ return function(T, Loader)
 
 		T.it("tombe du bord du sol sans être repoussé par le côté du bloc", function()
 			local walk = { moveX = 1, run = false, jump = false, down = false }
-			local state = run(standing(FLOOR.right - 10, 0), walk, 20)
+			local state = run(standing(FLOOR.right - 9, 0), walk, 20)
 			T.expectEqual(state.grounded, true, "encore au sol")
 			local previousVx = state.vx
 			state = run(state, walk, 40, function(before, after)
@@ -808,7 +811,7 @@ return function(T, Loader)
 
 		T.it("garde sa vitesse horizontale en atterrissant", function()
 			local hold = { moveX = 1, run = true, jump = true, down = false }
-			local state = run(standing(-35, 0), RIGHT, 20)
+			local state = run(standing(START_X, 0), RIGHT, 20)
 			state = runUntil(state, hold, function(s)
 				return not s.grounded
 			end)

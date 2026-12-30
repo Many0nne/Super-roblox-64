@@ -16,7 +16,7 @@ return function(T, Loader)
 
 	local NOVICE = Characters.Novice
 	local MOVES = NOVICE.moves
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local Slots = Moves.Slots
 	local Phases = Moves.Phases
 	local Reasons = HitValidation.Reasons
@@ -142,7 +142,7 @@ return function(T, Loader)
 				return low
 			end
 			-- Seuils de la règle choisie par l'utilisateur le 2026-12-30 (issue #112), sans charge et à charge pleine
-			local REFERENCE = { SmashForward = { 38, 17 }, SmashUp = { 72, 41 }, SmashDown = { 50, 26 } }
+			local REFERENCE = { SmashForward = { 27, 8 }, SmashUp = { 79, 46 }, SmashDown = { 38, 17 } }
 			for slot, expected in REFERENCE do
 				local hit = MOVES[slot].hit
 				T.expectEqual(threshold(hit), expected[1], slot .. " sans charge")

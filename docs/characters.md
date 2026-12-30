@@ -458,7 +458,7 @@ une limite est dépassée) ; `sheet_chud.py` : rendus ; `chud_sprites.py` : dess
 dossier temporaire du système ; `reel_attacks.py` : planches, et vidéos des coups ; `reel_states.py` : vidéos des autres pistes en situation ; `chud_scene.py` : leur décor commun. Les dessins
 de `chud_sprites.py` sont rendus par Workbench en couleurs plates : dix fois plus vite qu'avec l'éclairage, et plus près du jeu.
 `reel_chud.py` : vidéos des déplacements. Il suit les étapes de `Shared.Movement` sur un sol plat, avec les valeurs lues dans
-`Characters/Novice`, et retrouve celles du jeu (départ 42,23 studs/s, saut haut 17,72 studs) ; chaque dessin est rendu une
+`Characters/Novice`, et retrouve celles du jeu (départ 37,69 studs/s, saut haut 15,82 studs) ; chaque dessin est rendu une
 fois, gardé dans le dossier temporaire du système, puis posé image par image. Lancer les rendus un par un : la mémoire du
 poste limite.
 
@@ -491,7 +491,7 @@ poste limite.
 | `Idle` | 86 images, 4 dessins : garde 28, épaules qui tombent 8, tête basse 36, soupir 14 | 3 ou 4 dessins, 72 à 96 images |
 | `Run` | 18 images, 8 dessins, `groundSpeed` 24 | 8 dessins |
 | `Run`, écart du point d'appui d'un dessin au suivant / recul pendant une tenue, à 24 studs/s | 0,004 / 0,40 stud | 0,02 / 0,42 |
-| Glisse du pied posé à la vitesse du jeu, marche (18,77) / course (34,41 studs/s) | 8,8 / 10,5 studs/s, acceptée | aucune |
+| Glisse du pied posé, marche (18,77) / course (34,41 studs/s), vitesses d'avant l'issue #113 | 8,8 / 10,5 studs/s, acceptée ; environ 6,8 / 6,8 à 16,75 / 30,71 | aucune |
 | Pas par seconde, marche / course | 6,0 / 6,7 | aucune |
 | `Walk` | 20 images, 8 dessins, `groundSpeed` 10 ; écart du point d'appui 0,004 stud, recul pendant une tenue 0,33 | 8 dessins, 0,02 / 0,42 |
 | `Skid` | 2 dessins : tête lancée vers l'avant 3, puis rejetée en arrière, tenu (le freinage dure 23 images ; il sert aussi au demi-tour et à la fin d'un départ) | 2 dessins |

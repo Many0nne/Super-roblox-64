@@ -8,6 +8,7 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
+local Loader = require("../tests/lib/Loader")
 local Builder = require("./animations/Builder")
 
 -- Jeux d'animations originaux, par nom (le même que dans src/shared/Animations)
@@ -21,6 +22,8 @@ if not set then
 	print("Jeu inconnu : " .. setName)
 	process.exit(1)
 end
+
+local played = Loader.new():require("src/shared/Animations/" .. setName).clips
 
 local outDir = "assets/animations/" .. setName
 fs.writeDir(outDir)
@@ -67,7 +70,8 @@ for _, clip in set.clips do
 			failed = true
 		end
 	end
-	local expected = set.groundSpeeds and set.groundSpeeds[clip.name]
+	-- Vitesse au sol à laquelle le jeu lit ce cycle à vitesse 1
+	local expected = played[clip.name] and played[clip.name].groundSpeed
 	if expected then
 		local low, high, mean = stanceSpeeds(report)
 		line ..= string.format(

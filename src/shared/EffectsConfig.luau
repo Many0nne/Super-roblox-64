@@ -2,6 +2,9 @@
 -- éphémères, dans le style des personnages en blocs. Un effet = une liste de couches ; une couche = un lot de blocs
 -- lancés ensemble, décrit en données. Distances en studs, vitesses en studs/s, durées en secondes, angles en degrés
 -- (0 : vers l'avant de l'effet, 90 : vers le haut). Voir docs/effects.md.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 
 -- Intervalle dont chaque bloc tire sa valeur au hasard
 export type Range = { number }
@@ -92,9 +95,10 @@ local EffectsConfig = {
 	MOTION_BURST = 8,
 	MOTION_MAX_DISTANCE = 25,
 
-	-- Force d'un éclat (0 à 1) selon la vitesse d'éjection (studs/s) : un Direct donne 14, un smash qui sort 110 et plus
-	STRIKE_MIN_SPEED = 15,
-	STRIKE_MAX_SPEED = 105,
+	-- Force d'un éclat (0 à 1) selon la vitesse d'éjection (studs/s ; en unités de la référence, comme l'éjection) : un Direct donne
+	-- 17,5 unités, un smash qui sort 140 et plus
+	STRIKE_MIN_SPEED = ReferenceScale.speed(19.2),
+	STRIKE_MAX_SPEED = ReferenceScale.speed(134),
 	-- Force à partir de laquelle un effet prend ses couleurs fortes
 	STRONG_STRENGTH = 0.5,
 	-- Hauteur de l'éclat d'un coup sans zone connue (projection, explosion), en part de la boîte touchée
@@ -107,12 +111,12 @@ local EffectsConfig = {
 	CLASH_SCALE_ABOVE = 0.15,
 
 	-- Réception : vitesses de chute (studs/s) qui donnent la force 0 et la force 1 (chute rapide)
-	LAND_MIN_SPEED = 20,
-	LAND_MAX_SPEED = 55,
+	LAND_MIN_SPEED = ReferenceScale.speed(25.6),
+	LAND_MAX_SPEED = ReferenceScale.speed(70),
 
 	-- Traînée d'un combattant éjecté : vitesse minimale (studs/s), vitesse de la force 1, distance entre deux bouffées
-	TRAIL_MIN_SPEED = 42,
-	TRAIL_MAX_SPEED = 105,
+	TRAIL_MIN_SPEED = ReferenceScale.speed(54),
+	TRAIL_MAX_SPEED = ReferenceScale.speed(134),
 	TRAIL_SPACING = 2,
 	-- Bouffées au plus par image et par combattant (image longue, téléportation)
 	TRAIL_MAX_PER_FRAME = 4,

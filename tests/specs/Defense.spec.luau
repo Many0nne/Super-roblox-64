@@ -16,7 +16,7 @@ return function(T, Loader)
 
 	local NOVICE = Characters.Novice
 	local MOVES = NOVICE.moves
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local States = Fighter.States
 	local Slots = Moves.Slots
 	local TUNING = CombatConfig.TUNING
@@ -414,9 +414,10 @@ return function(T, Loader)
 		end)
 
 		T.it("s'arrête au bord du sol au lieu d'en tomber", function()
-			local state = roll(37, 1)
+			local edge = STAGE.platforms[1].rect.right
+			local state = roll(edge - 3, 1)
 			T.expect(state.body.grounded)
-			T.expect(state.body.x <= 40 + NOVICE.movement.bodyHalfWidth)
+			T.expect(state.body.x <= edge + NOVICE.movement.bodyHalfWidth)
 		end)
 
 		T.it("suit le facteur d'intangibilité, durée totale inchangée", function()

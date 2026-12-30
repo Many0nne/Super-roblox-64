@@ -282,7 +282,7 @@ return function(T, Loader)
 		}
 		local Characters = loader:require("src/shared/Characters")
 		world.service = loader:require("src/server/CombatService")
-		world.service.start(loader:require("src/shared/Stages").Test)
+		world.service.start(loader:require("src/shared/Stages").Main)
 		local function join(id, characterId, x)
 			local fighter = { id = id }
 			fighter.model = {

@@ -2,11 +2,12 @@
 -- publication : tools/blender/preview_novice.py en fait des vidéos et des planches. Usage, depuis la racine du dépôt :
 --   lune run tools/preview-animations.luau <sortie.json> [sources des pistes] [jeu d'animations]
 -- Par défaut : tools/animations/Novice et src/shared/Animations/Novice. Donner d'autres fichiers sert à comparer avec
--- une version passée (`git show`). La sortie contient trois choses :
+-- une version passée (`git show`). La sortie contient quatre choses :
 --   clips    chaque piste seule, à 60 images par seconde ;
 --   reel     un enchaînement joué par la vraie simulation (Shared.Movement), le vrai choix de piste
 --            (Shared.AnimationPlayback) et les fondus croisés de l'Animator, avec la trajectoire du jeu ;
---   poses    les poses provisoires de combat posées sur leur piste de fond (Client.PoseController).
+--   poses    les poses provisoires de combat posées sur leur piste de fond (Client.PoseController) ;
+--   cycles   vitesse au sol et vitesse de lecture de la marche et de la course, tirées du personnage et du jeu.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -261,7 +262,10 @@ local function overlay(label: string, clipName: string, pose: any)
 end
 
 for name, pose in Characters.Novice.poses do
-	overlay(name, SET.states[name].clip, pose)
+	-- Une pose sans état (pendu à l'hameçon) n'a pas de piste de fond
+	if SET.states[name] then
+		overlay(name, SET.states[name].clip, pose)
+	end
 end
 for name, move in Characters.Novice.moves do
 	-- Un coup animé se voit avec tools/preview-moves.luau
@@ -272,6 +276,12 @@ end
 table.sort(exported.poses, function(a, b)
 	return a.background .. a.label < b.background .. b.label
 end)
+
+-- Cycles de déplacement : vitesse au sol du personnage (studs/s) et vitesse de lecture qu'elle donne, pour le montage
+exported.cycles = {}
+for name, speed in { Walk = STATS.walkSpeed, Run = STATS.runSpeed } do
+	exported.cycles[name] = { speed = speed, rate = AnimationPlayback.rate(SET, SET.clips[name], SET.states[name], speed) }
+end
 
 fs.writeFile(out, serde.encode("json", exported))
 print(string.format("%s : %d images d'enchaînement, %d poses", out, #exported.reel, #exported.poses))

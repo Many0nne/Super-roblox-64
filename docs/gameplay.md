@@ -99,14 +99,14 @@ Choix techniques qui en découlent :
 - **Marche et course :** aux règles de Super Smash Bros. (Nintendo 64) depuis l'issue #117 (demande de l'utilisateur du 2026-12-30). Une
   direction **donnée d'un coup sec** (au clavier, tout nouvel appui) lance un départ, puis la course si elle reste tenue ; tenue depuis
   l'air ou pendant un coup, elle fait marcher. `Maj gauche` fait toujours marcher. Alterner vite gauche et droite donne un départ à chaque
-  changement et reste sur place. Un départ lâché va à son terme (10,5 studs). En pleine course, le demi-tour prend 22 images et le
+  changement et reste sur place. Un départ lâché va à son terme (9,4 studs). En pleine course, le demi-tour prend 22 images et le
   freinage 23 : on ne peut alors que sauter. L'atterrissage bloque 4 images, 8 après une chute rapide. Détail dans `docs/movement.md`,
   « Déplacement au sol ».
-- **Valeurs du premier personnage** (`Characters.Novice`, mesures dans `docs/movement.md`) : marche 18,8 studs/s, départ
-  de course 42,2 puis course 34,4 ; saut court 8,6 studs (appui bref), saut haut 17,7 en 1,22 s (touche tenue), saut en
-  l'air +14,2 (31,9 au total, pour une plateforme haute à 22) ; chute 34 studs/s, chute rapide 55 ; vitesse max en l'air
-  23,5 studs/s. Réglage du 2026-12-29, validé en jeu par l'utilisateur : proportions de Super Smash Bros. (Nintendo 64)
-  rapportées à la taille du personnage. Le départ de course est immédiat, et **les sauts ne gardent pas l'élan** : la
+- **Valeurs du premier personnage** (`Characters.Novice`, mesures dans `docs/movement.md`) : marche 16,8 studs/s, départ
+  de course 37,7 puis course 30,7 ; saut court 7,7 studs (appui bref), saut haut 15,8 en 1,22 s (touche tenue), saut en
+  l'air +12,8 (28,5 au total, pour une plateforme haute à 17,9) ; chute 31 studs/s, chute rapide 49 ; vitesse max en l'air
+  20,9 studs/s. Proportions de Super Smash Bros. (Nintendo 64) rapportées à la taille du personnage ; validées en jeu par l'utilisateur le
+  2026-12-29, puis ramenées de 12 % à l'échelle exacte (issue #113, sa demande du 2026-12-30 : « tu fais pareil que Smash »). Le départ de course est immédiat, et **les sauts ne gardent pas l'élan** : la
   direction tenue donne leur vitesse, au sol comme en l'air.
 - **Inertie** (issue #9, choix de l'utilisateur du 2026-12-06 ; **remplacée par le réglage du 2026-12-29**, retirée du moteur au sol avec
   l'issue #117 ; détail et variantes écartées dans `docs/movement.md`) :
@@ -130,7 +130,7 @@ Choix techniques qui en découlent :
   - Éjection : celle de Super Smash Bros. (Nintendo 64), choix de l'utilisateur du 2026-12-30 après comparaison en jeu (issue #112). La
     force croît avec le pourcentage de la cible et les dégâts du coup, et décroît avec le poids de la cible. Elle part vite puis
     freine, étourdie d'autant plus longtemps, et la direction tenue n'y change rien. Un coup faible la fait glisser au sol. Une cible
-    inerte sort du centre à 76 % sur un Coup d'élan, 127 % sur un Montant, 38 % sur une Frappe lourde (17 % à charge pleine).
+    inerte sort du centre à 61 % sur un Coup d'élan, 135 % sur un Montant, 27 % sur une Frappe lourde (8 % à charge pleine), comme dans la référence.
     Remplace une formule propre à ce jeu, qui sortait bien plus tard (117, 202 et 81 %). Un coup assez fort met à terre (issue
     #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape. Détail
     dans `docs/combat.md`, « Mis à terre ».
@@ -141,13 +141,13 @@ Choix techniques qui en découlent :
   - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
   - Pause à l'impact (issue #105, règle de Super Smash Bros. sur Nintendo 64) : l'attaquant et la cible se figent 5 images plus un
     tiers des dégâts infligés (6 pour un Direct, 13 pour un Coup de bélier à charge pleine), sauf sur une projection. Pendant ce temps,
-    la cible peut se décaler : chaque coup sec d'une direction la déplace de 2,19 studs. Se décaler vers l'attaquant fait survivre
+    la cible peut se décaler : chaque coup sec d'une direction la déplace de 1,95 stud. Se décaler vers l'attaquant fait survivre
     un peu plus longtemps. Choisi le 2026-12-30 pour la fidélité à la référence, ressenti non confirmé par l'utilisateur. Détail dans
     `docs/combat.md`, « Pause à l'impact ».
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
   d'apparition, zone de suivi de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
-- **Premier stage (test) :** un sol principal et deux plateformes traversables à des hauteurs différentes, en blocs
-  unis.
+- **Stage :** un sol de 54 studs, deux plateformes basses et une haute au centre, en blocs unis, aux dimensions d'un stage de Super Smash
+  Bros. (Nintendo 64) depuis l'issue #10 (demande de l'utilisateur du 2026-12-30). Détail dans `docs/stage-camera.md`, « Stage du jeu ».
 
 ## Feuille de route
 

@@ -11,7 +11,7 @@ local Fighter = loader:require("src/shared/Combat/Fighter")
 local Moves = loader:require("src/shared/Combat/Moves")
 local Stages = loader:require("src/shared/Stages")
 
-local STAGE = Stages.Test
+local STAGE = Stages.Main
 local id = process.args[1] or "Novice"
 local character = Characters[id]
 if not character then

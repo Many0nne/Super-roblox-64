@@ -95,7 +95,7 @@ return function(Loader)
 		server.CombatConfig = loader:require("src/shared/CombatConfig")
 		server.Moves = loader:require("src/shared/Combat/Moves")
 		server.Projectile = loader:require("src/shared/Combat/Projectile")
-		server.stage = loader:require("src/shared/Stages").Test
+		server.stage = loader:require("src/shared/Stages").Main
 		server.service = loader:require("src/server/CombatService")
 		server.service.start(server.stage)
 

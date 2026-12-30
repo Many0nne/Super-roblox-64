@@ -1,5 +1,5 @@
 -- Mesure les attaques spéciales d'un personnage (issue #29, révision du kit) en rejouant la simulation de combat
--- (Shared.Combat) sur le stage de test : hauteur, flottement et distance de retour du spécial haut (préréglages des
+-- (Shared.Combat) sur le stage du jeu : hauteur, flottement et distance de retour du spécial haut (préréglages des
 -- groupes « coilHeight » et « coilFloat »), sa frappe au départ, portée, vitesse et durée de vol de l'objet du spécial
 -- neutre (groupe « rocketSpeed »), minuterie de l'objet du spécial bas, et rayon et éjection de leurs explosions.
 -- Usage, depuis la racine du dépôt :
@@ -31,7 +31,7 @@ if not character then
 	process.exit(1)
 end
 
-local STAGE = Stages.Test
+local STAGE = Stages.Main
 local EDGE = STAGE.platforms[1].rect.right
 local TOP = STAGE.platforms[1].rect.top
 local DT = MovementConfig.TICK_DURATION
@@ -172,7 +172,8 @@ end
 
 print(string.format("Spéciaux de %s", id))
 print("")
-print(string.format("Spécial haut (%s) : saut en l'air pour comparer, +11,44 studs :", up.label))
+local airJump = character.movement.airJumpSpeed ^ 2 / (2 * character.movement.gravity) - character.movement.airJumpSpeed * DT / 2
+print(string.format("Spécial haut (%s) : saut en l'air pour comparer, +%.1f studs :", up.label, airJump))
 print("")
 print(
 	"| Préréglage | Hauteur en l'air | Depuis le sol | Sommet | Direction tenue : déplacement à la fin du saut imposé | Chute impuissante à partir de | Chute la plus rapide | Redescente du sommet à la hauteur de départ |"
@@ -413,7 +414,8 @@ if bomb then
 	while not p.ended do
 		p = Projectile.step(p, STAGE)
 	end
-	local dropped = Projectile.spawn(bomb, 0, 20, 1)
+	-- Au-dessus du sol nu, à côté des plateformes
+	local dropped = Projectile.spawn(bomb, STAGE.platforms[1].rect.right - 2, 20, 1)
 	while not dropped.resting do
 		dropped = Projectile.step(dropped, STAGE)
 	end

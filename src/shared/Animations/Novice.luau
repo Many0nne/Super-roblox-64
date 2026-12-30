@@ -4,6 +4,7 @@
 -- `lune run tools/build-animations.luau Novice` puis publiées comme assets Animation. Voir docs/animations.md.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Animations.Types)
 
 -- Redressement (6 dernières images de la remontée, sans la pose tenue) : un freinage ou un départ qui va à son terme finissent
@@ -22,10 +23,11 @@ local Novice: Types.AnimationSet = {
 	clips = {
 		-- Garde qui rebondit sur les jambes, pieds immobiles (boucle de 0,83 s)
 		Idle = { id = "rbxassetid://84732131320389" },
-		-- Vitesses au sol : celles de la marche et de la course du personnage, où les cycles sont lus à vitesse 1 (4,4 et
-		-- 4,8 pas par seconde). En course le pied posé ne glisse pas ; en marche il glisse, pour ne pas emballer les
-		-- jambes (docs/animations.md, « Cadence des jambes »). Les deux cycles posent le pied gauche au début du cycle.
-		Walk = { id = "rbxassetid://117322421692366", groundSpeed = 18.77, cycle = "Stride" },
+		-- Vitesses au sol où les cycles sont lus à vitesse 1. Course : celle à laquelle la piste a été fabriquée, le pied posé ne
+		-- glisse donc pas (4,3 pas par seconde à la vitesse du personnage). Marche : celle du personnage, 4,4 pas par seconde ; le
+		-- pied glisse, pour ne pas emballer les jambes (docs/animations.md, « Cadence des jambes »). Les deux cycles posent le pied
+		-- gauche au début du cycle.
+		Walk = { id = "rbxassetid://117322421692366", groundSpeed = ReferenceScale.speed(24), cycle = "Stride" },
 		Run = { id = "rbxassetid://83754372747094", groundSpeed = 34.41, cycle = "Stride" },
 		Skid = { id = "rbxassetid://139258666854178" },
 		JumpSquat = { id = "rbxassetid://111164120791983" },

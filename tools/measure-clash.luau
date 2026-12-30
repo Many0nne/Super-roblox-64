@@ -1,4 +1,4 @@
--- Mesure le recul d'une attaque annulée par une autre (issue #97) en rejouant la simulation de combat sur le stage de test :
+-- Mesure le recul d'une attaque annulée par une autre (issue #97) en rejouant la simulation de combat sur le stage du jeu :
 -- pause, durée, vitesse de départ et distance de chaque coup au sol d'un personnage, smashes à pleine charge compris, et charge
 -- à partir de laquelle un smash passe chaque coup. Usage, depuis la racine du dépôt :
 --   lune run tools/measure-clash.luau [id]
@@ -20,7 +20,7 @@ if not character then
 	print("Personnage inconnu : " .. tostring(process.args[1]))
 	process.exit(1)
 end
-local STAGE = Stages.Test
+local STAGE = Stages.Main
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
 local FULL = CombatConfig.SMASH_CHARGE_MAX_TICKS
 

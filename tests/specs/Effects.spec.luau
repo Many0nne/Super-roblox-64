@@ -12,7 +12,7 @@ return function(T, Loader)
 	local Stages = loader:require("src/shared/Stages")
 
 	local NOVICE = Characters.Novice
-	local STAGE = Stages.Test
+	local STAGE = Stages.Main
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false }
 	local RIGHT = { moveX = 1, run = true, jump = false, down = false }
 	local LEFT = { moveX = -1, run = true, jump = false, down = false }
@@ -23,7 +23,8 @@ return function(T, Loader)
 	-- les effets dans l'ordre, chacun avec le tick où il part, et l'état final.
 	local function play(steps: { { input: any, ticks: number } }, from: any?)
 		-- Un tick au repos : une direction déjà tenue à l'apparition ne lance pas de départ
-		local state = from or Fighter.step(Fighter.newState(-20, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
+		local state = from
+			or Fighter.step(Fighter.newState(STAGE.spawnPoints[2].x, 0, 1, NOVICE, STAGE), NEUTRAL, NOVICE, STAGE)
 		local events, tick = {}, 0
 		for _, step in steps do
 			for _ = 1, step.ticks do
@@ -129,7 +130,7 @@ return function(T, Loader)
 			{ input = NEUTRAL, ticks = 120 },
 		})
 		T.expectEqual(summary(events), "AirJump+ Land+")
-		T.expectEqual(events[2].y, 12) -- posé sur la plateforme au-dessus du départ
+		T.expectEqual(events[2].y, STAGE.spawnPoints[2].y) -- posé sur la plateforme au-dessus du départ
 		T.expect(events[2].strength > 0 and events[2].strength < 1)
 	end)
 
@@ -147,7 +148,7 @@ return function(T, Loader)
 	)
 
 	T.it("la force d'un coup va de 0 (Direct) à 1 (smash qui sort)", function()
-		T.expectEqual(EffectEvents.strikeStrength(15), 0)
+		T.expectEqual(EffectEvents.strikeStrength(EffectsConfig.STRIKE_MIN_SPEED), 0)
 		T.expectEqual(EffectEvents.strikeStrength(200), 1)
 		T.expect(EffectEvents.strikeStrength(40) < EffectEvents.strikeStrength(70))
 		T.expectEqual(EffectEvents.trailStrength(30), nil)

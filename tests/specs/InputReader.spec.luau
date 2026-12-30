@@ -71,9 +71,10 @@ return function(T, Loader)
 				local Fighter = loader:require("src/shared/Combat/Fighter")
 				local blow = loader:require("tests/lib/Blow")(loader)
 				local novice = loader:require("src/shared/Characters").Novice
-				local stage = loader:require("src/shared/Stages").Test
-				local top = stage.platforms[2].rect.top
-				local state = Fighter.newState(-19, top, 1, novice, stage)
+				local stage = loader:require("src/shared/Stages").Main
+				local low = stage.platforms[2].rect
+				local top, middle = low.top, (low.left + low.right) / 2
+				local state = Fighter.newState(middle, top, 1, novice, stage)
 				state = Fighter.step(state, keys.reader.read(), novice, stage)
 				state = Fighter.applyHit(state, blow(2, 15, 14, 9))
 				state = Fighter.step(state, keys.reader.read(), novice, stage)
@@ -82,7 +83,10 @@ return function(T, Loader)
 					state = Fighter.step(state, keys.reader.read(), novice, stage)
 					local at = name .. ", tick " .. tick .. " : " .. state.name
 					T.expect(not string.find(state.name, "Jump") and state.name ~= "FastFall", at)
-					T.expect(state.body.y >= top or math.abs(state.body.x + 19) > 8, "descendu, " .. at)
+					T.expect(
+						state.body.y >= top or math.abs(state.body.x - middle) > (low.right - low.left) / 2,
+						"descendu, " .. at
+					)
 					T.expectEqual(state.body.airJumpsLeft, novice.movement.airJumps, at)
 				end
 			end
@@ -123,7 +127,7 @@ return function(T, Loader)
 			local loader = keys.loader
 			local Fighter = loader:require("src/shared/Combat/Fighter")
 			local novice = loader:require("src/shared/Characters").Novice
-			local stage = loader:require("src/shared/Stages").Test
+			local stage = loader:require("src/shared/Stages").Main
 			local state = Fighter.step(Fighter.newState(0, 0, 1, novice, stage), keys.reader.read(), novice, stage)
 			keys.press(Enum.KeyCode.D)
 			keys.release(Enum.KeyCode.D)
@@ -167,8 +171,8 @@ return function(T, Loader)
 						local loader = keys.loader
 						local Fighter = loader:require("src/shared/Combat/Fighter")
 						local novice = loader:require("src/shared/Characters").Novice
-						local stage = loader:require("src/shared/Stages").Test
-						local state = Fighter.newState(-20, 0, 1, novice, stage)
+						local stage = loader:require("src/shared/Stages").Main
+						local state = Fighter.newState(stage.platforms[1].rect.left + 5, 0, 1, novice, stage)
 						-- Cette méthode permet de simuler un tick avec les touches du moment.
 						local function tick()
 							state = Fighter.step(state, keys.reader.read(), novice, stage)
@@ -260,7 +264,7 @@ return function(T, Loader)
 				local loader = keys.loader
 				local Fighter = loader:require("src/shared/Combat/Fighter")
 				local novice = loader:require("src/shared/Characters").Novice
-				local stage = loader:require("src/shared/Stages").Test
+				local stage = loader:require("src/shared/Stages").Main
 				local move = novice.moves.AirUp
 				local state = Fighter.newState(0, stage.platforms[1].rect.top + 0.1, 1, novice, stage)
 				state.body.grounded = false

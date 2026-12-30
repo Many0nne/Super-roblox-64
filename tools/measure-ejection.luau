@@ -18,7 +18,7 @@ local Moves = loader:require("src/shared/Combat/Moves")
 local StageGeometry = loader:require("src/shared/StageGeometry")
 local Stages = loader:require("src/shared/Stages")
 
-local STAGE = Stages.Test
+local STAGE = Stages.Main
 local TUNING = CombatConfig.TUNING
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
 local MAX_PERCENT = 300
