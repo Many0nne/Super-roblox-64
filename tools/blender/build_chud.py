@@ -462,12 +462,11 @@ for name in attacks.STRIKES:
 
 
 # Cette méthode permet de juger la couverture d'un coup : 60 % à chaque dessin actif, ou sur toute la rotation s'il tourne. Un coup aux
-# zones de la référence en change pendant sa frappe, parfois sous le sol : le dessin doit toucher le centre des zones du membre qui frappe
-# à un demi-stud près (même règle que le Novice, MoveAnimation.spec), pas de celles du corps
-# ni du passage qui les précède (`body` dans GroundMoves.json).
+# zones de la référence en change pendant sa frappe, parfois sous le sol : le dessin doit toucher le centre de chaque zone à un demi-stud
+# près, celles du corps et du passage comprises (issue #144) : rien ne touche là où rien n'est dessiné. Même règle pour le Novice (Footing.spec).
 def covers(name):
     if attacks.MOVES[name]["reference"] and name != "AirNeutral":
-        return all(zone["away"] <= 0.55 for zone in strikes[name]["zones"] if not zone["body"])
+        return all(zone["away"] <= 0.55 for zone in strikes[name]["zones"])
     key = "swept" if name == "AirNeutral" else "least"
     return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())
 

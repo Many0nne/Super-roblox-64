@@ -136,8 +136,8 @@ function MEASURES.multiple()
 	print("|---|---|---|---|---|---|---|---|")
 	for _, case in
 		{
-			{ "en l'air, 3 studs devant, 2 dessous", 3, -2 },
-			{ "en l'air, à sa hauteur", 3, 0 },
+			{ "en l'air, 2,5 studs devant, 2 dessous", 2.5, -2 },
+			{ "en l'air, à sa hauteur", 2.5, 0 },
 			{ "debout au sol", 3, nil },
 		}
 	do

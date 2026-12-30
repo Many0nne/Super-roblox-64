@@ -339,7 +339,7 @@ l'accessoire** : `reeled` ajoute un second morceau de fil entre la main et la so
 | Piste | Idée | Source | Dessins (images) | Tenue après l'actif | Zone couverte |
 |---|---|---|---|---|---|
 | `GroundNeutral` | souris d'ordinateur fouettée au bout du bras, en fente, puis qui retombe devant lui | vie devant l'écran | 5 · 2 · 10 · 6 | 8 | son bout, à 0,45 stud du centre |
-| `TiltForward` | clavier armé derrière l'épaule comme une batte, passé par-dessus la tête, abattu jusqu'au sol, touches qui sautent, puis trop lourd | vie devant l'écran | 14 · 2 · 1 · 11 · 11 | 8 | 65 %, 48 %, puis 59 % |
+| `TiltForward` | clavier armé derrière l'épaule comme une batte, passé par-dessus la tête, abattu jusqu'au sol, touches qui sautent, puis trop lourd | vie devant l'écran | 14 · 1 · 1 · 1 · 11 · 11 | 8 | 66 %, 48 %, puis 59 % |
 | `TiltUp` | écran plat ramassé, hissé au-dessus de la tête, sur la pointe des pieds, tête renversée pour le suivre | vie devant l'écran | 4 · 23 · 7 | 8 | 55 % au moins |
 | `TiltDown` | fil de souris fouetté au ras du sol : c'est le fil qui s'allonge jusqu'à la cible, puis revient ; lui ne bouge pas | vie devant l'écran | 11 · 2 · 4 · 10 · 12 | 8 | la souris, à 0,2 stud du centre |
 | `DashAttack` | il lance sa chaise, s'y jette tête en avant, elle pique du nez, le verse, et il glisse sur le visage ; il se redresse sur les genoux, puis debout | vie devant l'écran | 4 · 10 · 4 · 16 · 13 · 10 | 15 | 38 à 61 % |
@@ -357,6 +357,8 @@ l'accessoire** : `reeled` ajoute un second morceau de fil entre la main et la so
 - **Coups au sol et smashes refaits (issue #144)** sur les personnages de la référence qui frappent comme lui (`docs/combat.md`, « Chacun son modèle »).
   Mêmes accessoires, mêmes mèmes. Dessins ajoutés, de passage ou de retour : souris qui retombe, clavier par-dessus la tête puis au sol, courbe relevée,
   chaise versée puis genoux. Avant, le dessin de l'impact était déplacé en bloc de 2 à 3 studs.
+- **Le clavier est encore au-dessus de lui à la première image de frappe** (`BAT_TOP`), puis bascule devant : la zone part de là, comme la lame de la
+  référence. Avant, il était déjà tendu devant pendant que la zone passait dans son dos.
 - **Coups aériens recalés de la même façon** (issue #128, lot 3), sans dessin nouveau, donc rien à republier. La chaise se juge sur toute sa rotation,
   les autres au centre de chaque zone.
 - **Ce qui manque au Charbon :** un vrai martèlement. Faute de geste, le même dessin monte et descend d'un stud. Il faudrait au moins deux dessins

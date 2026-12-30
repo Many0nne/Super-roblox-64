@@ -22,7 +22,7 @@ return function(T, Loader)
 		AirForward = { 10, 16, 13, 16, 15, 10, { 361, 100, 10 }, { 361, 100, 0 }, -1.6, 7.35 },
 		AirBack = { 9, 10, 20, 16, 14, 10, { 361, 100, 10 }, { 361, 100, 0 }, -6.7, 4.1 },
 		AirUp = { 1, 10, 28, 12, 5, 9, { 80, 120, 0 }, { 70, 120, 0 }, -3.8, 6.0 },
-		AirDown = { 9, 23, 6, 3, nil, nil, { -70, 100, 0 }, nil, -3.7, 6.5 },
+		AirDown = { 9, 23, 6, 3, nil, nil, { -70, 100, 0 }, nil, -2.9, 6.5 },
 	}
 
 	-- Cette méthode permet de donner les écarts extrêmes où un coup touche une cible debout, l'attaquant de 0 à 7 studs au-dessus d'elle.

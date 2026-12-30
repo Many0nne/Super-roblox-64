@@ -84,6 +84,10 @@ JAB = [(5, JAB_WIND), (2, JAB_HIT), (2 + 8, JAB_DOWN), (6, JAB_BACK)]
 BAT_WIND = grip(hands({
     **FEET, "pf": -0.34, "pz": 1.18, "plean": -16, "clean": -22, "hnod": -14, "rf_f": -0.80, "lf_f": PLANTED, "lf_p": 14,
 }, ra=(-1.34, 2.92), la=(-1.20, 3.02), back=("ra", "la")), Keyboard=(128, (0.22, 0.0), BOTH))
+# Première image de frappe : le clavier encore au-dessus de lui, un peu en arrière, là où la zone commence
+BAT_TOP = grip(hands({
+    **FEET, "pf": 0.10, "pz": 0.92, "plean": -6, "clean": -14, "hnod": -34, "rf_f": -0.80, "rf_p": -32, "lf_f": 1.10,
+}, ra=(0.02, 3.86), la=(-0.12, 3.88)), Keyboard=(112, (0.22, 0.0), BOTH))
 BAT_OVER = grip(hands({
     **FEET, "pf": 0.16, "pz": 0.92, "plean": 0, "clean": -2, "hnod": -30, "rf_f": -0.80, "rf_p": -34, "lf_f": 1.10,
 }, ra=(0.94, 3.76), la=(0.80, 3.78)), Keyboard=(36, (0.22, 0.0), BOTH))
@@ -98,7 +102,7 @@ BAT_DOWN = grip(hands({
 BAT_REST = grip(hands({
     **FEET, "pf": 0.0, "pz": 1.02, "plean": 24, "clean": 50, "hnod": 34, "rf_f": -0.80, "rf_p": -16, "lf_f": PLANTED,
 }, ra=(1.40, 1.24), la=(1.26, 1.26)), Keyboard=(-6, (0.22, 0.0), BOTH))
-BAT = [(14, BAT_WIND), (2, BAT_OVER), (1, BAT_HIT), (3 + 8, BAT_DOWN), (11, BAT_REST)]
+BAT = [(14, BAT_WIND), (1, BAT_TOP), (1, BAT_OVER), (1, BAT_HIT), (3 + 8, BAT_DOWN), (11, BAT_REST)]
 
 # Écran plat : ramassé, hissé d'un coup au-dessus de lui, sur la pointe des pieds, tête renversée pour le regarder ; puis il redescend
 LIFT_WIND = grip(hands({
@@ -292,7 +296,7 @@ def whirl(angle):
 UNSEATED = show(but(FALLING[1], pz=2.10, hnod=30, lf_y=0.70, lf_z=1.66, rf_y=0.10, rf_z=1.40, ra_sw=-120, la_sw=110, la_el=10), Chair=(-0.50, 0.30, -28))
 # Deux tours : vite tant que le coup est fort (deux images par dessin), puis la chaise ralentit avec lui
 WHIRL_TICKS = (2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4)
-WHIRL = [(2, whirl(0)), *((ticks, moved(whirl(WHIRL_STEP * (k + 1)), 0.5, -0.35)) for k, ticks in enumerate(WHIRL_TICKS)), (6, UNSEATED), (7, FALLING[0])]
+WHIRL = [(2, whirl(0)), *((ticks, moved(whirl(WHIRL_STEP * (k + 1)), 0.36, -0.35)) for k, ticks in enumerate(WHIRL_TICKS)), (6, UNSEATED), (7, FALLING[0])]
 
 # Coup de tête : la tête armée loin derrière, puis énorme, projetée vers l'avant et vers le bas
 BUTT_WIND = {
@@ -360,4 +364,4 @@ TRACKS = {
 }
 CHARGES = {"SmashUp": "SmashUpCharge", "SmashDown": "SmashDownCharge"}
 STRIKES = tuple(name for name in TRACKS if name in MOVES)
-DRAWINGS = {name: (3, 5) for name in STRIKES} | {"DashAttack": (5, 6), "AirNeutral": (7, 9)} | dict.fromkeys(("AirForward", "AirBack", "AirUp", "AirDown"), (4, 5)) | {name: (8, 12) for name in CHARGES.values()}
+DRAWINGS = {name: (3, 5) for name in STRIKES} | {"TiltForward": (5, 6), "DashAttack": (5, 6), "AirNeutral": (7, 9)} | dict.fromkeys(("AirForward", "AirBack", "AirUp", "AirDown"), (4, 5)) | {name: (8, 12) for name in CHARGES.values()}

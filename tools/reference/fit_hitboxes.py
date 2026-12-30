@@ -55,7 +55,7 @@ MOVES = {
     "LedgeAttack": ("CliffAttackQuick2", [(5, 6, 0), (7, 10, 0), (5, 10, 1, BODY)]),
     "GetUpAttack": ("DownAttackD", [(20, 20, 0), (21, 21, 0), (25, 25, 0), (26, 26, 0)]),
     "Novice.SmashForward": ("FSmash", [(16, 17, 1), (18, 18, 1), (19, 19, 1), (20, 20, 1), (16, 20, 0, BODY)]),
-    "Novice.SmashUp": ("USmash", [(8, 11, 0), (12, 15, 0), (7, 8, 0, BODY)]),
+    "Novice.SmashUp": ("USmash", [(8, 11, 0), (12, 15, 0), (7, 7, 0, BODY)]),
     "Grab": ("Catch", [(6, 6, 0)]),
     # Le corps de la cible qui tourne : dans le dos, devant, dans le dos, devant, puis au-dessus
     "ThrowBack": ("ThrowB", [(18, 20, 0), (23, 28, 0), (29, 35, 0), (37, 41, 0), (42, 45, 0)]),
@@ -70,7 +70,7 @@ MOVES |= {
     ),
     "AirBack": (
         "AttackAirB",
-        [(11, 11, 1), (10, 10, 1, BODY), (12, 13, 1), (10, 11, 0, BODY), (12, 13, 0, BODY), (14, 19, 1), (14, 19, 0, BODY)],
+        [(11, 11, 1), (10, 10, 1, BODY), (12, 13, 1), (10, 10, 0, BODY), (12, 13, 0, BODY), (14, 19, 1), (14, 19, 0, BODY)],
     ),
     "AirUp": (
         "AttackAirU",
@@ -87,10 +87,10 @@ MOVES |= {
     # Deux coups de pied, devant puis derrière : la même cible peut prendre les deux
     "Novice.SmashDown": ("Captain.DSmash", [(10, 12, 1), (8, 12, 0, BODY), (8, 9, 1, BODY), (19, 22, 1), (19, 22, 0, BODY)]),
     "Chud.GroundNeutral": ("Link.Jab1", [(6, 7, 0), (8, 8, 0), (9, 9, 0), (6, 9, 1, BODY)]),
-    "Chud.TiltForward": ("Link.FTilt", [(16, 16, 0), (15, 15, 0, BODY), (17, 17, 0), (18, 20, 0), (15, 20, 1, BODY)]),
+    "Chud.TiltForward": ("Link.FTilt", [(16, 16, 0), (15, 15, 0, BODY), (17, 17, 0), (18, 20, 0), (17, 20, 1, BODY)]),
     "Chud.TiltUp": ("Ness.UTilt", [(5, 7, 0), (8, 16, 0), (17, 19, 0)]),
     "Chud.TiltDown": ("Link.DTilt", [(12, 13, 0), (14, 16, 0), (17, 17, 0), (18, 19, 0), (12, 19, 1, BODY)]),
-    "Chud.DashAttack": ("Pikachu.DashAttack", [(5, 9, 0), (10, 14, 0), (15, 18, 0), (19, 19, 0), (5, 19, 1, BODY)]),
+    "Chud.DashAttack": ("Pikachu.DashAttack", [(5, 9, 0), (10, 14, 0), (15, 18, 0), (19, 19, 0), (5, 18, 1, BODY)]),
     "Chud.SmashForward": ("Samus.FSmash", [(12, 15, 1), (12, 15, 0, BODY)]),
     "Chud.SmashUp": ("Donkey.USmash", [(16, 18, 0)]),
     "Chud.SmashDown": ("Link.DSmash", [(9, 9, 0), (10, 13, 0), (9, 13, 1, BODY), (21, 22, 0), (23, 23, 0), (21, 23, 1, BODY)]),
@@ -98,6 +98,16 @@ MOVES |= {
 # Portée retirée devant lui (issue #144) : là-bas le corps se jette de plusieurs studs vers la cible, chez nous il reste sur sa trajectoire.
 # Part gardée de l'avance des zones de devant, et distance retirée à toutes (unités)
 PULLED = {"AirUp": lambda x: x * 0.62 if x > 0 else x, "AirDown": lambda x: x - 142}
+# Zones du corps ou du passage remises sur ce que notre geste montre (issue #144) : emplacement -> numéro de la zone (à partir de 1) -> place
+# (unités). Calées sur le corps de la référence, elles touchaient là où rien n'est dessiné. Contrôle : Footing.spec
+SEATED = {
+    "Novice.SmashForward": {5: (225, 150)},
+    "Novice.SmashDown": {3: (105, 75)},
+    "Chud.DashAttack": {5: (15, 240)},
+    "AirUp": {10: (159, 404)},
+    "AirDown": {2: (41, 88), 6: (48, -10), 8: (72, 0), 10: (65, -12), 12: (79, -19), 14: (131, 22), 16: (69, 80)},
+    "LedgeAttack": {3: (48, 263)},
+}
 # Avance du corps que rien ne montre dans nos gestes : elle n'est pas reprise, la portée baisse d'autant
 PLANTED = ("Novice.TiltUp",)
 # Coup -> image où ses pieds retrouvent le sol : le corps est alors à sa place d'arrivée et n'avance plus
@@ -255,9 +265,11 @@ def settle(slot):
     entry = {
         "zones": [{"from": a, "to": b, "x": round(x), "y": round(y), "radius": round(r)} for a, b, x, y, r in zones],
     }
-    for zone, spec in zip(entry["zones"], layout):
+    for number, (zone, spec) in enumerate(zip(entry["zones"], layout), 1):
         if slot in PULLED:
             zone["x"] = round(PULLED[slot](zone["x"]))
+        if number in SEATED.get(slot, {}):
+            zone["x"], zone["y"] = SEATED[slot][number]
         if BODY in spec:
             zone["body"] = True
         if slot in MULTIPLE:

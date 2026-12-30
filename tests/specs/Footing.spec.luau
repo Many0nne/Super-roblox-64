@@ -6,6 +6,7 @@ return function(T, Loader)
 	local Characters = loader:require("src/shared/Characters")
 	local Footing = loader:require("tests/lib/Footing")
 	local Moves = loader:require("src/shared/Combat/Moves")
+	local Shown = loader:require("tests/lib/Shown")
 
 	-- Coups où il glisse ou tourne exprès : premier et dernier tick, et pourquoi
 	local MOVING = {
@@ -105,6 +106,37 @@ return function(T, Loader)
 					T.expect(row.feet.Right.down, "la pointe reste au sol au tick " .. index - 1)
 				end
 			end
+		end)
+	end)
+
+	T.describe("Zones de frappe", function()
+		-- Un dessin du Chud est jugé au trait près par tools/blender/build_chud.py (« zone de frappe couverte ») ; ici, d'après ses pièces
+		for id, character in Characters do
+			T.it(id .. " : ne touche jamais là où ni membre ni accessoire n'est dessiné", function()
+				for _, slot in Moves.ORDER do
+					local move = character.moves[slot]
+					-- Projection arrière : c'est la cible qui frappe
+					local judged = move and not move.anywhere and slot ~= "ThrowBack"
+					if not judged or not (move.animation or character.drawings) then
+						continue
+					end
+					for index, zone in move.hitboxes do
+						for tick = zone.from, zone.to do
+							local gap = Shown.gap(Shown.hulls(character, slot, tick), zone.x, zone.y)
+							T.expect(
+								gap <= 0.55,
+								string.format("%s, zone %d, tick %d : à %.2f stud", slot, index, tick, gap)
+							)
+						end
+					end
+				end
+			end)
+		end
+
+		T.it("voit une zone qui flotte dans le dos de celui qui frappe", function()
+			-- Le défaut d'origine : une zone laissée derrière lui par un corps qui a avancé
+			local hulls = Shown.hulls(Characters.Chud, "SmashForward", 12)
+			T.expect(Shown.gap(hulls, -2.4, 2.2) > 0.55)
 		end)
 	end)
 

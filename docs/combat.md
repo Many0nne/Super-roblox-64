@@ -468,11 +468,14 @@ cible, pieds au sol, pour atteindre la portée de la référence.
 - **Un pied posé ne glisse pas.** Le corps n'avance que si le geste le montre : pas, fente, saut, appui sur les mains.
 - **La portée vient du membre ou de l'accessoire.** Si elle ne peut pas être atteinte ainsi, c'est elle qui baisse.
 - **La Ruée glisse exprès**, pour les deux.
+- **Une zone sans membre ni accessoire dessiné n'a pas sa place** : son centre reste à 0,55 stud au plus de ce qu'on voit, à chaque image, zones du
+  corps et de passage comprises. Calées sur le corps de la référence, certaines flottaient dans le dos de celui qui frappe : `SEATED`
+  (`fit_hitboxes.py`) les pose sur notre geste. Aucune portée devant ne change.
 
 **Contrôle** (`tests/specs/Footing.spec.luau`) : pour chaque coup au sol des deux personnages, un pied à moins de 0,08 stud du sol ne bouge pas de plus de
 0,15 stud d'un tick au suivant, avance du coup comprise. Un pied qui roule sur sa pointe ou son talon ne glisse pas. Les exceptions y sont nommées
 une à une : la Ruée, les tours de la projection arrière, l'attaque de relevé tant qu'il est couché, et **chaque pas** du Chud (un dessin remplace
-l'autre d'un coup : tick, et quel pied ; l'autre doit rester fixe). `lune run tools/measure-footing.luau [coup]` donne les pieds tick par tick.
+l'autre d'un coup : tick, et quel pied ; l'autre doit rester fixe). Le même fichier juge les zones (`tests/lib/Shown.luau`). `lune run tools/measure-footing.luau [coup]` donne les pieds tick par tick.
 
 | Plus forte glisse d'un pied posé en un tick (studs) | Novice, avant → maintenant | Chud, avant → maintenant |
 |---|---|---|
@@ -571,16 +574,16 @@ environ vers l'avant : c'est le bras de sa cible.
 | Montant (Mario, sans son avance) | 4 | 84 % | −2,6 à 7,2 | −3,0 à 5,7 |
 | Balayage (Captain Falcon) | 3 | 81 % | −1,3 à 5,5 | −1,4 à 5,4 |
 | Ruée | 2 | 84 % | 2,2 à 13,9 | 2,1 à 13,9 |
-| Attaque de remontée | 3 | 85 % | −0,5 à 7,3 | −0,1 à 7,5 (Chud, sur place : −2,0 à 4,5) |
+| Attaque de remontée | 3 | 80 % | −0,5 à 7,3 | 0,4 à 7,5 (Chud, sur place : −1,5 à 4,5) |
 | Attaque de relevé | 4 | 86 % | −6,8 à 6,2 | −6,8 à −1,9, puis 1,4 à 6,2 |
-| Frappe lourde | 5 | 90 % | −0,6 à 9,4 (7,0 en fin de fenêtre) | −0,4 à 9,3 (7,0) |
-| Coup de bélier | 3 | 86 % | −3,8 à 6,0 | −3,9 à 6,0 |
-| Grand balayage (Captain Falcon) | 5 | 84 % | −6,5 à 7,3 | −6,4 à 7,3 |
+| Frappe lourde | 5 | 85 % | −0,6 à 9,4 (7,0 en fin de fenêtre) | 0,4 à 9,3 (7,0) |
+| Coup de bélier | 3 | 84 % | −3,8 à 6,0 | −3,9 à 6,0 |
+| Grand balayage (Captain Falcon) | 5 | 83 % | −6,5 à 7,3 | −6,4 à 7,3 |
 | Coup de souris (Link) | 4 | 83 % | −0,7 à 6,7 | −0,9 à 6,7 |
-| Clavier (Link) | 5 | 68 % : la lame tourne d'un quart de tour par image | −3,6 à 7,3 | −3,7 à 7,2 |
+| Clavier (Link) | 5 | 69 % : la lame tourne d'un quart de tour par image | −3,6 à 7,3 | −3,7 à 7,2 |
 | Écran (Ness) | 3 | 84 % | −3,9 à 3,8 | −3,8 à 3,8 |
 | Fil de souris (Link) | 5 | 85 % | 0,5 à 8,2 | 0,6 à 8,2 |
-| Chaise à roulettes (Pikachu) | 5 | 87 % | 0,3 à 16,6 | 0,3 à 16,6 |
+| Chaise à roulettes (Pikachu) | 5 | 84 % | 0,3 à 16,6 | 0,3 à 16,6 |
 | All in (Samus) | 2 | 90 % | −0,4 à 6,9 | −0,3 à 6,9 |
 | We're so back (Donkey Kong) | 1 | 88 % | −2,8 à 2,8 | −2,8 à 2,8 |
 | It's over (Link) | 6 | 79 % | −6,8 à 8,3 | −6,9 à 8,3 |
@@ -588,7 +591,8 @@ environ vers l'avant : c'est le bras de sa cible.
 | Projection arrière, corps de la cible | 5 | 65 % | −6,8 à 8,0 | −6,6 à 7,2 |
 
 Recouvrement : cibles touchées par les deux, sur cibles touchées par l'un ou l'autre, toutes images, tous écarts et toutes hauteurs confondus. Les
-zones du corps ou du passage du membre portent `body` : le contrôle des dessins du Chud ne juge que les autres.
+zones du corps ou du passage du membre portent `body` : la part couverte par les dessins du Chud ne se juge que sur les autres, mais toutes doivent
+toucher ce qui est dessiné. Une zone reposée sur notre geste recouvre un peu moins bien celle de la référence : c'est voulu (issue #144).
 
 - **Ordre du relevé vérifié** sur le modèle de la référence : il frappe derrière lui, puis devant (coup de tête d'un côté, puis de l'autre). Les
   nôtres étaient dans l'autre sens.
@@ -629,14 +633,14 @@ meilleure hauteur, de 0 à 7 studs au-dessus de la cible, comme dans le relevé.
 | Toupie | 4 | 85 % | −3,4 à 4,5 | −3,3 à 4,3 | −3,6 à 3,6 |
 | Fauchée | 8 | 83 % | −2,4 à 7,4 | −1,6 à 7,3 | −0,5 à 5,3 |
 | Ruade | 7 | 86 % | −6,7 à 4,1 | −6,7 à 4,0 | −5,2 à 0,4 |
-| Percée | 11 | 83 % | −4,2 à 8,1 | −3,8 à 8,1 | −1,7 à 2,3 |
-| Talon plongeant | 16 (2 par coup) | 83 % | −2,5 à 8,1 | −2,1 à 8,1 | −2,3 à 2,9 |
+| Percée | 11 | 73 % | −4,2 à 8,1 | −3,8 à 6,0 | −1,7 à 2,3 |
+| Talon plongeant | 16 (2 par coup) | 69 % | −2,5 à 8,1 | −3,0 à 6,4 | −2,3 à 2,9 |
 
 - **Coup à deux forces** (`ReferenceMoves.fading`) : la partie faible est du même groupe, elle ne retouche pas une cible déjà touchée. Elle en touche
   une autre.
 - **Coup multiple** : chaque paire de zones du Talon a son `group`, écrit par le script. L'image sans zone entre deux coups est celle de la référence.
 
-**Talon plongeant de bout en bout** (`lune run tools/measure-aerials.luau multiple`), attaquant et cible en l'air :
+**Talon plongeant de bout en bout** (`lune run tools/measure-aerials.luau multiple`), attaquant et cible en l'air, à 2,5 studs :
 
 | | Avant | Maintenant |
 |---|---|---|
@@ -644,10 +648,12 @@ meilleure hauteur, de 0 à 7 studs au-dessus de la cible, comme dans le relevé.
 | Durée vécue par l'attaquant | 46 ticks | 86 : 38, plus 8 pauses de 6 |
 | Cible | envoyée vers le bas, sort dès 104 % | descend de 14,6 studs avec lui (15,0), s'écarte de 4,0, encore étourdie 14 ticks à la fin |
 
+- **Les huit coups touchent une cible à 2,5 studs au plus** au départ (4,0 avant l'issue #144) : elle s'écarte de 4 studs pendant le coup, et le corps ne se
+  jette plus vers elle. Sept à 3 studs, quatre à 4.
 - **Usure** : une seule entrée dans la file par exécution. Ses 3 points n'en perdent aucun : l'arrondi les rend, comme au Direct.
 - **Bouclier** : 3,6 de réserve par coup, 28,8 pour les huit. Le défenseur reste figé d'un coup au suivant.
 - **Contre du Chud** : il ne rend que le premier coup, soit le minimum (8). La riposte est intangible jusqu'à la fin de sa frappe ; le
-  martèlement peut ensuite toucher sa récupération. Elle porte à 5,3 studs, le Talon à 8,1 : au loin, elle ne l'atteint pas.
+  martèlement peut ensuite toucher sa récupération. Elle porte à 5,3 studs, le Talon à 6,4 : au loin, elle ne l'atteint pas.
 - **Coup refusé par le serveur** (cible intangible, invulnérable ou hors de portée) : le client l'a vu toucher et s'est figé 6 ticks. Le serveur compte
   la même pause (`countRefused`), sinon trois refus de suite sortaient tous les coups suivants de leur fenêtre. Annuler la pause chez le client ne
   suffit pas : à 100 ms d'aller-retour, elle est déjà finie. Une fois par groupe, dans sa fenêtre, à 16 studs près
@@ -667,9 +673,9 @@ touche encore, et la prend en récupération.
 |---|---|---|---|---|
 | Toupie, 2,5 studs | 1 à 5 ; 23 à 43 | 1 à 44 | 1 ; 50 et plus | 1 à 2 ; 29 et plus |
 | Fauchée, 5 | 28 à 39 | 14 à 36 | 54 et plus | 40 et plus |
-| Ruade, 4,5 derrière | 1 à 2 ; 29 à 40 | 22 à 36 | 56 et plus | 48 et plus |
-| Percée, 4 (avant l'issue #144) | jamais | 1 à 6 ; 37 à 45 | jamais | 1 à 3 |
-| Talon plongeant, 4 (avant l'issue #144) | jamais | 1 à 37 | jamais | 28 et plus |
+| Ruade, 4,5 derrière | 1 à 2 ; 29 à 40 | 22 à 35 | 56 et plus | 48 et plus |
+| Percée, 4 | jamais | 1 à 6 ; 37 à 45 | jamais | 1 à 3 |
+| Talon plongeant, 4 | jamais | 1 à 37 | jamais | 28 et plus |
 
 **Avance de l'attaquant** qui se pose juste après avoir touché une cible debout (ticks ; négatif : la cible agit d'abord), avant → maintenant
 (`measure-aerials.luau suites`) :
@@ -869,27 +875,32 @@ Là-bas, les boîtes suivent les membres : l'attaquant qui plonge s'expose, memb
 - Le corps du déplacement ne change pas.
 
 Pourquoi le geste, et pas le relevé : la boîte doit couvrir le corps qu'on voit, et nos gestes ne sont pas ceux de la référence. Ils en sont
-proches. Tronc et tête (de l'arrière à l'avant ; haut), puis bout du membre, en studs depuis les pieds, à l'image de frappe :
+proches. Tronc et tête (de l'arrière à l'avant ; haut), puis bout du membre le plus avancé, en studs depuis les pieds, à la deuxième image de frappe,
+depuis que les corps restent sur leurs appuis (issue #144) :
 
-| Coup (image) | Référence | Novice | Chud |
-|---|---|---|---|
-| Direct (3) | 0,8 à 4,3 ; 4,4 ; 5,1 | 0,8 à 3,6 ; 4,3 ; 5,5 | 1,6 à 4,3 ; 5,1 ; 4,1 |
-| Coup d'élan (10) | 0,8 à 3,9 ; 4,1 ; 5,5 | 1,9 à 4,6 ; 4,6 ; 6,7 | 2,1 à 5,3 ; 5,0 ; 5,1 |
-| Montant (9) | −0,9 à 1,8 ; 6,3 ; 6,8 de haut | −1,8 à 0,9 ; 6,3 ; 7,4 de haut | −3,1 à 0,6 ; 5,3 |
-| Balayage (5) | −1,7 à 0,9 ; 3,8 ; 3,4 | 1,2 à 3,6 ; 3,6 ; 5,8 | 1,9 à 4,8 ; 4,5 ; 4,0 |
-| Ruée (16) | −2,5 à 0,2 ; 3,8 ; 1,5 | −2,5 à 0,2 ; 3,4 ; 1,9 | −2,4 à 1,9 ; 2,3 |
+| Coup | Novice, avant | Novice | Chud, avant | Chud |
+|---|---|---|---|---|
+| Neutre | 0,8 à 3,6 ; 4,3 ; 5,5 | 0,2 à 3,1 ; 4,0 ; 5,0 | 1,6 à 4,3 ; 5,1 ; 4,1 | −0,3 à 2,6 ; 5,0 ; 2,6 |
+| Incliné avant | 1,9 à 4,6 ; 4,6 ; 6,7 | −0,9 à 1,9 ; 4,6 ; 3,8 | 2,1 à 5,3 ; 5,0 ; 5,1 | −1,7 à 1,6 ; 5,1 ; 1,0 |
+| Incliné bas | 1,2 à 3,6 ; 3,6 ; 5,8 | −0,7 à 1,6 ; 4,0 ; 3,5 | 1,9 à 4,8 ; 4,5 ; 4,0 | −0,8 à 1,6 ; 5,0 ; 1,6 |
 
-**Écart :** au Balayage et au Coup d'élan, notre corps plonge 1 à 3 studs plus loin que le leur, donc s'expose d'autant. C'est le geste qu'il faudrait
-retoucher, pas la boîte. L'accessoire du Chud (clavier, chaise...) n'est pas une partie du corps : il ne s'y touche pas.
+Le tronc ne s'avance plus de 1 à 3 studs de trop : **celui qui frappe s'expose moins**. L'accessoire du Chud (clavier, chaise...) n'est pas une partie du
+corps : il ne s'y touche pas. Il frappe donc de loin sans tendre le bras, et c'est sa lenteur qui le punit.
 
 **Ce que cela change** : jusqu'où un coup touche un adversaire de face, au repos puis pendant qu'il frappe (studs entre les pieds à cet instant ;
-`measure-reach.luau`). Avant, c'était la colonne « au repos » partout.
+`measure-reach.luau`), chacun contre son semblable.
 
-| Coup (Novice ; Chud) | Au repos | Direct | Coup d'élan | Montant | Balayage | Ruée |
+| Coup du Novice | Au repos | Direct | Coup d'élan | Montant | Balayage | Ruée |
 |---|---|---|---|---|---|---|
-| Direct | 7,0 | 11,4 ; 10,2 | 12,6 ; 11,2 | 8,1 ; 8,3 | 11,5 ; 10,7 | 7,7 ; 8,8 |
-| Coup d'élan | 9,1 | 13,5 ; 12,2 | 14,7 ; 13,3 | 10,2 ; 10,4 | 13,6 ; 12,8 | 9,8 ; 10,9 |
-| Balayage | 11,1 | 15,3 ; 14,2 | 16,2 ; 15,2 | 12,2 ; 12,4 | 15,8 ; 14,7 | 12,0 ; 12,9 |
+| Direct | 7,0 | 10,9 | 9,7 | 8,1 | 9,3 | 7,7 |
+| Coup d'élan | 5,7 | 9,0 | 8,4 | 8,2 | 7,2 | 5,0 |
+| Balayage | 5,4 | 9,3 | 7,8 | 6,6 | 7,8 | 6,3 |
+
+| Coup du Chud | Au repos | Coup de souris | Clavier | Écran | Fil de souris | Chaise à roulettes |
+|---|---|---|---|---|---|---|
+| Coup de souris | 6,7 | 8,2 | 8,2 | 6,4 | 8,3 | 10,2 |
+| Clavier | 7,2 | 8,8 | 8,8 | 7,0 | 8,9 | 10,8 |
+| Fil de souris | 8,2 | 9,6 | 9,7 | 7,8 | 9,8 | 11,7 |
 
 Entre deux coups au sol, le croisement passe toujours avant les corps : l'exposition compte surtout contre un coup déjà raté, un coup aérien ou un objet.
 
@@ -924,29 +935,41 @@ accepte `boite=0.9x5.2` pour comparer à la boîte d'avant l'issue #109). « De 
 | Coup (Novice) | Debout, avant l'issue #128 | Debout | Ventre : face, dos tourné | Dos : face, dos tourné |
 |---|---|---|---|---|
 | Direct | −0,4 à 4,2 | 1,1 à 7,0 | 0,2 à 9,0 ; −1,0 à 7,8 | −0,9 à 7,6 ; 0,4 à 8,9 |
-| Coup d'élan | −1,1 à 5,6 | −0,4 à 9,1 | −1,2 à 11,1 ; −2,4 à 9,9 | −2,3 à 9,7 ; −1,0 à 11,1 |
-| Montant | −1,1 à 3,6 | −2,7 à 7,2 | **non** | **non** |
-| Balayage | −1,1 à 5,3 | 0,8 à 11,1 | −0,1 à 13,1 ; −1,2 à 11,9 | −1,2 à 11,7 ; 0,2 à 13,0 |
+| Coup d'élan | −1,1 à 5,6 | −0,6 à 5,7 | −1,4 à 7,2 ; −2,6 à 6,1 | −2,6 à 6,0 ; −1,2 à 7,4 |
+| Montant | −1,1 à 3,6 | −3,0 à 5,7 | **non** | **non** |
+| Balayage | −1,1 à 5,3 | −1,4 à 5,4 | −2,2 à 7,4 ; −3,4 à 6,2 | −3,3 à 6,1 ; −2,0 à 7,4 |
 | Ruée | 2,7 à 10,6 | 2,1 à 13,9 | 1,2 à 15,9 ; 0,1 à 14,7 | 0,1 à 14,5 ; 1,5 à 15,8 |
-| Frappe lourde | −1,0 à 6,0 | −0,4 à 9,3 | −1,2 à 11,4 ; −2,4 à 10,2 | −2,4 à 10,0 ; −1,1 à 11,4 |
+| Frappe lourde | −1,0 à 6,0 | 0,4 à 9,3 | −0,5 à 11,4 ; −1,7 à 10,2 | −1,6 à 10,0 ; −0,3 à 11,4 |
 | Coup de bélier | −1,4 à 3,9 | −3,9 à 6,0 | **non** | **non** |
-| Grand balayage | −5,1 à 5,1 | −7,0 à 9,2 | −7,9 à 11,2 ; −9,1 à 10,0 | −9,0 à 9,8 ; −7,7 à 11,1 |
+| Grand balayage | −5,1 à 5,1 | −6,4 à 7,3 | −7,2 à 9,3 ; −8,5 à 8,2 | −8,4 à 8,0 ; −7,1 à 9,2 |
 | Toupie | −3,6 à 3,6 | −3,3 à 4,3 | −4,2 à 6,3 ; −5,3 à 5,2 | −5,2 à 5,0 ; −4,0 à 6,2 |
 | Fauchée | −0,5 à 5,3 | −1,6 à 7,3 | −2,4 à 9,3 ; −3,6 à 8,2 | −3,6 à 8,0 ; −2,2 à 9,3 |
-| Ruade | −5,2 à 0,4 | −6,7 à 4,0 | −7,5 à 6,1 ; −8,7 à 4,9 | −8,6 à 4,7 ; −7,3 à 6,0 |
-| Percée | −1,7 à 2,3 | −3,8 à 8,1 | −1,1 à 9,8 ; −2,2 à 8,7 | −2,2 à 8,5 ; −0,9 à 9,8 |
-| Talon plongeant | −2,3 à 2,9 | −2,1 à 8,1 | −3,0 à 10,1 ; −4,1 à 8,9 | −4,0 à 8,7 ; −2,8 à 10,1 |
+| Ruade | −5,2 à 0,4 | −6,7 à 4,1 | −7,5 à 6,1 ; −8,7 à 5,0 | −8,6 à 4,8 ; −7,3 à 6,1 |
+| Percée | −1,7 à 2,3 | −3,8 à 6,0 | −2,0 à 7,7 ; −3,2 à 6,6 | −3,1 à 6,4 ; −1,8 à 7,8 |
+| Talon plongeant | −2,3 à 2,9 | −3,0 à 6,4 | −3,8 à 8,5 ; −5,0 à 7,2 | −4,9 à 7,1 ; −3,6 à 8,4 |
 | Fusée, contact en vol | inchangé | −0,3 à 36,5 | **non** | **non** |
 | Gravity coil | inchangé | −3,0 à 3,8 | −3,5 à 5,5 ; −4,7 à 4,3 | −4,7 à 4,2 ; −3,4 à 5,5 |
 | Bombe, explosion | inchangé | −4,2 à 7,0 | −5,1 à 9,0 ; −6,2 à 7,9 | −6,2 à 7,7 ; −4,9 à 9,0 |
 | Saisie | −0,4 à 3,8 | −0,1 à 5,4 | insaisissable allongé ; écrasé : −1,0 à 7,4 ; −2,1 à 6,2 | écrasé : −2,1 à 6,0 ; −0,8 à 7,3 |
 | Projection arrière, sur un tiers | | −6,6 à 7,2 | −7,5 à 9,2 ; −8,7 à 8,1 | −8,6 à 7,9 ; −7,2 à 9,2 |
-| Attaque de remontée | −1,4 à 5,0 | −0,2 à 7,4 | −0,8 à 8,3 ; −2,0 à 7,2 | −2,0 à 7,0 ; −0,7 à 8,3 |
+| Attaque de remontée | −1,4 à 5,0 | 0,4 à 7,5 | −0,4 à 8,5 ; −1,5 à 7,2 | −1,5 à 7,1 ; −0,2 à 8,4 |
 | Attaque de relevé | −5,0 à 5,0 | −6,8 à −1,9, puis 1,4 à 6,2 | −7,5 à 0,0, puis 0,8 à 8,1 ; −8,7 à −1,2, puis −0,4 à 6,9 | −8,7 à −1,4, puis −0,4 à 6,7 ; −7,4 à 0,0, puis 0,9 à 8,1 |
+
+| Coup (Chud) | Debout | Ventre : face, dos tourné | Dos : face, dos tourné |
+|---|---|---|---|
+| Coup de souris | −0,9 à 6,7 | −1,7 à 8,7 ; −2,9 à 7,5 | −2,8 à 7,4 ; −1,5 à 8,7 |
+| Clavier | −3,7 à 7,2 | −1,2 à 9,2 ; −2,4 à 8,1 | −2,4 à 7,9 ; −1,1 à 9,2 |
+| Écran | −3,8 à 3,8 | **non** | **non** |
+| Fil de souris | 0,6 à 8,2 | −0,3 à 10,2 ; −1,5 à 9,0 | −1,4 à 8,8 ; −0,1 à 10,1 |
+| Chaise à roulettes | 0,3 à 16,6 | −0,6 à 18,6 ; −1,7 à 17,4 | −1,7 à 17,2 ; −0,4 à 18,6 |
+| All in | −0,3 à 6,9 | −1,0 à 8,9 ; −2,1 à 7,7 | −2,1 à 7,6 ; −0,8 à 8,8 |
+| We're so back | −2,8 à 2,8 | **non** | **non** |
+| It's over | −6,9 à 0,5, puis 1,1 à 8,3 | −7,7 à 10,4 ; −8,8 à 9,2 | −8,8 à 9,0 ; −7,5 à 10,3 |
+| Clavier rasant | −1,5 à 4,5 | −2,2 à 6,3 ; −3,4 à 5,1 | −3,4 à 4,9 ; −2,1 à 6,2 |
 
 - **Ne touchent plus une cible allongée :** Montant, Coup de bélier et le contact de la fusée. Chez le Chud : Écran, We're so back et le contact de
   Truth Nuke. La Percée (29 ans), elle, la touche depuis l'issue #128, en passant devant lui.
-- Le Chud a les mêmes valeurs.
+- Le Chud a les mêmes valeurs que le Novice pour tout ce que son tableau ne donne pas.
 - Un coup qui touche au sol porte environ 2 studs plus loin sur un corps allongé vers l'attaquant.
 
 **Vérifié en jeu** (Studio, 2026-12-30). Seul, avant le passage à l'échelle exacte, boîtes à 0,05 stud près : mannequin debout, sur le ventre et sur le dos, des deux côtés, Montant et Balayage ; fusée qui passe au-dessus et
