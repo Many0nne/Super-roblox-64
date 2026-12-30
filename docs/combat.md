@@ -498,11 +498,11 @@ inchangés. Les autres coups aériens n'ont pas été touchés : la Fauchée ava
 - Pieds lus sur le vrai personnage : 0,14 stud au plus en un tick (Novice) ; chez le Chud, un seul pied bouge par pas.
 - Coups touchés à la portée annoncée, ratés un stud plus loin : Balayage, Frappe lourde, Grand balayage ; Coup de souris, Fil de souris, All in, It's over.
 - Distance entre le centre de chaque zone et la pièce affichée la plus proche, huit coups par personnage (neutre, inclinés avant et bas, trois
-  smashes, Percée, Talon plongeant) : 0,54 stud au plus (Novice), 0,45 (Chud).
+  smashes, Percée, Talon plongeant) : 0,54 stud au plus (Novice), 0,45 (Chud). Incliné haut et Ruée : 0,18 et 0.
 - **Piège de mesure** : le corps articulé du Novice ne prend sa pose qu'au pas de simulation qui suit l'image. Jugée au rendu, la première image d'un coup
   montre encore l'armé (3,8 studs d'écart à la Frappe lourde) ; lire les pièces après le `PostSimulation` suivant. Le Chud, dessiné, n'a pas ce retard.
 
-Non vérifié en jeu : deux joueurs, la manette, l'incliné haut et la Ruée depuis le recalage des zones.
+Non vérifié en jeu : deux joueurs, la manette.
 
 ### Chacun son modèle (issue #144)
 
