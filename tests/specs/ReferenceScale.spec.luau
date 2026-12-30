@@ -71,8 +71,12 @@ return function(T, Loader)
 						doubled(id .. "." .. key, value, other)
 					end
 				end
-				local dash = character.moves.DashAttack.motion[1]
-				doubled("attaque en course", dash.vx, after.characters[id].moves.DashAttack.motion[1].vx)
+				for _, slot in { "DashAttack", "TiltUp", "TiltDown", "LedgeAttack" } do
+					local other = after.characters[id].moves[slot]
+					doubled(slot .. " : avance", character.moves[slot].motion[3].vx, other.motion[3].vx)
+					doubled(slot .. " : zone", character.moves[slot].hitboxes[1].y, other.hitboxes[1].y)
+					doubled(slot .. " : rayon", character.moves[slot].hitboxes[1].radius, other.hitboxes[1].radius)
+				end
 			end
 			for kind, action in before.down.ACTIONS do
 				T.expectEqual(after.down.ACTIONS[kind].ticks, action.ticks, kind)

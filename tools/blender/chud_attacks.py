@@ -70,7 +70,7 @@ JAB_HIT = grip(hands({
     **FEET, "pf": 0.30, "pz": 0.94, "plean": 18, "clean": 26, "hnod": -14, "rf_f": -0.80, "rf_p": -34, "lf_f": 0.92, "la_sw": -58, "la_el": 30,
 }, ra=(1.72, 1.86)), Mouse=(4, (0.10, 0.0), RIGHT), MouseCord=(6, (0, 0), RIGHT))
 JAB_BACK = grip(hands(but(STANCE, pz=1.34, clean=20, hnod=14, rf_f=-0.44, lf_f=0.46), ra=(1.04, 1.94)), Mouse=(-46, (0.10, 0.0), RIGHT), MouseCord=(-38, (0, 0), RIGHT))
-JAB = strike("GroundNeutral", JAB_WIND, moved(JAB_HIT, 2.1), 8, (6, moved(JAB_BACK, 0.7)))
+JAB = strike("GroundNeutral", JAB_WIND, moved(JAB_HIT, 2.1, 0.05), 8, (6, moved(JAB_BACK, 0.7)))
 
 # Clavier : armé derrière l'épaule comme une batte, frappé à deux mains, puis trop lourd pour lui
 BAT_WIND = grip(hands({
@@ -96,7 +96,7 @@ LIFT_DROP = grip(hands({
     **FEET, "pf": -0.10, "pz": 1.22, "plean": 12, "clean": 24, "hnod": -6, "rf_f": -0.44, "lf_f": 0.42,
 }, ra=(1.62, 2.52), la=(1.48, 2.46)), Screen=(-52, (0, 0.10), BOTH))
 # Devant lui deux images, puis au-dessus de la tête
-LIFT = [(4, LIFT_WIND), (2, moved(LIFT_HIT, 0.1, turn=25)), (10 + 8, moved(LIFT_HIT, -0.3)), (17, LIFT_DROP)]
+LIFT = [(4, LIFT_WIND), (2, moved(LIFT_HIT, 0.1, 0.35, 25)), (10 + 8, moved(LIFT_HIT, -0.3)), (17, LIFT_DROP)]
 
 # Fil de souris : fouetté au ras du sol, accroupi
 LASH_WIND = grip(hands({
@@ -142,7 +142,7 @@ SCYTHE_END = grip(hands({
 SCYTHE = [(4, SCYTHE_WIND), (2, SCYTHE_HIT), (4 + 10, moved(BAT_HIT, -0.2, 0.7, -30)), (18, SCYTHE_END)]
 # Attaque de relevé, sans dessin à elle : à genoux, clavier armé, puis le coup de batte derrière lui et devant lui. Jusqu'au tick donné par
 # MIRRORED, la piste se lit en miroir (Shared.Drawn.Choice)
-RISE = [(19, SCYTHE_WIND), (5, moved(BAT_HIT, 1.0, turn=-9)), (2 + 8, moved(BAT_HIT, 0.4, turn=-9)), (15, SCYTHE_END)]
+RISE = [(19, SCYTHE_WIND), (5, moved(BAT_HIT, 1.0, 0.15, -9)), (2 + 8, moved(BAT_HIT, 0.4, 0.15, -9)), (15, SCYTHE_END)]
 MIRRORED = {"GetUpAttack": 24}
 
 

@@ -105,12 +105,12 @@ return function(T, Loader)
 		T.it("met à terre et sort aux pourcentages de la référence, sur un stage à ses dimensions", function()
 			-- Mise à terre, sortie (301 : jamais) ; mesures de tools/measure-ejection.luau
 			local EXPECTED = {
-				GroundNeutral = { 243, 301 },
+				GroundNeutral = { 301, 301 },
 				TiltForward = { 18, 61 },
 				TiltUp = { 17, 135 },
-				TiltDown = { 40, 94 },
+				TiltDown = { 31, 78 },
 				DashAttack = { 15, 61 },
-				DashAttack2 = { 33, 92 },
+				DashAttack2 = { 29, 82 },
 				SmashForward = { 0, 27 },
 				SmashUp = { 0, 79 },
 				SmashDown = { 2, 38 },
@@ -161,8 +161,8 @@ return function(T, Loader)
 
 		T.it("calcule la force d'après le pourcentage, les dégâts, la croissance et la base", function()
 			local moves = NOVICE.moves
-			-- Direct à 0 % : p = 3 ; ((0,3 + 0,45) × 1,4 + 18) × 0,5 + 8
-			T.expectNear(Ejection.force(moves.GroundNeutral.hit, 3, 100), 17.525)
+			-- Direct à 0 % : p = 2 ; ((0,2 + 0,2) × 1,4 + 18) × 0,5 + 8
+			T.expectNear(Ejection.force(moves.GroundNeutral.hit, 2, 100), 17.28)
 			-- Coup d'élan à 100 % : p = 113 ; (11,3 + 73,45) × 1,4 + 18 + 10
 			T.expectNear(Ejection.force(moves.TiltForward.hit, 113, 100), 146.65)
 			-- Montant à 100 % : p = 110 ; ((11 + 55) × 1,4 + 18) × 1,5

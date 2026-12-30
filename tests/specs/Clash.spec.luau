@@ -29,7 +29,8 @@ return function(T, Loader)
 	end
 
 	-- Cette méthode permet de dire comment finit la rencontre de deux coups face à face à la même hauteur, à toute distance et
-	-- à tout moment : « = », « > », « < », ou « · » si leurs zones ne peuvent pas se toucher.
+	-- à tout moment : « = », « > », « < », ou « · » si leurs zones ne peuvent pas se toucher. Plusieurs signes : cela dépend de la zone
+	-- (Ruée, plus faible en fin de fenêtre).
 	local function outcome(first: string, second: string): string
 		local seen = {}
 		for step = 0, 120 do
@@ -44,9 +45,10 @@ return function(T, Loader)
 				end
 			end
 		end
-		local result = next(seen)
-		T.expect(result == nil or next(seen, result) == nil, first .. " et " .. second .. " : un seul résultat")
-		return result or "·"
+		local result = (if seen["<"] then "<" else "")
+			.. (if seen["="] then "=" else "")
+			.. (if seen[">"] then ">" else "")
+		return if result == "" then "·" else result
 	end
 
 	T.describe("Attaques qui se croisent : règle", function()
@@ -70,15 +72,15 @@ return function(T, Loader)
 				"LedgeAttack",
 			}
 			local expected = {
-				"= < = · = < < · ·",
+				"= < · < <= < < < =",
 				"> = = = = = = = =",
-				"= = = · = = = · ·",
-				"· = · = = = · = =",
-				"= = = = = = = = =",
-				"> = = = = = = = =",
-				"> = = · = = = · ·",
-				"· = · = = = · = =",
-				"· = · = = = · = =",
+				"· = = · · = = · =",
+				"> = · = = = · = =",
+				"=> = · = = = = = =",
+				"> = = = = = = = >",
+				"> = = · = = = · >",
+				"> = · = = = · = >",
+				"= = = = = < < < =",
 			}
 			for row, first in order do
 				local line = {}
@@ -90,25 +92,25 @@ return function(T, Loader)
 		end)
 
 		T.it("croise les zones hors de portée des corps, pendant leurs fenêtres seulement", function()
-			local a = Clash.zones(swing("TiltForward", 15, 0, 1), "B")
-			local b = Clash.zones(swing("TiltForward", 15, 8.9, -1), "A")
+			local a = Clash.zones(swing("TiltForward", 10, 0, 1), "B")
+			local b = Clash.zones(swing("TiltForward", 10, 15.5, -1), "A")
 			local meeting = Clash.meet(a, b)
 			T.expect(meeting ~= nil, "zones qui se touchent")
-			T.expectNear(meeting.x, 4.45, 1e-6, "entre les deux")
+			T.expectNear(meeting.x, 7.75, 1e-6, "entre les deux")
 			T.expectEqual(meeting.first, 13)
-			local body = Hitboxes.hurtRect(8.9, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
+			local body = Hitboxes.hurtRect(15.5, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
 			T.expect(not Hitboxes.overlaps(a[1].shape, body), "le corps, lui, est hors de portée")
-			T.expectEqual(#Clash.zones(swing("TiltForward", 14, 0, 1), "B"), 0, "avant la fenêtre")
-			T.expectEqual(#Clash.zones(swing("TiltForward", 19, 0, 1), "B"), 0, "après")
-			T.expectEqual(#Clash.zones(swing("TiltForward", 12, 0, 1), "B", 0, 2), 0)
-			T.expectEqual(#Clash.zones(swing("TiltForward", 13, 0, 1), "B", 0, 2), 2, "tolérance")
-			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 15, 9.2, -1), "A")), nil, "trop loin")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 7, 0, 1), "B"), 0, "avant la fenêtre")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 18, 0, 1), "B"), 0, "après")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 5, 0, 1), "B", 0, 2), 0)
+			T.expectEqual(#Clash.zones(swing("TiltForward", 6, 0, 1), "B", 0, 2), 1, "tolérance")
+			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 10, 16.1, -1), "A")), nil, "trop loin")
 		end)
 
 		T.it("ignore un adversaire déjà touché ou déjà croisé", function()
 			local struck = Clash.mark({}, KIT.TiltForward, "B")
-			T.expectEqual(#Clash.zones(swing("TiltForward", 15, 0, 1, { struck = struck }), "B"), 0)
-			T.expectEqual(#Clash.zones(swing("TiltForward", 15, 0, 1, { struck = struck }), "C"), 2)
+			T.expectEqual(#Clash.zones(swing("TiltForward", 10, 0, 1, { struck = struck }), "B"), 0)
+			T.expectEqual(#Clash.zones(swing("TiltForward", 10, 0, 1, { struck = struck }), "C"), 2)
 		end)
 
 		T.it("compte les dégâts chargés sans les arrondir, juste sous et juste au seuil", function()
@@ -192,10 +194,10 @@ return function(T, Loader)
 			-- Coup, dégâts, pause, recul (ticks), vitesse de départ (studs/s), distance (studs)
 			for _, case in
 				{
-					{ "GroundNeutral", 3, 6, 9, 12.4, 0.2 },
-					{ "DashAttack", 9, 8, 19, 25.9, 1.1 },
+					{ "GroundNeutral", 2, 5, 8, 10.1, 0.13 },
+					{ "DashAttack", 10, 8, 21, 28.2, 1.35 },
 					{ "TiltUp", 10, 8, 21, 28.2, 1.35 },
-					{ "TiltDown", 10, 8, 21, 28.2, 1.35 },
+					{ "TiltDown", 12, 9, 24, 32.7, 1.86 },
 					{ "DashAttack", 12, 9, 24, 32.7, 1.9 },
 					{ "TiltForward", 13, 9, 26, 35.0, 2.15 },
 					{ "SmashDown", 16, 10, 30, 41.8, 3.1 },

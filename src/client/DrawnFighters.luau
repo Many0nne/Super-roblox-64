@@ -356,7 +356,8 @@ function DrawnFighters.start(stage: StageTypes.Stage)
 			place(entry, bank, HookedPrey.hookOf(model) ~= nil)
 			local z = GameConfig.PLANE_Z - entry.plane * DrawnConfig.DEPTH_STEP
 			local position = Vector3.new(x, y - (entry.drawing.drop or 0), z)
-			local feet = CFrame.lookAt(position, position + Vector3.new(facing, 0, 0))
+			local side = if entry.drawing.mirrored then -facing else facing
+			local feet = CFrame.lookAt(position, position + Vector3.new(side, 0, 0))
 			for index, at in entry.placed do
 				table.insert(parts, entry.copy.parts[index])
 				table.insert(cframes, feet * at)

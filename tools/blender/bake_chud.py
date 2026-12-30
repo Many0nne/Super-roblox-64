@@ -18,6 +18,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import chud_anims as anims  # noqa: E402
+import chud_attacks as attacks  # noqa: E402
 import chud_model as model  # noqa: E402
 import chud_objects as things  # noqa: E402
 import chud_states as states  # noqa: E402
@@ -150,6 +151,9 @@ for name in anims.TRACKS:
             poses.append(pose)
         frames.append(poses.index(pose) + 1)
     tracks[name] = {"loop": anims.LOOPS[name], "frames": frames}
+    if name in attacks.MIRRORED:
+        # Dernier tick où le jeu montre la piste en miroir : le coup frappe d'abord derrière lui
+        tracks[name]["mirrored"] = attacks.MIRRORED[name]
 assert worst < 1e-4, worst
 
 with open(os.path.join(ASSETS, "rig.json"), encoding="utf-8") as file:

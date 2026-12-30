@@ -908,6 +908,7 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 					ra = 6,
 					rel = 60,
 					lf = 1.2,
+					lh = 0.03,
 					lp = -10,
 					rf = 1.7,
 					rp = 0,

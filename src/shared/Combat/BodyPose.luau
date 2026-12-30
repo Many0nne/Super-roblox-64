@@ -66,12 +66,12 @@ end
 -- plan de profil (avance et hauteur depuis la hanche), genou vers l'avant ; hors de portée, la jambe est tendue vers lui. `stretch` :
 -- allongement de la cuisse.
 local function solveLeg(forward: number, up: number, stretch: number): (number, number)
-	local THIGH = THIGH + stretch
+	local thigh = THIGH + stretch
 	local distance = math.sqrt(forward * forward + up * up)
-	local reach = math.clamp(distance, math.abs(THIGH - SHIN) + 1e-4, (THIGH + SHIN) * 0.9999)
+	local reach = math.clamp(distance, math.abs(thigh - SHIN) + 1e-4, (thigh + SHIN) * 0.9999)
 	local direction = math.atan2(forward, -up)
-	local atHip = math.acos(math.clamp((THIGH ^ 2 + reach ^ 2 - SHIN ^ 2) / (2 * THIGH * reach), -1, 1))
-	local atAnkle = math.acos(math.clamp((SHIN ^ 2 + reach ^ 2 - THIGH ^ 2) / (2 * SHIN * reach), -1, 1))
+	local atHip = math.acos(math.clamp((thigh ^ 2 + reach ^ 2 - SHIN ^ 2) / (2 * thigh * reach), -1, 1))
+	local atAnkle = math.acos(math.clamp((SHIN ^ 2 + reach ^ 2 - thigh ^ 2) / (2 * SHIN * reach), -1, 1))
 	return math.deg(direction + atHip), math.deg(atHip + atAnkle)
 end
 

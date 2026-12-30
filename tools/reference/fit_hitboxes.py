@@ -39,12 +39,12 @@ EDGE_WEIGHT = 0.001
 # zone de la référence dont elle part. L'ordre est celui de la priorité
 MOVES = {
     "GroundNeutral": ("Jab1", [(2, 3, 0), (2, 3, 1)]),
-    "TiltForward": ("FTilt", [(9, 13, 1), (14, 16, 1), (17, 17, 1), (8, 17, 0)]),
+    "TiltForward": ("FTilt", [(9, 13, 1), (14, 16, 1), (8, 9, 0), (10, 17, 0)]),
     "TiltUp": ("UTilt", [(5, 6, 1), (7, 11, 1), (12, 16, 1), (5, 16, 0)]),
     "TiltDown": ("DTilt", [(5, 6, 1), (7, 7, 1), (8, 11, 1), (5, 11, 0)]),
     "DashAttack": ("DashAttack", [(8, 11, 0), (12, 28, 0)]),
     "LedgeAttack": ("CliffAttackQuick2", [(5, 6, 0), (7, 10, 0), (5, 10, 1)]),
-    "GetUpAttack": ("DownAttackD", [(20, 21, 0), (25, 26, 0)]),
+    "GetUpAttack": ("DownAttackD", [(20, 20, 0), (21, 21, 0), (25, 25, 0), (26, 26, 0)]),
 }
 
 

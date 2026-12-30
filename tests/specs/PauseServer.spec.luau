@@ -107,8 +107,8 @@ return function(T, Loader)
 			d.send("start", "SpecialDown", -1)
 			other.run(6)
 			land(other, c, d, "GroundNeutral")
-			T.expectEqual(d.counter.hitlag, 6)
-			T.expectEqual(freeze(c), 6)
+			T.expectEqual(d.counter.hitlag, 5)
+			T.expectEqual(freeze(c), 5)
 
 			local third, e, f = duel()
 			local kit = e.combatant.character.moves

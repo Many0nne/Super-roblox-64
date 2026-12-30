@@ -94,7 +94,7 @@ FACES = {(name, side): flat_faces(name, side) for name in shapes for side in (1,
 TRIANGLES = {key: (np.array([corners for corners, _ in faces]), [nature for _, nature in faces]) for key, faces in FACES.items()}
 CORNERS = {name: np.array([[*v.co, 1] for v in obj.data.vertices]) for name, obj in shapes.items()}
 STEP = 0.02
-Y0, Z0, COLS, ROWS = -6.0, -2.8, 620, 600
+Y0, Z0, COLS, ROWS = -6.0, -2.8, 760, 600
 
 
 # Cette méthode permet de dessiner la pose affichée sur une grille, vue de profil sans perspective : nature du dessus. `under` :
@@ -161,6 +161,12 @@ def covered(kind, zone):
     else:
         inside = (np.abs(y - zone[0]) <= zone[2]) & (np.abs(z - zone[1]) <= zone[3])
     return round(float((kind[inside] > 0).mean()), 2)
+
+
+# Cette méthode permet de donner la distance (studs) d'un point au dessin lorsqu'on vérifie qu'un coup atteint le centre de sa zone.
+def nearest(kind, forward, height):
+    rows, columns = np.nonzero(kind)
+    return float(np.hypot(Y0 + columns * STEP - forward, Z0 + rows * STEP - height).min())
 
 
 # Cette méthode permet de lister les pièces visibles après `ticks` de charge : celles d'un autre palier sont retirées.
@@ -452,12 +458,13 @@ for name in attacks.STRIKES:
 
 
 # Cette méthode permet de juger la couverture d'un coup : 60 % à chaque dessin actif, ou sur toute la rotation s'il tourne. Un coup aux
-# zones de la référence en change pendant sa frappe, parfois sous le sol : le dessin doit toucher le centre de la première zone, celle qui
-# décide, à un demi-stud près (même règle que le Novice, MoveAnimation.spec).
+# zones de la référence en change pendant sa frappe, parfois sous le sol : le dessin doit toucher le centre des zones du membre qui frappe
+# à un demi-stud près (même règle que le Novice, MoveAnimation.spec), pas de celles du corps ni du passage qui les précède.
 def covers(name):
     if attacks.MOVES[name]["reference"]:
-        first = [zone for number, zone in enumerate(strikes[name]["zones"]) if number == 0 or not zone["root"]]
-        return all(zone["away"] <= 0.55 for zone in first)
+        zones = strikes[name]["zones"]
+        limb = [zone for number, zone in enumerate(zones) if number == 0 or not zone["root"] and zone["ticks"][0] >= zones[0]["ticks"][0]]
+        return all(zone["away"] <= 0.55 for zone in limb)
     key = "swept" if name == "AirNeutral" else "least"
     return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())
 

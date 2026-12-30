@@ -33,12 +33,34 @@ return function(T, Loader)
 			T.expect(CHUD.moves.SpecialUp.float ~= nil, "Chuddha redescend en flottant")
 		end)
 
-		T.it("ne touche plus devant lui avec l'écran ni « We're so back »", function()
-			for _, slot in { "TiltUp", "SmashUp" } do
-				T.expectEqual(#CHUD.moves[slot].hitboxes, 1, slot)
-				T.expect(CHUD.moves[slot].hitboxes[1].y > 6, slot .. " : au-dessus de la tête")
-			end
+		T.it("ne touche plus devant lui avec « We're so back »", function()
+			local smash = CHUD.moves.SmashUp
+			T.expectEqual(#smash.hitboxes, 1)
+			T.expect(smash.hitboxes[1].y > 6, "au-dessus de la tête")
 		end)
+
+		T.it(
+			"a les durées, zones et déplacements du Novice pour les coups tirés de la référence (#128)",
+			function()
+				for _, slot in
+					{ "GroundNeutral", "TiltForward", "TiltUp", "TiltDown", "DashAttack", "LedgeAttack", "GetUpAttack" }
+				do
+					local own, other = CHUD.moves[slot], NOVICE.moves[slot]
+					for _, key in { "startup", "active", "recovery" } do
+						T.expectEqual(own[key], other[key], slot .. " " .. key)
+					end
+					T.expectEqual(#own.hitboxes, #other.hitboxes, slot)
+					for index, hitbox in own.hitboxes do
+						for key, value in other.hitboxes[index] do
+							if key ~= "hit" then
+								T.expectEqual(hitbox[key], value, slot .. " zone " .. index .. " " .. key)
+							end
+						end
+					end
+					T.expectEqual(#(own.motion or {}), #(other.motion or {}), slot .. " avance")
+				end
+			end
+		)
 	end)
 
 	T.describe("Personnage joué", function()

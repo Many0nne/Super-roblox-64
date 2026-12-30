@@ -51,6 +51,21 @@ return function(T, Loader)
 	end
 
 	T.describe("Choix du dessin", function()
+		T.it("montre l'attaque de relevé derrière lui en miroir, puis devant lui (#128)", function()
+			local move = CHUD.moves.GetUpAttack
+			local memory = Choice.newMemory()
+			for tick, mirrored in { [20] = true, [21] = true, [25] = false, [26] = false } do
+				local index = if tick <= 21 then 1 else 3
+				T.expectEqual(move.hitboxes[index].x < 0, mirrored, "la zone est de ce côté au tick " .. tick)
+				local shown =
+					Choice.next(memory, view(States.Attack, { moveId = move.id, moveTick = tick }), SET, CHUD.movement)
+				expectShown(shown, "GetUpAttack", tick)
+				T.expectEqual(shown.mirrored, mirrored, "tick " .. tick)
+			end
+			local other = view(States.Attack, { moveId = "LedgeAttack", moveTick = 5 })
+			T.expectEqual(Choice.next(memory, other, SET, CHUD.movement).mirrored, false, "les autres coups, jamais")
+		end)
+
 		T.it("avance d'une image par tick, boucle, et tient la dernière image d'une piste finie", function()
 			local memory = Choice.newMemory()
 			local length = #SET.tracks.Fall.frames
