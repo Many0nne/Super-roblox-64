@@ -153,17 +153,17 @@ Pièges :
 - **Le mannequin garde le même modèle** d'une vie à l'autre : son point de sortie n'est effacé qu'à son départ du socle, sinon la caméra le croirait
   remplacé et tiendrait sa place 3 s.
 
-**Vérifié en jeu** (Studio, 2026-12-31) :
+**Vérifié en jeu** (Studio, 2026-12-30) :
 
 | Mesure | Référence | Relevé |
 |---|---|---|
-| Relevé, puis libre d'agir, depuis le premier tick | 1,25 s ; 1,75 s | 1,24 s ; 1,74 s |
+| Relevé, puis libre d'agir, depuis le premier tick | 1,25 s ; 1,75 s | 1,24 s ; 1,74 à 1,76 s |
 | Départ forcé sans rien faire | 6,5 s | 6,49 s |
 | Protection après le départ | 2 s | 2,00 à 2,02 s |
-| Sortie jugée → posé en haut | 0,75 s | 0,8 à 1,0 s, chargement du personnage compris |
+| Sortie → posé en haut | 0,75 s | mannequin 0,75 s ; joueur 1,3 à 1,4 s depuis la sortie sur son écran : trajet vers le serveur et chargement du personnage en plus |
 | Joueur et mannequin sortis en même temps | colonnes 0 et −11,6 | idem, aucune bulle tant qu'ils sont sur leur socle |
 
-- Novice et Chud, sorties par le bas, la gauche, la droite et le haut ; départ par attaque, saut, spécial haut, direction tenue et temps écoulé ;
+- Novice sorti par le bas, la gauche, la droite et le haut ; Chud par le bas (joueur) et la gauche (mannequin) ; départ par attaque, saut, spécial haut, direction tenue et temps écoulé ;
   changement de personnage sur le socle (2,0 s de protection restante) ; partie relancée 0,3 s après une sortie : joueur et mannequin sur leur point
   d'apparition, sans protection.
 - **À deux joueurs**, réseau dégradé simulé (150 et 180 ms, gigue 70 et 90 ms, 0,5 % de pertes) : deux retours ensemble, vus pareil des deux côtés ; aucune vie

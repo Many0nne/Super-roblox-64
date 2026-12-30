@@ -68,7 +68,7 @@ calcul pur dans `Shared.Quake`, ajout à la caméra dans `CameraController.quake
 - **Sortie par le haut : aucun.** Là-bas, cinq fois sur six, le combattant s'éloigne dans le ciel sans secouer l'image ; notre sortie par le haut n'a pas
   encore cet effet (issue #150).
 - **Réduction des mouvements** : si le joueur l'a demandée à Roblox (`GuiService.ReducedMotionEnabled`), rien ne tremble.
-- **Relevé en jeu** (Studio, 2026-12-31), premier sommet au plus haut d'une image affichée : projection 1,12 stud, écrasement 1,08 et 1,11, bouclier brisé
+- **Relevé en jeu** (Studio, 2026-12-30), premier sommet au plus haut d'une image affichée : projection 1,12 stud, écrasement 1,08 et 1,11, bouclier brisé
   1,84, sorties 1,66 à 1,85, et 2,01 à 2,06 avec un cadre de 58 studs. Rien sur trois Directs, ni par le haut. Sur un petit téléphone simulé (705 × 338),
   la scène reste lisible. **Non vérifié en jeu :** la réduction des mouvements, et l'effet sur un vrai téléphone.
 - **Pas repris** : coups propres à certains personnages (tarte de Donkey Kong, vol de Fox, coup de poing de Captain Falcon), choc contre un mur (issue
