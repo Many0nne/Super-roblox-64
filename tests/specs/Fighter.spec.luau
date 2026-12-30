@@ -225,6 +225,33 @@ return function(T, Loader)
 			T.expect(state.body.vx < 20 and state.body.x > 0.5, string.format("glisse de %.2f studs", state.body.x))
 		end)
 
+		T.it("glisse sur son élan, et pas plus, pendant un coup lancé en marchant (#144, #156)", function()
+			-- Voulu : c'est le freinage de l'original. 20 studs/s donnent 0,64 stud, quel que soit le coup ou le personnage
+			for _, case in
+				{
+					{ Slots.GroundNeutral, {} },
+					{ Slots.TiltForward, { moveX = 1 } },
+					{ Slots.TiltUp, { up = true, jump = true } },
+					{ Slots.TiltDown, { down = true } },
+				} :: { any }
+			do
+				for _, character in { NOVICE, Characters.Chud } do
+					local state = Fighter.newState(0, 0, 1, character, STAGE)
+					state = Fighter.step(state, NEUTRAL, character, STAGE)
+					state.body.vx = 20
+					local keys = table.clone(case[2])
+					keys.attack = true
+					state = Fighter.step(state, input(keys), character, STAGE)
+					T.expectEqual(state.moveId, case[1])
+					while state.moveId do
+						state = Fighter.step(state, NEUTRAL, character, STAGE)
+					end
+					T.expectNear(state.body.x, 0.635, 0.02, case[1] .. " : glisse")
+					T.expectNear(state.body.vx, 0, 1e-6, case[1] .. " : arrêté à la fin")
+				end
+			end
+		end)
+
 		T.it("choisit le coup au sol d'après les directions tenues", function()
 			local cases = {
 				{ input({ attack = true }), Slots.GroundNeutral, 1 },

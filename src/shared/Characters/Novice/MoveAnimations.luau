@@ -418,8 +418,8 @@ local RAM_LAND: Pose = {
 	rp = -60,
 }
 
--- Grand balayage : accroupi vrillé, la jambe droite fauche devant, bras ouverts, puis tout le corps fait demi-tour et fauche
--- derrière ; il finit son tour en se relevant
+-- Grand balayage : accroupi vrillé pour l'armer, puis jeté sur ses mains, les deux jambes tendues devant ; tout le corps tourne autour des
+-- mains et se détend derrière
 local SPIN_COIL: Pose = {
 	px = -0.08,
 	py = -0.92,

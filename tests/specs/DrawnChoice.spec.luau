@@ -358,7 +358,7 @@ return function(T, Loader)
 
 		T.it("allonge un accessoire depuis sa prise, sans déplacer ni déformer le reste (#144)", function()
 			local piece = { name = "Fil", owner = "Fil", center = { 0, 3, -1.5 }, half = { 0.06, 0.5, 1.5 } }
-			-- Bout avant et bout arrière (la prise) de la pièce, vers l'avant
+			-- Cette méthode permet de donner jusqu'où vont les deux bouts de la pièce, comptés vers l'avant : le bout libre, puis celui qu'il tient.
 			local function ends(pose): (number, number)
 				local at = Placement.piece(pose, piece) :: CFrame
 				local half = piece.half[3] * Placement.stretch(pose, piece)

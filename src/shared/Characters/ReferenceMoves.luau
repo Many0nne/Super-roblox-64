@@ -1,7 +1,7 @@
 -- Zones et avance du corps des coups au sol et aériens, des smashes et des prises, tirées de la référence (issue #128) : GroundMoves.json les
--- porte dans ses unités,
--- écrit par tools/reference/fit_hitboxes.py. Communes aux personnages : chacun garde ses noms, ses gestes et ses dessins.
--- Voir docs/combat.md, « Zones tirées de la référence ».
+-- porte dans ses unités, écrit par tools/reference/fit_hitboxes.py. Au sol, chaque personnage a les siennes (`Novice.TiltDown`,
+-- `Chud.TiltDown`, issue #144) ; coups aériens, saisie, projection et attaques de remontée et de relevé sont communs (`AirUp`, `Grab`).
+-- Voir docs/combat.md, « Zones tirées de la référence » et « Chacun son modèle ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GroundMoves = require(ReplicatedStorage.Shared.Characters.GroundMoves)

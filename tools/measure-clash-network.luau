@@ -38,17 +38,18 @@ local MEETINGS = {
 	{ label = "Ruée contre Direct", a = "DashAttack", b = "GroundNeutral", gap = { 10, 13 }, late = { 0, 18 } },
 	{ label = "Ruée contre Ruée", a = "DashAttack", b = "DashAttack", gap = { 12, 17 }, late = { -9, 9 } },
 	{
-		label = "Grand balayage contre Coup d'élan",
+		-- Pas contre le Coup d'élan : la zone au ras du sol passe sous le coup de pied haut (issue #144)
+		label = "Grand balayage contre Balayage",
 		a = "SmashDown",
-		b = "TiltForward",
-		gap = { 8, 15 },
-		late = { -14, 26 },
+		b = "TiltDown",
+		gap = { 5, 11 },
+		late = { -9, 6 },
 	},
 	{
 		label = "Frappe lourde contre Coup d'élan",
 		a = "SmashForward",
 		b = "TiltForward",
-		gap = { 7, 15 },
+		gap = { 6, 13 },
 		late = { -6, 22 },
 	},
 }
@@ -58,6 +59,7 @@ local KEYS: { [string]: { [string]: any } } = {
 	SmashDown = { tapDown = true, down = true, attack = false },
 	SmashForward = { tapX = 1, attack = false },
 	TiltForward = { moveX = 1 },
+	TiltDown = { down = true },
 }
 
 local random = 20261230

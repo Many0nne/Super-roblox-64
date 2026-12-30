@@ -88,7 +88,7 @@ local Moves: Types.MoveSet = {
 		}),
 		animation = MoveAnimations.DashAttack,
 	},
-	-- Frappe lourde : le smash avant. Préparation lente, un grand pas, et les deux poings s'abattent à 9,4 studs : le coup qui tue le plus tôt
+	-- Frappe lourde : le smash avant. Préparation lente, deux grands pas, et les poings s'abattent à 9,3 studs : le coup du Novice qui tue le plus tôt
 	-- à l'horizontale.
 	SmashForward = {
 		id = "SmashForward",
