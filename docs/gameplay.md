@@ -120,7 +120,7 @@ Choix techniques qui en découlent :
     `Novice` compte neuf coups, chacun avec un rôle : Direct (rapide et faible), Coup d'élan (lent et fort), Montant
     (anti-aérien), Balayage (soulève), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
     (verticale), Talon plongeant (vers le bas).
-  - Un coup au sol immobilise (le combattant glisse sur son élan) ; un coup aérien garde l'élan et s'interrompt à
+  - Un coup au sol immobilise (le combattant glisse sur son élan), sauf l'attaque en course, qui le pousse (issue #47) ; un coup aérien garde l'élan et s'interrompt à
     l'atterrissage, avec une courte récupération.
   - Éjection : la vitesse croît avec le pourcentage de la cible après le coup et avec les dégâts du coup (seuls et
     croisés avec le pourcentage, issue #36 : une charge pleine de smash fait sortir ~20 points plus tôt), et

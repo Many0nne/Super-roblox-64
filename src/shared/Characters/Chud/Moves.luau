@@ -89,7 +89,7 @@ local Moves: Types.MoveSet = {
 			RightShoulder = { -40, 0, 0 },
 		},
 	},
-	-- Chaise à roulettes : la dash attack. Il s'y jette tête en avant et glisse sur son élan ; longue récupération.
+	-- Chaise à roulettes : la dash attack. Il s'y jette tête en avant et roule pendant toute la frappe ; longue récupération.
 	DashAttack = {
 		id = "DashAttack",
 		label = "Chaise à roulettes",
@@ -97,6 +97,10 @@ local Moves: Types.MoveSet = {
 		startup = 6,
 		active = 6,
 		recovery = 22,
+		-- Le coup pousse son auteur à la vitesse de course jusqu'à la fin de la frappe, puis il freine (issue #47)
+		motion = {
+			{ from = 1, to = 12, vx = 34.41 },
+		},
 		hit = { damage = 12, angle = 55, baseKnockback = 24.2, knockbackGrowth = 34.7, hitlag = 6 },
 		hitboxes = {
 			{ shape = "circle", x = 1.8, y = 2.8, radius = 1.6 },
