@@ -194,6 +194,10 @@ return function(T, Loader)
 				self.advance(1)
 			end
 		end
+		-- Cette méthode permet de déplacer le corps affiché avant la prochaine image, sans en dessiner une.
+		function self.shift(dx: number, dy: number)
+			parts.HumanoidRootPart.Position += Vector3.new(dx, dy, 0)
+		end
 		-- Cette méthode permet de donner au corps affiché la vitesse que transmet le réseau, avec le déplacement qui va avec.
 		function self.launch(vx: number, vy: number, ticks: number)
 			parts.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(vx, vy, 0)
@@ -442,6 +446,20 @@ return function(T, Loader)
 			s.advance(4)
 			local held = s.stateGap("Tumble", 10, { air = true })
 			T.expect(held < 0.5, "encore sur l'impact : " .. held)
+			s.launch(-30, 5, 8)
+			local gap = s.stateGap("Tumble", 17, { air = true })
+			T.expect(gap < 8, "parti en arrière, de face : " .. gap)
+		end)
+
+		T.it("lit l'éjection, pas le décalage, quand les deux s'affichent à la même image (issue #105)", function()
+			-- Décalé au dernier tick de la pause, de 2,19 studs vers l'attaquant, et déjà parti à l'opposé
+			local s = scene(nil, nil, nil, "C")
+			s.place(6)
+			s.advance(5)
+			s.attributes.CombatFreeze = "1:9"
+			s.attributes.CombatStun = "2:35"
+			s.advance(12)
+			s.shift(2.19, 0)
 			s.launch(-30, 5, 8)
 			local gap = s.stateGap("Tumble", 17, { air = true })
 			T.expect(gap < 8, "parti en arrière, de face : " .. gap)

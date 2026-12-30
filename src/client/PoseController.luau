@@ -510,11 +510,13 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 	local last = rig.hurtPosition
 	rig.hurtPosition = position
 	local from = rig.stillPosition
+	local nudges = CombatTuning.current().nudgeDistance > 0
+	local velocity = root.AssemblyLinearVelocity
 	if not from then
 		if last and (position - last).Magnitude < STILL_STEP then
 			rig.stillPosition = position
 		end
-	elseif CombatTuning.current().nudgeDistance > 0 and root.AssemblyLinearVelocity.Magnitude < NUDGE_SPEED then
+	elseif nudges and velocity.Magnitude < NUDGE_SPEED then
 		-- Décalé sans élan : il attend là son éjection
 		rig.stillPosition = position
 	else
@@ -526,9 +528,11 @@ local function followBody(rig: Rig, root: BasePart?, now: number)
 			-- Envoyé presque droit vers le haut, son écart de côté ne dit rien de sûr : le côté de l'attaquant reste le meilleur
 			rig.hurtRead = true
 			local behind = rig.hurt.behind
-			local push = way.Unit * PUSH_SPEED
+			-- Un décalage a pu s'ajouter à ce chemin (issue #105) : c'est alors la vitesse affichée qui dit le sens
+			local read = if nudges then velocity.Unit * READ_DISTANCE else way
+			local push = read.Unit * PUSH_SPEED
 			rig.hurt = Gesture.hurtFlags(rig.hurt.heavy, push.X, push.Y, rig.look)
-			if math.abs(way.X) < SIDE_DISTANCE then
+			if math.abs(read.X) < SIDE_DISTANCE then
 				rig.hurt.behind = behind
 			end
 		end

@@ -995,9 +995,15 @@ longtemps (cible inerte au centre, un puis deux coups secs) :
 | 10 ticks (Frappe lourde) | 1 à 2 | 1 à 2 | 0 à 1 |
 | 13 ticks (Coup de bélier, charge pleine) | 2 | 1 à 2 | 1 à 2 |
 
-**L'attaquant se fige avant la réponse du serveur**, d'après un coup frais sur une cible debout : trop longtemps si le coup est usé ou la
-cible à terre. Le serveur lui envoie alors la vraie durée (`pause` : cible, groupe de zones, ticks), et `StrikePause` raccourcit la
-pause en cours. Il ne la rallonge jamais. Écart restant (ticks) selon l'aller-retour :
+**L'attaquant se fige avant la réponse du serveur**, d'après un coup frais sur une cible debout : trop longtemps si le coup est usé, si
+le serveur a réduit sa charge ou si la cible est à terre. Le serveur répond donc à chaque coup par la vraie durée (`pause`, en B et C),
+et `StrikePause` raccourcit la pause en cours. Il ne la rallonge jamais.
+
+- **Chaque coup a un numéro**, donné par le client avec `hit` et renvoyé tel quel : une réponse en retard ne vaut pas pour le coup
+  suivant. Le serveur ne s'en sert pour rien d'autre.
+- **La pause d'un croisement va à son terme**, qu'elle commence avant ou après le coup.
+
+Écart restant (ticks) selon l'aller-retour :
 
 | Coup en B | Prévue → vraie | Sans correction | Jusqu'à 50 ms | 125 ms | 200 ms | 400 ms |
 |---|---|---|---|---|---|---|
@@ -1515,7 +1521,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `charge` | ticks de charge d'un smash, au tick où elle cesse (0 s'il sort aussitôt) |
 | client → serveur | `end` | coup interrompu avant son terme (atterrissage, coup reçu) : ticks de récupération dus (0 : aucun), tick du coup à ce moment |
 | client → serveur | `recovered` | rien : le bord a écourté la récupération d'une attaque aérienne, il est déjà libre |
-| client → serveur | `hit` | modèle de la cible, index de la zone |
+| client → serveur | `hit` | modèle de la cible, index de la zone, numéro du coup (renvoyé avec `pause`, issue #105) |
 | client → serveur | `shield` | `up`, `down` ou `break` (réserve vidée en le tenant) |
 | client → serveur | `grab` | modèle de la cible attrapée, index de la zone |
 | client → serveur | `pummel` | rien : petit coup du maintien, au tick où il porte |
@@ -1524,7 +1530,7 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | serveur → client | `counter` | à celui dont le contre a encaissé un coup : emplacement, regard, dégâts à rendre, ticks d'arrêt sur image (issue #75) |
 | serveur → client | `rebound` | à celui dont l'attaque est annulée : modèle de l'adversaire (rien pour une fusée), pause, ticks de recul (0 : pause seule, ignorée si le coup annulé est déjà fini), vitesse, coup annulé (issue #97) |
 | serveur → client | `objectCancelled` | au lanceur dont la fusée est annulée : emplacement, âge en ticks (issue #97) |
-| serveur → client | `pause` | à l'attaquant dont le coup fige moins longtemps que prévu : modèle de la cible, groupe de zones, ticks (issue #105 ; jamais envoyé en A) |
+| serveur → client | `pause` | à l'attaquant, pour chaque coup porté : numéro du coup, ticks d'arrêt sur image (issue #105 ; jamais envoyé en A) |
 | serveur → client | `launch` | vitesse x et y, ticks d'étourdissement, ticks d'arrêt sur image |
 | serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |
 | serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
@@ -2272,7 +2278,8 @@ pour un autre, intangibilité vue d'un autre client).
 - **Vider une file la remplace** (`histories[id] = nil`), sans la modifier : un objet lancé avant garde l'ancienne et n'écrit pas
   dans la nouvelle.
 - **Une cible décalée pendant sa pause n'est pas encore partie** (issue #105) : chez les autres joueurs, `Client.PoseController` lisait
-  dans ce déplacement le sens de son éjection. Une vitesse affichée presque nulle le distingue : le corps se décale sans élan.
+  dans ce déplacement le sens de son éjection. Une vitesse affichée presque nulle le distingue : le corps se décale sans élan. Et
+  quand décalage et éjection s'affichent à la même image, c'est cette vitesse, pas le chemin parcouru, qui donne le sens.
 - **`x % math.huge` vaut NaN en Luau** : un « jamais » écrit ainsi dans un outil de mesure ne mesure rien, sans erreur.
 - **Essai à deux clients sur une machine saturée** : une fenêtre sous 12 images/s simule au ralenti (`MAX_TICKS_PER_FRAME`), et ses coups à
   longue préparation arrivent hors de la fenêtre du serveur. Mesuré : 15 ticks de Coup d'élan en 37 à 40 ticks réels, refusé, en A aussi.

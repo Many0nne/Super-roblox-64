@@ -559,9 +559,8 @@ function Movement.launch(state: State, vx: number, vy: number): State
 	return s
 end
 
--- Cette méthode permet de déplacer un combattant d'un seul coup (studs) lorsqu'il se décale pendant un arrêt sur image : murs,
--- sols et plateformes l'arrêtent, sa vitesse et ses sauts ne changent pas. Écarté du bloc qui le portait, il n'est plus au sol.
--- Retourne un nouvel état.
+-- Cette méthode permet de déplacer un combattant d'un coup (studs) lorsqu'il se décale pendant un arrêt sur image : le stage
+-- l'arrête, sa vitesse et ses sauts ne changent pas. Retourne un nouvel état, en l'air s'il quitte le bloc qui le portait.
 function Movement.displace(state: State, dx: number, dy: number, stats: Stats, stage: Stage): State
 	local dt = MovementConfig.TICK_DURATION
 	local probe = table.clone(state)

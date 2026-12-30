@@ -9,12 +9,16 @@ return function(T, Loader)
 		return server, server.join("A", "Novice", 0), server.join("B", characterId or "Novice", 3)
 	end
 
+	-- Numéro donné à chaque coup porté, comme le fait un client
+	local number = 0
+
 	-- Cette méthode permet de porter un coup frais ou usé, puis de laisser passer sa durée.
 	local function land(server, attacker, target, slot: string)
 		local move = attacker.combatant.character.moves[slot]
 		attacker.send("start", slot, 1)
 		server.run(server.Moves.strikesFrom(move) - 1)
-		attacker.send("hit", target.model, 1)
+		number += 1
+		attacker.send("hit", target.model, 1, number)
 	end
 
 	-- Cette méthode permet de lire la pause annoncée d'un combattant (attribut CombatFreeze).
@@ -22,14 +26,13 @@ return function(T, Loader)
 		return tonumber(string.match(fighter.model.attributes.CombatFreeze or "", ":(%d+)$"))
 	end
 
-	-- Cette méthode permet de lister les corrections de pause envoyées à l'attaquant : « groupe:ticks ».
+	-- Cette méthode permet de lister les durées de pause envoyées à l'attaquant, chacune pour le coup qu'il vient de numéroter.
 	local function corrections(server): string
 		local list = {}
 		for _, message in server.sent do
 			if message.args[1] == "pause" then
 				T.expectEqual(message.player.id, "A", "à l'attaquant seul")
-				T.expectEqual(message.args[2].isInstance, true)
-				table.insert(list, message.args[3] .. ":" .. message.args[4])
+				table.insert(list, message.args[2] - number .. ":" .. message.args[3])
 			end
 		end
 		return table.concat(list, " ")
@@ -52,12 +55,12 @@ return function(T, Loader)
 			land(server, a, b, "TiltForward")
 			T.expectEqual(b.launch.hitlag, 9, "13 points")
 			T.expectEqual(freeze(a), 9)
-			T.expectEqual(corrections(server), "", "frais : il avait vu juste")
+			T.expectEqual(corrections(server), "0:9")
 			server.run(60)
 			land(server, a, b, "TiltForward")
 			T.expectEqual(b.launch.hitlag, 8, "10 points")
 			T.expectEqual(freeze(a), 8)
-			T.expectEqual(corrections(server), "1:8")
+			T.expectEqual(corrections(server), "-1:9 0:8")
 		end)
 
 		T.it("B : la moitié encaissée à terre raccourcit la pause des deux", function()
@@ -70,7 +73,37 @@ return function(T, Loader)
 			-- 10 points, 5 encaissés
 			T.expectEqual(b.launch.hitlag, 6)
 			T.expectEqual(freeze(a), 6)
-			T.expectEqual(corrections(server), "1:6")
+			T.expectEqual(corrections(server), "-1:9 0:6")
+		end)
+
+		T.it("B : une charge réduite par le serveur donne aussi sa vraie pause à l'attaquant", function()
+			-- Pleine annoncée aussitôt : 23,8 points et 12 ticks chez lui ; le serveur retient 6 ticks de charge, 17,7 points
+			local server, a, b = duel("B")
+			local move = a.combatant.character.moves.SmashForward
+			a.send("start", "SmashForward", 1)
+			a.send("charge", 60)
+			server.run(server.Moves.strikesFrom(move, 6) - 1)
+			a.send("hit", b.model, 1, number)
+			T.expectEqual(b.launch.hitlag, 10)
+			T.expectEqual(corrections(server), "0:10")
+		end)
+
+		T.it("ne se sert du numéro d'un coup que pour y répondre", function()
+			-- Répété, absent ou d'un autre type, il ne permet ni de toucher deux fois, ni de faire échouer le coup
+			for _, sent in { 1, "un", 0 / 0, {} } :: { any } do
+				local server, a, b = duel("B")
+				a.send("start", "TiltForward", 1)
+				server.run(server.Moves.strikesFrom(a.combatant.character.moves.TiltForward) - 1)
+				a.send("hit", b.model, 1, sent)
+				a.send("hit", b.model, 1, 2)
+				T.expectEqual(b.launches, 1)
+				T.expectEqual(server.percents.B, 13)
+				local answers = 0
+				for _, message in server.sent do
+					answers += if message.args[1] == "pause" then 1 else 0
+				end
+				T.expectEqual(answers, if type(sent) == "number" then 1 else 0)
+			end
 		end)
 
 		T.it("B : coup bloqué, contré et projection", function()

@@ -341,11 +341,11 @@ function CombatController.start(stage: StageTypes.Stage)
 	-- ou un coup reçu l'emporte ; objets annulés (emplacement, âge)
 	local rebounds: { { opponent: Model?, rebound: Types.Rebound } } = {}
 	local cancelled: { { slot: string, age: number } } = {}
-	-- Pause des coups portés (issue #105) : ticks vus par ce client, coups de la pause en cours, durées plus courtes données par le
-	-- serveur (cible, groupe de zones, ticks)
-	local tick = 0
+	-- Pause des coups portés (issue #105) : ticks vus par ce client, coups annoncés (le numéro du dernier, qui les distingue), causes de
+	-- la pause en cours, vraies durées données par le serveur (numéro du coup, ticks)
+	local tick, strikeCount = 0, 0
 	local pause: StrikePause.Pause = {}
-	local granted: { { id: Model, group: number, hitlag: number } } = {}
+	local granted: { { number: number, hitlag: number } } = {}
 	-- Rebords refusés par le serveur (bloc, côté) : déjà tenus, appliqués au tick suivant
 	local refusals: { { number } } = {}
 	MovementController.setLedgeBlocker(blockedLedges)
@@ -373,8 +373,8 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(fifth) == "boolean"
 		then
 			table.insert(blocks, { vx = first, stun = second, hitlag = third, shield = fourth, broken = fifth })
-		elseif action == CombatConfig.ACTION_PAUSE and typeof(second) == "number" and typeof(third) == "number" then
-			table.insert(granted, { id = first, group = second, hitlag = third })
+		elseif action == CombatConfig.ACTION_PAUSE and typeof(first) == "number" and typeof(second) == "number" then
+			table.insert(granted, { number = first, hitlag = second })
 		elseif action == CombatConfig.ACTION_HOLD and typeof(first) == "number" then
 			table.insert(grabEvents, { action, first })
 		elseif action == CombatConfig.ACTION_GRAB_REFUSED then
@@ -468,9 +468,9 @@ function CombatController.start(stage: StageTypes.Stage)
 		end
 		table.clear(refusals)
 
-		-- Coup usé, ou sur une cible à terre : il fige moins longtemps qu'un coup frais, seul le serveur le sait
+		-- Coup usé, chargé moins longtemps pour le serveur, ou sur une cible à terre : il fige moins longtemps que prévu
 		for _, entry in granted do
-			local remaining = StrikePause.grant(pause, entry.id, entry.group, entry.hitlag, tick)
+			local remaining = StrikePause.grant(pause, entry.number, entry.hitlag, tick)
 			if remaining and state.moveId then
 				state = Fighter.shortenHitlag(state, remaining)
 			end
@@ -479,9 +479,12 @@ function CombatController.start(stage: StageTypes.Stage)
 
 		-- Attaque annulée par celle d'un adversaire, ou par un objet : pause, puis recul au sol
 		for _, entry in rebounds do
-			-- Cette pause-ci n'est pas celle du coup porté : le serveur n'a plus rien à y raccourcir
-			table.clear(pause)
+			local before = state
 			state = Fighter.applyRebound(state, character, entry.opponent, entry.rebound)
+			if state ~= before then
+				-- Cette pause-ci va à son terme, même si un coup porté fige moins longtemps
+				StrikePause.add(pause, before.hitlag, nil, tick, entry.rebound.hitlag)
+			end
 		end
 		table.clear(rebounds)
 
@@ -592,9 +595,10 @@ function CombatController.start(stage: StageTypes.Stage)
 			end
 			for _, strike in strikes do
 				local hitlag = Knockback.hitlag(strike.hit, tuning)
-				StrikePause.add(pause, state.hitlag > 0, strike.id, strike.group, tick, hitlag)
+				strikeCount += 1
+				StrikePause.add(pause, state.hitlag, strikeCount, tick, hitlag)
 				state = Fighter.registerHit(state, strike.id, hitlag, strike.group)
-				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox)
+				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox, strikeCount)
 				for _, listener in strikeListeners do
 					listener(state, character, strike)
 				end

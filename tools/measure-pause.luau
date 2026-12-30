@@ -298,7 +298,7 @@ end
 local function lived(predicted: number, granted: number, trip: number?): number
 	local state = standing()
 	local pause = {}
-	StrikePause.add(pause, false, "cible", 1, 0, predicted)
+	StrikePause.add(pause, 0, 1, 0, predicted)
 	state.moveId, state.moveTick = "TiltForward", 15
 	state = Fighter.registerHit(state, "cible", predicted)
 	local tick = 0
@@ -306,7 +306,7 @@ local function lived(predicted: number, granted: number, trip: number?): number
 		tick += 1
 		state = Fighter.step(state, NEUTRAL, character, STAGE, B)
 		if trip and tick >= trip and granted < predicted then
-			local remaining = StrikePause.grant(pause, "cible", 1, granted, tick)
+			local remaining = StrikePause.grant(pause, 1, granted, tick)
 			state = if remaining then Fighter.shortenHitlag(state, remaining) else state
 		end
 	end

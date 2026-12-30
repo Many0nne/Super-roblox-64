@@ -169,8 +169,8 @@ local CombatConfig = {
 	ACTION_MASH = "mash",
 	ACTION_AIR_DODGE = "airdodge",
 	ACTION_LAUNCH = "launch",
-	-- Issue #105 : le serveur envoie "pause" à l'attaquant dont le coup fige moins longtemps qu'il ne l'a prévu (cible, groupe de
-	-- zones, ticks) : lui seul connaît l'usure du coup et la moitié encaissée à terre
+	-- Issue #105 : quand la pause suit les dégâts, le serveur envoie "pause" à l'attaquant pour chaque coup porté (numéro donné par le
+	-- client avec "hit", ticks) : lui seul connaît l'usure, la charge retenue et la moitié encaissée à terre
 	ACTION_PAUSE = "pause",
 	ACTION_BLOCK = "block",
 	ACTION_HOLD = "hold",

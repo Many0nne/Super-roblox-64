@@ -1401,8 +1401,8 @@ end
 -- Cette méthode permet de traiter un coup porté lorsqu'un client le signale : fenêtre active, portée et état de
 -- la cible sont contrôlés, puis le serveur ajoute les dégâts, calcule l'éjection et la fait appliquer à la cible
 -- (ou le fait bloquer par son bouclier). Une cible n'est touchée qu'une fois par groupe de
--- zones du coup (coups multiples).
-local function onHit(player: Player, attacker: Combatant, targetModel: unknown, hitboxIndex: unknown)
+-- zones du coup (coups multiples). `number` : numéro que son client donne au coup, seulement renvoyé avec sa pause (issue #105).
+local function onHit(player: Player, attacker: Combatant, targetModel: unknown, hitboxIndex: unknown, number: unknown)
 	local current = attacks[player]
 	-- Un coup aérien fini au sol ne touche plus, même annoncé dans la tolérance de sa fenêtre
 	local attack = if current and not current.freeAt then current else nil
@@ -1486,9 +1486,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
-	-- Son client s'est figé d'après le coup frais : il apprend que la pause est plus courte (issue #105)
-	if remote and hitlag < Knockback.hitlag(hit, CombatTuning.current()) then
-		remote:FireClient(player, CombatConfig.ACTION_PAUSE, model, group, hitlag)
+	-- Son client s'est figé d'après ce qu'il croit infliger : il reçoit la vraie durée, le serveur n'a pas à deviner la sienne
+	if remote and typeof(number) == "number" and CombatTuning.current().hitlagByDamage then
+		remote:FireClient(player, CombatConfig.ACTION_PAUSE, number, hitlag)
 	end
 end
 
@@ -2426,7 +2426,7 @@ function CombatService.start(stage: StageTypes.Stage)
 		if action == CombatConfig.ACTION_START then
 			onStart(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_HIT then
-			onHit(player, attacker, first, second)
+			onHit(player, attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_CHARGE then
 			onCharge(player, attacker, first)
 		elseif action == CombatConfig.ACTION_SHIELD then
