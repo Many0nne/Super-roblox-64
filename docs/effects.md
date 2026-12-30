@@ -59,6 +59,8 @@ calcul pur dans `Shared.Quake`, ajout à la caméra dans `CameraController.quake
 | 1 | corps qui s'écrase au sol, projection à son départ | 30 images | 96 (1,12 stud) | la moitié au 3e sommet, moins d'un tiers à partir du 4e ; horizontal jusqu'à 49 |
 | 2 | sortie par un côté ou par le bas, bouclier brisé | 30 images | 160 (1,87 stud) | comme la force 1 ; horizontal jusqu'à 98 |
 
+- **Aucun de nos coups ne déclenche la force 0 pour l'instant** : le seul qui frappe vers le bas (Talon plongeant) a une force fixe trop faible pour mettre
+  à terre une cible au sol.
 - **Courbe** : un point toutes les 2 images, en ligne droite entre deux. Au tick près, elle ne dépend pas de la cadence d'affichage.
 - **Taille** : fixe dans le monde jusqu'à une distance de 6 500 unités (un cadre de 52 studs de haut), puis fixe à l'écran. Au plus serré, la force 2
   déplace l'image de 9 % de sa hauteur, 3,6 % à 52 studs et au-delà, sur téléphone comme sur grand écran.
@@ -66,6 +68,9 @@ calcul pur dans `Shared.Quake`, ajout à la caméra dans `CameraController.quake
 - **Sortie par le haut : aucun.** Là-bas, cinq fois sur six, le combattant s'éloigne dans le ciel sans secouer l'image ; notre sortie par le haut n'a pas
   encore cet effet (issue #150).
 - **Réduction des mouvements** : si le joueur l'a demandée à Roblox (`GuiService.ReducedMotionEnabled`), rien ne tremble.
+- **Relevé en jeu** (Studio, 2026-12-31), premier sommet au plus haut d'une image affichée : projection 1,12 stud, écrasement 1,08 et 1,11, bouclier brisé
+  1,84, sorties 1,66 à 1,85, et 2,01 à 2,06 avec un cadre de 58 studs. Rien sur trois Directs, ni par le haut. Sur un petit téléphone simulé (705 × 338),
+  la scène reste lisible. **Non vérifié en jeu :** la réduction des mouvements, et l'effet sur un vrai téléphone.
 - **Pas repris** : coups propres à certains personnages (tarte de Donkey Kong, vol de Fox, coup de poing de Captain Falcon), choc contre un mur (issue
   #106), seconde secousse quand un corps au bouclier brisé retombe : ici, il reste au sol.
 - Dans la référence, seules les projections avant et arrière existent ; les nôtres vers le haut et le bas tremblent pareil.

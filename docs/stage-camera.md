@@ -153,6 +153,23 @@ Pièges :
 - **Le mannequin garde le même modèle** d'une vie à l'autre : son point de sortie n'est effacé qu'à son départ du socle, sinon la caméra le croirait
   remplacé et tiendrait sa place 3 s.
 
+**Vérifié en jeu** (Studio, 2026-12-31) :
+
+| Mesure | Référence | Relevé |
+|---|---|---|
+| Relevé, puis libre d'agir, depuis le premier tick | 1,25 s ; 1,75 s | 1,24 s ; 1,74 s |
+| Départ forcé sans rien faire | 6,5 s | 6,49 s |
+| Protection après le départ | 2 s | 2,00 à 2,02 s |
+| Sortie jugée → posé en haut | 0,75 s | 0,8 à 1,0 s, chargement du personnage compris |
+| Joueur et mannequin sortis en même temps | colonnes 0 et −11,6 | idem, aucune bulle tant qu'ils sont sur leur socle |
+
+- Novice et Chud, sorties par le bas, la gauche, la droite et le haut ; départ par attaque, saut, spécial haut, direction tenue et temps écoulé ;
+  changement de personnage sur le socle (2,0 s de protection restante) ; partie relancée 0,3 s après une sortie : joueur et mannequin sur leur point
+  d'apparition, sans protection.
+- **À deux joueurs**, réseau dégradé simulé (150 et 180 ms, gigue 70 et 90 ms, 0,5 % de pertes) : deux retours ensemble, vus pareil des deux côtés ; aucune vie
+  perdue à tort ; client modifié parti sans l'annoncer, repéré en 0,45 s. L'annonce d'un socle arrive chez l'autre 0,2 à 0,4 s après.
+- **Non vérifié en jeu :** appareil figé sur son socle, coup reçu sans protection, joueur qui arrive en cours de route (tests Lune seulement).
+
 ## Caméra
 
 Vue de profil : la caméra est sur l'axe +Z, regarde vers -Z, et ne tourne jamais (+X est à droite de l'écran). Elle est
