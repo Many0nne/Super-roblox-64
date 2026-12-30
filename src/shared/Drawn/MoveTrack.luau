@@ -7,8 +7,6 @@ local Types = require(ReplicatedStorage.Shared.Drawings.Types)
 
 local MoveTrack = {}
 
--- Piste de charge d'un smash : son nom suivi de ce suffixe
-local CHARGE_SUFFIX = "Charge"
 -- Coup du kit -> piste, quand elle porte un autre nom ; le contre qui a pris joue sa riposte
 local ALIASES = { DodgeRoll = "Roll", SpecialDown = "CounterStance" }
 local RIPOSTE_TRACK = "CounterHit"
@@ -24,20 +22,9 @@ function MoveTrack.spanAt(spans: { { number } }?, frame: number): { number }?
 end
 
 -- Cette méthode permet de donner la piste d'un coup, son image à ce tick et si elle se montre en miroir, lorsqu'il en a une ; nil
--- sinon. `tick` : sans la charge (1 : le premier) ; `charge` : ticks de charge faits, lus tant qu'elle dure (`charging`).
-function MoveTrack.at(
-	set: Types.Set,
-	moveId: string,
-	tick: number,
-	charge: number,
-	charging: boolean,
-	riposting: boolean
-): (string?, number, boolean)
+-- sinon. `tick` : tick du coup (1 : le premier).
+function MoveTrack.at(set: Types.Set, moveId: string, tick: number, riposting: boolean): (string?, number, boolean)
 	local name = if riposting then RIPOSTE_TRACK else ALIASES[moveId] or moveId
-	if charging and set.tracks[name .. CHARGE_SUFFIX] then
-		name ..= CHARGE_SUFFIX
-		return name, math.clamp(charge, 1, #set.tracks[name].frames), false
-	end
 	local track = set.tracks[name]
 	if not track then
 		return nil, 1, false

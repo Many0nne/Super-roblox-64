@@ -402,7 +402,7 @@ return function(T, Loader)
 			local slot, suffix = string.match("12:" .. text, "^%d+:([^:]+):?(.*)$")
 			T.expectEqual(slot, SLOT)
 			T.expectEqual(Counter.parseSuffix(suffix), 8)
-			T.expectEqual(Counter.parseSuffix("Charge"), nil)
+			T.expectEqual(Counter.parseSuffix("Autre"), nil)
 			T.expectEqual(Counter.parseSuffix(nil), nil)
 			local function status(ending: string?, ticks: number): string
 				local countering, intangible = Counter.remoteStatus(CHUD.moves, SLOT, ending, ticks)

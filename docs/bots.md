@@ -88,7 +88,7 @@ avance chacun tout droit depuis, comme on anticipe.
 Portées, durées et avances viennent du kit (`Reach.of`) : un coup modifié ou un personnage de plus ne demande rien ici.
 
 **Volontairement absents**, des règles qui vont disparaître (2026-12-30) : esquive aérienne, petit coup et matraquage pendant une prise, saut
-depuis le rebord, charge des smashes. **Pas encore faits** : saisir (le serveur ne sait saisir que pour un joueur) et poser la bombe du Novice.
+depuis le rebord. **Pas encore faits** : saisir (le serveur ne sait saisir que pour un joueur) et poser la bombe du Novice.
 
 Tous ces réglages, niveaux compris, sont dans `BotConfig` (`LEVELS`, `FIGHT`, `FOOTING`).
 

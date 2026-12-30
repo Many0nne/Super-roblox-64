@@ -208,7 +208,6 @@ return function(T, Loader)
 			local a, b = server.join("A", "Novice", 0), server.join("B", "Chud", 3)
 			server.percents.B = 60
 			a.send("start", Slots.SmashForward, 1)
-			a.send("charge", 0)
 			server.wait(NOVICE.moves.SmashForward.startup + 1)
 			a.send("hit", b.model, 1)
 			b.y = y

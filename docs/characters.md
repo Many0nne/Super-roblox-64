@@ -69,7 +69,6 @@ Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à 
 |---|---|---|
 | `Idle` | 84 images, boucle | pieds immobiles ; rebond du bassin de 0,31 stud ; poing gauche à 1,56 stud devant au plus |
 | `Run` | 22 images, boucle | `groundSpeed` 24, lecture × 1 à 24 studs/s ; appui de 5 images, vol de 6 ; glissement 0,2 % au plus pendant l'appui |
-| `SmashForwardCharge` | 16 images, boucle | pose de charge avec tremblement |
 | `SmashForward` | 15 + 3 + 30 images | voir ci-dessous |
 
 `SmashForward`, vérifié à chaque fabrication :
@@ -89,7 +88,7 @@ Le code fait foi : ne pas retoucher le `.blend` à la main, il est réécrit à 
 
 - **Jambes courtes :** l'allonge limite tout (1,32 stud de la hanche à la cheville). Hors d'atteinte, la cheville est
   ramenée et le pied glisse : `build_courier.py` liste les images fautives. Pour une grande fente, reculer l'appui
-  arrière dès la charge plutôt qu'avancer encore le bassin.
+  arrière dès l'armé plutôt qu'avancer encore le bassin.
 - **Pied rigide :** le pied roule d'arête en arête sur le profil `SOLE`. Le faire pivoter sur un seul point enfonce
   la pointe dans le sol.
 - **Grosse tête :** plus large que les épaules, elle avale un poing levé. L'avant-bras doit s'ouvrir vers l'extérieur.
@@ -131,7 +130,7 @@ se retouche sans rien republier.
 | `tools/publish/` | Publication des maillages et rangement de leurs identifiants |
 
 - **Pièces :** une par pièce du modèle, ses couleurs dans les sommets, plus une à part pour ce qui prend la couleur du joueur (8).
-  88 en tout au lieu de 210, une par couleur, dans l'essai local.
+  76 en tout (88 avant le retrait de la charge des smashes, issue #143) au lieu de 210, une par couleur, dans l'essai local.
 - **Boîte touchée** (issue #133) : pendant un coup, elle suit le dessin. `Pieces.json` dit pour cela la demi-étendue de chaque pièce (`half`) et la partie
   du corps qu'elle montre (`body`, `tip`) ; un accessoire n'en a pas, donc ne se touche pas. Une pièce qui remplace le corps ou la tête se déclare dans
   `CORE` de `bake_chud.py`.
@@ -198,15 +197,14 @@ Les trois Chud ajoutés pour la mesure à 4 étaient de faux combattants créés
 
 #### Assets publiés
 
-88 assets `Mesh` (`Chud_<pièce>`), au nom du créateur de l'expérience. Source de vérité :
-`src/shared/Drawings/Chud/Meshes.json`.
+76 assets `Mesh` (`Chud_<pièce>`) utilisés, au nom du créateur de l'expérience. Source de vérité :
+`src/shared/Drawings/Chud/Meshes.json`. 12 autres, publiés pour les paliers de la charge des smashes (retirée, issue #143),
+restent sur Roblox sans servir ; leurs identifiants sont dans l'historique de ce fichier.
 
 `Blast1` 79153245689263 · `Blast2` 124495785186689 · `Blast3` 76918114036634 · `Blast4` 140211226641152 ·
 `Blast5` 86388258341894 · `Blast6` 106982518841557 · `BombHeld` 129965236605273 · `Cake` 122813407169073 ·
-`Chair` 74257673859686 · `ChipsA` 81035202081314 · `ChipsB` 111950346344851 · `ChipsBurst` 79068328860251 ·
-`ChipsC` 117364978915768 · `ChipsD` 80060555535372 · `ChipsFloor` 96572060458839 · `Coal` 123660147384592 ·
-`Crash` 112551859855987 · `CrashBack` 70575110110367 · `CrashBackFull` 117773599027479 · `CrashFull` 81373452910547 ·
-`DropA` 73658219258298 · `DropB` 88098097894033 · `DropC` 85149409220872 · `DropD` 132309214428822 ·
+`Chair` 74257673859686 · `ChipsA` 81035202081314 · `ChipsBurst` 79068328860251 · `ChipsFloor` 96572060458839 ·
+`Coal` 123660147384592 · `Crash` 112551859855987 · `CrashBack` 70575110110367 · `DropA` 73658219258298 ·
 `FaceCalm` 102146287261844 · `FacePuff` 81400504052076 · `FaceTeeth` 108473211183596 · `Flick` 131684028749488 ·
 `FlickReady` 85336468318868 · `Folded` 123989559645828 · `Halo` 115413239137953 · `Head` 100270214335537 ·
 `HeadBig` 98353545799714 · `Keyboard` 131974015034865 · `Keys` 108355832790096 · `LeftFoot` 106231561553987 ·
@@ -219,11 +217,10 @@ Les trois Chud ajoutés pour la mesure à 4 étaient de faux combattants créés
 `NukeThrow` 107353209645862 · `NukeThrow_player` 119138438249961 · `NukeTitle` 90832249986230 · `Puff` 105196945353561 ·
 `RightFoot` 125120266549350 · `RightHand` 131256819090287 · `RightLowerArm` 105591324552864 · `RightLowerLeg` 78469243434727 ·
 `RightUpperArm` 82874227002557 · `RightUpperArm_player` 126700314217138 · `RightUpperLeg` 115602392907768 ·
-`RiseA` 139303271181959 · `RiseB` 93760365446941 · `RiseC` 91895144492990 · `RiseD` 89926464490614 · `Rod` 117045334237453 ·
-`RodBent` 124873000400337 · `Screen` 108023671206182 · `Smoke` 75355238113272 · `Spark` 135347471459818 ·
-`Speed` 124923631210543 · `Surge` 96602008669317 · `SurgeFull` 140682538388834 · `Tear` 137828796457261 ·
-`Tube` 109981599065867 · `UpperTorso` 133890192304381 · `UpperTorso_player` 138746702775752 · `Whip` 106205501198918 ·
-`WhipBack` 126174270667155 · `WhipSlack` 119432111604368
+`RiseA` 139303271181959 · `Rod` 117045334237453 · `RodBent` 124873000400337 · `Screen` 108023671206182 ·
+`Smoke` 75355238113272 · `Spark` 135347471459818 · `Speed` 124923631210543 · `Surge` 96602008669317 ·
+`Tear` 137828796457261 · `Tube` 109981599065867 · `UpperTorso` 133890192304381 · `UpperTorso_player` 138746702775752 ·
+`Whip` 106205501198918 · `WhipBack` 126174270667155 · `WhipSlack` 119432111604368
 
 #### Pièges de l'affichage
 
@@ -267,7 +264,6 @@ mouvement dans les déplacements**.
 | Piste | Dessins | Tenues (images) |
 |---|---|---|
 | Coup | 3 ou 4 : une préparation, un impact, un ou deux retours ; jusqu'à 6 quand la frappe se déplace (smashes haut et bas) | l'impact reste figé 10 à 15 images après la fenêtre active |
-| Charge d'un smash | 2 à 4 par palier, il porte puis il plie | 7,5, puis 7, 5 et 4 : **l'effort monte avec l'accessoire**, sans trembler (dosage choisi par l'utilisateur le 2026-12-29, contre un plus doux) |
 | Repos | 3 ou 4 : une respiration | boucle de 1,2 à 1,6 s |
 | Course, marche | 8 | 2 ou 3 |
 | Chute (boucle) | 4 | 4 ou 5 |
@@ -287,15 +283,11 @@ mouvement dans les déplacements**.
   validé la course à ce rythme, et le jeu est allé plus vite ensuite (`docs/movement.md`, « Réglage du 2026-12-29 »). Le
   pied glisse ; des jambes emballées gêneraient plus (`docs/animations.md`, « Référence d'animation »). À l'intégration,
   ne pas donner de `groundSpeed` à ces deux pistes.
-- `build_chud.py` contrôle tout cela : nombre de dessins (`DRAWINGS`), durée du repos, cadence et ampleur de la charge.
+- `build_chud.py` contrôle tout cela : nombre de dessins (`DRAWINGS`) et durée du repos.
 
 Pistes rejetées par l'utilisateur (2026-12-29), à ne pas refaire :
 
 - course à 4 dessins : « alterne entre deux images, on dirait pas qu'il court, pas assez de frames » ;
-- charge qui bascule d'avant en arrière (trajet de la tête 0,19 / 1,14 / 1,99 / 2,5 studs par dessin, 7,5 / 5 / 3,8 / 3
-  images) : « le tremblement est un peu abusé ». L'effort se lit dans les genoux, le dos qui se tasse et la pile qui penche,
-  pas dans de grandes bascules du buste ;
-- charge sur un seul dessin : « il bouge littéralement pas, alors que le smash devient de plus en plus fort » ;
 - chute rapide en plongeon tête la première : il se retournait d'un coup pour atterrir sur ses pieds ;
 - repos avec bras au ciel et lunettes remontées : « je comprends pas ce qu'il est supposé faire, il n'y a pas de
   référence ».
@@ -343,7 +335,7 @@ l'accessoire** : `reeled` ajoute un second morceau de fil entre la main et la so
 | `TiltUp` | écran plat ramassé, hissé au-dessus de la tête, sur la pointe des pieds, tête renversée pour le suivre | vie devant l'écran | 4 · 23 · 7 | 8 | 55 % au moins |
 | `TiltDown` | fil de souris fouetté au ras du sol : c'est le fil qui s'allonge jusqu'à la cible, puis revient ; lui ne bouge pas | vie devant l'écran | 11 · 2 · 4 · 10 · 12 | 8 | la souris, à 0,2 stud du centre |
 | `DashAttack` | il lance sa chaise, s'y jette tête en avant, elle pique du nez, le verse, et il glisse sur le visage ; il se redresse sur les genoux, puis debout | vie devant l'écran | 4 · 10 · 4 · 16 · 13 · 10 | 15 | 38 à 61 % |
-| `SmashUp` | courbe boursière verte plantée dans ses mains, droit vers le ciel ; il la suit des yeux, puis retombe longtemps | « We're so back » | 15 · 15 · 14 · 15 | 12 | 80 % (82 % chargé) |
+| `SmashUp` | courbe boursière verte plantée dans ses mains, droit vers le ciel ; il la suit des yeux, puis retombe longtemps | « We're so back » | 15 · 15 · 14 · 15 | 12 | 80 % |
 | `SmashDown` | courbe rouge écrasée loin devant, relevée par-dessus la tête, écrasée derrière, sur les mêmes appuis ; il reste assis | « It's over » | 8 · 8 · 4 · 13 · 16 | 10 | son bout, à 0,35 stud du centre ; 41 et 67 % derrière |
 | `AirNeutral` | assis en tailleur sur sa chaise, deux tours complets avec elle : rapides tant que le coup est fort, puis elle ralentit | vie devant l'écran | 2 · 4 × 2 · 6 × 3 · 2 × 4 · 6 · 7 | tourne | 89 % balayés au moins |
 | `AirForward` | coup de tête : armée loin derrière, puis énorme, loin devant (4 images), il recule d'un cran | la tête énorme | 10 · 4 · 20 · 3 · 2 | 8 | 52 %, puis 51 % |
@@ -368,13 +360,10 @@ l'accessoire** : `reeled` ajoute un second morceau de fil entre la main et la so
 - **Contrôle de couverture** : 60 % de la zone pour les autres coups ; pour ceux-ci, dont la zone change pendant la frappe et descend sous le sol,
   le dessin doit toucher le centre de la zone à 0,55 stud près, comme le Novice.
 - **Aériens :** ils finissent sur le premier dessin de `Fall`, comme les sauts.
-- **Charges** (`SmashUpCharge`, `SmashDownCharge`) : même cadence et même dosage que le smash avant (`EFFORT`, `DOSAGE`). La
-  courbe verte grandit devant lui, la rouge lui pèse dans le dos ; surface 1,0 / 1,7 / 2,9 / 4,1 studs² aux ticks 0, 15, 30, 45.
-  À l'impact, la courbe a deux tailles, la grande à partir de 30 ticks.
 - **Coup de tête :** `HeadBig` est la même tête, 1,36 fois plus grande, qui remplace `Head` pour ce seul dessin.
 - **« 29 » se lit dans les deux sens :** le personnage est son propre miroir, un chiffre s'y lirait à l'envers. Les chiffres sont
   peints face par face (`Canvas.plate(…, side=…)`) sur des bougies au contour symétrique.
-- **Impacts deux à deux :** 45 % de silhouette différente au moins (`GroundNeutral` et `SmashDown`), 52 % entre `TiltUp` et `SmashUp`.
+- **Impacts deux à deux :** 45 % de silhouette différente au moins (`GroundNeutral` et `SmashForward`), 50 % entre `TiltUp` et `SmashUp`.
 - **Pistes rejetées (2026-12-29) :** un smash haut en « M » dont le départ passait derrière la tête, illisible en noir ; une ruée
   à plat sur la chaise, qui avait l'air couchée et non lancée.
 
@@ -462,8 +451,6 @@ il ne peut pas être peint face par face comme « 29 », les lettres de l'autre 
 - **Une couleur au plus**, quand elle sert à reconnaître l'objet : écran bleu, courbes verte et rouge, flammes orange.
 - **Pièce redessinée** (`REPLACED`, `chud_model.py`) : tête grossie, main géante, bras croisés remplacent des pièces du corps le temps
   d'un dessin. Des bras croisés ne se lisent pas avec les bras articulés, vus de profil : il fallait un dessin à eux.
-- **Une pièce par palier de charge** (`CHARGED`) : elle se montre de `from` à `until` ticks. Dans le `.blend`, un dessin de frappe
-  montre toutes les tailles à la fois ; le jeu et les rendus n'en gardent qu'une (`at_charge`).
 
 ### Fabriquer
 
@@ -504,9 +491,9 @@ poste limite.
 - **Cou de la tête A :** le contour de la tête est ouvert entre la nuque et la mâchoire. Il se prolonge par un cou dessiné
   au plan du buste, qui tourne sur le même disque (`NECK_R`) que le cou du buste : pas de trou quand la tête s'incline.
   `h_in` rentre la tête dans les épaules, le long du cou.
-- **Accessoires masquables :** `ChipsA` à `ChipsD` (les quatre étages de la pile), `ChipsBurst` (l'éclat de l'impact) et
+- **Accessoires masquables :** `ChipsA` (la pile), `ChipsBurst` (l'éclat de l'impact) et
   `ChipsFloor` (les jetons tombés), attachés au `HumanoidRootPart`, et `Tear` (la larme), attachée à `Head`. Une piste Roblox ne sait pas cacher une pièce : `rig.json`
-  (`props`) donne les ticks de charge et, piste par piste, les images où chacune se montre. Dans le `.fbx`, l'os est réduit à rien.
+  (`props`) donne, piste par piste, les images où chacune se montre. Dans le `.fbx`, l'os est réduit à rien.
   Ceux des coups suivent la même règle (« Accessoires des coups »).
 - `sheet_chud.py … --larme` montre la larme partout, pour le portrait ou l'écran de défaite.
 
@@ -516,7 +503,7 @@ poste limite.
 |---|---|---|
 | Hauteur / épaisseur totale | 5,36 / 0,53 stud | 5,0 à 5,5 / 0,55 |
 | Triangles du corps, tête A / tête B | 5 048 / 5 560 | 6 000 (plus que les 2 500 visés : chaque trait est un volume) |
-| Triangles des accessoires | 33 108, dont 3 412 pour les jetons et la larme ; peu se montrent à la fois | aucune |
+| Triangles des accessoires | 30 744, dont 1 928 pour les jetons et la larme ; peu se montrent à la fois | aucune |
 | Endroits où un aplat clair touche le fond sans trait, toutes poses, des deux côtés | 0 | 0 |
 | `Idle` | 86 images, 4 dessins : garde 28, épaules qui tombent 8, tête basse 36, soupir 14 | 3 ou 4 dessins, 72 à 96 images |
 | `Run` | 18 images, 8 dessins, `groundSpeed` 24 | 8 dessins |
@@ -533,14 +520,11 @@ poste limite.
 | `SkidRecover` / `LandRecover` | 10 images, 2 dessins / 14 images, 3 dessins | 3 dessins |
 | Retour au repos après réception, part de silhouette changée à chaque dessin | 73, 67, 57, 17 % (88 % sans transition) | sous le passage direct |
 | Silhouettes en l'air, part qui diffère, dans le pire cas : chute / chute rapide, saut en l'air avant / arrière, saut arrière au sol / en l'air | 46 %, 46 %, 50 % ; toutes les autres paires 51 % ou plus | 40 % |
-| `SmashForwardCharge` | 60 images (la durée maximale dans le jeu), étages aux ticks 0, 15, 30, 45 | 60 images |
-| Charge, images par dessin / trajet de la tête, palier par palier | 7,5 · 7 · 5 · 4 / 0,20 · 0,45 · 0,76 · 1,08 stud | cadence et trajet croissants, 4 images au moins, 1,2 stud au plus |
-| Surface de la pile par palier | 1,1 / 2,5 / 4,1 / 5,7 studs² | + 20 % à chacun |
 | `SmashForward` | 3 dessins : préparation 11, impact 16, effondrement 14 | 3 ou 4 dessins, durées du kit |
-| Avant de la silhouette à l'impact, pleine charge et sans charge | 5,16 studs, maximum de la piste (zone : 5,8) | 4,7 au moins |
-| Zone de chaque image de frappe, distance de son centre au dessin | 0,05 stud | 0,55 |
-| Zone avancée couverte à l'impact, pleine charge / sans charge | 71 % / 50 % | relevé |
-| Sans charge, impact | un seul volume tenant au corps, plus 2 jetons détachés | 3 détachés au plus |
+| Avant de la silhouette à l'impact | 5,16 studs, maximum de la piste (zone : 5,8) | 4,7 au moins |
+| Zone de chaque image de frappe, distance de son centre au dessin | 0,01 stud | 0,55 |
+| Zone avancée couverte à l'impact | 30 % | relevé |
+| Impact | un seul volume tenant au corps, plus 2 jetons détachés | 3 détachés au plus |
 | Mouvement pendant une tenue | 0 | 0 |
 
 Part de silhouette qui change d'un dessin au suivant (le déplacement du corps compte) :
@@ -550,9 +534,8 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
 | Repos, d'un dessin au suivant | 32 à 75 % |
 | Course, d'un dessin au suivant | 51 à 75 % |
 | Marche / chute, d'un dessin au suivant | 24 à 40 % / 35 % |
-| Charge → préparation | 86 % |
-| Préparation → impact → effondrement | 97 %, 74 % |
-| Effondrement → garde | 99 % |
+| Préparation → impact → effondrement | 96 %, 65 % |
+| Effondrement → garde | 97 % |
 
 ### Pièges
 
@@ -573,10 +556,9 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
   couleurs fixes sont dans les maillages.
 - **Couches vues de loin :** aux écarts du modèle, aucun mélange de couches visible sur des captures à 41 et 124 studs (zoom
   le plus serré et le plus large). Non jugé en mouvement.
-- **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent. Les étages 1 et 3 partagent un
-  plan, les étages 2 et 4 un autre : dans une paire, ils ne se croisent jamais (`place`, contrôlé par `chipsCrossed`).
-- **Une masse, pas des jetons :** des jetons épars couvrent mieux la zone de frappe sur le papier (64 % au lieu de 48 %
-  sans charge), mais on ne voit plus rien pousser. Garder un bloc plein au contact des mains.
+- **Couleurs mêlées :** deux aplats de couleurs différentes dans le même plan scintillent.
+- **Une masse, pas des jetons :** des jetons épars couvrent mieux la zone de frappe sur le papier (64 % au lieu de 48 %),
+  mais on ne voit plus rien pousser. Garder un bloc plein au contact des mains.
 - **Noir qui dépasse :** un trait sous une feuille plus petite que lui laisse un arc parasite (épaule, manche). Le
   contrôle de contour ne le voit pas : regarder la planche `modele`, lignes « pli ».
 - **Larme :** gardée dans le verre, elle passe pour un iris bleu à la taille du jeu. Elle doit couler sous la monture.
@@ -586,8 +568,6 @@ Part de silhouette qui change d'un dessin au suivant (le déplacement du corps c
   les envoyer derrière la tête.
 - **Transitions :** `LEADS` (`chud_anims.py`) dit quelle piste d'entrée jouer selon l'état d'origine, comme les `leads` d'un
   jeu d'animations. Sans elles, le repos arrive d'un coup après `Land` (4 images) et `Skid`.
-- **Charge :** les mains portent la pile (`carried` la recalcule depuis les poignets). Déplacer la pile à la main la
-  détache dès que la pose change.
 - **Bras courts, objet au-dessus de la tête :** les poings n'arrivent qu'au milieu du crâne. Renverser la tête en arrière
   (`TiltUp`, `SmashUp`) ou la baisser (`AirUp`) dégage la place, et donne une raison au geste.
 - **Jambe levée plus haut que le bassin :** viser le genou « vers l'avant » retournait la jambe en miroir. `FlatRig.knee_axis` le

@@ -18,16 +18,13 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Rect = StageTypes.Rect
 
--- Coup en cours d'un combattant. `tick` : son tick, charge comprise (1 : le premier) ; `charge` : ticks de charge faits ;
--- `charging` : elle dure encore ; `riposting` : c'est la riposte de son contre ; `flags` : circonstances qui choisissent la variante
+-- Coup en cours d'un combattant. `tick` : son tick (1 : le premier) ; `riposting` : c'est la riposte de son contre ; `flags` : circonstances qui choisissent la variante
 -- du geste (MoveAnimation.FLAGS : `air`, `prone`) ; `look` : son regard (1 ou -1) quand le coup est parti, celui de maintenant par
 -- défaut (une projection arrière le retourne en route)
 export type Moment = {
 	look: number?,
 	move: Types.Move,
 	tick: number,
-	charge: number,
-	charging: boolean,
 	riposting: boolean,
 	flags: { [string]: boolean },
 }
@@ -71,7 +68,7 @@ end
 -- Cette méthode permet de placer le corps articulé d'un geste lorsqu'un coup en a un : la même image que Client.PoseController,
 -- posée sur le sol quand il y est.
 local function jointedBody(animation: Types.MoveAnimation, moment: Moment): Body
-	local pose = MoveAnimation.sample(animation, moment.tick, moment.charge, moment.charging)
+	local pose = MoveAnimation.sample(animation, moment.tick)
 	local joints = BodyPose.solve(pose, animation.legs)
 	if not moment.flags.air then
 		if animation.contact then
@@ -99,9 +96,8 @@ end
 -- accessoires ; nil sans piste.
 local function drawnBody(set: DrawingTypes.Set, moment: Moment): Body?
 	-- Un combattant distant est minuté en fractions de tick ; un dessin, non
-	local charge = math.floor(moment.charge)
-	local own = math.floor(moment.tick - charge)
-	local track, frame, mirrored = MoveTrack.at(set, moment.move.id, own, charge, moment.charging, moment.riposting)
+	local own = math.floor(moment.tick)
+	local track, frame, mirrored = MoveTrack.at(set, moment.move.id, own, moment.riposting)
 	if not track then
 		return nil
 	end
@@ -174,8 +170,6 @@ local function strikersOf(character: CharacterTypes.Character, moment: Moment): 
 			then bodyOf(character, {
 				move = move,
 				tick = tick,
-				charge = 0,
-				charging = false,
 				riposting = moment.riposting,
 				flags = { air = move.air },
 			})
@@ -223,14 +217,11 @@ local function shareOf(character: CharacterTypes.Character, moment: Moment): num
 	local entered = MoveAnimation.EASES.smooth(
 		math.clamp(moment.tick / math.max(variant.enter or MoveAnimation.ENTER_TICKS, 1e-3), 0, 1)
 	)
-	if moment.charging then
-		return entered
-	end
-	local duration = Moves.duration(moment.move, moment.charge)
+	local duration = Moves.duration(moment.move)
 	return entered * MoveAnimation.weight(variant, moment.tick, duration)
 end
 
--- Cette méthode permet de savoir si un coup a déjà retourné son auteur au tick `own` (charge non comprise) : une projection arrière,
+-- Cette méthode permet de savoir si un coup a déjà retourné son auteur au tick `own` : une projection arrière,
 -- une fois la cible lâchée.
 function Hurtbox.hasTurned(move: Types.Move, own: number): boolean
 	return Moves.THROWS[move.id] == true
@@ -248,7 +239,7 @@ local function sideOf(character: CharacterTypes.Character, moment: Moment, facin
 		and animation ~= nil
 		and MoveAnimation.pick(animation, moment.flags).before == true
 	local turned = if Moves.THROWS[moment.move.id]
-		then not before and Hurtbox.hasTurned(moment.move, moment.tick - moment.charge)
+		then not before and Hurtbox.hasTurned(moment.move, moment.tick)
 		else before
 	return if turned then -look else look
 end
@@ -266,7 +257,7 @@ function Hurtbox.of(
 	local standing = posture == nil or posture == Hitboxes.Postures.Standing
 	if not moment or not standing or moment.tick < 1 then
 		return resting
-	elseif not moment.charging and moment.tick > Moves.duration(moment.move, moment.charge) then
+	elseif moment.tick > Moves.duration(moment.move) then
 		return resting
 	end
 	local body = bodyOf(character, moment)

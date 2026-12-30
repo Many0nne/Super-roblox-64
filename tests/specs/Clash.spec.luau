@@ -21,7 +21,7 @@ return function(T, Loader)
 
 	-- Cette méthode permet de décrire une attaque en cours lorsqu'un test ne précise que son coup, son tick et sa place.
 	local function swing(slot: string, tick: number, x: number, facing: number, changes: { [string]: any }?)
-		local result = { move = KIT[slot], tick = tick, charge = 0, facing = facing, x = x, y = 0, struck = {} }
+		local result = { move = KIT[slot], tick = tick, facing = facing, x = x, y = 0, struck = {} }
 		for key, value in changes or {} do
 			result[key] = value
 		end
@@ -113,34 +113,9 @@ return function(T, Loader)
 			T.expectEqual(#Clash.zones(swing("TiltForward", 10, 0, 1, { struck = struck }), "C"), 2)
 		end)
 
-		T.it("compte les dégâts chargés sans les arrondir, juste sous et juste au seuil", function()
-			-- Charge minimale pour passer un coup de `damage` points
-			for _, case in
-				{
-					{ "SmashForward", 9, 18 },
-					{ "SmashForward", 10, 27 },
-					{ "SmashForward", 12, 45 },
-					{ "SmashForward", 13, 53 },
-					{ "SmashUp", 9, 0 },
-					{ "SmashUp", 10, 8 },
-					{ "SmashUp", 12, 24 },
-					{ "SmashUp", 13, 32 },
-					{ "SmashDown", 9, 29 },
-					{ "SmashDown", 10, 38 },
-					{ "SmashDown", 12, 57 },
-				}
-			do
-				local slot, damage, ticks = case[1], case[2], case[3]
-				local tick = KIT[slot].startup + 1
-				for charge = math.max(ticks - 1, 0), ticks do
-					local own = Clash.zones(swing(slot, tick, 0, 1, { charge = charge }), "B")[1].damage
-					T.expectEqual(
-						Clash.isCancelled(own, damage),
-						charge < ticks,
-						string.format("%s chargé %d contre %d", slot, charge, damage)
-					)
-				end
-			end
+		T.it("annule juste sous le seuil, pas juste au seuil, sans arrondir", function()
+			T.expect(Clash.isCancelled(19.9, 10), "9,9 sous 10")
+			T.expect(not Clash.isCancelled(20, 10), "10 : elle passe")
 		end)
 
 		T.it(

@@ -85,9 +85,6 @@ for _, slot in Moves.filledSlots(KIT) do
 	elseif move.projectile then
 		damageRow(move.label, move.projectile.explosion.hit)
 	end
-	if move.chargeable then
-		damageRow(move.label .. ", charge pleine", Moves.chargedHit(move.hit, CombatConfig.SMASH_CHARGE_MAX_TICKS))
-	end
 	-- Une ligne par force : les zones plus faibles d'un coup infligent toutes la même chose
 	local seen = {}
 	for index, hitbox in move.hitboxes do

@@ -13,13 +13,12 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Clash = {}
 
--- Attaque en cours, vue par le serveur. `tick` : son tick sans la charge (1 : le premier, fractionnaire pour un joueur) ;
+-- Attaque en cours, vue par le serveur. `tick` : son tick (1 : le premier, fractionnaire pour un joueur) ;
 -- `x`, `y` : pieds de son auteur ; `struck` : adversaires déjà touchés ou croisés, par groupe de zones ; `factor` : son usure
 -- (nil : frais).
 export type Swing = {
 	move: Types.Move,
 	tick: number,
-	charge: number,
 	facing: number,
 	x: number,
 	y: number,
@@ -27,7 +26,7 @@ export type Swing = {
 	factor: number?,
 }
 
--- Zone d'attaque placée, et les dégâts qu'elle inflige (charge et usure comprises)
+-- Zone d'attaque placée, et les dégâts qu'elle inflige (usure comprise)
 export type Zone = { shape: Hitboxes.Shape, damage: number }
 
 -- Point où deux attaques se croisent, et les dégâts de chacune à cet endroit
@@ -58,7 +57,7 @@ function Clash.zones(swing: Swing, opponent: any, margin: number?, tolerance: nu
 		local from, to = Moves.window(move, hitbox)
 		local active = swing.tick >= from - extra and swing.tick < to + 1 + extra
 		if active and not (struck and struck[Moves.groupOf(hitbox)]) then
-			local full = Moves.chargedHit(Moves.hitOf(move, hitbox), swing.charge).damage
+			local full = Moves.hitOf(move, hitbox).damage
 			table.insert(zones, {
 				shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin),
 				damage = Staleness.damage(full, swing.factor or 1),

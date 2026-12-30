@@ -249,7 +249,7 @@ local function weightOf(memory: Memory, slot: string, move: CombatTypes.Move, pe
 			weight *= FIGHT.repeated
 		end
 	end
-	if Moves.CHARGEABLE[slot] then
+	if Moves.SMASHES[slot] then
 		weight *= if percent >= FIGHT.finishPercent then FIGHT.finishWeight else FIGHT.earlyWeight
 	end
 	return weight

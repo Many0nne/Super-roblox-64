@@ -159,10 +159,6 @@ def but(base, **changes):
     return {**base, **changes}
 
 
-# Charge d'un smash : durée la plus longue dans le jeu, et (durée, palier) de chaque dessin du corps
-CHARGE_MAX = 60
-EFFORT = ((8, 0), (7, 0), (7, 1), (7, 1), (5, 2), (5, 2), (5, 2), (4, 3), (4, 3), (4, 3), (4, 3))
-
 FEET = {"rf_x": model.LEG_X, "lf_x": -model.LEG_X}
 
 # Garde au repos : dos voûté, menton rentré, genoux mous, deux poings trop bas

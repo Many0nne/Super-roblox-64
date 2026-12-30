@@ -78,7 +78,7 @@ local JAB: Pose = {
 -- Frappe lourde : deux grands pas, le gauche puis le droit, et les deux poings joints passent par-dessus la tête et s'abattent loin devant, en
 -- fente profonde. Au moins un pied est posé et immobile pendant toute la marche, à l'aller comme au retour
 local HAMMER_STEP, HAMMER_LUNGE = 1.55, 3.95
--- Pointe du pied arrière pendant la marche : entre celle de la garde et celle de la charge pleine
+-- Pointe du pied arrière pendant la marche : entre celle de la garde et celle de l'armé
 local HAMMER_REAR = -0.4
 local HAMMER_COIL: Pose = {
 	px = -0.28,
@@ -101,7 +101,7 @@ local HAMMER_COIL: Pose = {
 	rf = -0.72,
 	rp = -21,
 }
--- Charge pleine : assis sur la jambe arrière, cambré, le pied avant quitte le sol
+-- Armé : assis sur la jambe arrière, cambré, le pied avant quitte le sol
 local HAMMER_FULL: Pose = with(HAMMER_COIL, {
 	px = -0.5,
 	py = -0.78,
@@ -866,60 +866,6 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 	SmashForward = {
 		legs = "ground",
 		enter = 8,
-		-- La tension monte en deux respirations : le corps s'enroule, se relâche à peine, puis s'enroule plus loin
-		charge = {
-			{ at = 0, pose = HAMMER_COIL },
-			{
-				at = 14,
-				pose = with(HAMMER_COIL, {
-					px = -0.37,
-					py = -0.56,
-					lean = -18,
-					twist = -27,
-					la = 203,
-					ra = 199,
-					lh = 0.16,
-					lp = 17,
-					rp = -26,
-				}),
-			},
-			{
-				at = 24,
-				pose = with(HAMMER_COIL, {
-					px = -0.34,
-					py = -0.51,
-					lean = -16,
-					twist = -25,
-					la = 200,
-					ra = 196,
-					lh = 0.12,
-					lp = 15,
-					rp = -26,
-				}),
-			},
-			{
-				at = 38,
-				pose = with(
-					HAMMER_COIL,
-					{ px = -0.45, py = -0.7, lean = -23, twist = -31, la = 210, ra = 206, lh = 0.27, lp = 22, rp = -26 }
-				),
-			},
-			{
-				at = 47,
-				pose = with(HAMMER_COIL, {
-					px = -0.42,
-					py = -0.65,
-					lean = -21,
-					twist = -29,
-					la = 207,
-					ra = 203,
-					lh = 0.23,
-					lp = 20,
-					rp = -26,
-				}),
-			},
-			{ at = 60, pose = HAMMER_FULL },
-		},
 		keys = {
 			-- Le pied gauche, déjà levé par l'élan, se pose loin devant ; la pointe du droit n'a pas bougé
 			{
@@ -1317,26 +1263,6 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 	SmashUp = {
 		legs = "ground",
 		enter = 6,
-		charge = {
-			{ at = 0, pose = RAM_COIL },
-			{ at = 14, pose = with(RAM_COIL, { py = -0.88, lean = 43, la = -55, ra = -64 }) },
-			{ at = 24, pose = with(RAM_COIL, { py = -0.83, lean = 40, la = -51, ra = -60 }) },
-			{
-				at = 38,
-				pose = with(
-					RAM_COIL,
-					{ py = -1.02, lean = 52, la = -67, ra = -77, look = 10, rp = -40, rf = -0.28, lp = -14 }
-				),
-			},
-			{
-				at = 47,
-				pose = with(
-					RAM_COIL,
-					{ py = -0.97, lean = 49, la = -63, ra = -73, look = 9, rp = -39, rf = -0.29, lp = -12 }
-				),
-			},
-			{ at = 60, pose = RAM_FULL },
-		},
 		keys = {
 			{ at = 4, pose = RAM_FULL },
 			-- Une image de passage : il se redresse, les bras encore derrière
@@ -1450,26 +1376,6 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 	SmashDown = {
 		legs = "ground",
 		enter = 6,
-		charge = {
-			{ at = 0, pose = SPIN_COIL },
-			{ at = 14, pose = with(SPIN_COIL, { py = -1.02, lean = 21, twist = -56, la = 67, ra = -69 }) },
-			{ at = 24, pose = with(SPIN_COIL, { py = -0.98, lean = 20, twist = -52, la = 65, ra = -66 }) },
-			{
-				at = 38,
-				pose = with(
-					SPIN_COIL,
-					{ px = -0.13, py = -1.13, hipy = -22, lean = 24, twist = -68, la = 74, lel = 76, ra = -81, rz = 18 }
-				),
-			},
-			{
-				at = 47,
-				pose = with(
-					SPIN_COIL,
-					{ px = -0.12, py = -1.09, hipy = -20, lean = 23, twist = -64, la = 72, lel = 72, ra = -78, rz = 17 }
-				),
-			},
-			{ at = 60, pose = SPIN_FULL },
-		},
 		keys = {
 			{ at = 4, pose = SPIN_FULL },
 			{ at = 6, pose = with(SPIN_FULL, { py = -1.24, twist = -84, ra = -96 }) },

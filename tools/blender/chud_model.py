@@ -28,7 +28,6 @@ ARM = {"ink": 0.010, "fill": 0.020, "sleeve_ink": 0.030, "sleeve": 0.040, "line"
 # Jetons : un étage sur deux passe devant l'autre, l'éclat de l'impact devant la tête ; aucun aplat n'en croise un autre
 # dans le même plan, sinon leurs couleurs se mêlent (scintillement)
 CHIPS_BACK = {"ink": 0.044, "fill": 0.052, "mark": 0.060}
-CHIPS_FRONT = {"ink": 0.066, "fill": 0.074, "mark": 0.082, "core": 0.086}
 CHIPS_BURST = {"ink": 0.136, "fill": 0.144, "mark": 0.152, "core": 0.160}
 
 # Épaisseurs du trait (studs) : contour du corps, contour de la tête, filet blanc autour des masses noires
@@ -60,9 +59,9 @@ JOINTS = {
 }
 BODY = tuple(JOINTS)
 
-# Accessoires, tous masquables : la pile de jetons en quatre étages, l'éclat de l'impact et les jetons tombés au sol,
+# Accessoires, tous masquables : la pile de jetons, l'éclat de l'impact et les jetons tombés au sol,
 # attachés à la racine (les pistes donnent leur place dans le repère du personnage), et la larme, attachée à la tête.
-CHIPS = ("ChipsA", "ChipsB", "ChipsC", "ChipsD", "ChipsBurst", "ChipsFloor")
+CHIPS = ("ChipsA", "ChipsBurst", "ChipsFloor")
 # Accessoires des coups (chud_props.py), attachés eux aussi à la racine ; `HeadBig`, la tête grossie du coup de tête, remplace
 # la tête le temps d'un dessin et tourne sur la même articulation
 ROOTED = (*CHIPS, *chud_props.DRAWN, *chud_front.DRAWN)
@@ -429,30 +428,20 @@ def coin(part, layers, u, v, radius, turn, color="paper"):
 BURST = ((1.10, 0.30, 0.40, 0.5, "paper"), (1.42, 1.08, 0.34, 0.1, "red"), (0.98, 1.72, 0.32, 0.7, "paper"))
 
 
-# Cette méthode permet de dessiner un étage de la pile, l'éclat de l'impact (origine : milieu du bas de la pile) ou les
+# Cette méthode permet de dessiner la pile, l'éclat de l'impact (origine : milieu du bas de la pile) ou les
 # jetons tombés.
 def chips(atlas, name):
     part = Sheet(atlas, name, JOINTS[name][2])
     if name == "ChipsA":
         tower(part, CHIPS_BACK, -0.35, 0, 4, 0)
         tower(part, CHIPS_BACK, 0.35, 0, 3, 1)
-    elif name == "ChipsB":
-        tower(part, CHIPS_FRONT, -0.38, 4 * CHIP_H, 4, 2)
-        tower(part, CHIPS_FRONT, 0.42, 3 * CHIP_H, 5, 4)
-    elif name == "ChipsC":
-        tower(part, CHIPS_BACK, 1.20, 0, 7, 3)
-        tower(part, CHIPS_BACK, 0.02, 8 * CHIP_H, 3, 5)
-    elif name == "ChipsD":
-        tower(part, CHIPS_FRONT, 0.84, 8 * CHIP_H, 4, 1)
-        tower(part, CHIPS_FRONT, 0.40, 12 * CHIP_H, 3, 2)
-        coin(part, CHIPS_FRONT, 0.44, 15 * CHIP_H + 0.40, 0.42, 0.3)
     elif name == "ChipsFloor":
         # Jetons éparpillés, posés sur le sol (origine : le sol, au milieu du tas)
         for u, v, count, seed in ((-1.06, 0, 1, 2), (-0.34, 0, 1, 0), (0.38, 0, 1, 1), (1.10, 0, 1, 0), (-0.62, CHIP_H, 1, 3), (0.20, CHIP_H, 1, 5), (-0.44, 2 * CHIP_H, 1, 1)):
             tower(part, CHIPS_BURST, u, v + 0.02, count, seed)
         coin(part, CHIPS_BURST, 1.02, 0.62, 0.38, 0.9, "red")
     else:
-        # Complète le premier étage en un bloc plein, puis les jetons isolés
+        # Complète la pile en un bloc plein, puis les jetons isolés
         tower(part, CHIPS_BURST, -0.35, 4 * CHIP_H, 2, 3)
         tower(part, CHIPS_BURST, 0.35, 3 * CHIP_H, 3, 5)
         for u, v, r, turn, color in BURST:

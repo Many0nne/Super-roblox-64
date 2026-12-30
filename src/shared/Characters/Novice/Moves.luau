@@ -1,4 +1,4 @@
--- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
+-- Kit de coups du premier personnage : attaques au sol (dash attack et smashes compris) et aériennes,
 -- spéciaux (issue #29), roulade, saisie et projections (issue #30), attaque de remontée (issue #22). Valeurs conçues pour ce jeu (corps de 5,2 studs) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-ejection.luau` recalcule les éjections.
 -- Coups au sol et aériens, attaques en course, de remontée et de relevé, smashes, saisie et projections : durées, dégâts, zones et avance du
@@ -94,7 +94,6 @@ local Moves: Types.MoveSet = {
 		id = "SmashForward",
 		label = "Frappe lourde",
 		air = false,
-		chargeable = true,
 		startup = 15,
 		active = 5,
 		recovery = 33,
@@ -108,7 +107,6 @@ local Moves: Types.MoveSet = {
 		id = "SmashUp",
 		label = "Coup de bélier",
 		air = false,
-		chargeable = true,
 		startup = 6,
 		active = 9,
 		recovery = 44,
@@ -122,7 +120,6 @@ local Moves: Types.MoveSet = {
 		id = "SmashDown",
 		label = "Grand balayage",
 		air = false,
-		chargeable = true,
 		startup = 7,
 		active = 15,
 		recovery = 27,

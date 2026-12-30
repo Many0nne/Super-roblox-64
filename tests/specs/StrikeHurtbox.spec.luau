@@ -39,8 +39,6 @@ return function(T, Loader)
 		return Hurtbox.of(character, nil, facing or 1, {
 			move = move,
 			tick = tick,
-			charge = 0,
-			charging = false,
 			riposting = false,
 			flags = { air = move.air },
 		})
@@ -111,11 +109,11 @@ return function(T, Loader)
 			local set = Drawings.Chud
 			for _, slot in Moves.ORDER do
 				local move = CHUD.moves[slot]
-				if not move or not MoveTrack.at(set, slot, 1, 0, false, false) then
+				if not move or not MoveTrack.at(set, slot, 1, false) then
 					continue
 				end
 				for tick = 1, Moves.duration(move) do
-					local track, frame, mirrored = MoveTrack.at(set, slot, tick, 0, false, false)
+					local track, frame, mirrored = MoveTrack.at(set, slot, tick, false)
 					local pose = set.poses[set.tracks[track].frames[frame]]
 					-- Une projection arrière le retourne une fois la cible lâchée ; le regard donné ici est celui d'avant
 					local turned = Hurtbox.hasTurned(move, tick)
@@ -216,23 +214,14 @@ return function(T, Loader)
 			T.expect(not Projectile.meets(rocket, rects), "au-dessus du bras, à côté du corps")
 		end)
 
-		T.it("accepte une charge et un tick fractionnaires, pour les deux personnages", function()
+		T.it("accepte un tick fractionnaire, pour les deux personnages", function()
 			for _, character in { NOVICE, CHUD } do
 				for _, slot in { Slots.SmashForward, Slots.SmashUp, Slots.SmashDown } do
 					local move = character.moves[slot]
-					for tick = 0.3, Moves.duration(move, 7.4) + 1, 0.45 do
-						for _, charging in { true, false } do
-							local moment = {
-								move = move,
-								tick = tick,
-								charge = 7.4,
-								charging = charging,
-								riposting = false,
-								flags = {},
-							}
-							local box = Hurtbox.of(character, nil, 1, moment)
-							T.expect(box.right > box.left and box.height > 0, slot)
-						end
+					for tick = 0.3, Moves.duration(move) + 1, 0.45 do
+						local moment = { move = move, tick = tick, riposting = false, flags = {} }
+						local box = Hurtbox.of(character, nil, 1, moment)
+						T.expect(box.right > box.left and box.height > 0, slot)
 					end
 				end
 			end
@@ -257,13 +246,12 @@ return function(T, Loader)
 			end
 		)
 
-		T.it("suit la charge d'un smash", function()
+		T.it("suit le geste d'un smash : armé en arrière, puis abattu devant", function()
 			local move = NOVICE.moves.SmashForward
-			local moment = { move = move, tick = 60, charge = 60, charging = true, riposting = false, flags = {} }
-			local charging = Hurtbox.of(NOVICE, nil, 1, moment)
-			T.expect(charging.left < -1.8, "ramassé en arrière : " .. charging.left)
-			moment.tick, moment.charging = 60 + move.startup + 2, false
-			T.expect(Hurtbox.of(NOVICE, nil, 1, moment).right > 3, "puis abattu devant")
+			local armed = boxAt(NOVICE, Slots.SmashForward, move.startup)
+			local struck = boxAt(NOVICE, Slots.SmashForward, move.startup + 2)
+			T.expect(struck.right > 3, "abattu devant : " .. struck.right)
+			T.expect(struck.right > armed.right, "plus loin qu'à l'armé : " .. armed.right)
 		end)
 	end)
 
@@ -384,7 +372,7 @@ return function(T, Loader)
 			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + CombatConfig.RANGE_TOLERANCE + standing.right
 			-- Cette méthode permet de juger un Direct sur cette cible, `others` : ce que l'attaquant a pu voir d'elle.
 			local function judge(x: number, others)
-				return (HitValidation.checkHit(move, 1, HIT, 1, 0, 0, x, 0, standing, nil, 0, { others = others }))
+				return (HitValidation.checkHit(move, 1, HIT, 1, 0, 0, x, 0, standing, 0, { others = others }))
 			end
 			T.expect(not judge(reach + 3), "redressé, trop loin")
 			T.expect(judge(reach + 3, { { x = reach + 3, hurtbox = diving } }), "il plongeait : accepté")

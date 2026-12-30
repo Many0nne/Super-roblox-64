@@ -6,7 +6,7 @@ import math
 import os
 import re
 
-from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, STANCE, but, engine_setting, fist, grip, hands, longer, show, spun
+from chud_rig import FALLING, FEET, STANCE, but, engine_setting, fist, grip, hands, longer, show, spun
 
 
 # Cette méthode permet de lire le kit du Chud : durées et zones de frappe de chaque coup, sans copie à tenir à jour. Zone : forme, avance, hauteur, côtés, et ticks où elle touche (à partir de 1).
@@ -190,61 +190,13 @@ MIRRORED = {"GetUpAttack": ((1, 24),)}
 
 # --- Smashes haut et bas --------------------------------------------------------------------------------------------------
 
-# Pièces selon la charge : visible de `from` à `until` (exclu) ticks. Pendant la charge la courbe grandit à chaque palier ; à
-# l'impact elle a deux tailles, la grande à partir du troisième
-STEPS = (0, 15, 30, 45, CHARGE_MAX + 1)
-CHARGED = {}
-for tag in ("Rise", "Drop"):
-    CHARGED.update({tag + letter: span for letter, span in zip("ABCD", zip(STEPS, STEPS[1:]))})
-for tag in ("Surge", "Crash", "CrashBack"):
-    CHARGED.update({tag: (0, STEPS[2]), tag + "Full": (STEPS[2], STEPS[4])})
-
-
-# Cette méthode permet de ne garder que les pièces du palier atteint lorsqu'un smash part après `ticks` de charge.
-def at_charge(pose, ticks):
-    return {**pose, **{prop + "_on": 0 for prop, (start, until) in CHARGED.items() if prop + "_on" in pose and not start <= ticks < until}}
-
-
-# Cette méthode permet de tenir la même prise sur toutes les tailles d'une courbe : la charge décide laquelle se voit.
-def curves(pose, tags, held):
-    return grip(pose, **{prop: held for prop in CHARGED if any(prop in (tag, tag + "Full") or prop[:-1] == tag for tag in tags)})
-
-
-# Dosage de l'effort, palier par palier : (bassin, dos, tête rentrée, bascule) quand il porte, puis quand il plie. Les valeurs
-# du smash avant, choisies par l'utilisateur le 2026-12-29
-DOSAGE = (
-    ((0.0, 0, 0.0, 0), (0.15, 2.5, 0.03, -0.5)),
-    ((0.05, 0, 0.02, 1), (0.32, 10, 0.08, -2.5)),
-    ((0.08, -2, 0.03, 2.5), (0.41, 18, 0.16, -4.5)),
-    ((0.08, -5, 0.04, 4), (0.41, 27, 0.24, -7)),
-)
-
-
-# Cette méthode permet de monter une charge de 60 images : pieds plantés, il alterne « il porte » et « il plie », et la
-# courbe `tag` change de taille à chaque palier. `turn` : inclinaison de la courbe dans ses mains.
-def charge(base, tag, turn, lean=1):
-    at, bodies = 0, []
-    for index, (ticks, step) in enumerate(EFFORT):
-        sink, hunch, duck, tilt = DOSAGE[step][index % 2]
-        pose = but(base, pz=base["pz"] - sink, pf=base["pf"] - 0.25 * sink, clean=base["clean"] + hunch, hnod=base["hnod"] + 0.7 * hunch, h_in=duck)
-        bodies.append((at, curves(pose, (tag,), (turn + lean * tilt, (0, 0), BOTH))))
-        at += ticks
-    # La courbe grandit à son tick, même au milieu d'une tenue du corps
-    edges = sorted({start for start, _ in bodies} | {*STEPS[:-1], CHARGE_MAX})
-    return [(b - a, at_charge([pose for start, pose in bodies if start <= a][-1], a)) for a, b in zip(edges, edges[1:])]
-
-
-# « We're so back » : la courbe verte grandit dans ses bras, puis jaillit vers le ciel et tout le corps s'étire derrière elle
-SOAR_HOLD = hands({
-    **FEET, "pf": -0.30, "pz": 1.20, "plean": 6, "clean": 10, "hnod": -8, "rf_f": -0.62, "lf_f": 0.36,
-}, ra=(1.24, 1.66), la=(1.10, 1.56))
-SOAR_CHARGE = charge(SOAR_HOLD, "Rise", 0)
-SOAR_WIND = curves(hands({
+# « We're so back » : la courbe verte dans ses bras jaillit vers le ciel et tout le corps s'étire derrière elle
+SOAR_WIND = grip(hands({
     **FEET, "pf": -0.44, "pz": 0.64, "plean": 40, "clean": 66, "hnod": 34, "h_in": 0.20, "rf_f": -0.62, "rf_p": -14, "lf_f": 0.36,
-}, ra=(1.06, 0.62), la=(0.92, 0.56)), ("Rise",), (-30, (0, 0), BOTH))
-SOAR_HIT = curves(hands({
+}, ra=(1.06, 0.62), la=(0.92, 0.56)), RiseA=(-30, (0, 0), BOTH))
+SOAR_HIT = grip(hands({
     **FEET, "pf": -0.40, "pz": 1.12, "plean": 2, "clean": 2, "hnod": -22, "rf_f": -0.62, "rf_p": -14, "lf_f": 0.36,
-}, ra=(0.40, 3.10), la=(0.24, 3.14)), ("Surge",), (2, (0.0, 0.04), BOTH))
+}, ra=(0.40, 3.10), la=(0.24, 3.14)), Surge=(2, (0.0, 0.04), BOTH))
 # Elle est partie : il la suit des yeux, puis tout retombe
 SOAR_GONE = {
     **FEET, "pf": -0.16, "pz": 1.10, "plean": -6, "clean": -10, "hnod": -52, "ra_sw": -34, "ra_el": 6, "la_sw": -14, "la_el": 6, "rf_f": -0.62, "lf_f": 0.36,
@@ -254,21 +206,17 @@ SOAR_SAG = but(STANCE, pz=1.24, pf=-0.12, plean=8, clean=36, hnod=38, ra_sw=4, r
 SOAR = [(15, SOAR_WIND), (3 + 12, SOAR_HIT), (14, SOAR_GONE), (15, SOAR_SAG)]
 
 # « It's over » : la courbe rouge pèse sur son dos, il la hisse et l'écrase devant, puis derrière, et reste assis par terre
-SLAM_HOLD = hands({
-    **FEET, "pf": -0.10, "pz": 1.18, "plean": 16, "clean": 38, "hnod": 18, "rf_f": -0.50, "lf_f": 0.44,
-}, ra=(-0.52, 2.86), la=(-0.40, 2.98))
-SLAM_CHARGE = charge(SLAM_HOLD, "Drop", -56, -1)
-SLAM_WIND = curves(hands({
+SLAM_WIND = grip(hands({
     **FEET, "pf": -0.12, "pz": 1.36, "plean": -10, "clean": -20, "hnod": 14, "rf_f": -0.50, "rf_p": -20, "lf_f": 0.44, "lf_p": -10,
-}, ra=(-1.12, 3.44), la=(-0.98, 3.54)), ("Drop",), (-124, (0, 0), BOTH))
-SLAM_FRONT = longer(curves(hands({
+}, ra=(-1.12, 3.44), la=(-0.98, 3.54)), DropA=(-124, (0, 0), BOTH))
+SLAM_FRONT = longer(grip(hands({
     **FEET, "pf": 0.34, "pz": 0.96, "plean": 34, "clean": 50, "hnod": -20, "rf_f": -0.50, "rf_p": -34, "lf_f": 1.20,
-}, ra=(2.00, 1.64), la=(1.84, 1.68)), ("Crash",), (0, (0, 0.04), BOTH)), Crash=1.46, CrashFull=1.34)
+}, ra=(2.00, 1.64), la=(1.84, 1.68)), Crash=(0, (0, 0.04), BOTH)), Crash=1.46)
 # Il la relève par-dessus la tête, en se renversant déjà
 SLAM_OVER = but(SLAM_WIND, pf=0.22, pz=1.02, clean=-26, lf_f=1.20, lf_p=16)
-SLAM_BACK = longer(curves(hands({
+SLAM_BACK = longer(grip(hands({
     **FEET, "pf": 0.08, "pz": 0.84, "plean": -34, "clean": -46, "hnod": -18, "rf_f": -0.50, "lf_f": 1.20, "lf_p": 24,
-}, ra=(-1.76, 1.90), la=(-1.62, 2.02), back=("ra", "la")), ("CrashBack",), (-9, (0, 0.04), BOTH)), CrashBack=1.12, CrashBackFull=1.05)
+}, ra=(-1.76, 1.90), la=(-1.62, 2.02), back=("ra", "la")), CrashBack=(-9, (0, 0.04), BOTH)), CrashBack=1.12)
 SLAM_SIT = {
     **FEET, "pf": -0.90, "pz": 0.32, "plean": -10, "clean": 22, "hnod": 50, "ra_sw": 40, "ra_el": 24, "la_sw": 56, "la_el": 20,
     "rf_f": -0.50, "lf_f": PLANTED, "lf_p": 14,
@@ -358,10 +306,9 @@ COAL = [(9, COAL_WIND), *((2, COAL_DOWN), (1, COAL_UP)) * 7, (2 + 2, COAL_DOWN),
 
 TRACKS = {
     "GroundNeutral": JAB, "TiltForward": BAT, "TiltUp": LIFT, "TiltDown": LASH, "DashAttack": RAM,
-    "SmashUpCharge": SOAR_CHARGE, "SmashUp": SOAR, "SmashDownCharge": SLAM_CHARGE, "SmashDown": SLAM,
+    "SmashUp": SOAR, "SmashDown": SLAM,
     "AirNeutral": WHIRL, "AirForward": BUTT, "AirBack": TUBE, "AirUp": PARTY, "AirDown": COAL, "LedgeAttack": SCYTHE,
     "GetUpAttack": RISE,
 }
-CHARGES = {"SmashUp": "SmashUpCharge", "SmashDown": "SmashDownCharge"}
 STRIKES = tuple(name for name in TRACKS if name in MOVES)
-DRAWINGS = {name: (3, 5) for name in STRIKES} | {"TiltForward": (5, 6), "DashAttack": (5, 6), "AirNeutral": (7, 9)} | dict.fromkeys(("AirForward", "AirBack", "AirUp", "AirDown"), (4, 5)) | {name: (8, 12) for name in CHARGES.values()}
+DRAWINGS = {name: (3, 5) for name in STRIKES} | {"TiltForward": (5, 6), "DashAttack": (5, 6), "AirNeutral": (7, 9)} | dict.fromkeys(("AirForward", "AirBack", "AirUp", "AirDown"), (4, 5))

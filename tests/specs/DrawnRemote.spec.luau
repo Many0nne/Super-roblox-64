@@ -1,4 +1,4 @@
--- Vérifie ce qu'un client déduit d'un combattant simulé ailleurs (Shared.Drawn.Remote) : coup, charge, arrêt sur image,
+-- Vérifie ce qu'un client déduit d'un combattant simulé ailleurs (Shared.Drawn.Remote) : coup, arrêt sur image,
 -- riposte, coup reçu, bouclier, prise, rebord, esquive, déplacement ; et qu'il choisit les mêmes dessins que le client qui le
 -- simule, à partir des seules annonces du serveur.
 return function(T, Loader)
@@ -61,22 +61,6 @@ return function(T, Loader)
 			T.expectEqual(view.frozen, true)
 			T.expectEqual(fighter.run(7).moveTick, tick)
 			T.expectEqual(fighter.run(3).moveTick, tick + 2)
-		end)
-
-		T.it("garde la charge vue quand le smash part, puis se fige avec elle", function()
-			local fighter = watch()
-			fighter.announce("move", "SmashForward:Charge")
-			local view = fighter.run(32)
-			T.expectEqual(view.charging, true)
-			T.expectEqual(view.charge, 32)
-			fighter.announce("move", "SmashForward")
-			view = fighter.run(1)
-			T.expectEqual(view.charging, false)
-			T.expectEqual(view.moveTick, 1)
-			T.expectNear(view.charge, 32, 1)
-			-- Une charge jamais relâchée ne dure pas toujours
-			fighter.announce("move", "SmashUp:Charge")
-			T.expectEqual(fighter.run(90).name, States.Idle)
 		end)
 
 		T.it("fait attendre la riposte la fin de son arrêt sur image", function()
@@ -390,16 +374,16 @@ return function(T, Loader)
 	T.describe("Mêmes dessins des deux côtés", function()
 		-- Cette méthode permet de jouer un coup chez celui qui le simule et chez celui qui le regarde, et de compter les
 		-- ticks où ils montrent un autre dessin.
-		local function compare(press: { [string]: any }, chargeTicks: number): (number, number)
+		local function compare(press: { [string]: any }, heldTicks: number): (number, number)
 			local state = Fighter.newState(0, stage.spawnPoints[1].y, 1, CHUD, stage, TUNING)
 			local fighter = watch()
 			local mine, theirs = Choice.newMemory(), Choice.newMemory()
-			local announcedSeq, released = state.moveSeq, true
+			local announcedSeq = state.moveSeq
 			local differences, total = 0, 0
 			for tick = 1, 100 do
 				local input =
 					{ moveX = 0, run = false, jump = false, down = false, up = false, attack = false, shield = false }
-				if tick <= math.max(chargeTicks, 1) then
+				if tick <= math.max(heldTicks, 1) then
 					for key, value in press do
 						input[key] = value
 					end
@@ -407,13 +391,7 @@ return function(T, Loader)
 				state = Fighter.step(state, input, CHUD, stage, TUNING)
 				if state.moveId and state.moveSeq ~= announcedSeq then
 					announcedSeq = state.moveSeq
-					local chargeable = CHUD.moves[state.moveId].chargeable
-					fighter.announce("move", state.moveId .. (if chargeable then ":Charge" else ""))
-					released = not chargeable
-				end
-				if state.moveId and not released and not state.charging then
 					fighter.announce("move", state.moveId)
-					released = true
 				end
 				local a = Choice.next(mine, Choice.viewOf(state), SET, CHUD.movement)
 				local b = Choice.next(theirs, fighter.run(1), SET, CHUD.movement)
@@ -425,7 +403,7 @@ return function(T, Loader)
 			return differences, total
 		end
 
-		T.it("sur un coup simple, un smash chargé et le Truth Nuke, à deux ticks près par changement", function()
+		T.it("sur un coup simple, un smash tenu et le Truth Nuke, à deux ticks près par changement", function()
 			local cases = {
 				{ { attack = true }, 1 },
 				{ { attack = true, up = true, tapUp = true }, 1 },

@@ -37,17 +37,13 @@ for _, arg in process.args do
 end
 parts = if #parts > 0 then parts else PARTS
 
--- Cette méthode permet de lister les coups à mesurer : libellé et ce qu'ils infligent, charge pleine des smashes comprise.
+-- Cette méthode permet de lister les coups à mesurer : libellé et ce qu'ils infligent.
 local function hitsOf(): { { any } }
 	local hits = {}
 	for _, slot in Moves.filledSlots(character.moves) do
 		local move = character.moves[slot]
 		if move.hit then
 			table.insert(hits, { move.label, move.hit, slot })
-			if move.chargeable then
-				local full = Moves.chargedHit(move.hit, CombatConfig.SMASH_CHARGE_MAX_TICKS)
-				table.insert(hits, { move.label .. ", charge pleine", full, slot })
-			end
 		elseif move.projectile then
 			table.insert(hits, { move.label, move.projectile.explosion.hit, slot })
 		elseif move.counter then

@@ -69,13 +69,11 @@ local HOLD_TOLERANCE = 1.5
 
 local RENDER_STEP_NAME = "FighterGroundClearance"
 
--- Animation de coup à montrer : son tick (charge comprise), sa charge, sa durée, et ce qui identifie ce coup-ci (une
+-- Animation de coup à montrer : son tick, sa durée, et ce qui identifie ce coup-ci (une
 -- autre valeur : un nouveau coup, le corps y passe par un fondu)
 type Playing = {
 	animation: Types.MoveAnimation,
 	tick: number,
-	charge: number,
-	charging: boolean,
 	duration: number,
 	source: unknown,
 	-- Accessoire tenu pendant le coup (Types.Move.prop)
@@ -110,9 +108,6 @@ type Rig = {
 	-- Mouvement du bassin d'une proie pendue à un hameçon, tant que sa pose se voit
 	hang: CFrame?,
 	move: string?,
-	-- Vrai tant que le coup annoncé est un smash en charge ; `charge` : ticks de charge faits quand il est parti
-	charging: boolean,
-	charge: number,
 	-- Arrêt sur image (ticks) de la riposte annoncée par un contre, nil sinon
 	riposteLag: number?,
 	-- Fondu entre une animation de coup et ce que le corps faisait avant ou fera après
@@ -139,8 +134,6 @@ type Rig = {
 	-- Vrai : le corps affiché a quitté le sol depuis le coup qui l'a mis à terre
 	downFlown: boolean,
 	moveStamp: unknown,
-	-- Annonce qui a commencé le coup : la charge d'un smash et le coup qui la suit sont le même geste
-	moveSource: unknown,
 	moveStart: number,
 	-- Arrêts sur image de ce coup (issue #78) : temps déjà passé figé (secondes), fin de celui en cours, dernière annonce lue
 	movePaused: number,
@@ -242,8 +235,6 @@ local function rigOf(model: Model): Rig
 		weight = 0,
 		hang = nil,
 		move = nil,
-		charging = false,
-		charge = 0,
 		riposteLag = nil,
 		fade = MoveAnimation.newFade(),
 		aerial = false,
@@ -259,7 +250,6 @@ local function rigOf(model: Model): Rig
 		downFalling = false,
 		downFlown = false,
 		moveStamp = nil,
-		moveSource = nil,
 		moveStart = 0,
 		movePaused = 0,
 		pauseTill = 0,
@@ -327,17 +317,13 @@ local function play(
 	flags: Gesture.Flags,
 	facing: number,
 	tick: number,
-	charge: number,
-	charging: boolean,
 	source: unknown
 ): Playing
 	local variant = MoveAnimation.pick(animation, flags)
 	return {
 		animation = variant,
 		tick = tick,
-		charge = charge,
-		charging = charging,
-		duration = Moves.duration(move, charge),
+		duration = Moves.duration(move),
 		source = if variant == animation then source else tostring(source) .. tostring(variant),
 		prop = move.prop,
 		facing = if variant.before then facing else nil,
@@ -352,8 +338,6 @@ local function stand(animation: Types.MoveAnimation, moment: Gesture.Moment): Pl
 	return {
 		animation = variant,
 		tick = MoveAnimation.tickIn(variant, moment.tick, moment.duration),
-		charge = 0,
-		charging = false,
 		duration = math.huge,
 		source = moment.key .. tostring(moment.seq) .. tostring(variant),
 		prop = nil,
@@ -377,7 +361,7 @@ local function show(character: CharacterTypes.Character, moment: Gesture.Moment)
 	return character.poses[moment.key], 1
 end
 
--- Cette méthode permet de calculer le poids de la pose d'un coup lorsque son tick est connu (charge non comprise) :
+-- Cette méthode permet de calculer le poids de la pose d'un coup lorsque son tick est connu :
 -- elle se met en place pendant la préparation, tient pendant la fenêtre active et se défait pendant la récupération.
 local function moveWeight(move: Timed, tick: number): number
 	if tick <= move.startup then
@@ -426,15 +410,11 @@ local function localPose(
 					then state.body.facing
 					else -state.body.facing,
 				state.moveTick,
-				state.charge,
-				state.charging,
 				-- Une projection refusée redevient la fin de la saisie sans nouveau départ : le geste change quand même
 				move.id .. state.moveSeq
 			)
-	elseif move and state.charging then
-		return move.chargePose or move.pose, 1
 	elseif move then
-		return move.pose, moveWeight(move, state.moveTick - state.charge)
+		return move.pose, moveWeight(move, state.moveTick)
 	elseif state.pummelTick > 0 and pummel then
 		if pummel.animation then
 			return nil, 0, stand(pummel.animation, moment)
@@ -698,7 +678,6 @@ end
 -- Cette méthode permet de retenir le coup annoncé par le serveur pour un combattant distant lorsqu'une image est rendue : son
 -- heure est celle de l'arrivée de l'annonce, même si autre chose (la fin d'une remontée) l'empêche encore de se voir.
 local function readMove(model: Model, rig: Rig, now: number)
-	local tickRate = MovementConfig.TICK_RATE
 	local moveStamp = model:GetAttribute(CombatConfig.MOVE_ATTRIBUTE)
 	if moveStamp ~= rig.moveStamp then
 		rig.moveStamp = moveStamp
@@ -707,16 +686,7 @@ local function readMove(model: Model, rig: Rig, now: number)
 		if slot then
 			rig.after = nil
 		end
-		local released = rig.charging and slot == rig.move and suffix ~= CombatConfig.MOVE_CHARGE_SUFFIX
-		-- Le smash part de la pose où sa charge s'est arrêtée
-		rig.charge = if released
-			then math.clamp((now - rig.moveStart) * tickRate, 0, CombatConfig.SMASH_CHARGE_MAX_TICKS)
-			else 0
-		if not released then
-			rig.moveSource = moveStamp
-		end
 		rig.move = slot
-		rig.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 		rig.riposteLag = Counter.parseSuffix(suffix)
 		rig.moveStart = now
 		rig.movePaused, rig.pauseTill, rig.pauseRead = 0, 0, now
@@ -921,15 +891,11 @@ local function remotePose(
 		end
 	end
 	local move = riposte or announcedMove(character, rig.move)
-	-- Smash en charge : sa pose tient jusqu'à l'annonce du départ du coup (au plus la charge pleine, marge comprise)
-	local chargeLimit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
 	local kitMove = if rig.move then character.moves[rig.move] else nil
 	local animation = if kitMove and not riposte then kitMove.animation else nil
 	if kitMove and animation then
-		local elapsed = (now - rig.moveStart - (if rig.charging then 0 else rig.movePaused)) * tickRate
-		local duration = Moves.duration(kitMove, rig.charge)
-		local tick = if rig.charging then elapsed else rig.charge + elapsed + 1
-		if (rig.charging and elapsed < chargeLimit) or (not rig.charging and tick < duration) then
+		local tick = (now - rig.moveStart - rig.movePaused) * tickRate + 1
+		if tick < Moves.duration(kitMove) then
 			-- Roulade avant : son modèle fait volte-face au départ. L'élan ne le dit pas : il peut être celui d'avant
 			local turned = rig.lookAt > rig.moveStart - TURN_EARLY and rig.lookAt < rig.moveStart + TURN_LATE
 			-- Projection arrière : son modèle se retourne quand il lâche sa cible
@@ -942,17 +908,12 @@ local function remotePose(
 					{ air = rig.clearance > AIRBORNE_HEIGHT, turned = turned, prone = rig.downProne },
 					if ahead then rig.look else -rig.look,
 					tick,
-					if rig.charging then tick else rig.charge,
-					rig.charging,
-					rig.moveSource
+					rig.moveStamp
 				)
 		end
 		move = nil
 	end
-	local chargePose = if kitMove then kitMove.chargePose else nil
-	if move and rig.charging and (now - rig.moveStart) * tickRate < chargeLimit then
-		return chargePose or move.pose, 1
-	elseif move and not rig.charging then
+	if move then
 		-- La riposte part après l'arrêt sur image du coup encaissé, déjà compté
 		local paused = if rig.riposteLag then rig.riposteLag else rig.movePaused * tickRate
 		local tick = math.max((now - rig.moveStart) * tickRate + 1 - paused, 0)
@@ -1002,8 +963,8 @@ local function playingTarget(
 	root: BasePart?
 ): ({ [string]: CFrame }, number)
 	local animation = playing.animation
-	local pose = MoveAnimation.sample(animation, playing.tick, playing.charge, playing.charging)
-	local weight = if playing.charging then 1 else MoveAnimation.weight(animation, playing.tick, playing.duration)
+	local pose = MoveAnimation.sample(animation, playing.tick)
+	local weight = MoveAnimation.weight(animation, playing.tick, playing.duration)
 	local target = {}
 	local since = playing.tick - (playing.stunned or math.huge)
 	if playing.tumbles and animation.fall and since > 0 then
@@ -1185,7 +1146,7 @@ end
 -- Cette méthode permet de montrer l'accessoire du coup en cours lorsqu'une image est rendue ; sans coup, il est rangé.
 local function showProp(model: Model, playing: Playing?)
 	if playing then
-		PropDisplay.show(model, playing.prop, playing.tick - playing.charge, playing.duration - playing.charge)
+		PropDisplay.show(model, playing.prop, playing.tick, playing.duration)
 	else
 		PropDisplay.show(model, nil, 0, 0)
 	end
@@ -1274,8 +1235,6 @@ local function heldGesture(model: Model): Playing?
 				found = {
 					animation = victim,
 					tick = playing.tick,
-					charge = 0,
-					charging = false,
 					duration = math.huge,
 					source = "tenu" .. tostring(playing.source),
 					prop = nil,

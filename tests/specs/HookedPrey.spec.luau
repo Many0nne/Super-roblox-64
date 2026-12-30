@@ -57,8 +57,6 @@ return function(T, Loader)
 				grounded = true,
 				moveId = "ThrowBack",
 				moveTick = tick,
-				charge = 0,
-				charging = false,
 				riposting = false,
 				pummelTick = 0,
 				frozen = false,

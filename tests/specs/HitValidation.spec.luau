@@ -44,7 +44,7 @@ return function(T, Loader)
 				-- Cette méthode permet de juger un coup lancé `elapsed` ticks après le départ du Talon plongeant, fini à `at`.
 				local function after(elapsed: number, at: number?, lag: number)
 					local free = if at then HitValidation.landingEnd(move, at, lag, false, tuning) else nil
-					return (HitValidation.checkStart(MOVES, "GroundNeutral", "AirDown", elapsed, nil, false, free))
+					return (HitValidation.checkStart(MOVES, "GroundNeutral", "AirDown", elapsed, false, free))
 				end
 				local lag = move.landingLag
 				T.expect(after(14, 14, 0), "atterrissage ordinaire ou bouclier : aussitôt")

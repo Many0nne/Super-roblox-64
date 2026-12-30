@@ -176,7 +176,7 @@ local function farthest(shapes: { any }, slot: string?): number
 			continue
 		end
 		local moment = if move
-			then { move = move, tick = tick, charge = 0, charging = false, riposting = false, flags = {} }
+			then { move = move, tick = tick, riposting = false, flags = {} }
 			else nil
 		local box = Hurtbox.of(character, nil, -1, moment)
 		for index = 0, math.ceil(SPAN / STEP) do
