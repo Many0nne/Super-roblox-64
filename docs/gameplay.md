@@ -20,6 +20,9 @@ Décisions de l'utilisateur (2026-12-06) :
 - **Caméra dynamique :** vue de profil qui ne tourne jamais ; elle se déplace et zoome pour garder tous les combattants
   à l'écran. Depuis le 2026-12-30 (issue #114), son cadre suit les règles de Super Smash Bros. (Nintendo 64), sans la rotation : de près un
   combattant fait 26 % de la hauteur de l'image (17 % avant). Règles, mesures et écarts dans `docs/stage-camera.md`, « Caméra ».
+- **Combattant hors de l'image (issue #121, 2026-12-30) :** montré dans une bulle au bord de l'écran, à la couleur du joueur, avec une
+  flèche vers lui, aux règles de Super Smash Bros. (Nintendo 64) (« tu fais pareil que Smash »). On peut donc se diriger et revenir sans se
+  voir à l'image. Elle disparaît à la sortie des limites. Détail dans `docs/stage-camera.md`, « Bulle d'un combattant hors de l'image ».
 - **Contrôles :** clavier et manette pour la première version jouable, tactile plus tard. Clavier : Q/D (et A/D en
   QWERTY, flèches) déplacer, Espace ou Z/W (ou flèche haut) sauter, S ou flèche bas descendre, Maj gauche marcher ;
   J attaque ; L bouclier (tenu ; pressé en l'air : esquive aérienne) ; M saisie (; en QWERTY, L + J aussi) ; K spécial (haut, bas ou

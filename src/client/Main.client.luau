@@ -1,5 +1,5 @@
 -- Point d'entrée du client : démarre la caméra, les contrôles, le combat, les animations, les personnages dessinés, le rendu
--- des boucliers et des spéciaux, les effets visuels et l'interface.
+-- des boucliers et des spéciaux, les bulles des combattants hors de l'image, les effets visuels et l'interface.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -10,6 +10,7 @@ local Stages = require(Shared.Stages)
 
 local AnimationController = require(script.Parent.AnimationController)
 local AnimationProbe = require(script.Parent.Debug.AnimationProbe)
+local BubbleDisplay = require(script.Parent.BubbleDisplay)
 local CameraController = require(script.Parent.CameraController)
 local CharacterPicker = require(script.Parent.CharacterPicker)
 local CharacterSwitcher = require(script.Parent.Debug.CharacterSwitcher)
@@ -43,6 +44,7 @@ DrawnFighters.start(stage)
 HookedPrey.start()
 ShieldDisplay.start()
 SpecialDisplay.start(stage)
+BubbleDisplay.start(stage)
 -- Ils attendent ce que le serveur publie (RemoteEvent du combat, état de la partie) : sans bloquer le reste
 task.spawn(CombatController.start, stage)
 task.spawn(HudController.start)
