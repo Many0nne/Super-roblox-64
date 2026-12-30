@@ -238,8 +238,8 @@ return function(T, Loader)
 				a.send("recovered")
 				server.wait(1)
 			end
-			local interval = server.Characters.Novice.moves.AirForward.landingLag
-				- server.CombatConfig.START_TOLERANCE_TICKS
+			-- 9 ticks : l'écart minimal accordé après une Fauchée avant l'issue #96
+			local interval = 9 - server.CombatConfig.START_TOLERANCE_TICKS
 			T.expect(b.launches <= ticks / interval, b.launches .. " coups en " .. ticks .. " ticks")
 		end)
 	end)

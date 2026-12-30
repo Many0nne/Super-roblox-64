@@ -174,7 +174,7 @@ Les 13 coups :
 | Talon plongeant | en l'air + bas | Lent, touche sous les pieds, envoie vers le bas | 12 / 4 / 20 | 15 | 282° (vers le bas) | 12,5 + 39,3 | 7 |
 | Attaque de remontée | depuis le rebord, attaque | Balayage rasant après la remontée : repousse vers le bord sans sortir | 4 / 4 / 22 | 9 | 35° | 24 + 22 | 5 |
 
-Récupération à l'atterrissage des coups aériens : Toupie 6, Percée 7, Fauchée 9, Ruade 10, Talon plongeant 14 ticks, seulement
+Récupération à l'atterrissage des coups aériens : Toupie 14, Ruade 15, Fauchée 30, Talon plongeant 35, Percée 40 ticks, seulement
 posé pendant que le coup touche, et évitée par le bouclier (« Atterrir pendant une attaque aérienne »).
 
 Prises et roulade (issue #30), valeurs retenues le 2026-12-07 :
@@ -478,16 +478,21 @@ personnage moyen, ce sont exactement les images où le coup touche, sur ses cinq
 coups sur 50 suivent la même règle, 9 ont une fenêtre différente et 3 aucune (Kirby n'a pas été relevé). Choix de l'utilisateur du 2026-12-30 : la même règle ici, donc la fenêtre active.
 Écartée le même jour : une fenêtre allongée à la même part du coup que dans la référence, où les coups touchent plus longtemps.
 
+**Durées.** Celles du personnage moyen de la référence (14, 30, 15, 40 et 35 images : longueur de son animation
+d'atterrissage, divisée par sa vitesse de lecture), retenues le 2026-12-30. L'utilisateur a laissé ce choix à l'agent, sans
+comparer en jeu : **ressenti à confirmer**. Écartés : les durées d'avant (6 à 14 ticks, rater l'appui ne coûtait presque rien)
+et la moyenne des deux (10 à 25). Pour les adoucir, changer `landingLag` dans les deux kits.
+
 Ticks perdus selon le tick d'atterrissage (`lune run tools/measure-landing.luau`), identiques pour le Chud ; avec le
 bouclier pressé juste avant, 0 partout (avant : aucun effet) :
 
 | Coup (Novice / Chud) | Avant #96 | Après |
 |---|---|---|
-| Toupie / Chaise tournante | 1 à 26 : 6 | 1 à 3 : 0 · **4 à 15 : 6** · 16 à 26 : 0 |
-| Fauchée / Coup de boule | 1 à 26 : 9 | 1 à 7 : 0 · **8 à 11 : 9** · 12 à 26 : 0 |
-| Ruade / Écran cathodique | 1 à 25 : 10 | 1 à 6 : 0 · **7 à 9 : 10** · 10 à 25 : 0 |
-| Percée / 29 ans | 1 à 23 : 7 | 1 à 5 : 0 · **6 à 10 : 7** · 11 à 23 : 0 |
-| Talon plongeant / Charbon | 1 à 35 : 14 | 1 à 12 : 0 · **13 à 16 : 14** · 17 à 35 : 0 |
+| Toupie / Chaise tournante | 1 à 26 : 6 | 1 à 3 : 0 · **4 à 15 : 14** · 16 à 26 : 0 |
+| Fauchée / Coup de boule | 1 à 26 : 9 | 1 à 7 : 0 · **8 à 11 : 30** · 12 à 26 : 0 |
+| Ruade / Écran cathodique | 1 à 25 : 10 | 1 à 6 : 0 · **7 à 9 : 15** · 10 à 25 : 0 |
+| Percée / 29 ans | 1 à 23 : 7 | 1 à 5 : 0 · **6 à 10 : 40** · 11 à 23 : 0 |
+| Talon plongeant / Charbon | 1 à 35 : 14 | 1 à 12 : 0 · **13 à 16 : 35** · 17 à 35 : 0 |
 
 - **Pas de conflit avec l'esquive :** pendant une attaque aérienne, le bouclier ne lance rien. Pressé une fois le coup fini en
   l'air, il esquive comme d'habitude. Gardé enfoncé, il lève le bouclier à l'atterrissage. C'est l'appui qui compte, pas le

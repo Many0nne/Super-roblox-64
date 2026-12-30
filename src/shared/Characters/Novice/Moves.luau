@@ -162,7 +162,7 @@ local Moves: Types.MoveSet = {
 		startup = 3,
 		active = 12,
 		recovery = 12,
-		landingLag = 6,
+		landingLag = 14,
 		landingWindow = { from = 4, to = 15 },
 		hit = { damage = 9, angle = 48, baseKnockback = 14.4, knockbackGrowth = 18.7, hitlag = 3, away = true },
 		hitboxes = {
@@ -180,7 +180,7 @@ local Moves: Types.MoveSet = {
 		startup = 7,
 		active = 4,
 		recovery = 16,
-		landingLag = 9,
+		landingLag = 30,
 		landingWindow = { from = 8, to = 11 },
 		hit = { damage = 12, angle = 40, baseKnockback = 17.9, knockbackGrowth = 32.8, hitlag = 5 },
 		hitboxes = {
@@ -196,7 +196,7 @@ local Moves: Types.MoveSet = {
 		startup = 6,
 		active = 3,
 		recovery = 17,
-		landingLag = 10,
+		landingLag = 15,
 		landingWindow = { from = 7, to = 9 },
 		hit = { damage = 14, angle = 142, baseKnockback = 18.1, knockbackGrowth = 39.6, hitlag = 6 },
 		hitboxes = {
@@ -213,7 +213,7 @@ local Moves: Types.MoveSet = {
 		startup = 5,
 		active = 5,
 		recovery = 14,
-		landingLag = 7,
+		landingLag = 40,
 		landingWindow = { from = 6, to = 10 },
 		hit = { damage = 11, angle = 84, baseKnockback = 21.8, knockbackGrowth = 46, hitlag = 4 },
 		hitboxes = {
@@ -230,7 +230,7 @@ local Moves: Types.MoveSet = {
 		startup = 12,
 		active = 4,
 		recovery = 20,
-		landingLag = 14,
+		landingLag = 35,
 		landingWindow = { from = 13, to = 16 },
 		hit = { damage = 15, angle = 282, baseKnockback = 12.5, knockbackGrowth = 39.3, hitlag = 7 },
 		hitboxes = {
