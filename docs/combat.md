@@ -72,7 +72,8 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Server.CharacterService` | Personnage choisi par chaque joueur : reçoit les demandes, les juge, les publie |
 | `Server.FighterSpawner` | Vie perdue hors limites, retour sur un socle, spectateur une fois éliminé |
 | `Shared.Combat.Rebirth`, `Shared.RebirthConfig`, `Server.RebirthService` | Retour sur un socle : trajet, colonnes, protection tenue par le serveur (`docs/stage-camera.md`, « Réapparition ») |
-| `Server.RigBuilder` | Rig R15 commun, habillé d'après l'apparence d'un personnage : joueurs et mannequin |
+| `Server.RigBuilder` | Rig R15 commun, habillé d'après l'apparence d'un personnage : joueurs, mannequin et bots |
+| `Server.ServerFighter` | Combattant simulé par le serveur : mannequin de Studio et bots d'entraînement (`docs/bots.md`) |
 
 `Fighter.step(état, entrées, personnage, stage)` enveloppe `Movement.step` : sans attaque ni coup reçu, un combattant se
 déplace exactement comme avant (test « se déplace exactement comme la simulation du mouvement »). La simulation du
@@ -2126,6 +2127,7 @@ Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
   (`docs/stage-camera.md`, « Apparition ») ; un joueur qui part est retiré (la partie peut s'en trouver finie).
 - Un client qui ne prend pas la main de son personnage en `GameConfig.DRIVE_TIMEOUT` (30 s) perd aussi une vie : personne ne
   peut l'éjecter, la partie ne finirait pas.
+- **Entraînement** (issue #145, `docs/bots.md`) : avec des bots qui ne se battent pas, aucune vie ne se perd et la partie ne finit pas.
 - HUD (`Client.HudController`) : un panneau par combattant (nom, pourcentage coloré du blanc au rouge, vies), et le
   bandeau « … gagne ! » ou « Partie terminée » avec le compte à rebours.
 - Pourcentage non entier (issue #41, petits coups à 1,5 %) : façon Smash Ultimate, partie entière en grand, puis
@@ -2173,7 +2175,7 @@ Interface (`Client.CharacterPicker`) :
 - **Explication** : une demande retenue montre 4 s sous son bouton « Prochaine vie », ou « Prochaine partie » si le joueur est
   éliminé, joue sa dernière vie ou que la partie est finie (`CharacterChoice.delayOf`). Pas dans le bouton : sous le nom il
   reste 56 points de large, et « Prochaine partie » n'y tiendrait qu'en dessous d'une taille lisible.
-- **Commandes** : clic ou doigt sur un bouton (sur celui déjà demandé : annule) ; manette, `Select` passe au suivant, et revenir sur
+- **Commandes** : clic ou doigt sur un bouton (sur celui déjà demandé : annule) ; manette, `Select` pressé brièvement passe au suivant (tenu, il ouvre les bots, `docs/bots.md`), et revenir sur
   le personnage joué annule. Les boutons ne sont pas sélectionnables et la navigation de Roblox dans l'interface est coupée
   (`GuiNavigationEnabled`) : ouverte par `Select`, elle prendrait la croix et `R2` au combat.
 - **Vignette** : des rectangles, sans image à publier (`Characters.Types.PortraitShape`, `Characters/<id>/Portrait.luau`). Un
@@ -2909,13 +2911,9 @@ pour un autre, intangibilité vue d'un autre client).
   l'état concerné (`ftcommonstatus.h`, « Proc Map ») avant d'en tirer une règle : #105 et #118 avaient généralisé celle des coups faibles.
 - **`MoveState` d'un autre joueur ne se lit pas** : son client l'écrit, un attribut ne remonte pas au serveur.
 - **Studio réduit ne dessine pas la 3D** : captures et vidéos sortent blanches, interface seule. Restaurer la fenêtre d'abord.
-- **Mannequin téléporté alors qu'il pend au rebord** : il y reste accroché pour le serveur, donc insaisissable. Le frapper une fois
-  avant d'essayer une saisie.
 - **Une saisie réussie s'arrête avant sa durée** : le serveur, qui attend la fin possible du coup précédent avant
   d'accepter le suivant, refusait la projection (« coup précédent pas terminé ») tant que les 36 ticks de la saisie
   n'étaient pas écoulés. Pendant une prise, c'est la prise qui autorise la projection (trouvé en jeu, issue #30).
-- **Téléporter le mannequin pendant qu'il est tenu** (attribut `PlanePosition`) le recrée libre alors que le serveur
-  le tient encore : la prise finit à son heure, sans effet. Ne pas le déplacer pendant une prise.
 - **Touches de l'outil de préréglages : `O` et `I` n'ont pas répondu chez l'utilisateur**, qui n'a donc pas pu
   comparer les variantes. Cause **non établie** : au clavier simulé du MCP, `O` et `I` changent bien le préréglage
   (appui reçu avec `gameProcessed` faux, aucune action liée à ces touches, pas de `PlayerModule` chargé). Deux

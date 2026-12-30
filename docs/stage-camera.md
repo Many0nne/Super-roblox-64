@@ -369,6 +369,8 @@ le calcul seulement.
 
 ## Mannequin de test (Studio seulement)
 
+(Dans le jeu publié, ce sont les bots d'entraînement qui servent d'adversaires : `docs/bots.md`. Le mannequin se retire quand ils entrent en jeu.)
+
 `Server.Debug.TestDummy` crée `Workspace.TestDummy`, un deuxième combattant sans entrées que la caméra cadre. Depuis
 le combat (issue #17) il est simulé par le serveur avec la même machine à états que les joueurs : il encaisse les
 coups, est éjecté, sort des limites et réapparaît (`docs/combat.md`). Il a le corps articulé d'un joueur (issue #103). Il apparaît sur le deuxième point du stage,

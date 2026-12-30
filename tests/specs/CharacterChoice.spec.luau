@@ -184,8 +184,21 @@ return function(T, Loader)
 	T.describe("Choix du personnage : boutons", function()
 		T.it("le bouton de la manette ne sert à rien d'autre", function()
 			local Input = loader:require("src/shared/InputConfig")
+			T.expect(Input.GAMEPAD_SELECT, "bouton défini")
 			for action, keys in Input.GAMEPAD do
-				T.expectEqual(table.find(keys, Input.GAMEPAD_NEXT_CHARACTER), nil, action)
+				T.expectEqual(table.find(keys, Input.GAMEPAD_SELECT), nil, action)
+			end
+		end)
+
+		T.it("la touche du panneau des bots ne sert à rien d'autre, ni à la caméra de Roblox", function()
+			local Input = loader:require("src/shared/InputConfig")
+			local key = Input.BOT_PANEL_KEY
+			T.expect(key, "touche définie")
+			for action, keys in Input.KEYBOARD do
+				T.expectEqual(table.find(keys, key), nil, action)
+			end
+			for _, taken in { "I", "O", "Comma", "Period" } do
+				T.expect(key.Name ~= taken, taken)
 			end
 		end)
 
@@ -204,6 +217,8 @@ return function(T, Loader)
 			T.expectEqual(Choice.delayOf(1, false, false), Delays.NextLife, "entre deux vies, la dernière arrive")
 			T.expectEqual(Choice.delayOf(0, false, false), Delays.NextMatch, "éliminé")
 			T.expectEqual(Choice.delayOf(3, true, true), Delays.NextMatch, "partie finie")
+			T.expectEqual(Choice.delayOf(-1, true, false), Delays.NextLife, "vies sans fin, à l'entraînement")
+			T.expectEqual(Choice.delayOf(-1, false, false), Delays.NextLife, "sans fin, entre deux vies")
 		end)
 
 		T.it("un clic demande, annule, ou ne fait rien", function()
