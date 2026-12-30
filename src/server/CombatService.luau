@@ -268,6 +268,17 @@ local function isRebounding(combatant: Combatant, now: number): boolean
 	return till ~= nil and now < till - CombatConfig.CLASH.windowTolerance and isGrounded(combatant)
 end
 
+-- Cette méthode permet de compter l'arrêt sur image d'une attaque lorsqu'elle touche ou est croisée (`elapsed` : ticks écoulés à
+-- ce moment) : déjà figée, elle ne l'est que plus longtemps, comme chez son client.
+local function freezeAttack(attack: Attack, elapsed: number, hitlag: number)
+	local now = nowTicks()
+	local from = math.max(attack.frozenTill or now, now)
+	local till = math.max(from, now + hitlag)
+	attack.heldTick = math.max(elapsed, attack.heldTick or elapsed)
+	attack.hitlag += till - from
+	attack.frozenTill = till
+end
+
 -- Cette méthode permet d'oublier le recul d'un combattant lorsqu'un coup, une prise ou le bord du stage l'interrompt.
 local function stopRebound(id: string, model: Model?)
 	if rebounds[id] and model then
@@ -922,13 +933,7 @@ local function cancelAttack(
 		announce(model, CombatConfig.REBOUND_ATTRIBUTE, string.format("%d:%d", rebound.hitlag, rebound.ticks))
 	else
 		if attack then
-			-- Déjà figé, il ne l'est que plus longtemps, comme chez son client
-			local now = nowTicks()
-			local from = math.max(attack.frozenTill or now, now)
-			local till = math.max(from, now + rebound.hitlag)
-			attack.heldTick = swing.tick + swing.charge - 1
-			attack.hitlag += till - from
-			attack.frozenTill = till
+			freezeAttack(attack, swing.tick + swing.charge - 1, rebound.hitlag)
 		end
 		if attack and opponent then
 			attack.struck = Clash.mark(attack.struck, swing.move, opponent.id)
@@ -1018,6 +1023,7 @@ local function findClash(first: Combatant, second: Combatant): (() -> boolean)?
 	if not meeting then
 		return nil
 	end
+	-- Cette méthode permet d'appliquer le verdict lorsque toutes les paires ont été cherchées.
 	return function()
 		local lost = 0
 		local cancelled = Clash.isCancelled(meeting.first, meeting.second)
@@ -1208,9 +1214,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
 	local effect = { predictedBy = player, shape = shape }
 	local _, hitlag = applyStrike(attacker, target, model, hit, attack.facing, attackerX, label, effect)
-	attack.heldTick = math.max(elapsed, attack.heldTick or elapsed)
-	attack.hitlag += hitlag
-	attack.frozenTill = nowTicks() + hitlag
+	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
 end
 

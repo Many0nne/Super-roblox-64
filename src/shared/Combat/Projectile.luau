@@ -81,10 +81,13 @@ local overlaps = Projectile.overlaps
 -- Cette méthode permet de retrouver un objet annulé par le serveur lorsqu'un client le retire : le rang de celui de ce coup dont
 -- l'âge est le plus proche ; nil s'ils en sont tous trop loin (il a déjà fini ici, une autre fusée vole encore).
 function Projectile.nearestAge(objects: { { p: State, slot: string } }, slot: string, age: number): number?
-	local best, gap = nil, CombatConfig.CLASH.objectAgeTolerance
+	local best, gap = nil, math.huge
+	local clash = CombatConfig.CLASH
 	for index, entry in objects do
-		local distance = math.abs(entry.p.age - age)
-		if entry.slot == slot and distance < gap then
+		local lead = entry.p.age - age
+		local distance = math.abs(lead)
+		local plausible = lead >= -clash.objectAgeBehind and lead < clash.objectAgeAhead
+		if entry.slot == slot and plausible and distance < gap then
 			best, gap = index, distance
 		end
 	end

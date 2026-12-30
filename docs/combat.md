@@ -566,6 +566,9 @@ passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'u
 - **Pendant le recul**, départ de coup et bouclier sont refusés tant que le serveur le voit au sol : tombé du bord, il est libre.
 - **Fusée** : son vol part d'où le serveur voit le lanceur **quand elle part**, pas à l'appui (14 ticks plus tôt, il a pu sauter).
   L'explosion, elle, garde le trajet d'avant.
+- **Fusée retirée par les clients** : celle dont l'âge est le plus proche de l'âge annoncé, de 6 ticks de moins à 30 de plus (le
+  lanceur a un aller-retour d'avance). Au-delà de 0,5 s d'aller-retour, elle resterait à l'écran sans rien toucher.
+- **Invulnérable** à la réapparition, un combattant peut déjà frapper : ses attaques se croisent aussi, et il recule.
 - **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, sans tolérance.
 
 **Rendu :** éclat blanc (`docs/effects.md`) ; geste `Rebound` du Novice et dessin `GrabRelease` du Chud, étirés sur le recul.

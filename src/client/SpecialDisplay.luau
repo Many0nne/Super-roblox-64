@@ -432,7 +432,8 @@ local function readRemote(model: Model, character: CharacterTypes.Character, fol
 		local index = if slot then Projectile.nearestAge(remote.flying, slot, tonumber(age) :: number) else nil
 		if index then
 			table.remove(remote.flying, index)
-		elseif slot then
+		elseif slot and (tonumber(age) :: number) <= CombatConfig.CLASH.objectAgeBehind then
+			-- Annulé à bout portant, avant de partir ici
 			removeOldest(remote.pending, slot)
 		end
 	end

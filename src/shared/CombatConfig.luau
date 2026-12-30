@@ -85,9 +85,11 @@ local CombatConfig = {
 		reboundSpeedPerTick = 1.564,
 		windowTolerance = 2,
 		rangeTolerance = 0.5,
-		-- Écart d'âge (ticks) au plus entre un objet annulé par le serveur et celui qu'un client retire : la moitié du temps
-		-- entre deux fusées, pour ne jamais retirer la suivante
-		objectAgeTolerance = 18,
+		-- Âge (ticks) de l'objet qu'un client retire, comparé à celui que le serveur annule : un peu moins (irrégularité du
+		-- réseau) ou un aller-retour de plus chez son lanceur. L'intervalle ne dépasse pas les 36 ticks entre deux fusées, pour ne
+		-- jamais retirer la suivante
+		objectAgeBehind = 6,
+		objectAgeAhead = 30,
 	},
 
 	-- Coup vers le bas reçu au sol : la cible repart vers le haut avec cette part de la vitesse verticale
