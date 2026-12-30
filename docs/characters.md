@@ -235,7 +235,10 @@ Les trois Chud ajoutés pour la mesure à 4 étaient de faux combattants créés
   (`TurnRun`) qui le révèle. Une piste d'entrée jouée depuis un seul état dit donc d'où il vient (`via`).
 - **Le Novice a de l'épaisseur, le Chud non :** l'un contre l'autre, les bras du Novice passent devant le Chud et le cachent.
 - **Essai à deux clients :** les clients sont d'autres processus `RobloxStudioBeta`, invisibles du MCP. Les capturer par leur
-  fenêtre (`PrintWindow`), et chercher les processus pendant l'essai, pas avant.
+  fenêtre (`PrintWindow`), et chercher les processus pendant l'essai, pas avant. Un essai fini laisse parfois ses fenêtres ouvertes :
+  les fermer, elles ralentissent les suivants. Relever l'image la plus longue de chaque cas : au-delà de 83 ms (`MAX_TICKS_PER_FRAME`) le
+  client perd du temps et ses coups sont refusés « hors de la fenêtre active ». Un corps téléporté puis immobile peut rester vu à
+  son ancienne place : attendre qu'il bouge avant d'en juger.
 
 ### Style
 
