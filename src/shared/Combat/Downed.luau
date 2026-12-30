@@ -118,6 +118,24 @@ function Downed.fallOf(stats: CharacterTypes.MovementStats, stunned: boolean): (
 	return stats.gravity, stats.maxFallSpeed
 end
 
+-- Cette méthode permet de donner la hauteur à laquelle poser un corps que le serveur dit au sol lorsqu'un autre client le dessine :
+-- le moteur l'interpole, il arrive en retard, puis passe sous le bloc avant d'y revenir. Négative sous le dessus du bloc. `landed` :
+-- son geste au sol se joue, il repose sur ses pieds où qu'ils soient ; sinon il finit de tomber, `step` secondes d'avance.
+function Downed.shownHeight(
+	stage: StageTypes.Stage,
+	x: number,
+	y: number,
+	halfWidth: number,
+	vy: number,
+	step: number,
+	landed: boolean
+): number
+	local reach = DownConfig.SINK_MAX
+	local height = StageGeometry.heightAbove(stage, x, y + reach, halfWidth) - reach
+	local ahead = math.max(height + math.min(vy, 0) * step, -reach)
+	return if landed then math.min(ahead, 0) else ahead
+end
+
 -- Cette méthode permet de prévoir dans combien de ticks un corps touchera le sol lorsqu'il tombe : `height` au-dessus du bloc,
 -- `vy` (studs/s), gravité (studs/s²) et chute maximale (studs/s). Infini au-dessus du vide ou en montée.
 function Downed.ticksToGround(height: number, vy: number, gravity: number, maxFall: number): number
@@ -188,10 +206,9 @@ function Downed.shown(kind: string, tick: number): (string?, number, number?)
 		local crash = DownConfig.CRASH_TICKS
 		if tick < crash + 1 then
 			return States.Crash, tick, crash
-		elseif tick < crash + DownConfig.LIE_MAX_TICKS + 1 then
-			return States.Downed, tick - crash, nil
 		end
-		return nil, 0, nil
+		-- Allongé jusqu'à l'annonce suivante : vu en retard, il ne se redresse pas de lui-même
+		return States.Downed, tick - crash, nil
 	end
 	local state = Downed.STATE_OF[kind]
 	local ticks = Downed.timing(kind)

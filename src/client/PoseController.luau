@@ -45,6 +45,8 @@ local BLEND_TIME = 0.06
 local MAX_RENDER_STEP = 0.1
 -- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant distant est montré en l'air
 local AIRBORNE_HEIGHT = 0.25
+-- Images d'avance prises sur la chute d'un corps annoncé à terre : une image plus longue que la précédente ne l'enfonce pas
+local LANDING_FRAMES = 2
 -- Combattant distant frappé : déplacement par image sous lequel son corps affiché est immobile, distance à partir de laquelle
 -- l'éjection l'a fait partir (studs), délai (ticks) laissé au réseau pour qu'elle se voie, et poussée donnée pour lire son sens
 local STILL_STEP = 0.03
@@ -987,16 +989,22 @@ local function playingTarget(
 end
 
 -- Cette méthode permet de donner la hauteur d'un combattant au-dessus du bloc sous lui, là où ce client le verra à la prochaine
--- image dessinée (`step` : secondes entre deux images), lorsqu'un coup aérien descend vers le sol ; infinie dans le vide.
-local function clearanceOf(model: Model, stage: StageTypes.Stage, step: number): number
+-- image dessinée (`step` : secondes entre deux images), lorsqu'un coup aérien descend vers le sol ; infinie dans le vide. Annoncé à
+-- terre par le serveur, il y est posé même si sa racine passe dessous.
+local function clearanceOf(model: Model, rig: Rig, stage: StageTypes.Stage, step: number): number
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 	if not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
 		return math.huge
 	end
 	local halfWidth = CharacterRegistry.of(model).movement.bodyHalfWidth
-	local height = StageGeometry.heightAbove(stage, root.Position.X, root.Position.Y - rootHeight, halfWidth)
-	return MoveAnimation.clearanceAhead(height, root.AssemblyLinearVelocity.Y, step)
+	local x, y, vy = root.Position.X, root.Position.Y - rootHeight, root.AssemblyLinearVelocity.Y
+	local down = rig.downKind ~= nil and rig.downKind ~= DownConfig.Kinds.Tumble and rig.contact ~= nil
+	if down and model ~= Players.LocalPlayer.Character then
+		return Downed.shownHeight(stage, x, y, halfWidth, vy, step * LANDING_FRAMES, not rig.downFalling)
+	end
+	local height = StageGeometry.heightAbove(stage, x, y, halfWidth)
+	return MoveAnimation.clearanceAhead(height, vy, step)
 end
 
 -- Cette méthode permet de prévoir dans combien de ticks un corps qui culbute touchera le sol lorsqu'une image est rendue, d'après la
@@ -1204,7 +1212,7 @@ function PoseController.start(stage: StageTypes.Stage)
 	-- racine, parfois sous le sol quand plusieurs pas de simulation les séparent (appareil lent, fenêtre en arrière-plan)
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Character.Value, function(dt: number)
 		for model, rig in rigs do
-			rig.clearance = clearanceOf(model, stage, math.min(dt, MAX_RENDER_STEP))
+			rig.clearance = clearanceOf(model, rig, stage, math.min(dt, MAX_RENDER_STEP))
 		end
 	end)
 	RunService.PreSimulation:Connect(function(dt: number)

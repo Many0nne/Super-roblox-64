@@ -527,7 +527,7 @@ déroulé dans `Fighter` (`stepTumble`, `stepTumbleFall`, `landTumble`, `stepDow
 | Culbute (`Tumble`, puis `TumbleFall`) | Dure jusqu'au sol, étourdissement fini compris. En sortent : spécial, attaque aérienne, saut en l'air, rebord. La direction seule dévie la chute, sans plus. Le bouclier n'y lance **pas** l'esquive |
 | Sol touché | Bouclier pressé moins de 20 ticks avant : rattrapage, sur place ou en roulant du côté tenu. Sinon écrasement, sur le ventre ou sur le dos selon la rotation (`Downed.isProne`). Pas de rebond |
 | Écrasé (`Crash`), allongé (`Downed`) | 26 ticks sans contrôle, puis allongé 180 au plus. Dégâts reçus × 0,5 ; allongé, insaisissable |
-| Sortie | Attaque ou spécial : attaque de relevé (retenue 60 ticks si pressée pendant l'écrasement). Côté : roulade. Haut, bouclier ou saut : relevé, qu'un saut écourte passé le tick 22 |
+| Sortie | Attaque ou spécial : attaque de relevé (retenue 60 ticks si pressée pendant l'écrasement). Côté : roulade. Haut, bouclier ou saut : relevé, qu'un saut (ou bas, sur une plateforme traversable seulement) écourte passé le tick 22 |
 
 | Façon | Durée (ticks) | Intangible | Distance | Source |
 |---|---|---|---|---|
@@ -545,7 +545,7 @@ déroulé dans `Fighter` (`stepTumble`, `stepTumbleFall`, `landTumble`, `stepDow
   l'attaque de remontée, des deux côtés (choix).
 - **Choix, pas des valeurs relevées :** rotation de la culbute (`ROTATION`), profil de vitesse des roulades (vive au départ),
   saut qui relève, freinage des actions pendant l'écrasement.
-- **Non repris :** la boîte touchée reste celle d'un combattant debout ; l'écrasement ne se voit pas rebondir aussi haut.
+- **Non repris :** la boîte touchée reste celle d'un combattant debout (issue #109).
 
 Pourcentage de la cible (avant le coup) à partir duquel le coup met à terre, puis la sort des limites depuis le centre
 (`lune run tools/measure-knockdown.luau`), identiques pour le Chud. La sortie recule là où le rebond aidait la cible à glisser
@@ -573,18 +573,48 @@ hors du stage ; la formule et le kit n'ont pas changé :
 | Attaque de relevé | 0 % | jamais |
 
 **Serveur :** il retient chaque combattant mis à terre (`Downed.Record`) depuis le coup qu'il a lui-même appliqué. Le client annonce
-`down` ; `Downed.judge` refuse un relevé trop tôt, un écrasement sans culbute ou loin du sol, une libération impossible. Tant
-qu'il n'est pas relevé, ni coup, ni bouclier, ni esquive (`Downed.isBusy`), sauf l'attaque de relevé, une fois. Dégâts réduits,
-intangibilité et prise refusée viennent de là. **Tolérance de place large** (18 studs de haut, 14 de côté) : à 8, un corps éjecté à
-87 studs/s était refusé, vu trop haut (relevé en jeu).
+`down` ; `Downed.judge` l'accepte, la fait attendre ou la refuse. Tant qu'il n'est pas relevé, ni coup, ni bouclier, ni esquive
+(`Downed.isBusy`), sauf l'attaque de relevé, une fois. Dégâts réduits, intangibilité et prise refusée viennent de là.
+
+- **Le réseau seul ne fait rien perdre.** Le serveur voit le corps en retard sur l'annonce. Trop haut, trop loin du bord ou encore
+  figé : l'annonce attend dans une file (4 au plus, dans l'ordre), rejugée à chaque image. En attendant, rien n'est accordé.
+  Refuser d'emblée laissait un corps rapide sans écrasement, donc sans coup ni bouclier jusqu'au prochain choc.
+- **Tolérances courtes**, puisque l'attente absorbe le retard : 8 studs de haut, 4 de côté, 12 jusqu'au bord. Les premières (18 et
+  14) laissaient un client modifié se rattraper en plein vol.
+- **Sortie arrivée trop tôt** : datée du premier tick permis (26 après l'écrasement). Son intangibilité et son attaque partent de là ;
+  d'ici là il est encore écrasé, dégâts réduits compris.
+- **Une fin (`Free`) en attente** cède la place à l'annonce suivante : sinon elle bloquait la file.
+- L'attribut s'efface 60 ticks après la fin : un joueur qui arrive ensuite ne rejoue pas un vieux relevé.
 
 **Affichage :** l'attribut `CombatDown` (`numéro:sorte:ventre`) est écrit avant `CombatStun` ; il devance le corps affiché, qui finit
 d'abord de tomber. Dans ses dix derniers ticks de chute, le corps rejoint la première pose de son écrasement (`Downed.settle`) :
 il arrive à plat, jamais debout. `contact` (« Gestes des états ») le pose sur le sol.
 
+- **Le rebond de l'écrasement est dans le geste** (canal `rise`), pas dans la simulation : boîte touchée et place ne bougent pas.
+  Hauteur du point le plus bas, moyenne de deux personnages de la référence ramenés à 5,2 studs :
+
+  | | Premier sommet | Creux | Second sommet | Second contact |
+  |---|---|---|---|---|
+  | Ventre | 2,83 studs, tick 11 | | | tick 20 |
+  | Dos | 1,08 stud, tick 4 | 0,53, tick 7 | 0,93, tick 15 | tick 20 |
+
+  Il finit à 0,02 stud du sol au plus, sur la première pose de l'allongé.
+- **Envoyé vers le haut**, il vrille debout pendant l'étourdissement seulement, puis bascule en 15 ticks dans la culbute commune
+  (`fall`, `Downed.topple`). Un passage direct d'un geste à l'autre retournait le corps en une image.
+- **Côté de la chute vu par un autre joueur :** prévu une fois à la fin de l'étourdissement et gardé, puis remplacé par celui
+  qu'annonce le serveur. Le recalculer à chaque image faisait basculer le corps juste avant le sol (jusqu'à 173° en une image).
+- **Allongé jusqu'à l'annonce suivante** : l'autre joueur ne le redresse jamais de lui-même, même si le relevé arrive tard.
+- **Corps d'un autre joueur sous le sol** (`Downed.shownHeight`) : le moteur l'interpole et, à l'atterrissage, fait passer sa racine
+  jusqu'à 2,1 studs sous le bloc une image ou deux. Annoncé à terre, il est posé sur le bloc quand même (`SINK_MAX`), et sa chute
+  est prévue deux images d'avance. Point le plus bas : de −3,2 studs à −0,36 au pire, deux images sur 14 chutes.
+
 **Vérifié en jeu** (Studio, 2026-12-30) : joueur (Novice, Chud) et mannequin ; écrasement, allongé, relevé seul, rattrapage (`L`), attaque
-(`J`), roulade (`D`, 13,7 studs). Corps du mannequin allongé : point le plus bas à 0,00 stud. **Non vérifié :** deux joueurs, une
-vraie latence, la manette.
+(`J`), roulade (`D`, 13,7 studs). Corps du mannequin allongé : point le plus bas à 0,00 stud.
+
+**Vérifié à deux joueurs** (deux fenêtres, chacun frappe l'autre, même date) : culbute, écrasement, allongé, chaque sortie. Chez les
+deux : même geste et même côté, dégâts réduits de moitié allongé (6,5 au lieu de 13), aucun dégât pendant l'intangibilité. Réseau
+simulé (`settings().Network`), latence mesurée d'environ 125 puis 400 ms : écrasement à 87 studs/s, sorties et attaques pressées
+dès que possible, glissade hors du bord suivie d'un coup aérien, tout est accepté. **Non vérifié :** la manette.
 
 ## Smashes et charge
 
@@ -1455,6 +1485,8 @@ Issue #12, lot 3. Un état de combat sans coup (coup reçu, bouclier, prise, esq
 | Champ | Rôle |
 |---|---|
 | `cases` | Variantes : la première dont toutes les circonstances (`needs`) sont réunies. `air` : pas au sol ; `heavy` : coup qui met à terre (`CombatConfig.KNOCKDOWN_SPEED`) ; `prone` : couché sur le ventre ; `backward` : roulade au sol ou rattrapage vers l'arrière ; `behind` : poussé dans le sens de son regard, donc frappé de dos ; `upward` : envoyé vers le haut ; `turned` : roulade commencée en se retournant |
+| `rise` (pose clé) | Hauteur (studs) du corps au-dessus du sol pour un geste à `contact` : le rebond de l'écrasement |
+| `fall` | Geste vers lequel il bascule une fois l'étourdissement fini (`Downed.topple`) : la vrille d'un envoi vers le haut |
 | `loop` | Geste sans fin : après la dernière pose clé, il reprend à ce tick, sur la même image (test) |
 | `stretch` | S'étire sur la durée réelle de l'état (la remontée dure 30 ticks, 20 avant l'attaque) |
 | `victim` | Geste de la cible tenue pendant celui-ci, aux mêmes ticks |
@@ -1470,8 +1502,8 @@ d'après les annonces existantes. **Un personnage sans `animations` garde ses `p
 |---|---|---|
 | Petit coup | Le buste claque (−28° de face, +34° de dos), les pieds restent, retour en garde | `Damaged 1` et `3` |
 | Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière de face, en avant de dos, vrille debout vers le haut | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
-| Écrasement, allongé | À plat, les membres claquent, un sursaut, puis immobile ; il respire. Dos : genou levé, pieds devant. Ventre : tête et bras devant | `Down Bounce`, `Stun Land U` |
-| Relevé, roulades au sol, attaque | Assis ou à quatre pattes, accroupi, debout ; boule ; balaie devant puis derrière | `Down Stand`, `Down Forward`, `Down Back`, `Down Attack` |
+| Écrasement, allongé | À plat, il rebondit bras et jambes à la traîne, retombe, puis immobile ; il respire. Dos : genou levé, pieds devant. Ventre : tête et bras devant | `Down Bounce`, `Stun Land U` |
+| Relevé, roulades au sol, attaque | Assis ou à quatre pattes, accroupi, debout ; boule ; ramassé bas à l'opposé de la frappe (sur le dos : assis en boule ; sur le ventre : à genoux, buste rentré), puis balaie devant et derrière | `Down Stand`, `Down Forward`, `Down Back`, `Down Attack` |
 | Rattrapages | Appui renversé sur les mains ; ou boule | `Tech`, `Tech F`, `Tech B` |
 | Bouclier | Ramassé derrière les avant-bras, il respire ; un coup bloqué le repousse | `Shield On` |
 | Recul d'une attaque annulée | Renversé sur le talon, tassé poings devant pendant la glisse, relevé ; attend sur sa première image pendant la pause | `Clang Recoil` |

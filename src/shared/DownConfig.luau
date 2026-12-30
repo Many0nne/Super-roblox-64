@@ -50,6 +50,9 @@ local DownConfig = {
 	-- Envoyé vers le haut, il vrille debout pendant l'étourdissement, puis bascule dans la culbute commune en ce nombre de ticks
 	TOPPLE_TICKS = 15,
 
+	-- Ce dont le corps d'un autre joueur, interpolé par le moteur, peut passer sous le bloc où il atterrit (studs ; relevé : 2,1)
+	SINK_MAX = 3,
+
 	-- Validation du serveur : hauteur (studs) au-dessus d'un bloc sous laquelle un corps vu par le serveur a pu toucher le sol, à
 	-- cette distance de côté près. Il le voit en retard : plus loin, l'annonce attend que le corps y arrive
 	GROUND_TOLERANCE = 8,

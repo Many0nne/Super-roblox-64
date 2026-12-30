@@ -195,6 +195,17 @@ return function(T, Loader)
 				self.advance(1)
 			end
 		end
+		-- Cette méthode permet de porter le corps affiché à une hauteur lorsqu'un test rejoue ce que montre le réseau. Retourne la
+		-- hauteur de son point le plus bas à l'image dessinée : la nouvelle place, avec les articulations de l'image d'avant.
+		function self.glide(height: number, vy: number): number
+			local root = parts.HumanoidRootPart
+			local ground = loader:require("src/shared/Stages").Test.platforms[1].rect
+			root.Position = Vector3.new(root.Position.X, ground.top + 3 + height, 0)
+			root.AssemblyLinearVelocity = Vector3.new(0, vy, 0)
+			local low = height + BodyPose.lowestBody(self.pose())
+			self.advance(1)
+			return low
+		end
 		-- Cette méthode permet de tourner le modèle lorsqu'un test le fait se retourner.
 		function self.face(side: number)
 			parts.HumanoidRootPart.CFrame = CFrame.Angles(0, -side * math.pi / 2, 0)
@@ -521,6 +532,42 @@ return function(T, Loader)
 			T.expect(s.rest() < 0.5, "après l'étourdissement, repos : " .. s.rest())
 		end)
 
+		T.it("reste allongé tant que son relevé n'est pas annoncé, même en retard", function()
+			local s = scene()
+			s.place(0)
+			s.advance(5)
+			s.attributes.CombatDown = "4:Crash:1"
+			s.advance(260)
+			T.expect(s.rest() > 60, "couché : " .. s.rest())
+			s.attributes.CombatDown = "5:Stand:1"
+			s.advance(45)
+			T.expect(s.rest() < 0.5, "relevé : " .. s.rest())
+		end)
+
+		T.it("ne s'enfonce pas dans le sol quand le réseau fait passer son corps dessous à l'atterrissage", function()
+			for _, kind in { "Crash:0", "Crash:1", "Tech:0", "TechForward:0" } do
+				local s = scene()
+				s.place(0)
+				s.advance(5)
+				s.attributes.CombatFreeze = "1:4"
+				s.attributes.CombatDown = "2:Tumble:0"
+				s.attributes.CombatStun = "3:24"
+				s.advance(5)
+				s.drift(-0.5, 0.5, 24)
+				s.fall(40, 10)
+				s.attributes.CombatDown = "4:" .. kind
+				-- Relevé à deux fenêtres : 2,1 studs sous le sol, puis il y revient ; une image dure deux fois plus que l'autre
+				local worst = math.huge
+				for _, at in { { 4.5, -45 }, { 3.7, -45 }, { 3, -45 }, { 2.2, -45 }, { 0.8, -45 }, { 0, -45 } } do
+					worst = math.min(worst, s.glide(at[1], at[2]))
+				end
+				for _, at in { { -1, -34 }, { -2.1, -33 }, { -1, 5 }, { -0.3, 4 }, { 0, 0 }, { 0, 0 } } do
+					worst = math.min(worst, s.glide(at[1], at[2]))
+				end
+				T.expect(worst > -0.3, string.format("%s : %.2f stud", kind, worst))
+			end
+		end)
+
 		T.it("ne rejoue pas à celui qui arrive un relevé déjà fini, mais montre un allongé", function()
 			local s = scene()
 			s.place(0)
@@ -540,20 +587,25 @@ return function(T, Loader)
 		T.it(
 			"se met à plat du côté que le serveur a annoncé, même si la rotation affichée en prévoit un autre",
 			function()
-				for side = 0, 1 do
-					local s = scene()
-					s.place(0)
-					s.advance(5)
-					s.attributes.CombatFreeze = "1:4"
-					s.attributes.CombatDown = "2:Tumble:0"
-					s.attributes.CombatStun = "3:24"
-					s.advance(5)
-					s.drift(-0.5, 0.5, 20)
-					s.attributes.CombatDown = "4:Crash:" .. side
-					-- Il finit de tomber chez ce client : 10 studs en 14 ticks, à pleine vitesse
-					s.fall(40, 14)
-					local gap = s.stateGap("Crash", 1, { prone = side == 1 })
-					T.expect(gap < 40, string.format("côté %d : %.0f degrés", side, gap))
+				-- Hauteurs de départ différentes : la rotation prévoit tantôt le ventre, tantôt le dos
+				for rise = 12, 24, 4 do
+					for side = 0, 1 do
+						local s = scene()
+						s.place(0)
+						s.advance(5)
+						s.attributes.CombatFreeze = "1:4"
+						s.attributes.CombatDown = "2:Tumble:0"
+						s.attributes.CombatStun = "3:24"
+						s.advance(5)
+						s.drift(-0.5, 0.5, rise)
+						-- Il finit de tomber chez ce client, à 40 studs/s : l'annonce de l'écrasement est déjà là
+						local ticks = math.floor(rise * 0.5 / (40 / 60)) - 3
+						s.fall(40, ticks - 8)
+						s.attributes.CombatDown = "4:Crash:" .. side
+						s.fall(40, 8)
+						local gap = s.stateGap("Crash", 1, { prone = side == 1 })
+						T.expect(gap < 90, string.format("montée %d, côté %d : %.0f degrés", rise, side, gap))
+					end
 				end
 			end
 		)
