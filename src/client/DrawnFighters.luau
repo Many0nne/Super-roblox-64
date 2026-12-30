@@ -282,6 +282,20 @@ local function placeShadow(shadow: Part, x: number, y: number, z: number, height
 	shadow.Transparency = transparency
 end
 
+-- Cette méthode permet de donner les pièces dessinées en ce moment pour un combattant lorsqu'on le montre ailleurs (Client.
+-- BubbleDisplay) ; nil s'il se montre par son rig.
+function DrawnFighters.partsOf(model: Model): { BasePart }?
+	local entry = shown[model]
+	if not entry then
+		return nil
+	end
+	local parts = {}
+	for index in entry.placed do
+		table.insert(parts, entry.copy.parts[index])
+	end
+	return parts
+end
+
 -- Cette méthode permet de dessiner les personnages lorsque le client démarre : à chaque image, juste après le déplacement, pour
 -- tous les combattants en jeu. `stage` : le stage en cours.
 function DrawnFighters.start(stage: StageTypes.Stage)
