@@ -1442,7 +1442,8 @@ Déroulé :
 3. Maintien : le serveur libère à `Defense.releaseAt` (début + durée − matraquage) et envoie `release` aux deux :
    le teneur recule, la cible part devant lui (`releaseSpeed`), chacun `releaseLag` ticks sans contrôle
    (`GrabRelease`). Sans confirmation au bout de `HOLD_CONFIRM_TICKS` (30), ou au-delà de la durée plus
-   `HOLD_SAFETY_TICKS` (60) sans message, chacun se libère seul : la marge ne sert qu'à ne jamais rester bloqué.
+   `HOLD_SAFETY_TICKS` (60) sans message, chacun se libère seul : la marge ne sert qu'à ne jamais rester bloqué. La cible attend
+   `HELD_THROW_TICKS` (80) de plus, et son matraquage n'y change rien : une projection arrière la tient encore 46 images et plus.
 4. Matraquage : chaque appui de la cible compte au plus une fois tous les `mashInterval` ticks côté client
    (`mashSeq`), qui l'annonce (`mash`) ; le serveur retire `mashTicks` par appui, tant que les appuis comptés ne
    dépassent pas la cadence permise depuis le début du maintien plus `MASH_BURST` (2) d'avance

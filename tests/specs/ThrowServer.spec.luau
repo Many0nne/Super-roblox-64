@@ -54,6 +54,19 @@ return function(T, Loader)
 			server.run(3)
 			a.send("hit", c.model, 1)
 			T.expectEqual(server.percents.C, nil)
+			-- Prise finie avant l'heure (cible frappée) : il n'a plus de corps à faire tourner
+			local b
+			server, a, b, c = thrown("ThrowBack", -4)
+			server.run(10)
+			c.x = 4
+			c.send("start", "GroundNeutral", -1)
+			server.run(1)
+			c.send("hit", b.model, 1)
+			c.x = -4
+			server.run(8)
+			a.send("hit", c.model, 1)
+			T.expectEqual(b.launches, 1, "libérée par le tiers")
+			T.expectEqual(server.percents.C, nil, "plus de prise, plus de corps lancé")
 			server, a, _, c = thrown("ThrowForward", 4)
 			server.run(5)
 			a.send("hit", c.model, 1)

@@ -1054,19 +1054,18 @@ local function mashPressed(
 end
 
 -- Cette méthode permet d'avancer d'un tick un combattant tenu : il reste là où le serveur l'a placé, sans contrôle ;
--- chaque appui compté (au plus un tous les `mashInterval` ticks) écourte son estimation du maintien et sera annoncé
--- au serveur, qui décide de la libération. Passé l'estimation d'une marge de sécurité, il se libère seul.
+-- chaque appui compté (au plus un tous les `mashInterval` ticks) sera annoncé au serveur, qui décide de la libération. Il ne se libère
+-- seul que longtemps après la fin prévue : une projection lancée au dernier moment, matraquée ou non, le tient encore.
 local function stepHeld(s: State, mashing: boolean, stats: Types.GrabStats)
 	s.heldTicks -= 1
 	if s.mashCooldown > 0 then
 		s.mashCooldown -= 1
 	end
 	if mashing and s.mashCooldown == 0 then
-		s.heldTicks -= stats.mashTicks
 		s.mashSeq += 1
 		s.mashCooldown = stats.mashInterval
 	end
-	if s.heldTicks <= -DefenseConfig.HOLD_SAFETY_TICKS then
+	if s.heldTicks <= -(DefenseConfig.HOLD_SAFETY_TICKS + DefenseConfig.HELD_THROW_TICKS) then
 		release(s, 0, stats.releaseLag)
 	end
 end

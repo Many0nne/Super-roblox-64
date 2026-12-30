@@ -379,7 +379,15 @@ return function(T, Loader)
 			local state = held(120)
 			state = run(state, input({ attackPressed = true }), 12)
 			T.expectEqual(state.mashSeq, 3, "appuis comptés aux ticks 1, 5 et 9")
-			T.expectEqual(state.heldTicks, 120 - 12 - 3 * GRAB.mashTicks)
+			T.expectEqual(state.heldTicks, 120 - 12, "le serveur seul écourte la prise")
+		end)
+
+		T.it("reste tenu pendant une projection arrière lancée au dernier moment, même en matraquant", function()
+			local state = held(90)
+			for tick = 1, 90 + MOVES.ThrowBack.startup + 30 do
+				state = Fighter.step(state, input({ attackPressed = tick % 4 == 0 }), NOVICE, STAGE)
+				T.expectEqual(state.name, States.Held, "tick " .. tick)
+			end
 		end)
 
 		T.it("se libère seul après la durée et la marge si le serveur ne dit rien", function()
@@ -388,7 +396,7 @@ return function(T, Loader)
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 				ticks += 1
 			end
-			T.expectEqual(ticks, 30 + DefenseConfig.HOLD_SAFETY_TICKS)
+			T.expectEqual(ticks, 30 + DefenseConfig.HOLD_SAFETY_TICKS + DefenseConfig.HELD_THROW_TICKS)
 			T.expectEqual(state.name, States.GrabRelease)
 		end)
 

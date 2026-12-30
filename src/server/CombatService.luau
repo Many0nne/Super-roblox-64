@@ -1472,7 +1472,8 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	-- Le corps de la cible qu'il fait tourner frappe les autres, pas elle
 	local hold = holds[attacker.id]
 	local swinging = hold ~= nil and hold.throwSlot == attack.moveId and hold.targetId ~= target.id
-	local holding = hold ~= nil and not swinging
+	-- Une projection ne frappe que pendant la prise ; tout autre coup, que hors d'une prise
+	local holding = not swinging and (hold ~= nil or Moves.THROWS[attack.moveId] == true)
 	if holding or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
 		local Reasons = HitValidation.Reasons
 		local reason = if holding
