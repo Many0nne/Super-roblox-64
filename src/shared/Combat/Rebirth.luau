@@ -73,6 +73,10 @@ function Rebirth.newGuard(x: number, now: number): Guard
 	return { x = x, drivenAt = nil, protectedUntil = now + RebirthConfig.DRIVE_GRACE, left = false }
 end
 
+-- Temps (secondes) depuis la prise en main au bout duquel le client doit avoir quitté son socle, et celui où le serveur y met fin
+local OVERDUE = RebirthConfig.MAX_TICKS / MovementConfig.TICK_RATE + RebirthConfig.NETWORK_MARGIN
+local OVER = OVERDUE + RebirthConfig.EVICTION_GRACE
+
 -- Cette méthode permet de faire partir le temps du socle lorsque son client le prend en main : sa protection couvre tout ce temps.
 -- Pris en main après DRIVE_GRACE, il n'en regagne pas.
 function Rebirth.drive(guard: Guard, now: number)
@@ -81,8 +85,7 @@ function Rebirth.drive(guard: Guard, now: number)
 	end
 	guard.drivenAt = now
 	if now < guard.protectedUntil then
-		local stay = RebirthConfig.MAX_TICKS / MovementConfig.TICK_RATE
-		guard.protectedUntil = now + stay + RebirthConfig.NETWORK_MARGIN
+		guard.protectedUntil = now + OVER
 	end
 end
 
@@ -97,22 +100,24 @@ function Rebirth.leave(guard: Guard, now: number)
 	end
 end
 
--- Cette méthode permet de savoir si un combattant doit être tenu pour parti de son socle lorsqu'une image serveur passe, même sans
--- annonce de son client : temps écoulé, corps vu hors du trajet (`x`, `y` : ses pieds), ou coup lancé (`acted`).
-function Rebirth.hasLeft(guard: Guard, stage: Stage, now: number, x: number, y: number, acted: boolean): boolean
-	local drivenAt = guard.drivenAt
-	if not drivenAt then
-		return false
-	elseif
-		acted
-		or now - drivenAt >= RebirthConfig.MAX_TICKS / MovementConfig.TICK_RATE + 0.5 * RebirthConfig.NETWORK_MARGIN
-	then
-		return true
-	end
+-- Cette méthode permet de savoir si un combattant est vu sur le trajet de son socle (`x`, `y` : ses pieds) lorsqu'une image serveur
+-- passe, à STRAY_TOLERANCE près.
+function Rebirth.onPath(guard: Guard, stage: Stage, x: number, y: number): boolean
 	local tolerance = RebirthConfig.STRAY_TOLERANCE
-	return math.abs(x - guard.x) > tolerance
-		or y < stage.rebirthPoint.y - tolerance
-		or y > stage.blastZone.top + tolerance
+	return math.abs(x - guard.x) <= tolerance
+		and y >= stage.rebirthPoint.y - tolerance
+		and y <= stage.blastZone.top + tolerance
+end
+
+-- Cette méthode permet de savoir si un combattant aurait dû quitter son socle lorsqu'une image serveur passe : appareil lent ou figé,
+-- qui compte les ticks moins vite que le serveur. Son client en est prévenu.
+function Rebirth.isOverdue(guard: Guard, now: number): boolean
+	return guard.drivenAt ~= nil and now >= guard.drivenAt + OVERDUE
+end
+
+-- Cette méthode permet de savoir si le serveur met fin au socle lorsque son client, prévenu, ne l'a toujours pas quitté.
+function Rebirth.isOver(guard: Guard, now: number): boolean
+	return guard.drivenAt ~= nil and now >= guard.drivenAt + OVER
 end
 
 return Rebirth

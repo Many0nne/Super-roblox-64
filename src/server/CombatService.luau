@@ -539,6 +539,14 @@ local function breakHoldOnHit(id: string)
 	end
 end
 
+-- Appelé avec l'identifiant de chaque combattant qui subit un coup ou une prise
+local struckCallback: ((string) -> ())? = nil
+
+-- Cette méthode permet à un module de savoir qui vient de subir un coup ou une prise lorsque le serveur l'applique.
+function CombatService.onStruck(callback: (string) -> ())
+	struckCallback = callback
+end
+
 -- Cette méthode permet de donner le joueur qui simule ce modèle lorsqu'un tremblement lui est déjà montré ; nil pour le mannequin.
 local function playerOf(model: Model): Player?
 	for player, id in playerIds do
@@ -1136,6 +1144,9 @@ local function applyStrike(
 	announceStrike(target, model, hurtbox, side, launch.vx, launch.vy, false, effect)
 	if Ejection.bounces(launch.impulse, grounded) then
 		EffectsService.quake(QuakeConfig.Forces.Bounce)
+	end
+	if struckCallback then
+		struckCallback(target.id)
 	end
 	target.launch(launch, described)
 	return Outcomes.Hit, launch.hitlag
@@ -1871,6 +1882,9 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	counters[target.id] = nil
 	stopAttack(target.id, model)
 	setDown(target, nil)
+	if struckCallback then
+		struckCallback(target.id)
+	end
 	target.grabbed(x, y, -attack.facing, limit)
 end
 

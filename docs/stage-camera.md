@@ -127,19 +127,27 @@ une nouvelle partie et le changement de personnage gardent les points d'appariti
 |---|---|
 | Posé, son client ne le pilote pas encore | 10 s au plus (`DRIVE_GRACE`) ; ensuite plus rien, même s'il pilote plus tard |
 | Son client le pilote | tout le temps du socle depuis cette annonce, plus 0,5 s de réseau |
-| Il quitte le socle | 2 s depuis là |
+| Ce temps écoulé, il y est encore (appareil lent ou figé) | le serveur lui dit de le quitter ; protégé encore 3 s au plus (`EVICTION_GRACE`), ensuite plus rien |
+| Il quitte le socle, encore protégé | 2 s depuis là |
 
-Le client annonce son départ (`DRIVEN_REMOTE`, `RebirthConfig.LEFT`). Sans annonce, le serveur le tient pour parti s'il a lancé un coup, si son corps
-est vu à plus de 3 studs du trajet, ou passé 390 images et un quart de seconde. Répéter une annonce ne prolonge rien. Un client modifié reste donc
-protégé 9 s au plus après sa prise en main, sans pouvoir frapper.
+Le client annonce son départ (`DRIVEN_REMOTE`, `RebirthConfig.LEFT`) ; le serveur lui envoie le même mot pour l'en faire partir. Sans annonce, il le tient
+pour parti s'il a lancé un coup, subi un coup ou une prise (`CombatService.onStruck`), ou si son corps est vu à plus de 3 studs du trajet. Répéter une
+annonce ne prolonge rien. Un client modifié reste donc protégé 12 s au plus après sa prise en main, sans pouvoir frapper.
 
-L'attribut `Rebirth` du modèle (`waiting`, puis `moving`) le dit aux autres clients, qui comptent les images depuis son arrivée : pose, caméra et bulle
-passent par `RebirthDisplay.tickOf`.
+Le retour est prévu par `RebirthService.later` : une nouvelle partie ou un départ l'oublie (`forget`), même pendant le chargement du personnage
+(`isReturning`), avec la protection en cours.
+
+L'attribut `Rebirth` du modèle (`waiting`, puis l'heure du serveur au départ de la descente) le dit aux autres clients. Qui l'a vu partir compte depuis
+l'arrivée de l'annonce, comme le corps affiché ; qui arrive en cours de route, depuis l'heure publiée. Pose, caméra et bulle passent par
+`RebirthDisplay.tickOf`.
 
 Pièges :
 
 - **La descente part du bord même des limites** : jugée comme le reste, elle coûtait une vie à un arrondi près. `SpawnGate.judge` n'y touche pas tant que
-  `RebirthService.check` tient le combattant pour sur son socle.
+  `RebirthService.check` le voit sur le trajet.
+- **Le serveur compte en secondes, le client en ticks simulés**, au plus `MAX_TICKS_PER_FRAME` par image : un appareil lent ou figé est encore sur son
+  socle quand le temps est écoulé. Le temps seul finit donc la protection, jamais la place : les limites ne sont jugées qu'une fois le corps hors du trajet.
+- **Une partie peut être relancée entre la sortie et le retour** : le retour non annulé remettait le joueur en haut, protégé, dans la nouvelle partie.
 - **Le stage ne connaît pas le socle** : tout ce qui mesure une hauteur au-dessus d'un bloc (pieds posés, ombre, boutons de personnage « au sol ») le voit en
   l'air. D'où la hauteur nulle rendue par `PoseController` et l'ombre retirée.
 - **Le mannequin garde le même modèle** d'une vie à l'autre : son point de sortie n'est effacé qu'à son départ du socle, sinon la caméra le croirait

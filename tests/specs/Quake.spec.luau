@@ -31,6 +31,7 @@ return function(T, Loader)
 		end)
 
 		T.it("garde sa taille dans le monde de près, à l'écran de loin", function()
+			-- Cette méthode permet de lire le premier sommet de la force 2 lorsque la caméra est à cette distance.
 			local function up(distance: number): number
 				local _, y = Quake.offset({ { force = 2, at = 10 } }, 10 + 2 / 60, distance)
 				return y

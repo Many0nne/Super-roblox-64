@@ -19,7 +19,7 @@ local RebirthDisplay = {}
 local RENDER_STEP_NAME = "Rebirth"
 local FOLDER_NAME = "Rebirth"
 
--- Annonce du serveur lue sur le modèle d'un autre combattant, et heure locale (os.clock) de son arrivée
+-- Annonce du serveur lue sur le modèle d'un autre combattant, et heure locale (os.clock) du départ de son socle
 local seen: { [Model]: { value: unknown, at: number } } = setmetatable({}, { __mode = "k" }) :: any
 -- Dalles de chaque combattant sur son socle
 local slabs: { [Model]: { Part } } = {}
@@ -38,10 +38,12 @@ function RebirthDisplay.tickOf(model: Model): number?
 	end
 	local entry = seen[model]
 	if not entry or entry.value ~= value then
-		entry = { value = value, at = os.clock() }
+		-- Vu partir, son corps affiché part avec l'annonce ; déjà en route (ce client vient d'arriver), l'heure publiée dit depuis quand
+		local late = if not entry and typeof(value) == "number" then Workspace:GetServerTimeNow() - value else 0
+		entry = { value = value, at = os.clock() - math.max(late, 0) }
 		seen[model] = entry
 	end
-	return if value == RebirthConfig.MOVING then (os.clock() - entry.at) * MovementConfig.TICK_RATE else 0
+	return if typeof(value) == "number" then (os.clock() - entry.at) * MovementConfig.TICK_RATE else 0
 end
 
 -- Cette méthode permet de donner la couleur du socle d'un combattant lorsqu'il apparaît : celle de son panneau de vies.

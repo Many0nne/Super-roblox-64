@@ -60,6 +60,9 @@ return function(T, Loader)
 		-- Cette méthode permet de créer une instance simulée : attributs, enfants par nom, signaux.
 		local function newInstance(class: string)
 			local instance = { className = class, attributes = {}, children = {}, OnServerEvent = newSignal() }
+			function instance.FireClient(_, _, ...)
+				world.told = { ... }
+			end
 			instance.DescendantAdded, instance.Died = newSignal(), newSignal()
 			function instance.IsA(_, name)
 				return name == class or (name == "BasePart" and class == "Part")
@@ -106,6 +109,9 @@ return function(T, Loader)
 				root.Position = cframe.Position
 			end
 			player.Character = character
+			if world.whileLoading then
+				world.whileLoading()
+			end
 		end
 
 		local loader = Loader.new({
@@ -134,7 +140,12 @@ return function(T, Loader)
 				end,
 			},
 			RunService = { Heartbeat = heartbeat },
-			Workspace = { Gravity = 196.2 },
+			Workspace = {
+				Gravity = 196.2,
+				GetServerTimeNow = function()
+					return 5000 + world.now
+				end,
+			},
 		}, {
 			os = {
 				clock = function()
@@ -186,6 +197,9 @@ return function(T, Loader)
 		}
 		loader.cache["src/server/CombatService.luau"] = {
 			reset = nothing,
+			onStruck = function(callback)
+				world.strike = callback
+			end,
 			actedSince = function(_, since)
 				return world.actedAt ~= nil and world.actedAt > since
 			end,
@@ -354,6 +368,7 @@ return function(T, Loader)
 		local stage = Loader.new():require("src/shared/Stages").Main
 		local Rebirth = Loader.new():require("src/shared/RebirthConfig")
 		local STAY = Rebirth.MAX_TICKS / 60
+		local OVER = STAY + Rebirth.NETWORK_MARGIN + Rebirth.EVICTION_GRACE
 
 		-- Cette méthode permet de faire perdre une vie au joueur, puis d'attendre qu'il soit revenu sur son socle.
 		local function reborn()
@@ -374,7 +389,7 @@ return function(T, Loader)
 			T.expectEqual(character:GetAttribute("Rebirth"), Rebirth.WAITING)
 			T.expect(world.protectedUntil > world.now)
 			world.announce(character)
-			T.expectEqual(character:GetAttribute("Rebirth"), Rebirth.MOVING)
+			T.expectEqual(character:GetAttribute("Rebirth"), 5000 + world.now, "heure du départ, au serveur")
 			world.wait(0.5)
 			T.expectEqual(world.losses, 1, "le bord des limites ne coûte pas de vie sur le socle")
 		end)
@@ -383,7 +398,7 @@ return function(T, Loader)
 			local world, character = reborn()
 			world.wait(3.7)
 			world.announce(character)
-			T.expectNear(world.protectedUntil, world.now + STAY + Rebirth.NETWORK_MARGIN, 1e-6)
+			T.expectNear(world.protectedUntil, world.now + OVER, 1e-6)
 			world.receive(0, stage.rebirthPoint.y + 3)
 			world.wait(4)
 			world.announce(character, Rebirth.LEFT)
@@ -403,15 +418,15 @@ return function(T, Loader)
 				local driven = world.now
 				world.receive(0, stage.rebirthPoint.y + 3)
 				world.wait(2)
-				T.expectEqual(character:GetAttribute("Rebirth"), Rebirth.MOVING, case)
+				T.expect(character:GetAttribute("Rebirth") ~= nil, case)
 				if case == "écart" then
 					world.receive(20, 10)
 				elseif case == "coup" then
 					world.actedAt = world.now
 				end
-				world.wait(if case == "temps" then STAY else 0.2)
+				world.wait(if case == "temps" then OVER else 0.2)
 				T.expectEqual(character:GetAttribute("Rebirth"), nil, case)
-				T.expect(world.protectedUntil <= driven + STAY + 1 + 2, case)
+				T.expect(world.protectedUntil <= driven + OVER + 0.2 + 2, case)
 				T.expect(case == "temps" or world.protectedUntil <= driven + 2 + 0.3 + 2, case .. " : 2 s depuis là")
 			end
 		end)
@@ -440,6 +455,101 @@ return function(T, Loader)
 			T.expectEqual(root.Position.Y, 3)
 			T.expectEqual(world.player.Character:GetAttribute("Rebirth"), nil)
 			T.expectEqual(world.protectedUntil, nil)
+		end)
+
+		T.it(
+			"une partie relancée avant son retour, ou pendant son chargement, le fait commencer comme les autres",
+			function()
+				for _, loading in { false, true } do
+					local world = newWorld("Connected")
+					world.announce(world.player.Character)
+					world.receive(0, stage.blastZone.bottom - 1)
+					world.wait(0.1)
+					if loading then
+						world.whileLoading = function()
+							world.whileLoading = nil
+							world.restart()
+						end
+					else
+						world.restart()
+					end
+					world.wait(2)
+					local character = world.player.Character
+					T.expectEqual(character.children.HumanoidRootPart.Position.Y, 3, "sur son point d'apparition")
+					T.expectEqual(character:GetAttribute("Rebirth"), nil)
+					T.expectEqual(world.protectedUntil, nil)
+					-- Rendu au jeu : une sortie lui coûte une vie
+					world.announce(character)
+					world.receive(0, stage.blastZone.bottom - 1)
+					world.wait(0.1)
+					T.expectEqual(world.losses, 2)
+				end
+			end
+		)
+
+		T.it("oublié, il ne garde ni socle ni protection sur un modèle qui sert encore (mannequin)", function()
+			local world, model = reborn()
+			local service = world.loader:require("src/server/RebirthService")
+			local removed = false
+			model.children.SpawnShield = {
+				Destroy = function()
+					removed = true
+				end,
+			}
+			service.begin("Dummy", model, stage)
+			service.forget("Dummy")
+			T.expectEqual(removed, true)
+			T.expectEqual(model:GetAttribute("Rebirth"), nil)
+			local returned = 0
+			service.later("Dummy", function()
+				returned += 1
+			end)
+			service.forget("Dummy")
+			service.later("Dummy", function()
+				returned += 10
+			end)
+			world.wait(2)
+			T.expectEqual(returned, 10, "seul le retour de la dernière vie a lieu")
+		end)
+
+		T.it(
+			"un appareil figé en haut n'y perd pas de vie : prévenu, il garde sa protection le temps d'obéir",
+			function()
+				local world, character, root = reborn()
+				world.announce(character)
+				-- Figé au bord des limites, un arrondi au-dessus
+				world.receive(0, stage.blastZone.top + 3.01)
+				world.wait(STAY + Rebirth.NETWORK_MARGIN - 0.2)
+				T.expectEqual(world.told, nil)
+				world.wait(0.4)
+				T.expectEqual(world.told[1], character)
+				T.expectEqual(world.told[2], Rebirth.LEFT)
+				T.expect(world.protectedUntil > world.now)
+				world.told = nil
+				world.wait(Rebirth.EVICTION_GRACE)
+				T.expectEqual(world.told, nil, "prévenu une seule fois")
+				T.expectEqual(character:GetAttribute("Rebirth"), nil)
+				world.wait(20)
+				T.expectEqual(world.losses, 1, "encore vu sur le trajet")
+				T.expect(world.protectedUntil < world.now, "mais plus protégé")
+				world.receive(0, stage.blastZone.top + 9)
+				world.wait(0.1)
+				T.expectEqual(world.losses, 2, "hors du trajet, les limites comptent")
+				T.expect(root ~= nil)
+			end
+		)
+
+		T.it("frappé ou saisi sans protection, il perd son socle ; pas tant que son client ne pilote rien", function()
+			local world, character = reborn()
+			local id = character:GetAttribute("CombatantId")
+			world.wait(Rebirth.DRIVE_GRACE + 1)
+			world.strike(id)
+			T.expectEqual(character:GetAttribute("Rebirth"), Rebirth.WAITING)
+			world.announce(character)
+			local till = world.protectedUntil
+			world.strike(id)
+			T.expectEqual(character:GetAttribute("Rebirth"), nil)
+			T.expectEqual(world.protectedUntil, till, "sans rien y gagner")
 		end)
 
 		T.it("changer de personnage sur son socle le fait quitter : 2 s de protection au plus", function()

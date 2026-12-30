@@ -25,18 +25,19 @@ return {
 	CAMERA_SCALE = 0.6,
 
 	-- Protection jugée par le serveur (secondes). Un client qui tarde à prendre la main reste protégé ce temps au plus ; ensuite le
-	-- temps du socle s'écoule depuis sa prise en main, avec cette marge pour le réseau
+	-- temps du socle s'écoule depuis sa prise en main, avec cette marge pour le réseau. Passé ce temps, le serveur lui dit de le quitter
 	DRIVE_GRACE = 10,
 	NETWORK_MARGIN = 0.5,
+	-- Temps laissé ensuite à un appareil figé ou lent pour obéir ; au-delà, le serveur met fin au socle sans lui
+	EVICTION_GRACE = 3,
 	-- Écart (studs) au trajet du socle au-delà duquel le serveur considère qu'il l'a quitté
 	STRAY_TOLERANCE = 3,
 
 	-- Attribut du modèle écrit par le serveur tant qu'il est sur son socle : WAITING (son client ne le pilote pas encore), puis
-	-- MOVING ; absent sinon
+	-- l'heure du serveur (secondes) où la descente est partie ; absent sinon
 	ATTRIBUTE = "Rebirth",
 	WAITING = "waiting",
-	MOVING = "moving",
-	-- Annonce du client (GameConfig.DRIVEN_REMOTE) : il vient de quitter son socle
+	-- Avec le modèle, sur GameConfig.DRIVEN_REMOTE. Du client : il vient de quitter son socle ; du serveur : il doit le quitter
 	LEFT = "left",
 
 	-- Socle : largeur, épaisseur et profondeur des deux dalles (studs) ; la première, à la couleur du joueur, porte les pieds

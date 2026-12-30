@@ -1498,9 +1498,19 @@ local function newlyPressed(signalled: boolean?, down: boolean?, before: boolean
 	return if signalled ~= nil then signalled else down == true and not before
 end
 
--- Cette méthode permet d'avancer d'un tick un combattant sur son socle : il descend, se relève, puis tombe dès qu'il agit ou à la
--- fin du temps. L'action qui l'en fait partir est perdue, sauf un spécial, qui sort en l'air (règle de la référence). Direction,
--- bas et bouclier comptent tenus, le reste à l'appui.
+-- Cette méthode permet de faire tomber un combattant de son socle lorsqu'il le quitte, ou que le serveur y met fin : ce qu'il tenait
+-- reste tenu, son saut en l'air est intact. Retourne un nouvel état.
+function Fighter.leaveRebirth(state: State): State
+	local s = table.clone(state)
+	s.rebirthTick = nil
+	s.body = Movement.launch(state.body, 0, 0)
+	s.name = States.Fall
+	s.ticksInState = 0
+	return s
+end
+
+-- Cette méthode permet d'avancer d'un tick un combattant sur son socle : il descend, se relève, puis tombe dès qu'il agit ou à la fin
+-- du temps. L'action qui l'en fait partir est perdue, sauf un spécial, qui sort en l'air (règle de la référence).
 local function stepRebirth(state: State, input: Input, stage: Stage): State
 	local s = table.clone(state)
 	local body = Movement.readStick(state.body, input)
@@ -1516,22 +1526,20 @@ local function stepRebirth(state: State, input: Input, stage: Stage): State
 	s.shieldHeld, s.specialHeld = input.shield == true, input.special == true
 	s.direction = math.sign(input.moveX)
 	body.jumpHeld, body.downHeld = input.jump, input.down
+	s.body = body
 
 	local tick = (state.rebirthTick :: number) + 1
 	if (acts and tick > RebirthConfig.READY_TICK) or tick >= RebirthConfig.MAX_TICKS then
-		s.rebirthTick = nil
-		s.body = Movement.launch(body, 0, 0)
-		s.name = States.Fall
+		s = Fighter.leaveRebirth(s)
 		s.specialBuffer = if special then CombatConfig.SPECIAL_BUFFER_TICKS else 0
-	else
-		s.rebirthTick = tick
-		s.name = Rebirth.stateAt(tick)
-		-- Vitesse du socle : montrée aux autres clients, elle ne le déplace pas
-		local y = Rebirth.height(stage, tick)
-		body.vy = (y - body.y) / MovementConfig.TICK_DURATION
-		body.y = y
-		s.body = body
+		return s
 	end
+	s.rebirthTick = tick
+	s.name = Rebirth.stateAt(tick)
+	-- Vitesse du socle : montrée aux autres clients, elle ne le déplace pas
+	local y = Rebirth.height(stage, tick)
+	body.vy = (y - body.y) / MovementConfig.TICK_DURATION
+	body.y = y
 	s.ticksInState = if s.name == state.name then state.ticksInState + 1 else 0
 	return s
 end

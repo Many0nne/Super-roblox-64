@@ -39,8 +39,8 @@ local tickHooks: { TickHook } = {}
 local ledgeBlocker: ((Model) -> { [string]: boolean })? = nil
 
 -- Personnage en cours de simulation : son modèle, ses pièces, les deux derniers états de la simulation (la
--- position affichée est interpolée entre eux), l'avancement du demi-tour affiché (0 : vers +X, 1 : vers -X), et si le
--- serveur sait que ce client le pilote.
+-- position affichée est interpolée entre eux), l'avancement du demi-tour affiché (0 : vers +X, 1 : vers -X), si le serveur
+-- sait que ce client le pilote, et s'il lui a dit de quitter son socle de réapparition.
 type Session = {
 	model: Model,
 	root: BasePart,
@@ -50,6 +50,7 @@ type Session = {
 	accumulator: number,
 	turn: number,
 	announced: boolean,
+	evicted: boolean,
 }
 
 local session: Session? = nil
@@ -99,6 +100,7 @@ local function beginSession(model: Model, stage: StageTypes.Stage): Session?
 		accumulator = 0,
 		turn = if state.body.facing > 0 then 0 else 1,
 		announced = false,
+		evicted = false,
 	}
 end
 
@@ -228,7 +230,9 @@ function MovementController.start(stage: StageTypes.Stage)
 			if ledgeBlocker then
 				input.blockedLedges = ledgeBlocker(model)
 			end
-			local current = Fighter.step(previous, input, character, stage, tuning)
+			local evicted = active.evicted and previous.rebirthTick ~= nil
+			local from = if evicted then Fighter.leaveRebirth(previous) else previous
+			local current = Fighter.step(from, input, character, stage, tuning)
 			if previous.rebirthTick and not current.rebirthTick and drivenRemote then
 				-- Avant ce qu'annonce le combat : le spécial qui l'en fait partir vient après
 				drivenRemote:FireServer(model, RebirthConfig.LEFT)
@@ -250,6 +254,13 @@ function MovementController.start(stage: StageTypes.Stage)
 	task.spawn(function()
 		local remote = ReplicatedStorage:WaitForChild(GameConfig.DRIVEN_REMOTE) :: RemoteEvent
 		drivenRemote = remote
+		-- Temps du socle écoulé pour le serveur, pas encore ici (appareil lent ou figé)
+		remote.OnClientEvent:Connect(function(model: unknown, event: unknown)
+			local active = session
+			if active and event == RebirthConfig.LEFT and model == (active.model :: unknown) then
+				active.evicted = true
+			end
+		end)
 		remote:FireServer()
 	end)
 end

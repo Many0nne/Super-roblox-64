@@ -47,6 +47,8 @@ local ready: { [Player]: boolean } = {}
 -- posé sur un bloc
 local exitFacing: { [Player]: number } = {}
 local groundedSince: { [Player]: number } = {}
+-- Annonces d'apparition, dans les deux sens (GameConfig.DRIVEN_REMOTE)
+local drivenRemote: RemoteEvent? = nil
 -- Combattant de chaque joueur, déclaré au combat
 local fighters: { [Player]: CombatService.Combatant } = {}
 
@@ -127,7 +129,7 @@ local function knockOut(player: Player, stage: Types.Stage)
 	RebirthService.forget(combatantId(player))
 	local respawns = MatchService.knockOut(combatantId(player))
 	CombatService.startLife(combatantId(player))
-	task.delay(GameConfig.RESPAWN_DELAY, function()
+	RebirthService.later(combatantId(player), function()
 		if player.Parent then
 			if respawns then
 				FighterSpawner.spawn(player, stage, true)
@@ -173,7 +175,8 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, reborn: boolea
 	RigBuilder.prepare(character, humanoid, root)
 	local id = combatantId(player)
 	local spawn = stage.spawnPoints[slot]
-	if reborn then
+	-- Une partie relancée pendant le chargement le fait commencer comme les autres
+	if reborn and RebirthService.isReturning(id) then
 		local x = RebirthService.begin(id, character, stage)
 		spawn = { x = x, y = Rebirth.height(stage, 0), facing = exitFacing[player] or spawn.facing }
 	elseif RebirthService.remaining(id) > 0 then
@@ -347,7 +350,10 @@ local function checkBlastZone(stage: Types.Stage)
 				- ((character :: Model):GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE) or 0)
 			local id, x = combatantId(player), root.Position.X
 			local acted = CombatService.actedSince(player, RebirthService.drivenAt(id))
-			local onHalo = RebirthService.check(id, stage, x, feet, acted)
+			local onHalo, mustLeave = RebirthService.check(id, stage, x, feet, acted)
+			if mustLeave and drivenRemote then
+				drivenRemote:FireClient(player, character, RebirthConfig.LEFT)
+			end
 			local verdict = SpawnGate.judge(stage, x, feet, sinceSpawn, driven[player] == character, onHalo)
 			if verdict == SpawnGate.Verdicts.Out or verdict == SpawnGate.Verdicts.Late then
 				knockOut(player, stage)
@@ -394,9 +400,10 @@ function FighterSpawner.start(stage: Types.Stage)
 		end,
 	})
 
-	local drivenRemote = Instance.new("RemoteEvent")
-	drivenRemote.Name = GameConfig.DRIVEN_REMOTE
-	drivenRemote.OnServerEvent:Connect(function(player: Player, model: unknown, event: unknown)
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = GameConfig.DRIVEN_REMOTE
+	drivenRemote = remote
+	remote.OnServerEvent:Connect(function(player: Player, model: unknown, event: unknown)
 		if model == nil and player.Parent then
 			ready[player] = true
 			admit(player, stage)
@@ -406,7 +413,7 @@ function FighterSpawner.start(stage: Types.Stage)
 			onDriven(player, model)
 		end
 	end)
-	drivenRemote.Parent = ReplicatedStorage
+	remote.Parent = ReplicatedStorage
 
 	-- Cette méthode permet de suivre le chargement du jeu chez un joueur lorsqu'il arrive.
 	local function watch(player: Player)
@@ -440,6 +447,8 @@ function FighterSpawner.start(stage: Types.Stage)
 		for player in fighters do
 			CombatService.startLife(combatantId(player))
 			RebirthService.forget(combatantId(player))
+			-- Son retour prévu est oublié avec lui : il ne le rend plus au jeu
+			respawning[player] = nil
 			task.spawn(FighterSpawner.spawn, player, stage)
 		end
 	end)
