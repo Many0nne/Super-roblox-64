@@ -278,7 +278,8 @@ function TestDummy.start(stage: Types.Stage)
 				return {
 					move = move,
 					tick = state.moveTick - state.charge,
-					tolerance = 0,
+					-- La même que pour un joueur : l'essai seul vaut ainsi pour deux
+					tolerance = CombatConfig.CLASH.windowTolerance,
 					charge = state.charge,
 					facing = state.body.facing,
 					x = state.body.x,

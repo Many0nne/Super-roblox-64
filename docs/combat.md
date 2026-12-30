@@ -561,6 +561,8 @@ qu'il voit) et cherche les paires ; sans cela, un croisement hors de portée des
 passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'une explosion annoncée. Il envoie ensuite `rebound`.
 
 - **Tolérances propres** : 2 ticks et 0,5 stud. Celles de `hit` (12 ticks, 8 studs) feraient croiser un Direct pendant 27 ticks.
+- **Coup porté en avance** : l'annonce du départ peut arriver plus en retard que celle du coup. Le coup porté prouve que sa zone
+  est active : l'horloge de l'attaque est avancée d'autant avant de juger (`trustHit`).
 - **Interrompue, une attaque ne croise plus** : fin annoncée, coup reçu ou bloqué, saisie (`Attack.over`). Un smash dont la charge
   n'est pas annoncée non plus.
 - **Pendant le recul**, départ de coup et bouclier sont refusés tant que le serveur le voit au sol : tombé du bord, il est libre.
@@ -569,7 +571,7 @@ passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'u
 - **Fusée retirée par les clients** : celle dont l'âge est le plus proche de l'âge annoncé, de 6 ticks de moins à 30 de plus (le
   lanceur a un aller-retour d'avance). Au-delà de 0,5 s d'aller-retour, elle resterait à l'écran sans rien toucher.
 - **Invulnérable** à la réapparition, un combattant peut déjà frapper : ses attaques se croisent aussi, et il recule.
-- **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, sans tolérance.
+- **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, avec la même tolérance.
 
 **Rendu :** éclat blanc (`docs/effects.md`) ; geste `Rebound` du Novice et dessin `GrabRelease` du Chud, étirés sur le recul.
 

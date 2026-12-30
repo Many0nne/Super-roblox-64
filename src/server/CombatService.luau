@@ -279,6 +279,20 @@ local function freezeAttack(attack: Attack, elapsed: number, hitlag: number)
 	attack.frozenTill = till
 end
 
+-- Cette méthode permet d'avancer l'horloge d'une attaque lorsque son client annonce un coup porté avant l'heure du serveur : la
+-- zone annoncée est donc active, elle peut croiser. Dans la tolérance d'un coup porté, au-delà le coup sera refusé.
+local function trustHit(attack: Attack, move: Types.Move, hitboxIndex: unknown)
+	local hitbox = if typeof(hitboxIndex) == "number" then move.hitboxes[hitboxIndex] else nil
+	if not hitbox or (move.chargeable and attack.charge == nil) then
+		return
+	end
+	local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE - attack.hitlag
+	local from = Moves.window(move, hitbox, attack.charge)
+	if from - 1 - elapsed <= CombatConfig.WINDOW_TOLERANCE_TICKS then
+		attack.heldTick = math.max(attack.heldTick or -math.huge, from - 1)
+	end
+end
+
 -- Cette méthode permet d'oublier le recul d'un combattant lorsqu'un coup, une prise ou le bord du stage l'interrompt.
 local function stopRebound(id: string, model: Model?)
 	if rebounds[id] and model then
@@ -1160,6 +1174,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		return
 	end
 	probe(string.format("coup porté reçu de %s sur %s (zone %s)", attacker.name, target.name, tostring(hitboxIndex)))
+	trustHit(attack, kitOf(attacker, attack)[attack.moveId], hitboxIndex)
 	if clashBeforeHit(attacker, target) then
 		probe(string.format("coup porté de %s sur %s refusé : attaque annulée", attacker.name, target.name))
 		return
