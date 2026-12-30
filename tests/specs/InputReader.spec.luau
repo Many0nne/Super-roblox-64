@@ -172,7 +172,7 @@ return function(T, Loader)
 						local Fighter = loader:require("src/shared/Combat/Fighter")
 						local novice = loader:require("src/shared/Characters").Novice
 						local stage = loader:require("src/shared/Stages").Main
-						local state = Fighter.newState(-20, 0, 1, novice, stage)
+						local state = Fighter.newState(stage.platforms[1].rect.left + 5, 0, 1, novice, stage)
 						-- Cette méthode permet de simuler un tick avec les touches du moment.
 						local function tick()
 							state = Fighter.step(state, keys.reader.read(), novice, stage)

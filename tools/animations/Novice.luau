@@ -741,11 +741,4 @@ local clips: { Builder.Clip } = {
 
 return {
 	clips = clips,
-	-- Vitesse au sol à laquelle chaque cycle est lu à vitesse 1 : la marche du personnage, et la course à laquelle la piste a été
-	-- fabriquée (le personnage court moins vite depuis l'issue #113 : elle est lue un peu plus lentement). À reporter dans
-	-- `groundSpeed` du jeu d'animations ; l'outil imprime le recul du pied d'appui et le glissement qui en découle
-	groundSpeeds = {
-		Walk = 16.75,
-		Run = 34.41,
-	},
 }

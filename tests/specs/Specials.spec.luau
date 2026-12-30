@@ -33,7 +33,7 @@ return function(T, Loader)
 	local BOMB = MOVES[Slots.SpecialDown].projectile
 	local COIL = MOVES[Slots.SpecialUp]
 	-- Hauteur gagnée par un saut en l'air (docs/movement.md)
-	local AIR_JUMP_HEIGHT = 11.44
+	local AIR_JUMP_HEIGHT = NOVICE.movement.airJumpSpeed ^ 2 / (2 * NOVICE.movement.gravity)
 
 	-- Cette méthode permet de composer les entrées d'un tick lorsqu'un test décrit un scénario : tout est relâché
 	-- sauf ce que `held` précise.

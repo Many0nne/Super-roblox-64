@@ -698,7 +698,7 @@ return function(T, Loader)
 			local function knockedOut(percent: number): boolean
 				local after = Knockback.percentAfter(percent, hit)
 				local launch = Knockback.launch(hit, after, STATS.weight, 1, 1, TUNING)
-				local state = Fighter.applyHit(standing(20, 0, -1), launch)
+				local state = Fighter.applyHit(standing(EDGE / 2, 0, -1), launch)
 				for _ = 1, 600 do
 					state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 					if StageGeometry.isOutsideBlastZone(STAGE, state.body.x, state.body.y) then
@@ -724,8 +724,9 @@ return function(T, Loader)
 			-- pourcentage et son poids.
 			local function reach(percent: number, weight: number): number
 				local launch = Knockback.launch(hit, Knockback.percentAfter(percent, hit), weight, 1, 1, TUNING)
-				return run(Fighter.applyHit(standing(-30, 0), launch), NEUTRAL, launch.hitlag + launch.hitstun).body.x
-					+ 30
+				local start = standing(1 - EDGE, 0)
+				return run(Fighter.applyHit(start, launch), NEUTRAL, launch.hitlag + launch.hitstun).body.x
+					- start.body.x
 			end
 			local previous = 0
 			for _, percent in { 0, 50, 100, 150 } do

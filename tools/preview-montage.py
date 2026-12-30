@@ -23,9 +23,10 @@ TITLES = {"avant": "AVANT", "apres": "APRÈS"}
 SIZE, SPAN, CENTER_Y = 440, 8.8, 2.8
 BACK, INK, GROUND = (219, 224, 230), (25, 27, 32), (112, 102, 90)
 
-# Piste sans équivalent avant : celle que le jeu jouait à la place. Vitesses au sol en jeu et `groundSpeed` d'avant
+# Piste sans équivalent avant : celle que le jeu jouait à la place
 FALLBACK = {"JumpBack": "Jump", "AirJumpBack": "AirJump", "TurnRun": "RunStart"}
-SPEEDS = {"Walk": (16.75, 8.5), "Run": (30.71, 24.0)}
+# Cycles de déplacement : vitesse au sol en jeu et vitesse de lecture, écrites par preview-animations.luau dans chaque export
+CYCLES = {version: data["cycles"] for version, data in DATA.items()}
 # Instants des planches (images à 60 par seconde) ; les cycles sont comparés à la même fraction du cycle
 STEPS = {
     "Idle": [0, 7, 13, 19, 25, 31, 38, 44], "RunStart": [0, 1, 2, 4, 6, 8, 10, 13], "TurnRun": [0, 2, 4, 6, 7, 8, 10, 13], "Skid": [0, 1, 2, 3, 4, 6, 8, 11],
@@ -96,7 +97,7 @@ def cell(target, x, y, size, parts, name, text=None, black=False, scroll=None):
 # Cette méthode permet de monter la planche d'une piste lorsqu'on la juge : avant, après, référence, mêmes instants.
 def sheet(name):
     size, left = 176, 118
-    cycle = name in SPEEDS
+    cycle = name in CYCLES["apres"]
     steps = [k / 8 for k in range(8)] if cycle else STEPS[name]
     reference = OUT.parent / "data" / "ref" / f"{name}.json"
     reference = json.loads(reference.read_text("utf8")) if reference.exists() else None
@@ -169,7 +170,7 @@ def encode(path, size, frames):
 
 # Cette méthode permet de monter la vidéo d'une piste lorsqu'on la juge : vitesse réelle répétée, puis au quart.
 def video(name):
-    speed, natural = SPEEDS.get(name, (0, 1))
+    speed = CYCLES["apres"].get(name, {"speed": 0})["speed"]
     longest = max(clip(v, name)["length"] for v in DATA) * 60
     loops = clip("apres", name)["loop"]
     timeline = []
@@ -186,7 +187,7 @@ def video(name):
         for index, text in timeline:
             page = Image.new("RGB", (900, 480), BACK)
             for k, version in enumerate(("avant", "apres")):
-                rate = speed / natural if version == "avant" and speed else 1
+                rate = CYCLES[version][name]["rate"] if speed else 1
                 scroll = speed * index / 60 if speed else None
                 cell(page, k * 460, 40, SIZE, frame(version, name, index * rate), name, None, False, scroll)
                 ImageDraw.Draw(page).text((k * 460 + 10, 8), f"{TITLES[version]}  {name}", font=font(24), fill=INK)

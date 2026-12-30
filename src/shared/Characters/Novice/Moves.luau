@@ -307,8 +307,8 @@ local Moves: Types.MoveSet = {
 		hitboxes = {
 			{ shape = "circle", x = 0.4, y = 2.8, radius = 2.3 },
 		},
-		-- Redescente : gravité × 0,35, chute plafonnée à 13 studs/s, contrôle en l'air × 0,4 (retour long, sans excès :
-		-- saut + coil ramènent de 45 studs du bord, contre 22,8 au saut seul)
+		-- Redescente : gravité × 0,35, chute plafonnée à 13 studs/s, contrôle en l'air × 0,4 : un retour long, sans
+		-- excès (distances mesurées dans docs/combat.md, « Attaques spéciales »)
 		float = { gravityScale = 0.35, maxFallSpeed = 13, driftScale = 0.4 },
 		animation = SpecialAnimations.SpecialUp,
 	},

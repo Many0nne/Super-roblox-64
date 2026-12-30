@@ -147,9 +147,10 @@ return function(T, Loader)
 			)
 			-- Plateforme traversable : retenu par le dessus, pas par le dessous
 			local platform = STAGE.platforms[2].rect
-			local on = Fighter.step(struck(-19, platform.top), input(0, -1), NOVICE, STAGE)
+			local middle = (platform.left + platform.right) / 2
+			local on = Fighter.step(struck(middle, platform.top), input(0, -1), NOVICE, STAGE)
 			T.expectEqual(on.body.y, platform.top)
-			local below = struck(-19, platform.top - 1)
+			local below = struck(middle, platform.top - 1)
 			local through = Fighter.step(below, input(0, 1), NOVICE, STAGE)
 			T.expectNear(through.body.y, below.body.y + DISTANCE)
 		end)

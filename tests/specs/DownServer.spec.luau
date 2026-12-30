@@ -40,6 +40,10 @@ return function(T, Loader)
 		return server.percents.B - before
 	end
 
+	-- Bord droit du sol, et ce que le serveur tolère au plus avant lui
+	local EDGE = Loader.new():require("src/shared/Stages").Main.platforms[1].rect.right
+	local TOLERANCE = Loader.new():require("src/shared/DownConfig").EDGE_TOLERANCE
+
 	T.describe("Mis à terre : serveur", function()
 		T.it("annonce la culbute d'un coup assez fort, avant l'étourdissement, pas celle d'un coup faible", function()
 			local _, _, b = knocked()
@@ -89,13 +93,13 @@ return function(T, Loader)
 				for _, kind in { "Crash", "Tech" } do
 					local server, _, b = knocked()
 					server.wait(b.launch.hitlag + b.launch.hitstun)
-					b.x, b.y = 40, 45
+					b.x, b.y = EDGE - 2, 45
 					b.send("down", kind, true)
 					server.run(6)
 					T.expectEqual(shown(b), "Tumble:0", "vu en l'air, il n'y gagne rien")
 					b.send("start", "GroundNeutral", -1)
 					T.expect((b.model.attributes.CombatMove or "") == "", "toujours pas libre")
-					b.x, b.y = 20, 0
+					b.x, b.y = EDGE / 2, 0
 					server.run(1)
 					T.expectEqual(shown(b), kind .. ":1", "vu au sol")
 					server.run(26)
@@ -141,16 +145,16 @@ return function(T, Loader)
 		T.it("libère un corps glissé du bord, même vu en retard au milieu du bloc", function()
 			local server, _, b = crashed()
 			-- 80 studs/s et 100 ms de retard : le serveur le voit encore à 8 studs du bord
-			b.x = 32
+			b.x = EDGE - 8
 			b.send("down", "Free", false)
 			b.send("start", "AirNeutral", 1)
 			T.expect(string.find(b.model.attributes.CombatMove or "", "AirNeutral") ~= nil, "il attaque en tombant")
 			local again, _, c = crashed()
-			c.x = 10
+			c.x = EDGE - TOLERANCE - 2
 			c.send("down", "Free", false)
 			again.run(3)
 			T.expectEqual(shown(c), "Crash:1", "loin du bord, il reste couché")
-			c.x, c.y = Loader.new():require("src/shared/Stages").Main.platforms[1].rect.right + 2, -2
+			c.x, c.y = EDGE + 2, -2
 			again.run(1)
 			T.expectEqual(shown(c), nil, "vu hors du bord, il est libre")
 		end)

@@ -40,6 +40,7 @@ return function(T, Loader)
 
 	T.describe("Stage du jeu", function()
 		T.it("a les dimensions relevées, converties à l'échelle", function()
+			-- Cette méthode permet de comparer un rectangle du stage à ses bords relevés, en unités ; `bottom` nil : pas relevé.
 			local function near(rect, left, right, bottom, top, name)
 				T.expectNear(rect.left / UNIT, left, 1e-6, name)
 				T.expectNear(rect.right / UNIT, right, 1e-6, name)
