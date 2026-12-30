@@ -147,10 +147,10 @@ ratio de l'écran, elle garantit la largeur montrée, pas la hauteur. C'est voul
   prend ses marges normales dès son retour.
 - **Pas de loupe :** la référence montre dans une bulle au bord de l'écran un combattant sorti du cadre. Nous n'en avons
   pas ; notre zone de suivi (70 studs de chaque côté) va plus loin que la sienne (3900 unités, 45 studs), ce qui en tient lieu.
-- **Panneaux de vies (issue #87) :** taille fixe en points, ils couvrent 9 % d'un écran de 1080 de haut mais 30 % d'un petit
-  téléphone (338). Le cadre descend pour que les pieds du plus bas passent au-dessus, et s'élargit un peu si la place
+- **Panneaux de vies (issue #87) :** taille fixe en points, ils couvrent 9 % d'un écran de 1080 de haut mais 34 % d'un petit
+  téléphone (Galaxy A06, marge de sécurité comprise). Le cadre descend pour que les pieds du plus bas passent au-dessus, et s'élargit un peu si la place
   manque. Sans effet à partir de 536 de haut dans les situations du tableau ; sur le petit téléphone, « un en hauteur » passe de 29,1 à
-  32,0 studs. De même, le centre abaissé ne descend jamais jusqu'à couper la tête du plus haut.
+  34,1 studs. De même, le centre abaissé ne descend jamais jusqu'à couper la tête du plus haut.
 
 ### Tremblement (relevé, pas appliqué)
 
@@ -180,6 +180,9 @@ de personnages lourds (Donkey Kong). Force 0 : corps envoyé au sol par un coup 
   autre joueur ne serait jamais au repos et chacun verrait un cadre différent.
 - Le point de sortie n'est gardé que pour un combattant vu pour la dernière fois **hors** de `cameraBounds` : un changement de
   personnage ou un départ retire aussi le tag `Fighter`, sans être une éjection.
+- **`Camera.ViewportSize` ne compte pas les marges de sécurité d'un téléphone, l'image si :** Galaxy A06, 338 points annoncés pour 359
+  dessinés, et le champ de vision couvre les 359. La place des panneaux se mesure donc à l'écran (`HudController.coveredShare`), jamais
+  par `hauteur du panneau / ViewportSize.Y` (premier essai : pieds encore cachés).
 - Le cadre est garanti dans le plan de combat (Z = `PLANE_Z`). Avec la perspective, ce qui est plus loin que le plan
   déborde du cadre : un décor d'arrière-plan devra dépasser `cameraBounds` de plus de 18 studs de chaque côté.
 - La descente du centre se compte depuis y = 0 : un stage doit garder le dessus de son sol principal à cette hauteur.
@@ -194,7 +197,21 @@ Piste rejetée, à ne pas reprendre : faire porter les plateformes traversables 
 `CanCollide`. La suspension du `Humanoid` fait osciller la vitesse verticale au repos (±5 studs/s mesurés) ;
 conditionner la collision à cette vitesse fait vibrer le personnage.
 
-@@MESURES@@
+## Mesures (playtest Studio, 2026-12-30)
+
+Tablette simulée (1179 × 819, ratio 1,44), Novice et mannequin, mêmes positions et mêmes touches avant et après l'issue #114 :
+
+| Situation | Avant | Après |
+|---|---|---|
+| Côte à côte, au repos | 30,0 studs (17,3 %) | 20,0 studs (26,0 %) |
+| Un au sol, un sur la plateforme basse (12 studs plus haut) | 30,0 studs, pieds sous les panneaux | 28,1 studs (18,5 %), pieds dégagés |
+| Écartés de 33 studs, au repos | non relevé (39,9 par le calcul) | 39,2 studs (13,3 %) |
+| Double saut, au plus haut | 47,2 studs | 49,8 studs |
+| Éjection à 180 %, 0,7 s après le coup | éjecté 10 studs au-delà du bord de l'image | 1 stud au-delà |
+| Après la sortie des limites | cadre resserré aussitôt | point de sortie cadré 0,75 s |
+
+Autres écrans vérifiés en jeu : 1279 × 720 (28,1 studs pour « un en hauteur »), fenêtre 1289 × 548, Galaxy A06. Quatre combattants et l'écran 15:11 : par
+le calcul seulement.
 
 ## Mannequin de test (Studio seulement)
 

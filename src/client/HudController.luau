@@ -16,8 +16,6 @@ local GUI_NAME = "CombatHud"
 local PANEL_SIZE = UDim2.fromOffset(150, 84)
 local PANEL_GAP = 14
 local BOTTOM_MARGIN = 18
--- Hauteur (points) que les panneaux couvrent en bas de l'écran : la caméra en dégage les pieds des combattants
-HudController.COVERED_HEIGHT = PANEL_SIZE.Y.Offset + BOTTOM_MARGIN
 local PANEL_COLOR = Color3.fromRGB(18, 20, 26)
 local PANEL_TRANSPARENCY = 0.25
 local ELIMINATED_TRANSPARENCY = 0.65
@@ -44,6 +42,21 @@ type Panel = {
 	percent: TextLabel,
 	lives: TextLabel,
 }
+
+-- Rangée des panneaux, et repère qui couvre tout l'écran, encoches comprises
+local panelRow: Frame? = nil
+local fullScreen: ScreenGui? = nil
+
+-- Cette méthode permet de donner la part basse de l'image que couvrent les panneaux lorsque la caméra se cadre. Mesurée à
+-- l'écran : la marge de sécurité d'un téléphone les remonte, et `Camera.ViewportSize` ne la compte pas.
+function HudController.coveredShare(): number
+	local row, screen = panelRow, fullScreen
+	if not row or not screen or screen.AbsoluteSize.Y <= 0 then
+		return 0
+	end
+	local bottom = screen.AbsolutePosition.Y + screen.AbsoluteSize.Y
+	return math.clamp((bottom - row.AbsolutePosition.Y) / screen.AbsoluteSize.Y, 0, 1)
+end
 
 -- Cette méthode permet de donner la couleur d'un pourcentage lorsqu'il est affiché : interpolée entre les paliers.
 local function percentColor(percent: number): Color3
@@ -192,7 +205,15 @@ function HudController.start()
 		createLabel(banner, UDim2.new(1, -24, 0, 24), UDim2.fromOffset(12, 70), 18, Enum.Font.GothamMedium)
 	countdown.TextColor3 = MUTED_COLOR
 
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui.Parent = playerGui
+
+	local screen = Instance.new("ScreenGui")
+	screen.Name = GUI_NAME .. "Screen"
+	screen.ResetOnSpawn = false
+	screen.ScreenInsets = Enum.ScreenInsets.None
+	screen.Parent = playerGui
+	panelRow, fullScreen = row, screen
 
 	local panels: { [Instance]: Panel } = {}
 

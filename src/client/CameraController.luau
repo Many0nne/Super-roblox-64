@@ -81,8 +81,13 @@ function CameraController.start(stage: Types.Stage)
 
 		local bounds, viewport = stage.cameraBounds, camera.ViewportSize
 		local subjects = CameraSubjects.update(memory, sightFighters(), bounds, os.clock(), CameraConfig)
-		local hudShare = HudController.COVERED_HEIGHT / viewport.Y
-		local target = CameraFraming.computeTarget(subjects, bounds, viewport.X / viewport.Y, CameraConfig, hudShare)
+		local target = CameraFraming.computeTarget(
+			subjects,
+			bounds,
+			viewport.X / viewport.Y,
+			CameraConfig,
+			HudController.coveredShare()
+		)
 
 		local current = if state
 			then CameraFraming.step(state, target, dt, CameraConfig)

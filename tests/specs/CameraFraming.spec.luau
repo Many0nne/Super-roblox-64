@@ -121,7 +121,7 @@ return function(T, Loader)
 						local subject = at(random(-70, 70), random(-25, 55), facing, random(0, 1) < 0.5)
 						table.insert(subjects, subject)
 					end
-					local frame = CameraFraming.computeTarget(subjects, BOUNDS, aspect, CONFIG, random(0, 0.3))
+					local frame = CameraFraming.computeTarget(subjects, BOUNDS, aspect, CONFIG, random(0, 0.35))
 					for _, subject in subjects do
 						local label = "cas " .. case
 						T.expect(
@@ -148,9 +148,8 @@ return function(T, Loader)
 		end
 
 		T.it("laisse les pieds au-dessus des panneaux, du petit téléphone au grand écran", function()
-			-- Hauteurs d'écran en points : téléphones, tablette, fenêtre Studio, écran complet
-			for _, height in { 338, 375, 402, 536, 768, 1080 } do
-				local hudShare = 102 / height
+			-- Part couverte : petit téléphone (marge de sécurité comprise), téléphones, fenêtre Studio, tablette, écran complet
+			for _, hudShare in { 0.35, 0.3, 0.25, 0.19, 0.13, 0.09 } do
 				for _, aspect in ASPECTS do
 					local cases = {
 						seul = { at(0, 2.9, 1, true) },
@@ -163,7 +162,7 @@ return function(T, Loader)
 						local share = shareUnderFeet(subjects, aspect, hudShare)
 						T.expect(
 							share >= hudShare - 1e-6,
-							string.format("%s, écran %d (%.2f) : pieds à %.3f", name, height, aspect, share)
+							string.format("%s, panneaux %.2f (%.2f) : pieds à %.3f", name, hudShare, aspect, share)
 						)
 					end
 				end
@@ -280,7 +279,8 @@ return function(T, Loader)
 				for _, others in { {}, { at(5, 2.9, -1, true) } } do
 					local rest = table.clone(others)
 					table.insert(rest, at(0, 2.9, 1, true))
-					local state = CameraFraming.newState(CameraFraming.computeTarget(rest, BOUNDS, aspect, CONFIG, 0.3))
+					local state =
+						CameraFraming.newState(CameraFraming.computeTarget(rest, BOUNDS, aspect, CONFIG, 0.35))
 					local y, speed = 2.9, stats.jumpSpeed
 					local airJumps = 1
 					while speed > -stats.maxFallSpeed do
@@ -291,7 +291,7 @@ return function(T, Loader)
 						y += speed / 60
 						local subjects = table.clone(others)
 						table.insert(subjects, at(0, y))
-						local target = CameraFraming.computeTarget(subjects, BOUNDS, aspect, CONFIG, 0.3)
+						local target = CameraFraming.computeTarget(subjects, BOUNDS, aspect, CONFIG, 0.35)
 						state = CameraFraming.step(state, target, 1 / 60, CONFIG)
 						local above = state.frame.y + state.frame.halfHeight - (y + BODY / 2)
 						T.expect(above >= 0, string.format("ratio %.2f : tête coupée de %.2f studs", aspect, -above))

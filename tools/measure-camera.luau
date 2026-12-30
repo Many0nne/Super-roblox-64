@@ -6,14 +6,14 @@ local CameraConfig = loader:require("src/shared/CameraConfig")
 local stage = loader:require("src/shared/Stages/TestStage")
 
 local BODY = 5.2
--- Hauteur (points) que couvrent les panneaux de vies : HudController.COVERED_HEIGHT
+-- Hauteur (points) que couvrent les panneaux de vies : HudController
 local HUD = 102
--- Écrans : largeur et hauteur en points
+-- Écrans : largeur et hauteur en points, et marge de sécurité du bas (relevée sur le simulateur d'appareil)
 local SCREENS = {
 	{ "référence 15:11", 1473, 1080 },
 	{ "tablette 4:3", 1024, 768 },
 	{ "16:9", 1920, 1080 },
-	{ "téléphone 2,09", 705, 338 },
+	{ "téléphone 2,09", 705, 338, 23 },
 	{ "fenêtre 2,40", 1289, 536 },
 }
 
@@ -35,7 +35,7 @@ local CASES = {
 for _, screen in SCREENS do
 	print(screen[1])
 	for _, case in CASES do
-		local aspect, share = screen[2] / screen[3], HUD / screen[3]
+		local aspect, share = screen[2] / screen[3], (HUD + (screen[4] or 0)) / (screen[3] + (screen[4] or 0))
 		local frame = CameraFraming.computeTarget(case[2], stage.cameraBounds, aspect, CameraConfig, share)
 		local height = frame.halfHeight * 2
 		print(
