@@ -143,8 +143,12 @@ Choix techniques qui en découlent :
   - Pause à l'impact (issue #105, règle de Super Smash Bros. sur Nintendo 64) : l'attaquant et la cible se figent 5 images plus un
     tiers des dégâts infligés (6 pour un Direct, 13 pour un Coup de bélier à charge pleine), sauf sur une projection. Pendant ce temps,
     la cible peut se décaler : chaque coup sec d'une direction la déplace de 1,95 stud. Se décaler vers l'attaquant fait survivre
-    un peu plus longtemps. Choisi le 2026-12-30 pour la fidélité à la référence, ressenti non confirmé par l'utilisateur. Détail dans
+    un peu plus longtemps. Se décaler vers le bas contre le sol empêche de décoller un coup qui ne met pas à terre (issue #118) ; un coup plus
+    fort éjecte quand même. Choisi le 2026-12-30 pour la fidélité à la référence, ressenti non confirmé par l'utilisateur. Détail dans
     `docs/combat.md`, « Pause à l'impact ».
+  - Regard d'un combattant frappé (issue #130, demande de l'utilisateur du 2026-12-30 : « tu fais pareil que Smash ») : il se tourne vers son
+    attaquant à l'impact et part toujours en arrière. À terre, une roulade vers l'attaquant est donc une roulade avant. Ni un coup bloqué, ni
+    deux attaques qui se croisent ne le retournent. Détail dans `docs/combat.md`, « Regard d'un combattant frappé ».
 - **Stage en données :** un stage est une table (sol, plateformes traversables, limites d'éjection, points
   d'apparition, zone de suivi de la caméra) que le serveur construit en pièces ; la simulation lit la même table.
 - **Stage :** un sol de 54 studs, deux plateformes basses et une haute au centre, en blocs unis, aux dimensions d'un stage de Super Smash
