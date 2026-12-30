@@ -333,11 +333,11 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 | `DashAttack` | il lance sa chaise, s'y jette tête en avant, la chaise cabrée sur ses roulettes arrière, traits de vitesse ; puis elle le verse et il glisse sur le visage jusqu'à la fin de la frappe | vie devant l'écran | 7 · 4 · 25 · 4 | 8 | 38 %, puis 55 % |
 | `SmashUp` | courbe boursière verte, un éclair à trois segments planté dans ses mains, il la suit des yeux, puis retombe | « We're so back » | 10 · 19 · 9 · 5 | 14 | 67 % (79 % chargé) |
 | `SmashDown` | courbe rouge écrasée devant, puis derrière, et il reste assis | « It's over » | 8 · 4 · 16 · 16 | 12 | 69 % puis 65 % (66 % et 62 % chargé) |
-| `AirNeutral` | assis en tailleur sur sa chaise, un tour complet avec elle | vie devant l'écran | 3 · 6 × 2 · 6 · 6 | tourne | 39 % par dessin, 97 % balayés |
-| `AirForward` | coup de tête : armée loin derrière, puis énorme | la tête énorme | 7 · 12 · 4 · 4 | 8 | 66 % |
-| `AirBack` | écran cathodique envoyé dans son dos, regard devant | vie devant l'écran | 6 · 12 · 4 · 4 | 9 | 84 % |
-| `AirUp` | gâteau aux bougies « 29 » brandi, tête basse | « I'm only 29 » | 5 · 13 · 6 | 8 | 67 % |
-| `AirDown` | bloc de charbon serré sous lui, puis lâché | « coal » | 12 · 14 · 5 · 5 | 10 | 88 % |
+| `AirNeutral` | assis en tailleur sur sa chaise, deux tours complets avec elle : rapides tant que le coup est fort, puis elle ralentit | vie devant l'écran | 2 · 4 × 2 · 6 × 3 · 2 × 4 · 6 · 7 | tourne | 89 % balayés au moins |
+| `AirForward` | coup de tête : armée loin derrière, puis énorme, loin devant (4 images), il recule d'un cran | la tête énorme | 10 · 4 · 20 · 3 · 2 | 8 | 52 %, puis 51 % |
+| `AirBack` | écran cathodique envoyé dans son dos, puis plus loin encore, regard devant | vie devant l'écran | 9 · 2 · 17 · 6 · 5 | 9 | 70 %, puis 81 % |
+| `AirUp` | gâteau aux bougies « 29 » porté devant lui, basculé, puis brandi au-dessus, tête basse | « I'm only 29 » | 1 · 2 · 3 · 17 · 16 | 12 | 50, 35, puis 21 % (il touche le centre de chaque zone) |
+| `AirDown` | bloc de charbon serré contre lui, puis abattu huit fois devant et sous lui : tenu 2 images, remonté d'un cran la troisième | « coal » | 9 · 7 × (2 · 1) · 4 · 2 · 2 | 2 | 42 % au moins |
 | `LedgeAttack` | clavier rasant à genoux (2 images), puis relevé d'un coup plus haut que sa tête | vie devant l'écran | 4 · 2 · 14 · 18 | 10 | 58 %, puis 67 % |
 | `GetUpAttack` | à genoux, clavier armé, puis le coup de batte derrière lui et devant lui | vie devant l'écran | 19 · 5 · 10 · 15 | 8 | 93 % et 92 % |
 
@@ -345,6 +345,10 @@ Attaques au sol et aériennes, à l'état de proposition : l'utilisateur ne les 
 - **Coups au sol refaits sur la référence (issue #128), sans dessin nouveau.** Ils portent deux fois plus loin que les accessoires : le dessin de
   l'impact plonge en bloc vers sa zone (`moved`, `chud_attacks.py` : avance, montée, bascule autour des pieds), et recule d'un cran quand elle
   recule. Deux retouches : souris et clavier portés plus bas. L'attaque de remontée finit sur le coup de batte du clavier, renversé en arrière.
+- **Coups aériens recalés de la même façon** (issue #128, lot 3), sans dessin nouveau, donc rien à republier. La chaise se juge sur toute sa rotation,
+  les autres au centre de chaque zone.
+- **Ce qui manque au Charbon :** un vrai martèlement. Faute de geste, le même dessin monte et descend d'un stud. Il faudrait au moins deux dessins
+  (bloc levé, bloc écrasé), donc un mème validé par l'utilisateur.
 - **Attaque de relevé en miroir** : la piste dit jusqu'à quelle image elle se lit retournée (`MIRRORED`, puis `mirrored` dans `Tracks.json`).
 - **Contrôle de couverture** : 60 % de la zone pour les autres coups ; pour ceux-ci, dont la zone change pendant la frappe et descend sous le sol,
   le dessin doit toucher le centre de la zone à 0,55 stud près, comme le Novice.

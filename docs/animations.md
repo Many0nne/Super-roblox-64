@@ -133,7 +133,7 @@ pose provisoire du coup, ou de l'état éjecté ou étourdi, tourne les articula
   (coup, réception) la coupent toujours.
 - Deux états qui désignent la même piste s'enchaînent sans la relancer (`JumpSquat` → `Jump`, `Fall` → `FastFall`),
   sauf si l'état d'arrivée porte `restart` (`JumpSquat` : un nouveau saut repart toujours du début).
-- **Retour dans un déplacement déjà commencé :** un coup aérien court finit avant le sommet du saut. L'état redevient celui
+- **Retour dans un déplacement déjà commencé :** un coup aérien court finit avant le sommet du saut (plus aucun du kit depuis l'issue #128 : 38 images au moins, pour une montée de 34). L'état redevient celui
   du saut, mais la piste n'est pas rejouée du début (un salto repartirait pour quelques images) : elle est reprise à l'âge du
   déplacement (`offset`, d'après `body.ticksInState` de la simulation, qui continue de compter pendant le coup).
 - `AnimationPlayback.validate` liste les incohérences d'un jeu ; un test vérifie que chaque état de
