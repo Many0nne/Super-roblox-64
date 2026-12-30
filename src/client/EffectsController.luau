@@ -190,7 +190,8 @@ local function percentOf(model: Model): number
 end
 
 -- Cette méthode permet d'afficher l'éclat d'un coup du joueur local au tick même où il touche, sans attendre le
--- serveur : force et sens sont calculés comme il le fera, d'après ce que ce client sait de la cible.
+-- serveur : force et sens sont calculés comme il le fera, d'après ce que ce client sait de la cible. Sauf l'usure (issue #104),
+-- que le serveur seul connaît : l'éclat d'un coup répété est un peu plus fort ici que chez les autres.
 local function predictStrike(
 	stage: StageTypes.Stage,
 	state: Fighter.State,

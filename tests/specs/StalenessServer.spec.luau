@@ -218,6 +218,32 @@ return function(T, Loader)
 			T.expectEqual(server.percents.B, 10, "11 si elle était lue à l'impact")
 		end)
 
+		T.it(
+			"fige aussi l'usure d'une attaque interrompue juste avant sa zone, encore jouée par son auteur",
+			function()
+				local server, a, b = duel()
+				local def = server.Characters.Novice.moves.SpecialNeutral.projectile
+				local c = server.join("C", "Novice", 40)
+				land(server, a, b, "TiltForward")
+				a.send("start", "SpecialNeutral", 1)
+				server.run(40)
+				a.send("start", "TiltForward", 1)
+				b.send("start", "GroundNeutral", -1)
+				server.run(4)
+				b.send("hit", a.model, 1)
+				T.expectEqual(a.launches, 1, "A est touché pendant sa préparation")
+				local from = server.Moves.strikesFrom(server.Characters.Novice.moves.TiltForward)
+				server.run(from - 4)
+				local age = 40 + from - (def.spawnTick - 1)
+				c.x = def.x + def.vx * age / 60
+				a.send("explode", "SpecialNeutral", age, { c.model })
+				T.expectEqual(c.launches, 1, "la fusée touche")
+				server.percents.B = 0
+				a.send("hit", b.model, 1)
+				T.expectEqual(server.percents.B, 10, "11 si elle était lue à l'impact")
+			end
+		)
+
 		T.it("réduit de moitié sur une cible écrasée après l'usure et son arrondi", function()
 			local server, a, b = duel()
 			land(server, a, b, "TiltForward")

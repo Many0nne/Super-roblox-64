@@ -1131,12 +1131,13 @@ local function swingOf(combatant: Combatant, ago: number): Clash.Swing?
 end
 
 -- Cette méthode permet de figer l'usure des attaques des joueurs dont la première zone vient d'apparaître, et de leurs objets
--- qui viennent de partir, lorsqu'une image serveur passe. Un autre objet qui touche ensuite n'y change plus rien.
+-- qui viennent de partir, lorsqu'une image serveur passe. Un autre objet qui touche ensuite n'y change plus rien. Une attaque
+-- interrompue compte aussi : son auteur ne le sait pas encore, et son coup peut encore être accepté.
 local function updateUses()
 	for player, attack in attacks do
 		local id = playerIds[player]
 		local combatant = if id then combatants[id] else nil
-		if combatant and not attack.use.factor and not attack.over then
+		if combatant and not attack.use.factor then
 			local move = kitOf(combatant, attack)[attack.moveId]
 			local charging = move.chargeable and attack.charge == nil
 			if Moves.strikes(move) and not charging then

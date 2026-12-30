@@ -22,8 +22,12 @@ local character = Characters[id] or error("personnage inconnu : " .. id)
 local KIT = character.moves
 local STAGE, TUNING = Stages.Test, CombatConfig.TUNING
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
--- Fraîcheurs du brief : frais, puis du rang le plus ancien au plus récent
-local FACTORS = { 1, 0.96, 0.89, 0.82, 0.75 }
+-- Fraîcheurs : frais, puis du rang le plus ancien au plus récent (le plus usé)
+local WORN = CombatConfig.STALING.factors
+local FACTORS = { 1 }
+for rank = #WORN, 1, -1 do
+	table.insert(FACTORS, WORN[rank])
+end
 local MAX_PERCENT = 300
 
 -- Cette méthode permet de savoir si une cible inerte, au repos au centre du sol, sort des limites lorsqu'elle prend ce coup.
@@ -60,8 +64,12 @@ end
 
 print(id .. " : dégâts selon la fraîcheur")
 print("")
-print("| Coup | × 1 | × 0,96 | × 0,89 | × 0,82 | × 0,75 |")
-print("|---|---|---|---|---|---|")
+local titles = {}
+for _, factor in FACTORS do
+	table.insert(titles, "× " .. (string.gsub(tostring(factor), "%.", ",")))
+end
+print("| Coup | " .. table.concat(titles, " | ") .. " |")
+print("|---" .. string.rep("|---", #FACTORS) .. "|")
 -- Cette méthode permet d'écrire la ligne d'un coup du tableau des dégâts.
 local function damageRow(label: string, hit)
 	local cells = {}
@@ -90,11 +98,11 @@ end
 print("")
 print("Sortie des limites (pourcentage avant le coup, cible inerte au centre du sol) :")
 print("")
-print("| Coup | Avant, ou frais | Au plus usé (× 0,75) | Écart |")
+print("| Coup | Avant, ou frais | Au plus usé (" .. titles[#titles] .. ") | Écart |")
 print("|---|---|---|---|")
 for _, slot in { "TiltForward", "SmashForward", "SmashDown", "SmashUp", "AirBack" } do
 	local hit = KIT[slot].hit
-	local fresh, worn = killPercent(hit), killPercent(Staleness.hit(hit, 0.75))
+	local fresh, worn = killPercent(hit), killPercent(Staleness.hit(hit, WORN[1]))
 	print(
 		string.format(
 			"| %s | %s | %s | %s |",
