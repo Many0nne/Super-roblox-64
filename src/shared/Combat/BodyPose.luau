@@ -17,6 +17,7 @@
 --            rise (geste posé au sol, `contact` : hauteur de son point le plus bas, appliquée par MoveAnimation.onGround)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local BodyPose = {}
@@ -199,23 +200,39 @@ local PIECES = {
 	{ "RightAnkle", "RightKnee", 0, -SHIN, 0, -0.102, 0.5, 0.15, 0.5 },
 }
 
--- Cette méthode permet de donner la hauteur du point le plus bas de tout le corps, torse, bras et jambes compris (0 : la semelle
--- d'un corps debout), lorsqu'il est couché ou s'écrase. `joints` : les transformations affichées.
-function BodyPose.lowestBody(joints: { [string]: CFrame }): number
+-- Cette méthode permet de parcourir les pièces du corps vues de profil lorsqu'on mesure ce qu'elles couvrent : `visit` reçoit
+-- l'articulation qui porte chacune (`Root` : le bassin) et le rectangle qui la contient, corps tourné vers +X, pieds à l'origine.
+function BodyPose.eachPiece(joints: { [string]: CFrame }, visit: (string, StageTypes.Rect) -> ())
 	-- Repère de chaque articulation, tournée : la pièce qu'elle porte s'y accroche
 	local frames: { [string]: CFrame } = { Root = CFrame.new(0, HIP_HEIGHT, 0) * (joints.Root or CFrame.new()) }
-	local lowest = math.huge
-	-- Cette méthode permet de retenir le point le plus bas d'une boîte lorsqu'elle est placée.
-	local function add(at: CFrame, x: number, y: number, z: number)
-		local reach = math.abs(at.RightVector.Y) * x + math.abs(at.UpVector.Y) * y + math.abs(at.LookVector.Y) * z
-		lowest = math.min(lowest, at.Position.Y - reach)
+	-- Cette méthode permet de donner l'étendue d'une boîte lorsqu'elle est placée ; le rig regarde vers -Z.
+	local function add(name: string, at: CFrame, x: number, y: number, z: number)
+		local right, up, look = at.RightVector, at.UpVector, at.LookVector
+		local height = math.abs(right.Y) * x + math.abs(up.Y) * y + math.abs(look.Y) * z
+		local width = math.abs(right.Z) * x + math.abs(up.Z) * y + math.abs(look.Z) * z
+		local center = at.Position
+		visit(name, {
+			left = -center.Z - width,
+			right = -center.Z + width,
+			bottom = center.Y - height,
+			top = center.Y + height,
+		})
 	end
-	add(frames.Root * CFrame.new(0, 0.2, 0), 1, 0.2, 0.5)
+	add("Root", frames.Root * CFrame.new(0, 0.2, 0), 1, 0.2, 0.5)
 	for _, piece in PIECES :: { any } do
 		local frame = frames[piece[2]] * CFrame.new(piece[3], piece[4], 0) * (joints[piece[1]] or CFrame.new())
 		frames[piece[1]] = frame
-		add(frame * CFrame.new(piece[5], piece[6], 0), piece[7], piece[8], piece[9])
+		add(piece[1], frame * CFrame.new(piece[5], piece[6], 0), piece[7], piece[8], piece[9])
 	end
+end
+
+-- Cette méthode permet de donner la hauteur du point le plus bas de tout le corps, torse, bras et jambes compris (0 : la semelle
+-- d'un corps debout), lorsqu'il est couché ou s'écrase. `joints` : les transformations affichées.
+function BodyPose.lowestBody(joints: { [string]: CFrame }): number
+	local lowest = math.huge
+	BodyPose.eachPiece(joints, function(_, rect)
+		lowest = math.min(lowest, rect.bottom)
+	end)
 	return lowest
 end
 

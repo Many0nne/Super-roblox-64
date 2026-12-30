@@ -294,12 +294,15 @@ export type PostureBox = {
 -- Boîtes d'un personnage, par posture (Shared.Combat.Hitboxes.Postures)
 export type PostureBoxes = { [string]: PostureBox }
 
--- Boîte dans laquelle un combattant peut être touché maintenant, posture et regard compris (Shared.Combat.Hitboxes.hurtbox) : bords
--- gauche (négatif) et droit par rapport à x, hauteur depuis les pieds
+-- Boîte dans laquelle un combattant peut être touché maintenant, posture, regard et coup en cours compris (Shared.Combat.Hurtbox) :
+-- bords gauche et droit par rapport à x, hauteur depuis les pieds. Pendant un coup : `bottom`, son bas s'il n'est pas aux pieds, et
+-- `limbs`, les membres qui frappent, un rectangle chacun. Une saisie ne prend que le corps, sans eux
 export type Hurtbox = {
 	left: number,
 	right: number,
 	height: number,
+	bottom: number?,
+	limbs: { { left: number, right: number, bottom: number, top: number } }?,
 }
 
 -- Éjection calculée pour un coup reçu : vitesse (studs/s) dans le plan, ticks d'étourdissement et d'arrêt sur image
@@ -342,12 +345,14 @@ export type Block = {
 }
 
 -- Recul après une attaque annulée par une autre (issue #97), calculé par le serveur : pause (ticks), puis ticks sans contrôle
--- (0 : la pause seule) et vitesse de départ (studs/s, signée) ; `slot` : emplacement du coup annulé
+-- (0 : la pause seule) et vitesse de départ (studs/s, signée) ; `slot` : emplacement du coup annulé ; `undo` : il remplace le coup que
+-- cette attaque vient de porter, jugé avant l'arrivée du départ adverse (issue #135)
 export type Rebound = {
 	hitlag: number,
 	ticks: number,
 	vx: number,
 	slot: string?,
+	undo: boolean?,
 }
 
 -- Réglages des prises (Shared.DefenseConfig.GRAB par défaut). Durées en ticks, vitesses en studs/s.

@@ -269,6 +269,9 @@ function TestDummy.start(stage: Types.Stage)
 			intangible = function()
 				return Fighter.isIntangible(state, character, CombatTuning.current())
 			end,
+			hurtbox = function()
+				return Fighter.hurtbox(state, character)
+			end,
 			ledgeRefused = function(platform, side)
 				state = Fighter.applyLedgeRefused(state, platform, side)
 			end,
@@ -546,7 +549,7 @@ function TestDummy.start(stage: Types.Stage)
 			local entry = projectiles[index]
 			local p = Projectile.step(entry.p, stage)
 			for _, target in targets do
-				if Projectile.touches(p, Hitboxes.hurtRect(target.x, target.y, target.hurtbox)) then
+				if Projectile.meets(p, Hitboxes.hurtRects(target.x, target.y, target.hurtbox)) then
 					p = Projectile.finish(p, Projectile.Ends.Hit)
 					break
 				end

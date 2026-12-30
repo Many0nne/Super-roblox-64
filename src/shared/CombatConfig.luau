@@ -56,6 +56,11 @@ local CombatConfig = {
 		reboundSpeedPerTick = ReferenceScale.speed(2),
 		windowTolerance = 3,
 		rangeTolerance = 0.5,
+		-- Départ arrivé après un coup déjà reçu (issue #135) : retard (ticks) mis au plus sur le compte d'une connexion plus lente que
+		-- celle de l'adversaire, d'après leurs pings
+		lateCredit = 6,
+		-- Il doit avoir appuyé avant d'être touché, à ce nombre de ticks près (irrégularité du réseau) : sinon le coup reste acquis
+		lateTolerance = 1,
 		-- Ticks cherchés au plus par image du serveur quand elle dure
 		maxStepsPerFrame = 12,
 		-- Âge (ticks) de l'objet qu'un client retire, comparé à celui que le serveur annule : un peu moins (irrégularité du

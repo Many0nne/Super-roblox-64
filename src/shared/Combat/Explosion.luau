@@ -11,10 +11,10 @@ type Rect = StageTypes.Rect
 
 local Explosion = {}
 
--- Combattant que l'explosion peut toucher : identifiant libre et boîte touchée dans le plan.
+-- Combattant que l'explosion peut toucher : identifiant libre et rectangles où il se touche (Hitboxes.hurtRects).
 export type Candidate = {
 	id: any,
-	rect: Rect,
+	rects: { Rect },
 }
 
 -- Cette méthode permet de savoir si une explosion centrée en `x`, `y` (rayon `radius`, agrandi de `margin`) touche
@@ -25,6 +25,16 @@ function Explosion.touches(x: number, y: number, radius: number, rect: Rect, mar
 	local nearestY = math.clamp(y, rect.bottom, rect.top)
 	local dx, dy = x - nearestX, y - nearestY
 	return dx * dx + dy * dy <= reach * reach
+end
+
+-- Cette méthode permet de savoir si une explosion touche un combattant lorsqu'un de ses rectangles, corps ou membre, est dedans.
+function Explosion.reaches(x: number, y: number, radius: number, rects: { Rect }, margin: number?): boolean
+	for _, rect in rects do
+		if Explosion.touches(x, y, radius, rect, margin) then
+			return true
+		end
+	end
+	return false
 end
 
 -- Cette méthode permet de donner le côté vers lequel une explosion centrée en `x` éjecte un combattant dont le centre
@@ -52,7 +62,7 @@ function Explosion.targets(
 	local hit = {}
 	for _, candidate in candidates do
 		local allowed = candidate.id ~= ownerId or def.hurtsOwner == true
-		if allowed and Explosion.touches(x, y, def.radius, candidate.rect, margin) then
+		if allowed and Explosion.reaches(x, y, def.radius, candidate.rects, margin) then
 			table.insert(hit, candidate.id)
 		end
 	end

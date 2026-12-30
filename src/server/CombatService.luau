@@ -33,6 +33,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local HitValidation = require(ReplicatedStorage.Shared.Combat.HitValidation)
 local Explosion = require(ReplicatedStorage.Shared.Combat.Explosion)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
+local Hurtbox = require(ReplicatedStorage.Shared.Combat.Hurtbox)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local Ledge = require(ReplicatedStorage.Shared.Combat.Ledge)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
@@ -63,6 +64,7 @@ local CombatService = {}
 -- fenêtre est ouverte, ou nil ; `swing` et `flying` (idem) : son attaque en cours et ses objets en vol. Sans eux, le serveur
 -- suit bouclier, esquives, rebord, contre, attaque et objets d'après les annonces du client. `rebound` : son attaque est
 -- annulée par celle d'un adversaire (nil : par un objet) ; `objectCancelled` : son objet l'est (emplacement, âge en ticks).
+-- `hurtbox` (combattant simulé par le serveur) : sa boîte, coup en cours compris ; `ping` (joueur) : son aller-retour, en secondes.
 export type Combatant = {
 	id: string,
 	name: string,
@@ -82,6 +84,8 @@ export type Combatant = {
 	guard: (() -> (boolean, number))?,
 	intangible: (() -> boolean)?,
 	countering: (() -> string?)?,
+	hurtbox: (() -> Types.Hurtbox)?,
+	ping: (() -> number)?,
 }
 
 -- Objet en vol, emplacement du coup qui l'a lancé et son exécution (usure figée au lancement)
@@ -96,19 +100,23 @@ export type Flying = { p: Projectile.State, slot: string, use: Staleness.Use }
 -- `over` : interrompu, il ne croise plus aucune
 -- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas ; `frozenTill` :
 -- fin de cet arrêt (ticks) ; `lead` : retard de l'annonce de son départ (ticks), pour les croisements seulement. `use` : son
--- exécution, pour l'usure (issue #104).
+-- exécution, pour l'usure (issue #104). `startX` : où le serveur le voyait au départ, `claimedX` : où il dit qu'il était (issue
+-- #135) ; `prone` : attaque de relevé partie du ventre ; `overTick` : tick où il a été interrompu.
 type Attack = {
 	moveId: string,
 	use: Staleness.Use,
 	facing: number,
 	startedAt: number,
 	startX: number?,
+	claimedX: unknown,
+	prone: boolean?,
 	hitlag: number,
 	struck: { [string]: { [number]: boolean } },
 	charge: number?,
 	riposte: number?,
 	fromTick: number,
 	over: boolean?,
+	overTick: number?,
 	heldTick: number?,
 	frozenTill: number?,
 	lead: number?,
@@ -146,6 +154,22 @@ local dodges: { [string]: HitValidation.Window } = {}
 local lastAirDodge: { [string]: number } = {}
 -- Fenêtre du contre en cours de chaque combattant tenu par un client
 local counters: { [string]: Counter.Window } = {}
+-- Places récentes de chaque combattant vues par le serveur (ticks, studs), et sa vitesse sur les SPEED_TICKS précédents (studs/s) :
+-- disent s'il courait avant son appui (issue #135)
+type Trail = { at: number, x: number, speed: number }
+local trails: { [string]: { Trail } } = {}
+local SPEED_TICKS = 5
+-- Dernier coup encaissé par chaque combattant, tant qu'un départ parti avant peut encore arriver (issue #135) : son auteur,
+-- l'attaque telle qu'elle était, quand (ticks), sa pause, et de quoi le reprendre
+type Taken = {
+	attacker: Combatant,
+	use: number,
+	swing: Clash.Swing,
+	at: number,
+	hitlag: number,
+	undo: () -> boolean,
+}
+local taken: { [string]: Taken } = {}
 -- Fin du recul (ticks) de chaque combattant dont l'attaque vient d'être annulée (issue #97)
 local rebounds: { [string]: number } = {}
 -- Rebords (issue #22) : occupant de chaque rebord (Ledge.key), rebord tenu par chaque combattant, accroches depuis
@@ -320,14 +344,6 @@ local function facingOf(model: Model): number
 	return if model:GetPivot().LookVector.X < 0 then -1 else 1
 end
 
--- Cette méthode permet de donner la boîte dans laquelle un combattant peut être touché maintenant (`now`, ticks) lorsque le serveur
--- le juge : dans la posture qu'il a lui-même acceptée, pas celle qu'annonce le client.
-local function hurtboxOf(combatant: Combatant, now: number): Types.Hurtbox
-	local model = combatant.model()
-	local posture = Downed.postureOf(downOf(combatant), now)
-	return Hitboxes.hurtbox(combatant.character.hurtboxes, posture, if model then facingOf(model) else 1)
-end
-
 -- Cette méthode permet de retenir et d'annoncer la situation au sol d'un combattant lorsqu'elle change (`record` nil : il n'est
 -- plus mis à terre). Les autres clients jouent le geste.
 local function setDown(combatant: Combatant, record: Downed.Record?)
@@ -401,6 +417,101 @@ local function elapsedOf(attack: Attack): number
 	return math.max(elapsed, attack.heldTick or elapsed)
 end
 
+-- Cette méthode permet d'arrêter une attaque lorsque son auteur en est interrompu : elle ne croise plus rien et ne l'expose plus.
+local function interruptAttack(attack: Attack)
+	if not attack.over then
+		attack.over = true
+		attack.overTick = elapsedOf(attack) + 1
+	end
+end
+
+-- Cette méthode permet de donner le coup accepté d'un joueur, tel qu'il était il y a `ago` ticks, lorsqu'on place sa boîte ; nil s'il
+-- n'en avait pas, ou plus.
+local function momentOf(combatant: Combatant, attack: Attack?, ago: number): Hurtbox.Moment?
+	if not attack or attack.freeAt or holds[combatant.id] or heldBy[combatant.id] then
+		return nil
+	end
+	local tick = elapsedOf(attack) + 1 - ago
+	if tick < 1 or (attack.over and tick >= (attack.overTick or 0)) then
+		return nil
+	end
+	local move = kitOf(combatant, attack)[attack.moveId]
+	local charging = move.chargeable == true and attack.charge == nil
+	return {
+		move = move,
+		tick = tick,
+		charge = if charging then math.floor(tick) else attack.charge or 0,
+		charging = charging,
+		riposting = attack.riposte ~= nil,
+		flags = { air = not isGrounded(combatant), prone = attack.prone == true },
+	}
+end
+
+-- Cette méthode permet de donner la boîte dans laquelle un combattant peut être touché lorsque le serveur le juge (`now`, ticks) : dans
+-- la posture et pendant le coup qu'il a lui-même acceptés, pas ceux qu'annonce le client. `ago` : il y a tant de ticks.
+local function hurtboxOf(combatant: Combatant, now: number, ago: number?): Types.Hurtbox
+	if combatant.hurtbox and not ago then
+		return combatant.hurtbox()
+	end
+	local model = combatant.model()
+	local posture = Downed.postureOf(downOf(combatant), now)
+	local _, attack = attackOf(combatant.id)
+	local moment = momentOf(combatant, attack, ago or 0)
+	local facing = if moment and attack then attack.facing elseif model then facingOf(model) else 1
+	return Hurtbox.of(combatant.character, posture, facing, moment)
+end
+
+-- Cette méthode permet de donner l'élan que le serveur accorde à une attaque lorsqu'il place son auteur : sa place annoncée à l'appui,
+-- bornée par la vitesse qu'il lui a vue autour de ce moment, jamais plus que celle d'un départ.
+local function leadOf(combatant: Combatant, attack: Attack): number
+	local since = attack.startedAt * MovementConfig.TICK_RATE - CombatConfig.MOTION_LAG_TICKS
+	local speed = 0
+	for _, sample in trails[combatant.id] or {} :: { Trail } do
+		if sample.at >= since then
+			speed = math.max(speed, sample.speed * attack.facing)
+		end
+	end
+	speed = math.min(speed, combatant.character.movement.dashSpeed)
+	return HitValidation.runLead(attack.claimedX, attack.startX, attack.facing, speed)
+end
+
+-- Cette méthode permet de donner la place d'un joueur lorsqu'on cherche ce que son attaque croise ou touche : celle que voit le serveur,
+-- plus la part de son chemin qu'il n'a pas encore vue.
+local function placeOf(combatant: Combatant, attack: Attack?): number
+	local x = combatant.position()
+	if not attack or attack.over then
+		return x
+	end
+	local move = kitOf(combatant, attack)[attack.moveId]
+	local tick = elapsedOf(attack) - (attack.charge or 0) + 1
+	local lead = leadOf(combatant, attack)
+	return x + attack.facing * HitValidation.unseenAdvance(move, tick, attack.facing, attack.startX, x, lead)
+end
+
+-- Ticks en arrière auxquels l'attaquant a pu voir la boîte de sa cible : il la voit en retard, puis son annonce voyage
+local PAST_TICKS = { 4, 8, 12 }
+
+-- Cette méthode permet de lister les autres places et boîtes que l'attaquant a pu voir d'une cible lorsque le serveur juge un coup
+-- porté : un coup vu juste sur un corps qui plongeait n'est pas refusé parce qu'il s'est redressé depuis.
+local function otherPlaces(target: Combatant, now: number): { HitValidation.Place }
+	local places: { HitValidation.Place } = {}
+	local _, attack = attackOf(target.id)
+	if not attack then
+		return places
+	end
+	local x = target.position()
+	local ahead = placeOf(target, attack)
+	if ahead ~= x then
+		table.insert(places, { x = ahead, hurtbox = hurtboxOf(target, now) })
+	end
+	for _, ago in PAST_TICKS do
+		if momentOf(target, attack, ago) then
+			table.insert(places, { x = x, hurtbox = hurtboxOf(target, now, ago) })
+		end
+	end
+	return places
+end
+
 -- Cette méthode permet de mesurer le retard de l'annonce d'une attaque lorsque son client annonce un coup porté avant l'heure du
 -- serveur : la zone annoncée est donc active. Dans la tolérance d'un coup porté, au-delà il sera refusé.
 local function trustHit(attack: Attack, move: Types.Move, hitboxIndex: unknown)
@@ -428,7 +539,7 @@ end
 local function stopAttack(id: string, model: Model?)
 	local _, attack = attackOf(id)
 	if attack then
-		attack.over = true
+		interruptAttack(attack)
 	end
 	stopRebound(id, model)
 end
@@ -712,11 +823,12 @@ end
 -- Cette méthode permet de traiter l'annonce d'un coup lorsqu'un client le lance : le coup doit exister dans son kit
 -- et pouvoir s'enchaîner sur le précédent ; il est alors retenu avec son heure de départ et annoncé aux autres
 -- clients (un smash, comme « en charge » jusqu'à l'annonce de sa charge). Un spécial retient en plus son objet ; il
--- est refusé tant que son objet « un seul à la fois » est en jeu.
-local function onStart(player: Player, attacker: Combatant, moveId: unknown, facing: unknown)
+-- est refusé tant que son objet « un seul à la fois » est en jeu. `x` : sa place à l'appui (HitValidation.runLead). Retourne vrai
+-- si le coup part.
+local function onStart(player: Player, attacker: Combatant, moveId: unknown, facing: unknown, x: unknown): boolean
 	local model = modelInPlay(attacker)
 	if not model then
-		return
+		return false
 	end
 	local now = os.clock()
 	local previous = attacks[player]
@@ -783,7 +895,7 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	end
 	if not ok then
 		probe(string.format("coup refusé à %s : %s", attacker.name, reason or "?"))
-		return
+		return false
 	end
 	local tuning = CombatTuning.current()
 	-- Un coup lancé baisse le bouclier : un client ne peut pas attaquer derrière lui
@@ -827,6 +939,8 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		facing = facing :: number,
 		startedAt = now + early / MovementConfig.TICK_RATE,
 		startX = startX,
+		claimedX = x,
+		prone = down ~= nil and down.prone,
 		hitlag = 0,
 		struck = {},
 		charge = nil,
@@ -837,6 +951,7 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		CombatConfig.MOVE_ATTRIBUTE,
 		if move.chargeable then moveId :: string .. ":" .. CombatConfig.MOVE_CHARGE_SUFFIX else moveId :: string
 	)
+	return true
 end
 
 -- Cette méthode permet de traiter la fin d'un coup lorsqu'un client l'annonce avant son terme : ni objet, ni contre. Un
@@ -856,7 +971,7 @@ local function onEnd(player: Player, attacker: Combatant, landingLag: unknown, t
 	end
 	if attack then
 		-- Ni croisement (issue #97) : posé ou interrompu, il ne frappe plus
-		attack.over = true
+		interruptAttack(attack)
 	end
 	CombatService.announceMoveEnd(attacker.model(), lag)
 	counters[attacker.id] = nil
@@ -987,7 +1102,8 @@ end
 -- de l'attaquant (ou du lanceur) ; `fromX` : position d'où part le coup (centre d'une explosion), qui décide du côté
 -- de la cible ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. `hit` : le coup frais (charge ou dégâts rendus
 -- compris) ; c'est ici, et ici seulement, que l'usure de son exécution `use` s'y applique, et qu'elle entre dans la file si des
--- dégâts sont infligés à un autre. Retourne le résultat et l'arrêt sur image subi par l'attaquant.
+-- dégâts sont infligés à un autre. Retourne le résultat et l'arrêt sur image subi par l'attaquant ; si le coup a touché, aussi de
+-- quoi le reprendre tant que sa cible en est figée (issue #135) : faux si autre chose l'a touchée depuis.
 local function applyStrike(
 	attacker: Combatant,
 	target: Combatant,
@@ -998,7 +1114,7 @@ local function applyStrike(
 	fromX: number,
 	label: string,
 	effect: StrikeEffect?
-): (string, number)
+): (string, number, (() -> boolean)?)
 	local tuning = CombatTuning.current()
 	local targetX = target.position()
 	local side = Explosion.side(fromX, targetX, facing)
@@ -1080,6 +1196,8 @@ local function applyStrike(
 	local before = MatchService.percent(target.id)
 	local percent = Knockback.percentAfter(before, hit)
 	local launch = Knockback.launch(hit, percent, target.character.movement.weight, facing, side, tuning, grounded)
+	local queue = use.history.queue
+	local guardBefore = if guard then table.clone(guard) else nil
 	if guard then
 		guard.stunnedUntil = guard.at + launch.hitlag + launch.hitstun
 		-- Touché pendant l'étourdissement d'une casse : il en sort avec la part de réserve rendue
@@ -1113,7 +1231,27 @@ local function applyStrike(
 	counters[target.id] = nil
 	announceStrike(target, model, hurtbox, side, launch.vx, launch.vy, false, effect)
 	target.launch(launch, described)
-	return Outcomes.Hit, launch.hitlag
+	local queued = use.history.queue
+	-- Cette méthode permet de reprendre ce coup lorsqu'il s'avère que l'attaque de la cible le croisait.
+	local function undo(): boolean
+		if target.model() ~= model or MatchService.percent(target.id) ~= percent then
+			return false
+		end
+		MatchService.setPercent(target.id, before)
+		if use.history.queue == queued then
+			use.history.queue = queue
+		end
+		if guard and guardBefore then
+			guard.stunnedUntil, guard.brokenUntil, guard.reserve =
+				guardBefore.stunnedUntil, guardBefore.brokenUntil, guardBefore.reserve
+		end
+		downWindows[target.id] = nil
+		setDown(target, nil)
+		model:SetAttribute(CombatConfig.STUN_ATTRIBUTE, "")
+		probe(string.format("%s : repris, l'attaque de %s le croisait", described, target.name))
+		return true
+	end
+	return Outcomes.Hit, launch.hitlag, undo
 end
 
 -- Cette méthode permet de donner l'attaque en cours d'un combattant lorsqu'on cherche ce qu'elle croise : nil s'il n'en a pas,
@@ -1138,16 +1276,14 @@ local function swingOf(combatant: Combatant, ago: number): Clash.Swing?
 	end
 	local elapsed = elapsedOf(attack) + (attack.lead or 0) - ago
 	local charge = attack.charge or 0
-	local x, y = combatant.position()
-	local tick = elapsed - charge + 1
-	-- Même règle que pour un coup porté : le corps d'un coup qui avance est vu en retard
-	x += attack.facing * HitValidation.unseenAdvance(move, tick, attack.facing, attack.startX, x)
+	local _, y = combatant.position()
 	return {
 		move = move,
-		tick = tick,
+		tick = elapsed - charge + 1,
 		charge = charge,
 		facing = attack.facing,
-		x = x,
+		-- Même règle que pour un coup porté : le corps d'un coureur est vu en retard
+		x = placeOf(combatant, attack),
 		y = y,
 		struck = attack.struck,
 		factor = CombatService.factorOf(attack.use),
@@ -1182,16 +1318,19 @@ local function updateUses()
 end
 
 -- Cette méthode permet d'annuler l'attaque d'un combattant lorsqu'elle en croise une autre (`opponent`) ou un objet (nil), en
--- `fromX` : au sol il recule et le coup est oublié ; en l'air ou « sans recul », pause seule, et le coup continue.
+-- `fromX` : au sol il recule et le coup est oublié ; en l'air ou « sans recul », pause seule, et le coup continue. `undo` : il venait
+-- d'encaisser celui de l'adversaire, qui est repris (issue #135).
 local function cancelAttack(
 	combatant: Combatant,
 	swing: Clash.Swing,
 	opponent: Combatant?,
 	damage: number,
-	fromX: number
+	fromX: number,
+	undo: boolean?
 )
 	local rebound = Clash.rebound(damage, Clash.away(swing.x, fromX, swing.facing))
 	rebound.slot = swing.move.id
+	rebound.undo = undo
 	if swing.move.steady or not Clash.isGrounded(swing.move) or not isGrounded(combatant) then
 		rebound.ticks, rebound.vx = 0, 0
 	end
@@ -1286,18 +1425,14 @@ local function announceClash(first: Combatant, second: Combatant, meeting: Clash
 end
 
 -- Cette méthode permet de chercher si les attaques de deux combattants au sol se croisent lorsque le serveur juge leur paire :
--- rend de quoi appliquer le verdict plus tard (vrai si celle du premier est annulée), ou nil. `ago` : ticks en arrière.
-local function findClash(first: Combatant, second: Combatant, ago: number): (() -> boolean)?
-	local a, b = swingOf(first, ago), swingOf(second, ago)
-	if not a or not b or not Clash.isGrounded(a.move) or not Clash.isGrounded(b.move) then
-		return nil
-	elseif not isGrounded(first) or not isGrounded(second) then
+-- rend de quoi appliquer le verdict plus tard (vrai si celle du premier est annulée), ou nil. `ago` : ticks en arrière ; `proven` :
+-- l'attaque du premier, placée par le coup qu'il annonce (Clash.touching).
+local function findClash(first: Combatant, second: Combatant, ago: number, proven: Clash.Swing?): (() -> boolean)?
+	local a, b = proven or swingOf(first, ago), swingOf(second, ago)
+	if not a or not b or not isGrounded(first) or not isGrounded(second) then
 		return nil
 	end
-	-- L'une frappe vraiment, l'autre à la tolérance près : rien n'est jugé tant qu'aucune des deux ne frappe
-	local margin, tolerance = CombatConfig.CLASH.rangeTolerance, CombatConfig.CLASH.windowTolerance
-	local meeting = Clash.meet(Clash.zones(a, second.id, margin), Clash.zones(b, first.id, 0, tolerance))
-		or Clash.meet(Clash.zones(a, second.id, margin, tolerance), Clash.zones(b, first.id))
+	local meeting = Clash.between(a, first.id, b, second.id)
 	if not meeting then
 		return nil
 	end
@@ -1375,10 +1510,100 @@ function CombatService.judgeObjects(owner: Combatant)
 end
 
 -- Cette méthode permet de juger la paire d'un attaquant et de sa cible lorsqu'un coup porté arrive : le croisement passe
--- avant les corps, même si le message arrive entre deux images serveur. Retourne vrai si le coup est annulé.
-local function clashBeforeHit(attacker: Combatant, target: Combatant): boolean
-	local apply = findClash(attacker, target, 0)
+-- avant les corps, même si le message arrive entre deux images serveur. `proven` : voir findClash. Retourne vrai si le coup est annulé.
+local function clashBeforeHit(attacker: Combatant, target: Combatant, proven: Clash.Swing?): boolean
+	local apply = findClash(attacker, target, 0, proven)
 	return apply ~= nil and apply()
+end
+
+-- Cette méthode permet de retenir le coup qu'un combattant vient d'encaisser lorsque le départ de sa propre attaque a pu partir avant
+-- et arriver après (issue #135). `swing` : l'attaque qui l'a touché, telle qu'elle était juste avant.
+local function rememberTaken(
+	attacker: Combatant,
+	target: Combatant,
+	swing: Clash.Swing?,
+	use: Staleness.Use,
+	hitlag: number,
+	undo: (() -> boolean)?
+)
+	taken[target.id] = nil
+	if swing and undo then
+		taken[target.id] =
+			{ attacker = attacker, use = use.number, swing = swing, at = nowTicks(), hitlag = hitlag, undo = undo }
+	end
+end
+
+-- Cette méthode permet de donner l'aller-retour d'un combattant (ticks) lorsqu'on compare deux annonces ; 0 s'il est simulé ici.
+local function pingOf(combatant: Combatant): number
+	return if combatant.ping then combatant.ping() * MovementConfig.TICK_RATE else 0
+end
+
+-- Cette méthode permet de juger le croisement d'une attaque dont le départ arrive juste après un coup déjà reçu par son auteur (issue
+-- #135) : le contrôle fait en tête de ce coup, refait comme si le départ avait été là. Croisées, le coup est repris et chacun recule.
+-- S'il a appuyé après avoir été touché, ou si la pause du coup est finie, il reste acquis. Une attaque trop faible pour l'annuler est perdue.
+local function judgeLateStart(combatant: Combatant)
+	local strike = taken[combatant.id]
+	taken[combatant.id] = nil
+	local delay = if strike then nowTicks() - strike.at else 0
+	if not strike or delay > strike.hitlag or not modelInPlay(strike.attacker) then
+		return
+	end
+	local attacker, a = strike.attacker, strike.swing
+	local b = swingOf(combatant, 0)
+	local _, current = attackOf(attacker.id)
+	if not b or not isGrounded(combatant) or not isGrounded(attacker) then
+		return
+	elseif not attacker.swing and (not current or current.use.number ~= strike.use or current.over) then
+		return
+	end
+	b.tick = Clash.lateTick(delay, pingOf(combatant), pingOf(attacker))
+	local pressed = b.tick >= 1 - CombatConfig.CLASH.lateTolerance
+	local meeting = if pressed then Clash.between(a, attacker.id, b, combatant.id) else nil
+	if not meeting then
+		return
+	elseif Clash.isCancelled(meeting.first, meeting.second) and strike.undo() then
+		cancelAttack(attacker, a, combatant, meeting.first, b.x)
+		local lost = meeting.first
+		if Clash.isCancelled(meeting.second, meeting.first) then
+			lost = math.max(lost, meeting.second)
+			cancelAttack(combatant, b, attacker, meeting.second, a.x, true)
+		end
+		announceClash(attacker, combatant, meeting, lost)
+	elseif Clash.isCancelled(meeting.second, meeting.first) then
+		stopAttack(combatant.id, combatant.model())
+	end
+end
+
+-- Cette méthode permet de retenir où le serveur voit chaque combattant lorsqu'une image passe, et à quelle vitesse il l'a vu aller.
+local function updateTrails()
+	local now = nowTicks()
+	local kept = 2 * CombatConfig.MOTION_LAG_TICKS + CombatConfig.WINDOW_TOLERANCE_TICKS
+	for id in trails do
+		if not combatants[id] then
+			trails[id] = nil
+		end
+	end
+	for id, combatant in combatants do
+		if not modelInPlay(combatant) then
+			trails[id] = nil
+			continue
+		end
+		local x = combatant.position()
+		local trail = trails[id] or {}
+		trails[id] = trail
+		while trail[1] and now - trail[1].at > kept do
+			table.remove(trail, 1)
+		end
+		local before: Trail? = nil
+		for index = #trail, 1, -1 do
+			if now - trail[index].at >= SPEED_TICKS then
+				before = trail[index]
+				break
+			end
+		end
+		local speed = if before then (x - before.x) / (now - before.at) * MovementConfig.TICK_RATE else 0
+		table.insert(trail, { at = now, x = x, speed = speed })
+	end
 end
 
 -- Cette méthode permet de juger tous les croisements lorsqu'une image serveur passe (`dt` secondes) : chaque tick écoulé depuis
@@ -1453,25 +1678,12 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		return
 	end
 	probe(string.format("coup porté reçu de %s sur %s (zone %s)", attacker.name, target.name, tostring(hitboxIndex)))
-	trustHit(attack, kitOf(attacker, attack)[attack.moveId], hitboxIndex)
-	if clashBeforeHit(attacker, target) then
-		probe(string.format("coup porté de %s sur %s refusé : attaque annulée", attacker.name, target.name))
-		return
-	end
-
 	local move = kitOf(attacker, attack)[attack.moveId]
-	if holds[attacker.id] or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
-		local Reasons = HitValidation.Reasons
-		local reason = if holds[attacker.id]
-			then Reasons.Holding
-			elseif heldBy[attacker.id] then Reasons.Held
-			else Reasons.Intangible
-		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason))
-		return
-	end
+	trustHit(attack, move, hitboxIndex)
 	local elapsed = elapsedOf(attack)
 	local attackerX, attackerY = attacker.position()
 	local targetX, targetY = target.position()
+	local hurtbox = hurtboxOf(target, nowTicks())
 	local ok, reason = HitValidation.checkHit(
 		move,
 		hitboxIndex,
@@ -1481,10 +1693,33 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 		attackerY,
 		targetX,
 		targetY,
-		hurtboxOf(target, nowTicks()),
+		hurtbox,
 		attack.charge,
-		attack.startX
+		attack.startX,
+		leadOf(attacker, attack),
+		otherPlaces(target, nowTicks())
 	)
+	-- Le croisement passe avant les corps. Plausible, le coup dit aussi où était son auteur : au contact de sa cible
+	local swing = swingOf(attacker, 0)
+	if swing and ok then
+		local _, against = attackOf(target.id)
+		swing =
+			Clash.touching(swing, hitboxIndex :: number, Hitboxes.hurtRects(placeOf(target, against), targetY, hurtbox))
+		swing.struck = table.clone(swing.struck)
+	end
+	if clashBeforeHit(attacker, target, swing) then
+		probe(string.format("coup porté de %s sur %s refusé : attaque annulée", attacker.name, target.name))
+		return
+	end
+	if holds[attacker.id] or heldBy[attacker.id] or isIntangible(target, nowTicks()) then
+		local Reasons = HitValidation.Reasons
+		local cause = if holds[attacker.id]
+			then Reasons.Holding
+			elseif heldBy[attacker.id] then Reasons.Held
+			else Reasons.Intangible
+		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, cause))
+		return
+	end
 	if not ok then
 		probe(string.format("%s de %s sur %s refusé : %s", move.label, attacker.name, target.name, reason or "?"))
 		return
@@ -1508,7 +1743,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
 	local effect = { predictedBy = player, shape = shape }
-	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
+	local _, hitlag, undo =
+		applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
+	rememberTaken(attacker, target, swing, attack.use, hitlag, undo)
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
 	-- Son client s'est figé d'après ce qu'il croit infliger : il reçoit la vraie durée, le serveur n'a pas à deviner la sienne
@@ -1604,12 +1841,17 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 	for _, target in victims do
 		local model = modelInPlay(target)
 		local x, y = target.position()
-		local rect = Hitboxes.hurtRect(x, y, hurtboxOf(target, now))
+		local rects = Hitboxes.hurtRects(x, y, hurtboxOf(target, now))
+		for _, place in otherPlaces(target, now) do
+			for _, rect in Hitboxes.hurtRects(place.x, y, place.hurtbox) do
+				table.insert(rects, rect)
+			end
+		end
 		if not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
 			continue
 		elseif isIntangible(target, now) then
 			probe(string.format("%s sur %s refusée : %s", label, target.name, HitValidation.Reasons.Intangible))
-		elseif not Explosion.touches(point.x, point.y, explosion.radius, rect, CombatConfig.RANGE_TOLERANCE) then
+		elseif not Explosion.reaches(point.x, point.y, explosion.radius, rects, CombatConfig.RANGE_TOLERANCE) then
 			probe(string.format("%s sur %s refusée : %s", label, target.name, HitValidation.Reasons.OutOfRange))
 		else
 			applyStrike(
@@ -1627,8 +1869,8 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 	end
 	if explosion.hurtsOwner and attackerModel and not attackerModel:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
 		local x, y = attacker.position()
-		local rect = Hitboxes.hurtRect(x, y, hurtboxOf(attacker, now))
-		if not isIntangible(attacker, now) and Explosion.touches(point.x, point.y, explosion.radius, rect) then
+		local rects = Hitboxes.hurtRects(x, y, hurtboxOf(attacker, now))
+		if not isIntangible(attacker, now) and Explosion.reaches(point.x, point.y, explosion.radius, rects) then
 			applyStrike(
 				attacker,
 				attacker,
@@ -1672,7 +1914,9 @@ function CombatService.serverHit(
 		return nil
 	end
 	local attackerX = attacker.position()
-	local _, hitlag = applyStrike(attacker, target, model, hit, use, facing, attackerX, label, { shape = shape })
+	local swing = swingOf(attacker, 0)
+	local _, hitlag, undo = applyStrike(attacker, target, model, hit, use, facing, attackerX, label, { shape = shape })
+	rememberTaken(attacker, target, swing, use, hitlag, undo)
 	announceFreeze(attacker.model(), hitlag)
 	return hitlag
 end
@@ -1699,10 +1943,10 @@ function CombatService.serverExplosion(attacker: Combatant, slot: string, object
 	for _, target in combatants do
 		local model = modelInPlay(target)
 		local x, y = target.position()
-		local rect = Hitboxes.hurtRect(x, y, hurtboxOf(target, now))
+		local rects = Hitboxes.hurtRects(x, y, hurtboxOf(target, now))
 		local protected = not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or isIntangible(target, now)
 		if model and not protected and (target ~= attacker or explosion.hurtsOwner) then
-			if Explosion.touches(object.x, object.y, explosion.radius, rect) then
+			if Explosion.reaches(object.x, object.y, explosion.radius, rects) then
 				applyStrike(
 					attacker,
 					target,
@@ -2304,6 +2548,8 @@ function CombatService.reset(id: string, player: Player?)
 	ledgeAttackAt[id] = nil
 	thrown[id] = nil
 	rebounds[id] = nil
+	taken[id] = nil
+	trails[id] = nil
 	downWindows[id] = nil
 	if combatants[id] then
 		setDown(combatants[id], nil)
@@ -2368,7 +2614,7 @@ end
 function CombatService.sendRebound(player: Player, opponent: Model?, rebound: Types.Rebound)
 	local event = ReplicatedStorage:FindFirstChild(CombatConfig.REMOTE) :: RemoteEvent
 	local action = CombatConfig.ACTION_REBOUND
-	event:FireClient(player, action, opponent, rebound.hitlag, rebound.ticks, rebound.vx, rebound.slot)
+	event:FireClient(player, action, opponent, rebound.hitlag, rebound.ticks, rebound.vx, rebound.slot, rebound.undo)
 end
 
 -- Cette méthode permet d'annoncer au client d'un joueur que son objet est annulé lorsqu'une attaque l'a croisé (emplacement
@@ -2453,7 +2699,9 @@ function CombatService.start(stage: StageTypes.Stage)
 			return
 		end
 		if action == CombatConfig.ACTION_START then
-			onStart(player, attacker, first, second)
+			if onStart(player, attacker, first, second, third) then
+				judgeLateStart(attacker)
+			end
 		elseif action == CombatConfig.ACTION_HIT then
 			onHit(player, attacker, first, second, third)
 		elseif action == CombatConfig.ACTION_CHARGE then
@@ -2495,6 +2743,7 @@ function CombatService.start(stage: StageTypes.Stage)
 	RunService.Heartbeat:Connect(updateLedges)
 	RunService.Heartbeat:Connect(updateDowns)
 	RunService.Heartbeat:Connect(updateUses)
+	RunService.Heartbeat:Connect(updateTrails)
 	RunService.Heartbeat:Connect(updateClashes)
 end
 

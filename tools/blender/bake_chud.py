@@ -19,6 +19,7 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import chud_anims as anims  # noqa: E402
 import chud_attacks as attacks  # noqa: E402
+import chud_front as front  # noqa: E402
 import chud_model as model  # noqa: E402
 import chud_objects as things  # noqa: E402
 import chud_states as states  # noqa: E402
@@ -30,6 +31,14 @@ MESHES = os.path.abspath(args[0]) if args else os.path.join(ROOT, "out", "drawin
 KINDS = list(model.COLORS)
 # Couleur remplacée dans le jeu par celle du joueur : sa partie de chaque pièce est une pièce à elle
 PLAYER = "player"
+# Partie du corps que montre chaque pièce : tronc et tête (vus de face aussi), ou un membre. Le reste est un accessoire
+CORE = {"LowerTorso", "UpperTorso", "Head", "HeadBig", *(name for name, (_, sheets, _) in front.DRAWN.items() if sheets in (front.BODY, front.HEAD))}
+LIMBS = {
+    side + part: side + limb
+    for side in ("Left", "Right")
+    for limb, parts in {"Arm": ("UpperArm", "LowerArm", "Hand"), "Leg": ("UpperLeg", "LowerLeg", "Foot")}.items()
+    for part in parts
+}
 # Studio refuse un script de plus de 200 000 caractères
 LIMIT = 199000
 # Centre de la bulle du bouclier au-dessus des pieds : ShieldConfig.BUBBLE_CENTER × hauteur du corps (bodyHeight)
@@ -99,7 +108,15 @@ def bake(owner, tint, data, free):
     }
     digest = hashlib.sha1(json.dumps(content, separators=(",", ":")).encode()).hexdigest()[:12]
     write(MESHES, name, {"name": name, "hash": digest, **content})
-    piece = {"name": name, "owner": owner, "center": center}
+    # `half` : demi-étendue de la pièce autour de son centre, dont le jeu tire la boîte touchée pendant un coup (Combat.Hurtbox)
+    half = [round((max(axis) - min(axis)) / 2, 4) for axis in axes]
+    piece = {"name": name, "owner": owner, "center": center, "half": half}
+    if owner in CORE:
+        piece["body"] = "Core"
+    elif owner in LIMBS:
+        piece["body"] = LIMBS[owner]
+        if owner.endswith(("Hand", "Foot")):
+            piece["tip"] = True
     if tint:
         piece["tint"] = tint
     if free:

@@ -100,6 +100,17 @@ function Projectile.touches(p: State, rect: Rect): boolean
 	return p.ended == nil and p.def.contact == true and overlaps(Projectile.rect(p), rect)
 end
 
+-- Cette méthode permet de savoir si un objet finit au contact d'un combattant lorsqu'un de ses rectangles, corps ou membre lancé
+-- (Hitboxes.hurtRects), est sur son trajet.
+function Projectile.meets(p: State, rects: { Rect }): boolean
+	for _, rect in rects do
+		if Projectile.touches(p, rect) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Cette méthode permet de finir un objet lorsqu'il touche un combattant : retourne un nouvel état.
 function Projectile.finish(p: State, reason: string): State
 	local s = table.clone(p)

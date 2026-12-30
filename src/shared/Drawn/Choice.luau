@@ -8,6 +8,7 @@ local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Downed = require(ReplicatedStorage.Shared.Combat.Downed)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
+local MoveTrack = require(ReplicatedStorage.Shared.Drawn.MoveTrack)
 local Types = require(ReplicatedStorage.Shared.Drawings.Types)
 
 local States = Fighter.States
@@ -64,11 +65,8 @@ local Choice = {}
 
 -- Vitesse vers l'arrière (studs/s) à partir de laquelle un saut est un saut arrière
 Choice.BACK_SPEED = 1
--- Piste de charge d'un smash : son nom suivi de ce suffixe ; variante arrière d'un saut
-local CHARGE_SUFFIX, BACK_SUFFIX = "Charge", "Back"
--- Coup du kit -> piste, quand elle porte un autre nom ; le contre qui a pris joue sa riposte
-local ALIASES = { DodgeRoll = "Roll", SpecialDown = "CounterStance" }
-local RIPOSTE_TRACK = "CounterHit"
+-- Variante arrière d'un saut : son nom suivi de ce suffixe
+local BACK_SUFFIX = "Back"
 -- Coups reçus : ticks d'étourdissement jusqu'auxquels c'est un petit coup, et images du gros coup jouées en l'air avant de
 -- tournoyer
 local STRUCK = { [States.Tumble] = true, [States.Stunned] = true }
@@ -171,15 +169,13 @@ local function moveShown(view: View, set: Types.Set): Shown?
 	if not moveId then
 		return nil
 	end
-	local track = if view.riposting then RIPOSTE_TRACK else ALIASES[moveId] or moveId
-	if view.charging and set.tracks[track .. CHARGE_SUFFIX] then
-		return at(set, track .. CHARGE_SUFFIX, view.charge)
-	elseif set.tracks[track] then
-		local shown = at(set, track, view.moveTick, math.max(view.charge - 1, 0))
-		shown.mirrored = view.moveTick <= (set.tracks[track].mirrored or 0)
-		return shown
+	local track, frame, mirrored = MoveTrack.at(set, moveId, view.moveTick, view.charge, view.charging, view.riposting)
+	if not track then
+		return nil
+	elseif view.charging then
+		return { track = track, frame = frame }
 	end
-	return nil
+	return { track = track, frame = frame, charge = math.max(view.charge - 1, 0), mirrored = mirrored }
 end
 
 -- Cette méthode permet de tenir la mémoire à jour lorsque l'état change (origine, sens du saut, force du coup reçu) ou dure

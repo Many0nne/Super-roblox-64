@@ -418,9 +418,9 @@ return function(T, Loader)
 
 		T.it("touche son lanceur seulement si elle le doit (bombe oui, fusée non)", function()
 			local candidates = {
-				{ id = "lanceur", rect = Hitboxes.hurtRect(0, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
-				{ id = "proche", rect = Hitboxes.hurtRect(3, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
-				{ id = "loin", rect = Hitboxes.hurtRect(20, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
+				{ id = "lanceur", rects = Hitboxes.hurtRects(0, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
+				{ id = "proche", rects = Hitboxes.hurtRects(3, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
+				{ id = "loin", rects = Hitboxes.hurtRects(20, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) },
 			}
 			local bomb = Explosion.targets(BOMB.explosion, 1.4, 0.8, candidates, "lanceur")
 			T.expectEqual(table.concat(bomb, ","), "lanceur,proche", "la bombe touche aussi celui qui l'a posée")

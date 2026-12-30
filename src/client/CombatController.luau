@@ -29,6 +29,7 @@ local Explosion = require(Shared.Combat.Explosion)
 local Fighter = require(Shared.Combat.Fighter)
 local GameConfig = require(Shared.GameConfig)
 local Hitboxes = require(Shared.Combat.Hitboxes)
+local Hurtbox = require(Shared.Combat.Hurtbox)
 local Knockback = require(Shared.Combat.Knockback)
 local LedgeConfig = require(Shared.LedgeConfig)
 local MovementConfig = require(Shared.MovementConfig)
@@ -42,6 +43,9 @@ local Types = require(Shared.Combat.Types)
 local MovementController = require(script.Parent.MovementController)
 
 local CombatController = {}
+
+-- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant est affiché en l'air (la même que Client.PoseController)
+local AIRBORNE_HEIGHT = 0.25
 
 -- Explosion vue par ce client : centre, définition, heure locale (os.clock) où elle a eu lieu
 export type Blast = {
@@ -88,8 +92,20 @@ local function matchIsPlaying(): boolean
 end
 
 -- Coup ou esquive annoncé par le serveur sur le modèle d'un autre combattant (attribut du coup en cours) : numéro de
--- l'annonce, emplacement ou nom de l'esquive, ce qui le suit (riposte d'un contre), heure locale de sa réception
-type Announced = { stamp: unknown, slot: string?, suffix: string?, at: number }
+-- l'annonce, emplacement ou nom de l'esquive, ce qui le suit (riposte d'un contre), heure locale de sa réception. `charge` : ticks de
+-- charge faits par un smash avant de partir ; `stun` : son dernier coup reçu quand il a commencé ; `freeze` : dernier arrêt sur image
+-- lu, `paused` : temps passé figé (secondes), `pausedTill` : fin de l'arrêt en cours
+type Announced = {
+	stamp: unknown,
+	slot: string?,
+	suffix: string?,
+	at: number,
+	charge: number,
+	stun: unknown,
+	freeze: unknown,
+	paused: number,
+	pausedTill: number,
+}
 local moveSeen: { [Model]: Announced } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Cette méthode permet de lire le coup annoncé d'un autre combattant lorsqu'on le vise : relevé à sa réception.
@@ -101,8 +117,30 @@ local function announcedMove(model: Model, now: number): Announced
 		if typeof(value) == "string" then
 			slot, suffix = string.match(value, "^%d+:([^:]+):?(.*)$")
 		end
-		seen = { stamp = value, slot = slot, suffix = suffix, at = now }
+		local charge = 0
+		if seen and seen.suffix == CombatConfig.MOVE_CHARGE_SUFFIX and seen.slot == slot then
+			charge = math.clamp((now - seen.at) * MovementConfig.TICK_RATE, 0, CombatConfig.SMASH_CHARGE_MAX_TICKS)
+		end
+		seen = {
+			stamp = value,
+			slot = slot,
+			suffix = suffix,
+			at = now,
+			charge = charge,
+			stun = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE),
+			freeze = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
+			paused = 0,
+			pausedTill = now,
+		}
 		moveSeen[model] = seen
+	end
+	local freeze = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE)
+	if freeze ~= seen.freeze then
+		seen.freeze = freeze
+		local ticks = if typeof(freeze) == "string" then tonumber(string.match(freeze, "^%d+:(%d+)$")) else nil
+		local from = math.max(seen.pausedTill, now)
+		seen.pausedTill = math.max(from, now + (ticks or 0) * MovementConfig.TICK_DURATION)
+		seen.paused += seen.pausedTill - from
 	end
 	return seen
 end
@@ -177,12 +215,59 @@ local function announcedDown(model: Model, now: number): DownSeen
 	return seen
 end
 
+-- Stage en cours : dit si le corps affiché d'un combattant est en l'air
+local currentStage: StageTypes.Stage? = nil
+
+-- Cette méthode permet de savoir si un autre combattant est affiché en l'air lorsqu'on place son corps.
+local function seemsAirborne(model: Model, character: CharacterTypes.Character): boolean
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
+	if not currentStage or not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
+		return false
+	end
+	local x, y = root.Position.X, root.Position.Y - rootHeight
+	return StageGeometry.heightAbove(currentStage, x, y, character.movement.bodyHalfWidth) > AIRBORNE_HEIGHT
+end
+
+-- Cette méthode permet de donner le coup en cours d'un autre combattant, vu par ce client, lorsqu'on place sa boîte : au tick que
+-- montre son corps, minuté depuis l'annonce. Nil sans coup, ou s'il a été interrompu (coup reçu, prise).
+local function seenMoment(model: Model, character: CharacterTypes.Character, now: number): Hurtbox.Moment?
+	local seen = announcedMove(model, now)
+	local base = if seen.slot then character.moves[seen.slot] else nil
+	local grab = model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)
+	if not base or seen.stun ~= model:GetAttribute(CombatConfig.STUN_ATTRIBUTE) then
+		return nil
+	elseif typeof(grab) == "string" and grab ~= "" then
+		return nil
+	end
+	local lag = Counter.parseSuffix(seen.suffix)
+	local riposte = if lag then Counter.riposteOf(base) else nil
+	local elapsed = now - seen.at
+	if character.drawings then
+		-- Un dessin se fige pendant un arrêt sur image ; le geste d'un corps articulé, pas encore (issue #78)
+		elapsed -= seen.paused - math.max(seen.pausedTill - now, 0)
+	end
+	local ticks = elapsed * MovementConfig.TICK_RATE - (lag or 0)
+	local charging = seen.suffix == CombatConfig.MOVE_CHARGE_SUFFIX
+	local down = announcedDown(model, now)
+	return {
+		move = riposte or base,
+		tick = if charging then math.max(ticks, 1) else seen.charge + ticks + 1,
+		charge = if charging then math.max(math.floor(ticks), 0) else seen.charge,
+		charging = charging,
+		riposting = riposte ~= nil,
+		flags = { air = seemsAirborne(model, character), prone = down.prone },
+	}
+end
+
 -- Cette méthode permet de donner la boîte touchée d'un autre combattant, vue par ce client, lorsqu'on le vise, qu'on place l'éclat
--- d'un coup ou qu'on la dessine : posture annoncée par le serveur, regard du corps affiché.
+-- d'un coup ou qu'on la dessine : posture et coup annoncés par le serveur, regard du corps affiché.
 function CombatController.seenHurtbox(model: Model): Types.Hurtbox
-	local seen = announcedDown(model, os.clock())
+	local now = os.clock()
+	local seen = announcedDown(model, now)
+	local character = CharacterRegistry.of(model)
 	local facing = if model:GetPivot().LookVector.X < 0 then -1 else 1
-	return Hitboxes.hurtbox(CharacterRegistry.of(model).hurtboxes, Downed.posture(seen.kind, seen.prone), facing)
+	return Hurtbox.of(character, Downed.posture(seen.kind, seen.prone), facing, seenMoment(model, character, now))
 end
 
 -- Cette méthode permet de lire si un autre combattant mis à terre est intangible, et s'il est allongé, vus par ce client, lorsqu'on
@@ -221,6 +306,7 @@ local function watchAnnouncements(own: Model)
 			seemsIntangible(model, now)
 			ledgeStatus(model, now)
 			downStatus(model, now)
+			announcedMove(model, now)
 		end
 	end
 end
@@ -344,6 +430,7 @@ end
 -- tick par tick pour annoncer ses coups, signaler ceux qui touchent et lui faire encaisser ceux qu'il reçoit.
 function CombatController.start(stage: StageTypes.Stage)
 	local remote = ReplicatedStorage:WaitForChild(CombatConfig.REMOTE) :: RemoteEvent
+	currentStage = stage
 	-- Éjections, coups bloqués et messages des prises envoyés par le serveur, appliqués au tick suivant de la
 	-- simulation (prises d'abord, puis coups bloqués, puis éjections)
 	local launches: { { impulse: Types.Impulse, hitlag: number } } = {}
@@ -369,7 +456,7 @@ function CombatController.start(stage: StageTypes.Stage)
 	local announcedModel: Model? = nil
 	local meter = EjectionMeter.new()
 
-	remote.OnClientEvent:Connect(function(action, first, second, third, fourth, fifth)
+	remote.OnClientEvent:Connect(function(action, first, second, third, fourth, fifth, sixth)
 		if
 			action == CombatConfig.ACTION_LAUNCH
 			and typeof(first) == "number"
@@ -425,7 +512,11 @@ function CombatController.start(stage: StageTypes.Stage)
 			and typeof(fourth) == "number"
 		then
 			local slot = if typeof(fifth) == "string" then fifth else nil
-			local rebound = { hitlag = second, ticks = third, vx = fourth, slot = slot }
+			local rebound = { hitlag = second, ticks = third, vx = fourth, slot = slot, undo = sixth == true }
+			if rebound.undo then
+				-- Le coup repris est le dernier reçu : arrivé dans la même image, il n'est pas encore appliqué
+				table.remove(launches)
+			end
 			table.insert(rebounds, { opponent = first, rebound = rebound })
 		elseif
 			action == CombatConfig.ACTION_OBJECT_CANCELLED
@@ -557,7 +648,8 @@ function CombatController.start(stage: StageTypes.Stage)
 		-- récupération que cet atterrissage lui coûte (0 : aucune) et le tick du coup où il a eu lieu
 		if state.moveId and state.moveSeq ~= announcedSeq then
 			announcedSeq = state.moveSeq
-			remote:FireServer(CombatConfig.ACTION_START, state.moveId, state.body.facing)
+			-- Sa place : le serveur voit encore un coureur là où il était il y a quelques ticks (issue #135)
+			remote:FireServer(CombatConfig.ACTION_START, state.moveId, state.body.facing, state.body.x)
 		elseif previous.moveId and not state.moveId then
 			local move = Fighter.currentMove(previous, character)
 			if move and previous.moveTick + 1 < Moves.duration(move, previous.charge) then
@@ -648,7 +740,7 @@ function CombatController.start(stage: StageTypes.Stage)
 			for index = #projectiles, 1, -1 do
 				local p = Projectile.step(projectiles[index], stage)
 				for _, target in targets do
-					if Projectile.touches(p, Hitboxes.hurtRect(target.x, target.y, target.hurtbox)) then
+					if Projectile.meets(p, Hitboxes.hurtRects(target.x, target.y, target.hurtbox)) then
 						p = Projectile.finish(p, Projectile.Ends.Hit)
 						break
 					end
@@ -663,13 +755,17 @@ function CombatController.start(stage: StageTypes.Stage)
 						local candidates: { Explosion.Candidate } = {
 							{
 								id = model,
-								rect = Hitboxes.hurtRect(state.body.x, state.body.y, Fighter.hurtbox(state, character)),
+								rects = Hitboxes.hurtRects(
+									state.body.x,
+									state.body.y,
+									Fighter.hurtbox(state, character)
+								),
 							},
 						}
 						for _, target in targets do
 							table.insert(
 								candidates,
-								{ id = target.id, rect = Hitboxes.hurtRect(target.x, target.y, target.hurtbox) }
+								{ id = target.id, rects = Hitboxes.hurtRects(target.x, target.y, target.hurtbox) }
 							)
 						end
 						local explosion = p.def.explosion
