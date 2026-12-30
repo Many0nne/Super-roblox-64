@@ -132,14 +132,18 @@ return function(T, Loader)
 		}
 		world.TrainingBots:SetAttribute("Available", true)
 		loader:require("src/client/BotPanel").start()
-		-- Cette méthode permet de savoir si le panneau se voit.
-		function world.isShown(): boolean
+		-- Cette méthode permet de retrouver un élément de l'interface par son nom.
+		function world.find(name: string)
 			for _, instance in world.tree do
-				if instance.Name == "Panel" then
-					return instance.Visible
+				if instance.Name == name and instance.Parent then
+					return instance
 				end
 			end
-			return false
+			return nil
+		end
+		-- Cette méthode permet de savoir si le panneau se voit.
+		function world.isShown(): boolean
+			return world.find("Panel").Visible
 		end
 		return world
 	end
@@ -158,6 +162,19 @@ return function(T, Loader)
 			T.expectEqual(world.blocked, false)
 			world.holdSelect()
 			T.expectEqual(world.isShown(), true, "et s'ouvre au premier appui")
+		end)
+
+		T.it("ne dit le départ des bots qu'à celui qui les avait demandés, pas à celui qui arrive", function()
+			for _, asked in { true, false } do
+				local world = newWorld()
+				if asked then
+					world.holdSelect()
+					world.find("+ Novice").Activated.fire()
+				end
+				world.TrainingBots:SetAttribute("Available", false)
+				world.TrainingBots:SetAttribute("Evicted", 1)
+				T.expectEqual(world.find("Notice").Visible, asked)
+			end
 		end)
 
 		T.it("ne s'ouvre pas en cachette quand il n'y a pas droit", function()

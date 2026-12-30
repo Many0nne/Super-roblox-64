@@ -167,7 +167,8 @@ function BotPanel.start()
 	-- Panneau ouvert, et ouvert par le bouton Select : il se parcourt alors à la manette, même si Roblox croit encore le joueur au
 	-- clavier (PreferredInput ne change pas au premier bouton pressé)
 	local open, openedByPad = false, false
-	-- Il a eu droit aux bots : le message de leur départ le concerne, pas celui qui arrive
+	-- Il a demandé quelque chose ici : le message du départ des bots le concerne, pas celui qui arrive (son jeu lui montre un instant
+	-- l'état d'avant son arrivée)
 	local hosted = false
 	local focus: BotMenu.Focus = { row = 1, item = 1 }
 	local rows: { BotMenu.Row } = {}
@@ -201,6 +202,7 @@ function BotPanel.start()
 	-- Cette méthode permet d'envoyer la demande d'un bouton lorsqu'il est activé.
 	local function send(item: BotMenu.Item)
 		if item.enabled then
+			hosted = true
 			remote:FireServer(item.action, item.value)
 		end
 	end
@@ -257,7 +259,6 @@ function BotPanel.start()
 	local function draw()
 		local available = folder:GetAttribute(BotConfig.AVAILABLE_ATTRIBUTE) == true
 		bar.Enabled = available
-		hosted = hosted or available
 		-- Plus seul : fermé pour de bon, il ne se rouvre pas de lui-même en plein combat
 		open, openedByPad = open and available, openedByPad and available
 		local shown = open
