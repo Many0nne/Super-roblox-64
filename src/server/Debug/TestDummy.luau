@@ -485,8 +485,8 @@ function TestDummy.start(stage: Types.Stage)
 		end
 		local attacker = nearestTarget()
 		local side = if attacker and attacker.x < state.body.x then -1 else 1
-		if kind == "up" then
-			input.nudge = { x = 0, y = 1, age = 1 }
+		if kind == "up" or kind == "down" then
+			input.nudge = { x = 0, y = if kind == "up" then 1 else -1, age = 1 }
 		elseif kind == "toward" or kind == "away" then
 			input.nudge = { x = if kind == "toward" then side else -side, y = 0, age = 1 }
 		end
