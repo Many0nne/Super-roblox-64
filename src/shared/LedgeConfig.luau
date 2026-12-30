@@ -26,9 +26,10 @@ local LedgeConfig = {
 		rollTicks = 46,
 		rollDistance = 8,
 		rollIntangible = 36,
-		-- Attaque de remontée : 0,33 s de remontée puis le coup du kit, intangible les 24 premiers ticks
+		-- Attaque de remontée : 0,33 s de remontée puis le coup du kit, intangible jusqu'à la 2e image de sa frappe (ticks 5 et 6 du
+		-- coup), règle de la référence (issue #128)
 		attackClimbTicks = 20,
-		attackIntangible = 24,
+		attackIntangible = 26,
 	},
 
 	-- Position d'accroche : le corps pend contre le côté du bloc, la tête dépasse du dessus de cette hauteur

@@ -358,10 +358,10 @@ return function(T, Loader)
 			-- Cette méthode permet de frapper B pendant son contre, et de rendre les dégâts de la riposte à venir.
 			local function countered(): number
 				b.counter = nil
-				a.send("start", "TiltForward", 1)
-				server.run(5)
 				b.send("start", "SpecialDown", 1)
-				server.run(server.Characters.Novice.moves.TiltForward.startup - 4)
+				server.run(3)
+				a.send("start", "TiltForward", 1)
+				server.run(server.Characters.Novice.moves.TiltForward.startup + 1)
 				a.send("hit", b.model, 1)
 				local damage = b.counter.damage
 				server.run(80)
@@ -400,7 +400,7 @@ return function(T, Loader)
 	T.describe("Usure des coups : attaques qui se croisent", function()
 		T.it("compare les dégâts usés : un Coup d'élan usé ne passe plus devant un Direct", function()
 			for _, worn in { false, true } do
-				local server, a, b = duel()
+				local server, a, b = duel("Novice", 6)
 				if worn then
 					land(server, a, b, "TiltForward")
 				end

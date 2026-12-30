@@ -529,17 +529,16 @@ local function tryStartMove(s: State, input: Input, character: Character)
 end
 
 -- Cette méthode permet de changer le Direct en smash lorsqu'une impulsion de direction arrive juste après
--- l'attaque (au plus SMASH_LATE_TICKS ticks) : le Direct doit être encore en préparation et n'avoir rien touché.
+-- l'attaque (au plus SMASH_LATE_TICKS ticks) : le Direct ne doit avoir rien touché. Il frappe dès son 2e tick (issue #128), sa
+-- préparation ne peut donc plus servir de limite.
 -- Les deux touches pressées presque ensemble donnent ainsi le smash dans les deux ordres.
 local function tryUpgradeMove(s: State, input: Input, character: Character, tap: Types.Tap)
-	local current = character.moves[s.moveId :: string]
 	local slot = Moves.SMASH_OF_TAP[tap.kind]
 	if
 		not s.body.grounded
 		or not Moves.canUpgrade(s.moveId :: string, slot)
 		or not character.moves[slot]
 		or s.moveTick > CombatConfig.SMASH_LATE_TICKS
-		or s.moveTick >= current.startup
 		or next(s.struck) ~= nil
 	then
 		return

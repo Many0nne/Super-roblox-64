@@ -29,7 +29,7 @@ local CombatConfig = {
 	-- droit) et l'attaque dans la même courte fenêtre donnent le smash de cette direction au sol ; sinon c'est un
 	-- tilt. Décision de l'utilisateur du 2026-12-06 : pas de bouton d'attaque forte dédié. Impulsion puis attaque :
 	-- jusqu'à SMASH_INPUT_WINDOW_TICKS ticks d'écart (impulsion comprise) ; attaque puis impulsion : jusqu'à
-	-- SMASH_LATE_TICKS ticks, tant que le Direct qu'elle a lancé est encore en préparation. C'est cette fenêtre qu'on
+	-- SMASH_LATE_TICKS ticks, tant que le Direct qu'elle a lancé n'a rien touché. C'est cette fenêtre qu'on
 	-- élargit si les smashes sont ratés, qu'on resserre s'ils sortent par accident en se mettant à courir.
 	SMASH_INPUT_WINDOW_TICKS = 4,
 	SMASH_LATE_TICKS = 2,
@@ -161,6 +161,11 @@ local CombatConfig = {
 	-- (studs) ajoutée aux zones pour juger la portée, et avance tolérée (ticks) pour enchaîner un coup sur le précédent
 	WINDOW_TOLERANCE_TICKS = 12,
 	RANGE_TOLERANCE = 8,
+	-- Un coup qui avance vite laisse le corps vu par le serveur loin derrière (8 à 11 studs pendant une Ruée, mesuré en Studio sans
+	-- latence ajoutée) : il ajoute la part de l'avance qu'il n'a pas encore vue (HitValidation.unseenAdvance). Retard (ticks) au-delà
+	-- duquel elle ne s'explique plus, et déplacement (studs) sous lequel il est tenu pour immobile
+	MOTION_LAG_TICKS = 18,
+	MOTION_SEEN_MIN = 0.5,
 	START_TOLERANCE_TICKS = 6,
 	-- Charge d'un smash : le serveur la mesure lui-même (de "start" à "charge") et retient la plus petite de la
 	-- charge annoncée et de la sienne augmentée de cette marge (ticks), pour absorber l'irrégularité du réseau

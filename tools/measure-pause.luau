@@ -291,7 +291,7 @@ local function lived(predicted: number, granted: number, trip: number?): number
 	local state = standing()
 	local pause = {}
 	StrikePause.add(pause, 0, 1, 0, predicted)
-	state.moveId, state.moveTick = "TiltForward", 15
+	state.moveId, state.moveTick = "TiltForward", KIT.TiltForward.startup + 2
 	state = Fighter.registerHit(state, "cible", predicted)
 	local tick = 0
 	while state.hitlag > 0 do

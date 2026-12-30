@@ -14,7 +14,7 @@ from chud_sprites import Frame
 
 FONT = r"C\:/Windows/Fonts/arialbd.ttf"
 SCALE = 48
-FRAME = Frame(SCALE, 13, 12, 6, 3)
+FRAME = Frame(SCALE, 16, 12, 6, 3)
 SKY, UNDER = np.array((206, 215, 226), np.float32), np.array((120, 104, 90), np.float32)
 ZONE = np.array((255, 120, 40), np.float32)
 WIDTH, HEIGHT = 1280, 720

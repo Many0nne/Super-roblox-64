@@ -1,6 +1,8 @@
 -- Kit de coups du premier personnage : attaques au sol (dash attack et smashes chargeables compris) et aériennes,
 -- spéciaux (issue #29), roulade, saisie et projections (issue #30), attaque de remontée (issue #22). Valeurs conçues pour ce jeu (corps de 5,2 studs) ; rôles
 -- et mesures dans docs/combat.md, `lune run tools/measure-ejection.luau` recalcule les éjections.
+-- Coups au sol, attaques en course, de remontée et de relevé : durées, dégâts, zones et avance du corps de la référence (issue #128), ne
+-- pas les régler un à un ; zones et avance viennent de Characters.ReferenceMoves.
 -- Dégâts alignés sur les ordres de grandeur du genre (issue #36). Éjection (`push`) : celle du coup de même rôle du personnage
 -- moyen de la référence, dans ses unités (issue #112) ; coups sans équivalent : docs/combat.md, « Paramètres des coups ».
 -- Zones : x vers l'avant et y vers le haut depuis les pieds. Les attaques ont leur animation, calée sur leurs durées
@@ -13,96 +15,75 @@ local GroundAnimations = require(ReplicatedStorage.Shared.Characters.Novice.Grou
 local GrabAnimations = require(ReplicatedStorage.Shared.Characters.Novice.GrabAnimations)
 local MoveAnimations = require(ReplicatedStorage.Shared.Characters.Novice.MoveAnimations)
 local SpecialAnimations = require(ReplicatedStorage.Shared.Characters.Novice.SpecialAnimations)
-local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
+local ReferenceMoves = require(ReplicatedStorage.Shared.Characters.ReferenceMoves)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Moves: Types.MoveSet = {
-	-- Direct : le plus rapide du kit, faible, fait à peine glisser. Sert à interrompre et à ouvrir un enchaînement.
+	-- Direct : part à la 2e image, faible, fait à peine glisser. Sert à interrompre ; raté, il laisse 14 images.
 	GroundNeutral = {
 		id = "GroundNeutral",
 		label = "Direct",
 		air = false,
-		startup = 3,
-		active = 3,
-		recovery = 9,
-		hit = { damage = 3, push = { angle = 361, growth = 50, base = 8 } },
-		hitboxes = {
-			{ shape = "circle", x = 1.9, y = 3.6, radius = 1.2 },
-		},
+		startup = 1,
+		active = 2,
+		recovery = 14,
+		hit = { damage = 2, push = { angle = 361, growth = 50, base = 8 } },
+		hitboxes = ReferenceMoves.hitboxes("GroundNeutral"),
 		animation = MoveAnimations.GroundNeutral,
 	},
-	-- Coup d'élan : lent et fort, grande portée devant. Le coup qui sort du stage à haut pourcentage.
+	-- Coup d'élan : le coup de distance, fort et rapide à sortir. La jambe reste dangereuse 10 images, moins loin sur la fin.
 	TiltForward = {
 		id = "TiltForward",
 		label = "Coup d'élan",
 		air = false,
-		startup = 14,
-		active = 4,
-		recovery = 22,
+		startup = 7,
+		active = 10,
+		recovery = 25,
 		hit = { damage = 13, push = { angle = 361, growth = 100, base = 10 } },
-		hitboxes = {
-			{ shape = "circle", x = 2.9, y = 3.1, radius = 1.6 },
-			{ shape = "circle", x = 1.2, y = 3.1, radius = 1.2 },
-		},
+		hitboxes = ReferenceMoves.hitboxes("TiltForward"),
 		animation = MoveAnimations.TiltForward,
 	},
-	-- Montant : anti-aérien, couvre le dessus de la tête, envoie à la verticale.
+	-- Montant : anti-aérien, balaie de devant lui au-dessus de la tête puis un peu derrière, envoie à la verticale ; il avance puis revient.
 	TiltUp = {
 		id = "TiltUp",
 		label = "Montant",
 		air = false,
-		startup = 6,
-		active = 5,
-		recovery = 15,
+		startup = 4,
+		active = 12,
+		recovery = 25,
+		motion = ReferenceMoves.motion("TiltUp"),
 		hit = { damage = 10, push = { angle = 86, growth = 150, base = 0 } },
-		hitboxes = {
-			{ shape = "circle", x = 0.5, y = 6.3, radius = 1.6 },
-			-- Le bras part de devant : il touche aussi un adversaire au contact pendant les deux premiers ticks
-			{ shape = "circle", x = 1.4, y = 4.4, radius = 1.1, from = 7, to = 8 },
-		},
+		hitboxes = ReferenceMoves.hitboxes("TiltUp"),
 		animation = MoveAnimations.TiltUp,
 	},
-	-- Balayage : touche au ras du sol, loin devant ; la cible glisse, ou décolle devant soi une fois abîmée.
+	-- Balayage : le plus long coup au sol, au ras du sol ; il avance de 2,3 studs, puis revient. Raté, 28 images d'ouverture.
 	TiltDown = {
 		id = "TiltDown",
 		label = "Balayage",
 		air = false,
-		startup = 5,
-		active = 4,
-		recovery = 14,
-		hit = { damage = 10, push = { angle = 361, growth = 100, base = 0 } },
-		hitboxes = {
-			{ shape = "box", x = 2.1, y = 0.8, halfWidth = 2.1, halfHeight = 0.8 },
-		},
+		startup = 4,
+		active = 7,
+		recovery = 28,
+		motion = ReferenceMoves.motion("TiltDown"),
+		hit = { damage = 12, push = { angle = 361, growth = 100, base = 0 } },
+		hitboxes = ReferenceMoves.hitboxes("TiltDown"),
 		animation = MoveAnimations.TiltDown,
 	},
-	-- Ruée : la dash attack, lancée en pleine course. Épaule en avant, le combattant fonce pendant tout le
-	-- coup ; plus faible que le Coup d'élan, longue récupération si elle est esquivée.
+	-- Ruée : la dash attack, lancée en pleine course. Une glissade basse qui traverse 11,7 studs, plus faible après 4 images. Au bouclier,
+	-- elle use un point de plus que ses dégâts.
 	DashAttack = {
 		id = "DashAttack",
 		label = "Ruée",
 		air = false,
-		startup = 6,
-		active = 6,
-		recovery = 22,
-		-- Le coup pousse son auteur à la vitesse de course jusqu'à la fin de la frappe, puis il freine (issue #47)
-		motion = {
-			{ from = 1, to = 12, vx = ReferenceScale.speed(44) },
-		},
-		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 } },
-		hitboxes = {
-			{ shape = "circle", x = 1.8, y = 2.8, radius = 1.6 },
+		startup = 7,
+		active = 21,
+		recovery = 12,
+		motion = ReferenceMoves.motion("DashAttack"),
+		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 }, shieldDamage = 1 },
+		hitboxes = ReferenceMoves.hitboxes("DashAttack", {
 			-- Fin de la fenêtre : le coup touche moins fort
-			{
-				shape = "circle",
-				x = 1.6,
-				y = 2.8,
-				radius = 1.4,
-				from = 10,
-				to = 12,
-				hit = { damage = 9, push = { angle = 361, growth = 100, base = 10 } },
-			},
-		},
+			[2] = { damage = 10, push = { angle = 361, growth = 100, base = 10 }, shieldDamage = 1 },
+		}),
 		animation = MoveAnimations.DashAttack,
 	},
 	-- Frappe lourde : le smash avant. Préparation lente, grande portée, le coup qui tue le plus tôt à l'horizontale.
@@ -419,37 +400,33 @@ local Moves: Types.MoveSet = {
 		hitboxes = {},
 		animation = GrabAnimations.ThrowBack,
 	},
-	-- Attaque de remontée (issue #22) : donnée à la fin de la remontée lancée par attaque depuis le rebord. Balayage
-	-- rasant devant soi, qui met à terre sans sortir (une dizaine de dégâts, force fixe) ; la remontée qui la précède est intangible (Shared.LedgeConfig).
+	-- Attaque de remontée (issue #22) : donnée à la fin de la remontée lancée par attaque depuis le rebord. En appui sur les mains, les deux
+	-- pieds partent devant et vers le haut ; il met à terre sans sortir (force fixe). Intangible jusqu'à sa 2e image de frappe (Shared.LedgeConfig).
 	LedgeAttack = {
 		id = "LedgeAttack",
 		label = "Attaque de remontée",
 		air = false,
 		steady = true,
 		startup = 4,
-		active = 4,
-		recovery = 22,
-		hit = { damage = 9, push = { angle = 361, growth = 100, base = 0, fixed = 100 } },
-		hitboxes = {
-			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1 },
-		},
+		active = 6,
+		recovery = 28,
+		motion = ReferenceMoves.motion("LedgeAttack"),
+		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 100 } },
+		hitboxes = ReferenceMoves.hitboxes("LedgeAttack"),
 		animation = MoveAnimations.LedgeAttack,
 	},
-	-- Attaque de relevé (issue #103) : allongé, il balaie devant lui puis derrière. Dégâts, éjection fixe et fenêtres relevés
-	-- dans la référence ; zones : celle de l'attaque de remontée, des deux côtés.
+	-- Attaque de relevé (issue #103) : allongé, il frappe derrière lui puis devant, comme dans la référence. Intangible au début
+	-- (Shared.DownConfig).
 	GetUpAttack = {
 		id = "GetUpAttack",
 		label = "Attaque de relevé",
 		air = false,
 		steady = true,
-		startup = 20,
+		startup = 19,
 		active = 7,
 		recovery = 23,
-		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 } },
-		hitboxes = {
-			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 21, to = 22 },
-			{ shape = "box", x = -1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1, from = 26, to = 27 },
-		},
+		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, shieldDamage = 1 },
+		hitboxes = ReferenceMoves.hitboxes("GetUpAttack"),
 		animation = GroundAnimations.GetUpAttack,
 	},
 }

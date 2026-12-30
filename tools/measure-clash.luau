@@ -95,10 +95,10 @@ for _, slot in Moves.ORDER do
 	end
 end
 
-print("\nCharge minimale (ticks) d'un smash pour passer un coup de 3, 9, 10, 12, 13, 16 points")
+print("\nCharge minimale (ticks) d'un smash pour passer un coup de 2, 6, 10, 12, 13, 16 points")
 for _, slot in { "SmashForward", "SmashUp", "SmashDown" } do
 	local line = {}
-	for _, damage in { 3, 9, 10, 12, 13, 16 } do
+	for _, damage in { 2, 6, 10, 12, 13, 16 } do
 		table.insert(line, string.format("%7s", passes(slot, damage)))
 	end
 	print(pad(character.moves[slot].label, 20) .. table.concat(line))
