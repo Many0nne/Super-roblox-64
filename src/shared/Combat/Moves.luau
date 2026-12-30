@@ -225,6 +225,16 @@ function Moves.window(move: Move, hitbox: Hitbox, charge: number?): (number, num
 	return (hitbox.from or (move.startup + 1)) + offset, (hitbox.to or (move.startup + move.active)) + offset
 end
 
+-- Cette méthode permet de donner le tick où la première zone d'un coup apparaît (charge comprise) lorsque le serveur lit son
+-- usure ; infini s'il n'a pas de zone.
+function Moves.strikesFrom(move: Move, charge: number?): number
+	local first = math.huge
+	for _, hitbox in move.hitboxes do
+		first = math.min(first, (Moves.window(move, hitbox, charge)))
+	end
+	return first
+end
+
 -- Cette méthode permet de lister les zones qui touchent à un tick donné du coup (charge comprise, `charge` ticks)
 -- lorsqu'on cherche des cibles ; retourne leurs index dans move.hitboxes, dans l'ordre de priorité.
 function Moves.activeHitboxes(move: Move, tick: number, charge: number?): { number }

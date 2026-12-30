@@ -184,6 +184,7 @@ return function(T, Loader)
 				world.joined += 1
 			end,
 			startLife = nothing,
+			setCharacter = nothing,
 			shield = nothing,
 			isEngaged = nothing,
 			occupation = nothing,

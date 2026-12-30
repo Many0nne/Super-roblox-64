@@ -129,6 +129,10 @@ Choix techniques qui en découlent :
     direction tenue. Un coup assez fort met à terre (issue #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis
     se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape. Détail
     dans `docs/combat.md`, « Mis à terre ».
+  - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup
+    qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
+    (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.
+    Détail dans `docs/combat.md`, « Usure des coups ».
   - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
   - Force d'éjection globale × 0,8 et arrêt sur image de 3 à 8 images selon le coup : choix de l'utilisateur du
     2026-12-06, après une partie de 13 minutes au réglage × 1 et sur recommandation (il n'a pas pu comparer les

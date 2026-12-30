@@ -87,6 +87,9 @@ return function(Loader)
 			setPercent = function(id, percent)
 				server.percents[id] = percent
 			end,
+			onRestart = function(callback)
+				server.restart = callback
+			end,
 		}
 		server.Characters = loader:require("src/shared/Characters")
 		server.CombatConfig = loader:require("src/shared/CombatConfig")

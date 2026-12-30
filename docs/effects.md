@@ -63,6 +63,8 @@ est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie.
 - Le serveur refuse une annonce mal formée, à plus de 25 studs du combattant, ou au-delà de 12 par seconde (réserve
   de 8). Un message perdu ne se rattrape pas : c'est voulu.
 - Limite : comme l'arrêt sur image, l'éclat de l'attaquant s'affiche même si le serveur refuse ensuite le coup.
+- Limite : l'attaquant ne connaît pas l'usure de ses coups (issue #104). L'éclat d'un coup répété est un peu plus fort chez lui que
+  chez les autres.
 - `CombatantId` (attribut du modèle, écrit par le serveur) donne l'entrée du combattant dans `MatchState`.
 
 ## Vérifier en jeu

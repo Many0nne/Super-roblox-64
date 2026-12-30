@@ -7,9 +7,10 @@
 -- trajet de chacun, rejoué pour juger une explosion annoncée par le lanceur) et applique leurs explosions de zone,
 -- au lanceur compris quand elles le touchent. Contre (issue #75) : il tient la fenêtre de chacun, juge qu'un coup est
 -- contré et arme la riposte ; le client n'annonce que le départ du contre. Attaques qui se croisent (issue #97) : il les
--- détecte et les juge seul (Shared.Combat.Clash), avant les coups portés, et envoie leur recul. Le serveur est la référence des pourcentages, de la réserve des boucliers, des prises,
--- des fenêtres intangibles et de l'éjection appliquée ; le déplacement reste simulé par chaque client (issue #7).
--- Voir docs/combat.md.
+-- détecte et les juge seul (Shared.Combat.Clash), avant les coups portés, et envoie leur recul. Usure des coups (issue
+-- #104) : il tient la file des derniers coups portés de chacun et réduit les dégâts d'un coup répété. Le serveur est la
+-- référence des pourcentages, de la réserve des boucliers, des prises, des fenêtres intangibles et de l'éjection appliquée ;
+-- le déplacement reste simulé par chaque client (issue #7). Voir docs/combat.md.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -41,6 +42,7 @@ local Shield = require(ReplicatedStorage.Shared.Combat.Shield)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local Special = require(ReplicatedStorage.Shared.Combat.Special)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
+local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
@@ -81,8 +83,8 @@ export type Combatant = {
 	countering: (() -> string?)?,
 }
 
--- Objet en vol et emplacement du coup qui l'a lancé
-export type Flying = { p: Projectile.State, slot: string }
+-- Objet en vol, emplacement du coup qui l'a lancé et son exécution (usure figée au lancement)
+export type Flying = { p: Projectile.State, slot: string, use: Staleness.Use }
 
 -- Coup en cours ou dernier coup d'un joueur : emplacement, regard annoncé, heure de départ, arrêts sur image
 -- accordés (ticks), cibles déjà touchées (et par quels groupes de zones : coups multiples), et charge retenue d'un
@@ -92,9 +94,11 @@ export type Flying = { p: Projectile.State, slot: string }
 -- depuis son départ jusqu'à la fin de sa récupération (HitValidation.landingEnd) ; il ne touche plus.
 -- `over` : interrompu, il ne croise plus aucune
 -- attaque ; `heldTick` : ticks écoulés au dernier arrêt sur image, en dessous desquels il ne redescend pas ; `frozenTill` :
--- fin de cet arrêt (ticks) ; `lead` : retard de l'annonce de son départ (ticks), pour les croisements seulement.
+-- fin de cet arrêt (ticks) ; `lead` : retard de l'annonce de son départ (ticks), pour les croisements seulement. `use` : son
+-- exécution, pour l'usure (issue #104).
 type Attack = {
 	moveId: string,
+	use: Staleness.Use,
 	facing: number,
 	startedAt: number,
 	hitlag: number,
@@ -111,9 +115,11 @@ type Attack = {
 
 -- Objet lancé par un combattant, vu par le serveur (issue #29) : emplacement du coup qui l'a lancé, heure de son
 -- départ (ticks), pieds du lanceur au départ du coup et son regard, définition au réglage en vigueur ; `consumed` :
--- il a déjà explosé, ou une attaque l'a annulé ; `flight` : son vol depuis là où le lanceur était quand il est parti.
+-- il a déjà explosé, ou une attaque l'a annulé ; `flight` : son vol depuis là où le lanceur était quand il est parti ; `use` :
+-- l'exécution du coup qui l'a lancé.
 type ThrownObject = {
 	slot: string,
+	use: Staleness.Use,
 	spawnAt: number,
 	x: number,
 	y: number,
@@ -154,6 +160,9 @@ local downs: { [string]: { record: Downed.Record, model: Model? } } = {}
 local downWindows: { [string]: HitValidation.Window } = {}
 -- Annonces au sol que le serveur ne peut pas encore accepter, dans l'ordre d'arrivée (il voit le corps en retard)
 local downQueues: { [string]: { { kind: unknown, prone: boolean } } } = {}
+-- Usure des coups (issue #104) : derniers coups portés de chaque combattant, et numéro de la dernière exécution
+local histories: { [string]: Staleness.History } = {}
+local useCount = 0
 -- Combattants dont la vie en cours est entamée : un coup ou une prise, donné ou reçu (issue #83)
 local engaged: { [string]: boolean } = {}
 -- Spéciaux (issue #29) : objets lancés par chaque combattant
@@ -233,6 +242,47 @@ end
 local function kitOf(combatant: Combatant, attack: Attack?): Types.MoveSet
 	local moves = combatant.character.moves
 	return if attack then Counter.kitDuring(moves, attack.moveId, attack.riposte ~= nil) else moves
+end
+
+-- Cette méthode permet d'ouvrir une nouvelle exécution d'un coup (`slot`) lorsque le serveur en accepte le départ. Le numéro
+-- vient de lui : un client ne peut ni le choisir ni le garder d'un coup à l'autre.
+function CombatService.newUse(id: string, slot: string): Staleness.Use
+	local history = histories[id]
+	if not history then
+		history = { queue = {} }
+		histories[id] = history
+	end
+	useCount += 1
+	return { slot = slot, number = useCount, history = history }
+end
+
+-- Cette méthode permet de donner l'usure d'une exécution lorsqu'on calcule ses dégâts : celle qui a été figée, sinon celle
+-- que la file donnerait maintenant.
+function CombatService.factorOf(use: Staleness.Use): number
+	return use.factor or Staleness.factor(use.history.queue, use.slot, use.number)
+end
+
+-- Cette méthode permet de figer l'usure d'une exécution lorsque sa zone de frappe apparaît ou que son objet part ; sans effet
+-- ensuite. Tout ce qu'elle touche prend donc le même facteur.
+function CombatService.freezeUse(use: Staleness.Use): number
+	local factor = CombatService.factorOf(use)
+	use.factor = factor
+	return factor
+end
+
+-- Cette méthode permet de retenir un coup dans la file de son auteur lorsqu'il a infligé des dégâts à un adversaire.
+local function recordUse(use: Staleness.Use)
+	local history = use.history
+	history.queue = Staleness.push(history.queue, use.slot, use.number)
+end
+
+-- Cette méthode permet de donner un personnage à un combattant lorsqu'il apparaît ou en change : un autre personnage a
+-- d'autres coups, sa file repart vide.
+function CombatService.setCharacter(combatant: Combatant, character: CharacterTypes.Character)
+	if combatant.character ~= character then
+		combatant.character = character
+		histories[combatant.id] = nil
+	end
 end
 
 -- Cette méthode permet de donner le contre qui encaisserait un coup maintenant (`now`, ticks) lorsqu'on vise un
@@ -587,7 +637,14 @@ end
 -- Cette méthode permet de retenir l'objet qu'un spécial accepté lancera lorsque le serveur reçoit son départ (issue
 -- #29) : heure de départ, pieds et regard du lanceur, définition au réglage en vigueur. Tout autre coup oublie un
 -- objet qui n'est pas encore parti.
-local function startSpecial(attacker: Combatant, slot: string, move: Types.Move, facing: number, tuning: Types.Tuning)
+local function startSpecial(
+	attacker: Combatant,
+	slot: string,
+	move: Types.Move,
+	facing: number,
+	tuning: Types.Tuning,
+	use: Staleness.Use
+)
 	local start = nowTicks()
 	pruneThrown(attacker.id, start, true)
 	local base = move.projectile
@@ -599,6 +656,7 @@ local function startSpecial(attacker: Combatant, slot: string, move: Types.Move,
 	local list: { ThrownObject } = thrown[attacker.id] or {}
 	table.insert(list, {
 		slot = slot,
+		use = use,
 		spawnAt = start + def.spawnTick - 1,
 		x = x,
 		y = y,
@@ -716,14 +774,16 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 		CombatService.announceShield(model, nil)
 	end
 	local move = attacker.character.moves[moveId :: string]
+	local use = CombatService.newUse(attacker.id, moveId :: string)
 	if hold and isThrow then
 		-- La projection part quand sa préparation est écoulée, vue par le serveur (Heartbeat)
 		hold.throwSlot = moveId :: string
 		hold.throwAt = nowTicks() + move.startup
+		hold.throwUse = use
 	elseif moveId == Moves.Slots.DodgeRoll then
 		dodges[attacker.id] = HitValidation.dodgeWindow(nowTicks(), move, tuning.dodge)
 	end
-	startSpecial(attacker, moveId :: string, move, facing :: number, tuning)
+	startSpecial(attacker, moveId :: string, move, facing :: number, tuning, use)
 	-- Contre : sa fenêtre s'ouvre après sa préparation, jamais plus tôt qu'en jouant ; tout autre coup referme la sienne
 	counters[attacker.id] = nil
 	local fromTick = nowTicks()
@@ -744,6 +804,7 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	local early = if down and moveId == Moves.Slots.GetUpAttack then math.max(down.at - nowTicks(), 0) else 0
 	attacks[player] = {
 		moveId = moveId :: string,
+		use = use,
 		facing = facing :: number,
 		startedAt = now + early / MovementConfig.TICK_RATE,
 		hitlag = 0,
@@ -879,6 +940,7 @@ local function applyCounter(target: Combatant, model: Model, slot: string, hit: 
 			dodges[id] = { from = now, to = now + Counter.riposteIntangible(def.riposte, hitlag) }
 			attacks[player] = {
 				moveId = slot,
+				use = CombatService.newUse(id, Staleness.riposteSlot(slot)),
 				facing = facing,
 				startedAt = os.clock(),
 				hitlag = hitlag,
@@ -894,18 +956,25 @@ local function applyCounter(target: Combatant, model: Model, slot: string, hit: 
 	return hitlag
 end
 
+-- Cette méthode permet de décrire l'usure d'un coup lorsque la sonde écrit ce qu'il fait : facteur, dégâts pleins et usés.
+local function wearText(damage: number, factor: number): string
+	return string.format("usure × %.2f (%.1f -> %.1f points)", factor, damage, Staleness.damage(damage, factor))
+end
+
 -- Cette méthode permet d'appliquer à une cible un coup déjà jugé plausible (coup d'un joueur, explosion, coup du
 -- mannequin) lorsque le serveur le résout : contre ouvert (rien n'est encaissé, il riposte), bouclier levé (coup bloqué),
 -- sinon dégâts et éjection. `attacker` : celui qui a porté ou lancé le coup ; le contre ne prend pas sur soi-même (sa
 -- propre bombe le blesse). `facing` : regard
 -- de l'attaquant (ou du lanceur) ; `fromX` : position d'où part le coup (centre d'une explosion), qui décide du côté
--- de la cible ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. Retourne le résultat et l'arrêt sur image subi
--- par l'attaquant.
+-- de la cible ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. `hit` : le coup frais (charge ou dégâts rendus
+-- compris) ; c'est ici, et ici seulement, que l'usure de son exécution `use` s'y applique, et qu'elle entre dans la file si des
+-- dégâts sont infligés à un autre. Retourne le résultat et l'arrêt sur image subi par l'attaquant.
 local function applyStrike(
 	attacker: Combatant,
 	target: Combatant,
 	model: Model,
 	hit: Types.Hit,
+	use: Staleness.Use,
 	facing: number,
 	fromX: number,
 	label: string,
@@ -917,6 +986,9 @@ local function applyStrike(
 	stopAttack(target.id, model)
 	-- Même bloqué ou contré, un coup entame la vie des deux
 	engaged[attacker.id], engaged[target.id] = true, true
+	local factor = CombatService.freezeUse(use)
+	local wear = wearText(hit.damage, factor)
+	hit = Staleness.hit(hit, factor)
 
 	local counterSlot = if attacker ~= target then openCounter(target, nowTicks()) else nil
 	if counterSlot then
@@ -925,10 +997,11 @@ local function applyStrike(
 		local attackerX = attacker.position()
 		probe(
 			string.format(
-				"%s contré par %s : %.1f points rendus",
+				"%s contré par %s : %.1f points rendus, %s",
 				label,
 				target.name,
-				Counter.returned(hit.damage, target.character.moves[counterSlot].counter :: Types.CounterDef)
+				Counter.returned(hit.damage, target.character.moves[counterSlot].counter :: Types.CounterDef),
+				wear
 			)
 		)
 		announceStrike(target, model, side, averted.vx, averted.vy, true, effect)
@@ -960,12 +1033,13 @@ local function applyStrike(
 		announceFreeze(model, block.hitlag)
 		probe(
 			string.format(
-				"%s bloqué par %s : réserve %.1f -> %.1f%s",
+				"%s bloqué par %s : réserve %.1f -> %.1f%s, %s",
 				label,
 				target.name,
 				reserve,
 				block.shield,
-				if block.broken then ", bouclier cassé" else string.format(", figé %d ticks", block.stun)
+				if block.broken then ", bouclier cassé" else string.format(", figé %d ticks", block.stun),
+				wear
 			)
 		)
 		-- Force de l'éclat : l'éjection qu'aurait donnée le coup sans le bouclier
@@ -976,7 +1050,7 @@ local function applyStrike(
 		return Outcomes.Blocked, block.hitlag
 	end
 
-	-- Écrasé ou allongé, il encaisse moitié moins (issue #103)
+	-- Écrasé ou allongé, il encaisse moitié moins (issue #103), après l'usure et son arrondi
 	local scale = Downed.damageScale(downOf(target), nowTicks())
 	if scale ~= 1 then
 		hit = table.clone(hit)
@@ -994,11 +1068,14 @@ local function applyStrike(
 		end
 	end
 	MatchService.setPercent(target.id, percent)
+	if attacker ~= target then
+		recordUse(use)
+	end
 	announceFreeze(model, launch.hitlag)
 	knockDown(target, launch)
 	announce(model, CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local described = string.format("%s sur %s à %d %%", label, target.name, before)
-	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", described, before, percent, launch.hitstun))
+	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks, %s", described, before, percent, launch.hitstun, wear))
 	breakHoldOnHit(target.id)
 	-- Touché, il sort de la chute impuissante
 	announceHelpless(model, false)
@@ -1049,7 +1126,35 @@ local function swingOf(combatant: Combatant, ago: number): Clash.Swing?
 		x = x,
 		y = y,
 		struck = attack.struck,
+		factor = CombatService.factorOf(attack.use),
 	}
+end
+
+-- Cette méthode permet de figer l'usure des attaques des joueurs dont la première zone vient d'apparaître, et de leurs objets
+-- qui viennent de partir, lorsqu'une image serveur passe. Un autre objet qui touche ensuite n'y change plus rien. Une attaque
+-- interrompue compte aussi : son auteur ne le sait pas encore, et son coup peut encore être accepté.
+local function updateUses()
+	for player, attack in attacks do
+		local id = playerIds[player]
+		local combatant = if id then combatants[id] else nil
+		if combatant and not attack.use.factor then
+			local move = kitOf(combatant, attack)[attack.moveId]
+			local charging = move.chargeable and attack.charge == nil
+			if Moves.strikes(move) and not charging then
+				if elapsedOf(attack) + 1 >= Moves.strikesFrom(move, attack.charge) then
+					CombatService.freezeUse(attack.use)
+				end
+			end
+		end
+	end
+	local now = nowTicks()
+	for _, list in thrown do
+		for _, object in list do
+			if now >= object.spawnAt then
+				CombatService.freezeUse(object.use)
+			end
+		end
+	end
 end
 
 -- Cette méthode permet d'annuler l'attaque d'un combattant lorsqu'elle en croise une autre (`opponent`) ou un objet (nil), en
@@ -1129,7 +1234,7 @@ local function flyingOf(owner: Combatant, now: number): { Flying }
 		end
 		object.flight = p
 		if not p.ended then
-			table.insert(flying, { p = p, slot = object.slot })
+			table.insert(flying, { p = p, slot = object.slot, use = object.use })
 		end
 	end
 	return flying
@@ -1196,7 +1301,7 @@ local function clashObjects(owner: Combatant)
 	for _, entry in flyingOf(owner, now) do
 		local p = entry.p
 		local rect = Projectile.rect(p)
-		local damage = p.def.explosion.hit.damage
+		local damage = Staleness.damage(p.def.explosion.hit.damage, CombatService.factorOf(entry.use))
 		for _, other in combatants do
 			if other == owner then
 				continue
@@ -1225,7 +1330,8 @@ local function clashObjects(owner: Combatant)
 			end
 			if crossed then
 				local x, y = Hitboxes.between(rect, Projectile.rect(crossed.p))
-				local against = crossed.p.def.explosion.hit.damage
+				local full = crossed.p.def.explosion.hit.damage
+				local against = Staleness.damage(full, CombatService.factorOf(crossed.use))
 				cancelObject(owner, entry)
 				cancelObject(other, crossed)
 				local met = { x = x, y = y, first = damage, second = against }
@@ -1377,7 +1483,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	end
 	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
 	local effect = { predictedBy = player, shape = shape }
-	local _, hitlag = applyStrike(attacker, target, model, hit, attack.facing, attackerX, label, effect)
+	local _, hitlag = applyStrike(attacker, target, model, hit, attack.use, attack.facing, attackerX, label, effect)
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
 end
@@ -1477,7 +1583,17 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 		elseif not Explosion.touches(point.x, point.y, explosion.radius, rect, CombatConfig.RANGE_TOLERANCE) then
 			probe(string.format("%s sur %s refusée : %s", label, target.name, HitValidation.Reasons.OutOfRange))
 		else
-			applyStrike(attacker, target, model, explosion.hit, object.facing, point.x, label, { quiet = true })
+			applyStrike(
+				attacker,
+				target,
+				model,
+				explosion.hit,
+				object.use,
+				object.facing,
+				point.x,
+				label,
+				{ quiet = true }
+			)
 		end
 	end
 	if explosion.hurtsOwner and attackerModel and not attackerModel:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
@@ -1489,6 +1605,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 				attacker,
 				attackerModel,
 				explosion.hit,
+				object.use,
 				object.facing,
 				point.x,
 				label,
@@ -1499,12 +1616,13 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 end
 
 -- Cette méthode permet de frapper un combattant avec le coup d'un combattant simulé par le serveur (mannequin) lorsque
--- sa simulation le voit toucher : la cible doit être en jeu, ni invulnérable ni intangible. Retourne vrai si le coup
--- a été appliqué (bloqué compris).
+-- sa simulation le voit toucher : la cible doit être en jeu, ni invulnérable ni intangible. `use` : son exécution (newUse),
+-- pour l'usure. Retourne vrai si le coup a été appliqué (bloqué compris).
 function CombatService.serverHit(
 	attacker: Combatant,
 	targetId: string,
 	hit: Types.Hit,
+	use: Staleness.Use,
 	facing: number,
 	label: string
 ): boolean
@@ -1523,14 +1641,15 @@ function CombatService.serverHit(
 		return false
 	end
 	local attackerX = attacker.position()
-	local _, hitlag = applyStrike(attacker, target, model, hit, facing, attackerX, label)
+	local _, hitlag = applyStrike(attacker, target, model, hit, use, facing, attackerX, label)
 	announceFreeze(attacker.model(), hitlag)
 	return true
 end
 
 -- Cette méthode permet de faire exploser l'objet d'un combattant simulé par le serveur (mannequin) lorsque sa simulation
--- le voit finir : annoncé aux clients, il touche chaque combattant en jeu dans sa zone, ni invulnérable ni intangible.
-function CombatService.serverExplosion(attacker: Combatant, slot: string, object: Projectile.State)
+-- le voit finir : annoncé aux clients, il touche chaque combattant en jeu dans sa zone, ni invulnérable ni intangible. `use` :
+-- l'exécution du coup qui l'a lancé.
+function CombatService.serverExplosion(attacker: Combatant, slot: string, object: Projectile.State, use: Staleness.Use)
 	local attackerModel = modelInPlay(attacker)
 	if not attackerModel then
 		return
@@ -1553,7 +1672,17 @@ function CombatService.serverExplosion(attacker: Combatant, slot: string, object
 		local protected = not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or isIntangible(target, now)
 		if model and not protected and (target ~= attacker or explosion.hurtsOwner) then
 			if Explosion.touches(object.x, object.y, explosion.radius, rect) then
-				applyStrike(attacker, target, model, explosion.hit, object.facing, object.x, label, { quiet = true })
+				applyStrike(
+					attacker,
+					target,
+					model,
+					explosion.hit,
+					use,
+					object.facing,
+					object.x,
+					label,
+					{ quiet = true }
+				)
 			end
 		end
 	end
@@ -1766,7 +1895,8 @@ local function onAirDodge(player: Player, combatant: Combatant, directed: unknow
 end
 
 -- Cette méthode permet de faire partir une projection lorsque sa préparation est écoulée sur l'horloge du
--- serveur : la cible tenue prend les dégâts et l'éjection de la projection (réglage en vigueur), la prise finit.
+-- serveur : la cible tenue prend les dégâts et l'éjection de la projection (réglage en vigueur), la prise finit. Usée, elle
+-- fait moins de dégâts mais éjecte comme une fraîche (règle de la référence).
 local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Combatant)
 	local tuning = CombatTuning.current()
 	local move = holder.character.moves[hold.throwSlot :: string]
@@ -1774,9 +1904,13 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	local holderX = holder.position()
 	local targetX = target.position()
 	local side = if targetX > holderX then 1 elseif targetX < holderX then -1 else hold.facing
+	local use = hold.throwUse :: Staleness.Use
+	local factor = CombatService.freezeUse(use)
 	local before = MatchService.percent(target.id)
-	local percent = Knockback.percentAfter(before, hit)
-	local launch = Knockback.launch(hit, percent, target.character.movement.weight, hold.facing, side, tuning)
+	local percent = Knockback.percentAfter(before, Staleness.hit(hit, factor))
+	local full = Knockback.percentAfter(before, hit)
+	local launch = Knockback.launch(hit, full, target.character.movement.weight, hold.facing, side, tuning)
+	recordUse(use)
 	endHold(hold, nil, nil)
 	local entry = guards[target.id]
 	if entry then
@@ -1788,7 +1922,8 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	knockDown(target, launch)
 	announce(target.model(), CombatConfig.STUN_ATTRIBUTE, launch.hitlag + launch.hitstun)
 	local label = string.format("%s de %s sur %s à %d %%", move.label, holder.name, target.name, before)
-	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks", label, before, percent, launch.hitstun))
+	local wear = wearText(hit.damage, factor)
+	probe(string.format("%s : %d %% -> %d %%, étourdi %d ticks, %s", label, before, percent, launch.hitstun, wear))
 	lastAirDodge[target.id] = nil
 	ledgeGrabs[target.id] = nil
 	local model = target.model()
@@ -2046,13 +2181,14 @@ end
 -- est tenu par un joueur (`player`), porter des coups.
 function CombatService.register(combatant: Combatant, player: Player?)
 	combatants[combatant.id] = combatant
+	histories[combatant.id] = nil
 	if player then
 		playerIds[player] = combatant.id
 	end
 end
 
 -- Cette méthode permet de repartir d'une vie intacte lorsqu'un combattant en perd une ou qu'une partie recommence ; changer
--- de personnage n'y suffit pas.
+-- de personnage n'y suffit pas. L'usure de ses coups survit à une vie perdue.
 function CombatService.startLife(id: string)
 	engaged[id] = nil
 end
@@ -2149,6 +2285,7 @@ function CombatService.unregister(id: string, player: Player?)
 	CombatService.reset(id, player)
 	combatants[id] = nil
 	engaged[id] = nil
+	histories[id] = nil
 	if player then
 		playerIds[player] = nil
 	end
@@ -2313,12 +2450,17 @@ function CombatService.start(stage: StageTypes.Stage)
 	end)
 	event.Parent = ReplicatedStorage
 
+	-- Nouvelle partie : tous les coups sont frais
+	MatchService.onRestart(function()
+		table.clear(histories)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		attacks[player] = nil
 	end)
 	RunService.Heartbeat:Connect(updateHolds)
 	RunService.Heartbeat:Connect(updateLedges)
 	RunService.Heartbeat:Connect(updateDowns)
+	RunService.Heartbeat:Connect(updateUses)
 	RunService.Heartbeat:Connect(updateClashes)
 end
 
