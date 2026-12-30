@@ -18,6 +18,7 @@ fondu en transparence).
 | `AirJump` | Saut en l'air | Une dalle claire apparaît sous les pieds et casse en deux | 0,25 à 0,36 s |
 | `Strike` | Coup porté, projection, petit coup | Étoile de lames, losange blanc au point touché, débris dans le sens de l'éjection ; jaune puis orange et rouge, avec un cadre qui s'ouvre, à partir de la force 0,5 | 0,13 à 0,50 s |
 | `Block` | Coup bloqué | Cadre **carré bleu** qui s'ouvre, sans étoile, éclats renvoyés vers l'attaquant | 0,10 à 0,32 s |
+| `Clash` | Deux attaques qui se croisent (issue #97) | Éclat **blanc sans direction** devant les combattants : losange, huit lames courtes, miettes tout autour. Taille 1 à 10 dégâts annulés, −0,05 par point en dessous, +0,15 au-dessus (0,65 pour un Direct, 2,2 pour un Coup de bélier) | 0,16 à 0,34 s |
 | `Trail` | Éjecté à plus de 42 studs/s | Une bouffée tous les 2 studs, avec des braises dès la force 0,5 | 0,16 à 0,46 s |
 | `KnockOut` | Sortie des limites | Le combattant éclate en blocs **à sa couleur**, du bord de l'écran vers l'intérieur | 0,26 à 1,15 s |
 
@@ -56,6 +57,7 @@ est repris. Relevé en jeu : 47 blocs au plus pour une perte de vie.
 | Déplacement du mannequin | | Même fonction, appelée par le serveur qui le simule |
 | Coup d'un joueur | L'attaquant : au tick où il touche, sans attendre le serveur (force estimée avec le pourcentage publié, bouclier d'après son annonce) | Annoncé par le serveur (`Effects`, `RemoteEvent`) quand il valide le coup |
 | Coup du mannequin, projection, petit coup, perte de vie | | Annoncé par le serveur à tous |
+| Attaques qui se croisent, fusée annulée | | Annoncé par le serveur à tous (`clash` : point du plan, dégâts) : lui seul en juge. Un éclat par croisement, d'après la plus forte des attaques annulées |
 | Traînée | D'après sa simulation | Chaque client la déduit de `CombatStun` et du trajet affiché |
 
 - Le serveur refuse une annonce mal formée, à plus de 25 studs du combattant, ou au-delà de 12 par seconde (réserve

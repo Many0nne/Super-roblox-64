@@ -48,26 +48,41 @@ local BRACED: Pose = with(SHIELD, {
 	rp = -36,
 })
 
--- Attaque annulée : buste rejeté, bras projetés vers l'arrière, talon avant qui racle
+-- Attaque annulée : le choc le renverse en arrière, jambe avant tendue sur le talon, un bras jeté derrière lui ; puis il se
+-- tasse, poings devant, pour encaisser la glisse
 local JOLTED: Pose = with(GUARD, {
-	px = -0.36,
-	py = -0.4,
-	hip = -8,
-	lean = -24,
-	twist = -8,
-	look = 18,
-	looky = 0,
-	la = 122,
-	lz = 38,
-	lel = 26,
-	ra = 96,
-	rz = 44,
-	rel = 24,
-	lf = 0.66,
-	lh = 0.1,
-	lp = 20,
-	rf = -0.9,
-	rp = -26,
+	px = -0.3,
+	py = -0.38,
+	hip = -6,
+	lean = -20,
+	twist = -16,
+	look = 10,
+	la = 34,
+	lz = 10,
+	lel = 96,
+	ra = -66,
+	rz = 24,
+	rel = 26,
+	lf = 1.05,
+	lh = 0.16,
+	lp = 24,
+	rf = -0.5,
+	rp = -8,
+})
+local HUNCHED: Pose = with(GUARD, {
+	px = -0.12,
+	py = -0.78,
+	hip = 14,
+	lean = 26,
+	twist = -14,
+	look = -14,
+	la = 58,
+	lel = 70,
+	ra = 12,
+	rel = 98,
+	lf = 0.78,
+	rf = -0.82,
+	rp = -30,
 })
 
 -- Casse : soulevé bras en croix, retombé, puis sonné debout, la tête qui tourne
@@ -169,20 +184,17 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 14, pose = SHIELD },
 		},
 	},
-	-- Attaque annulée par une autre (issue #97) : le choc le rejette en arrière, bras ouverts, il glisse sur les talons, puis se
-	-- ramasse. Étiré sur la durée du recul
+	-- Attaque annulée par une autre (issue #97) : renversé, puis tassé pendant la glisse, puis relevé. Étiré sur la durée du recul
 	Rebound = {
 		legs = "ground",
-		enter = 1,
+		enter = 2,
 		stretch = true,
 		keys = {
-			{ at = 1, pose = with(JOLTED, { px = -0.12, lean = -8, lf = 0.62, lh = 0, lp = 6, rf = -0.7 }) },
-			{ at = 4, pose = JOLTED, ease = "out" },
-			{
-				at = 9,
-				pose = with(JOLTED, { px = -0.24, py = -0.44, lean = -6, look = 8, la = 84, ra = 58, lh = 0, lp = 8 }),
-			},
-			{ at = 13, pose = with(GUARD, { py = -0.42, lean = 20, look = -12, rp = -26 }) },
+			{ at = 1, pose = JOLTED },
+			{ at = 3, pose = with(JOLTED, { px = -0.36, lean = -24, ra = -74 }), ease = "out" },
+			{ at = 6, pose = HUNCHED },
+			{ at = 11, pose = with(HUNCHED, { py = -0.74, lean = 22 }) },
+			{ at = 14, pose = with(GUARD, { py = -0.44, lean = 16 }) },
 			{ at = 16, pose = GUARD },
 		},
 	},

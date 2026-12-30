@@ -28,6 +28,7 @@ l'issue #22 y a ajouté le 22e, l'attaque de remontée (l'utilisateur a retenu c
 | `Shared.CombatConfig` | Réglages communs : vies, tampons d'entrée, éjection, étourdissement, réseau, noms d'attributs |
 | `Shared.Combat.Moves` | Pur : emplacements du kit, choix du coup selon les entrées, phases image par image (charge comprise), facteur de charge, contrôle des données |
 | `Shared.Combat.Hitboxes` | Pur : zone placée dans le plan, boîte d'un combattant, recouvrement |
+| `Shared.Combat.Clash` | Pur : deux attaques qui se croisent (zones, attaque annulée, recul ; section « Attaques qui se croisent ») |
 | `Shared.Combat.Knockback` | Pur : pourcentage, vitesse et direction d'éjection, étourdissement, arrêt sur image, stats du vol |
 | `Shared.Combat.Fighter` | Pur : machine à états du combattant, au-dessus de `Shared.Movement` ; coups portés et reçus |
 | `Shared.Combat.HitValidation` | Pur : ce que le serveur contrôle dans une annonce de client (coup, charge d'un smash, coup porté, bouclier, saisie, petit coup du maintien, esquive aérienne, intangibilité) |
@@ -126,6 +127,7 @@ en studs, position des zones par rapport aux **pieds** de l'attaquant : `x` vers
 | `anywhere`, `motion`, `helpless`, `grabsLedge` | Spéciaux : au sol comme en l'air ; segments de déplacement imposé (dash attack aussi) ; chute impuissante s'il finit en l'air ; accroche au rebord pendant sa récupération |
 | `projectile`, `float` | Spéciaux : objet lancé qui explose (`Types.ProjectileDef`, le coup lui-même n'a alors ni `hit` ni zone) ; redescente flottante (`Types.Float`) |
 | `counter` | Spéciaux : la fenêtre active encaisse au lieu de frapper (`Types.CounterDef`, section « Contre ») ; ni `hit`, ni zone, ni objet, ni déplacement |
+| `steady` | Coup au sol annulé sans recul, seulement une pause (attaque de remontée ; section « Attaques qui se croisent ») |
 | `prop` | Rendu seul : accessoire tenu pendant le coup (`RocketLauncher`, section « Accessoires tenus ») et sa chute impuissante (`GravityCoil`, `Client.SpecialDisplay`) |
 
 `Moves.validate` contrôle la forme de chaque emplacement : un coup frappe (`hit` et au moins une zone), la roulade a
@@ -390,6 +392,7 @@ N ticks exactement).
 | `AttackLand` | `landingLag` ticks après un coup aérien interrompu par l'atterrissage | Aucun |
 | `Tumble` | Éjecté et étourdi en l'air, ou figé par l'arrêt sur image d'un coup reçu | Influence légère de la direction |
 | `Stunned` | Étourdi, posé au sol | Aucun ; glisse sur son élan |
+| `Rebound` | Attaque annulée par une autre : pause, puis recul | Aucun ; glisse, tombe du bord |
 | `Shield`, `ShieldStun`, `ShieldDrop`, `ShieldBreak` | Bouclier : voir « Bouclier » | |
 | `Roll` | Roulade en cours | Aucun ; se déplace seul, s'arrête au bord |
 | `Grab` | Saisie en cours (préparation, fenêtre, récupération d'une saisie ratée) | Aucun |
@@ -410,7 +413,7 @@ Un tick (`Fighter.step`), dans l'ordre :
 2. **Arrêt sur image** (`hitlag`) : rien ne bouge, ni le coup ni le corps ; à la fin, l'éjection reçue part.
 3. **Étourdissement** (`hitstun`) : vol d'éjection, ou glisse au sol.
 4. **Tenu**, puis **libéré** (`releaseLag`), puis **il tient** (petit coup, projection).
-5. **Étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
+5. **Recul** après une attaque annulée, puis **étourdissement de casse** du bouclier, puis **figement** derrière le bouclier.
 6. **Récupération d'atterrissage** (`landingLag`, après un coup aérien ou une esquive).
 7. **Esquive aérienne** en cours, puis **chute impuissante** (redescente flottante après le coil).
 8. **Baisse du bouclier** (relâché sans saut).
@@ -501,6 +504,71 @@ où elle cesse, 0 compris. Le serveur ne croit pas le nombre annoncé (`HitValid
 Pour les autres clients, le serveur écrit `CombatMove` = `numéro:emplacement:Charge` au départ d'un smash, puis
 `numéro:emplacement` à l'annonce de la charge : la pose de charge tient entre les deux (au plus 66 ticks), la pose
 du coup est minutée depuis la seconde.
+
+## Attaques qui se croisent
+
+Issue #97. Règle et valeurs relevées dans la décompilation publique de la référence (Nintendo 64), aucun code repris ; sources
+et recoupements dans le premier commentaire de l'issue. Valeurs : `CombatConfig.CLASH`. Règles pures : `Shared.Combat.Clash`.
+
+**Quand :** deux coups **au sol** dont les zones se touchent, corps à portée ou non. Jugé **avant** les corps : une attaque annulée
+ne touche plus cet adversaire. Une attaque qui l'a déjà touché ne se croise plus avec lui.
+
+**Qui passe :** chaque attaque est annulée si ses dégâts moins 10 sont sous ceux de l'autre. À moins de 10 points d'écart, les
+deux sont donc annulées ; à 10 et plus, la plus forte continue sans pause et peut toucher aussitôt. Les dégâts chargés
+comptent, sans arrondi.
+
+| Cas | Résultat |
+|---|---|
+| Un combattant en l'air, coup aérien, gravity coil | Aucun croisement entre attaques : les deux peuvent toucher |
+| Saisie, projection, petit coup, riposte d'un contre, bombe, explosions | Hors règle |
+| Attaque de remontée (`steady`) | Annulée : pause seule, le coup va à son terme |
+| Fusée contre attaque, au sol **ou en l'air** | La fusée disparaît sans exploser. L'attaque est annulée sous 19 dégâts : recul au sol, pause seule en l'air |
+| Fusée contre fusée | Les deux disparaissent |
+
+**Recul**, selon les dégâts D de **sa propre** attaque : pause de 5 + D / 3 ticks (partie entière), puis 4 + 1,62 × D ticks
+(arrondi au-dessus) sans contrôle, parti à 1,564 studs/s par tick de cette durée, à l'opposé de l'adversaire, freiné comme un
+coup au sol. Il remplace l'élan. On en tombe du bord, et on y reprend la main ; un coup reçu ou une saisie l'interrompt.
+
+Mesuré par la simulation (`lune run tools/measure-clash.luau`), mêmes valeurs pour le Novice et le Chud :
+
+| Coup annulé | Dégâts | Pause | Recul | Total | Vitesse | Distance |
+|---|---|---|---|---|---|---|
+| Direct | 3 | 6 | 9 | 15 (0,25 s) | 13,9 studs/s | 0,23 stud |
+| Ruée, fin de fenêtre | 9 | 8 | 19 | 27 (0,45 s) | 29,1 | 1,26 |
+| Montant, Balayage | 10 | 8 | 21 | 29 (0,48 s) | 31,6 | 1,52 |
+| Ruée | 12 | 9 | 24 | 33 (0,55 s) | 36,7 | 2,09 |
+| Coup d'élan | 13 | 9 | 26 | 35 (0,58 s) | 39,2 | 2,41 |
+| Grand balayage | 16 | 10 | 30 | 40 (0,67 s) | 46,8 | 3,50 |
+| Frappe lourde | 17 | 10 | 32 | 42 (0,70 s) | 49,3 | 3,92 |
+| Coup de bélier | 18 | 11 | 34 | 45 (0,75 s) | 51,9 | 4,35 |
+| Grand balayage, charge pleine | 22,4 | 12 | 41 | 53 (0,88 s) | 63,0 | 6,54 |
+| Frappe lourde, charge pleine | 23,8 | 12 | 43 | 55 (0,92 s) | 66,6 | 7,32 |
+| Coup de bélier, charge pleine | 25,2 | 13 | 45 | 58 (0,97 s) | 70,1 | 8,15 |
+| Attaque de remontée | 9 | 8 | 0 | 8 | - | - |
+
+Sans charge, presque tout s'annule : seuls le Coup d'élan et les smashes passent, et seulement contre le Direct (la grille
+complète est dans `Clash.spec`). Charge à partir de laquelle un smash passe (ticks) :
+
+| Smash | 9 points (fin de Ruée, remontée) | 10 (Montant, Balayage) | 12 (Ruée) | 13 (Coup d'élan) | Smash sans charge |
+|---|---|---|---|---|---|
+| Frappe lourde | 18 | 27 | 45 | 53 | jamais |
+| Coup de bélier | 9 | 17 | 34 | 42 | jamais |
+| Grand balayage | 29 | 38 | 57 | jamais | jamais |
+
+**Le serveur détecte et juge seul** (`CombatService`) : un client qui l'annoncerait pourrait tout annuler, et les deux écrans
+se contrediraient. À chaque `Heartbeat`, il place les zones actives de chaque attaque (son horloge, arrêts sur image déduits, pieds
+qu'il voit) et cherche les paires ; sans cela, un croisement hors de portée des corps passerait inaperçu. **Le même contrôle
+passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'une explosion annoncée. Il envoie ensuite `rebound`.
+
+- **Tolérances propres** : 2 ticks et 0,5 stud. Celles de `hit` (12 ticks, 8 studs) feraient croiser un Direct pendant 27 ticks.
+- **Interrompue, une attaque ne croise plus** : fin annoncée, coup reçu ou bloqué, saisie (`Attack.over`). Un smash dont la charge
+  n'est pas annoncée non plus.
+- **Pendant le recul**, départ de coup et bouclier sont refusés tant que le serveur le voit au sol : tombé du bord, il est libre.
+- **Fusée** : son vol part d'où le serveur voit le lanceur **quand elle part**, pas à l'appui (14 ticks plus tôt, il a pu sauter).
+  L'explosion, elle, garde le trajet d'avant.
+- **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, sans tolérance.
+
+**Rendu :** éclat blanc (`docs/effects.md`) ; geste `Rebound` du Novice et dessin `GrabRelease` du Chud, étirés sur le recul.
 
 ## Dégâts et éjection
 
@@ -1063,6 +1131,8 @@ Un seul `RemoteEvent`, `ReplicatedStorage.Combat` :
 | client → serveur | `mash` | rien : appui de matraquage compté par le client tenu |
 | client → serveur | `airdodge` | esquive aérienne lancée : dirigée (vrai) ou sur place |
 | serveur → client | `counter` | à celui dont le contre a encaissé un coup : emplacement, regard, dégâts à rendre, ticks d'arrêt sur image (issue #75) |
+| serveur → client | `rebound` | à celui dont l'attaque est annulée : modèle de l'adversaire (rien pour une fusée), pause, ticks de recul (0 : pause seule), vitesse (issue #97) |
+| serveur → client | `objectCancelled` | au lanceur dont la fusée est annulée : emplacement, âge en ticks (issue #97) |
 | serveur → client | `launch` | vitesse x et y, ticks d'étourdissement, ticks d'arrêt sur image |
 | serveur → client | `block` | poussée x, ticks de figement (ou d'étourdissement de casse), ticks d'arrêt sur image, réserve, casse |
 | serveur → client | `hold` / `grabRefused` | au teneur : saisie confirmée (durée du maintien) ou refusée |
@@ -1108,7 +1178,8 @@ Attributs écrits par le serveur sur le modèle d'un combattant, pour les autres
 ou reçoit un coup, écrit avant `CombatStun`, qui le compte ; lu par les personnages dessinés, et par le Novice quand il reçoit), `CombatShield` (`numéro:up:réserve` ou `numéro:break:ticks`) et
 `CombatGrab` (`numéro:Hold` ou `numéro:Held`) et `CombatLedge` (`numéro:sorte:ticks:bloc:côté`, section « Accroche au
 rebord »). Spéciaux (issue #29) : `CombatExplosion` (`numéro:emplacement:x:y`) sur le lanceur quand l'un de ses objets
-explose. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
+explose, `CombatObjectCancelled` (`numéro:emplacement:âge`) quand une attaque l'annule. Issue #97 : `CombatRebound`
+(`numéro:pause:ticks`), vidé si un coup reçu ou une saisie l'interrompt. Issue #48 : `CombatHelpless` (booléen, absent hors chute impuissante) : le client annonce l'entrée et la sortie
 (`helpless`, vrai/faux, refusée vraie accroché ou dans une prise), le serveur l'efface aussi à l'accroche d'un rebord,
 sur un coup reçu, à la réapparition et au retrait du combattant ; `Client.PoseController` pose alors `Helpless` aux
 autres combattants (après les poses de coup, de rebord et de prise).
@@ -1119,6 +1190,9 @@ autres combattants (après les poses de coup, de rebord et de prise).
 - Les tolérances sont larges : un client modifié peut toucher jusqu'à 8 studs plus loin et 0,2 s hors fenêtre, et
   gagner 6 ticks de charge (dégâts × 1,04).
 - Le serveur ne sait pas si l'attaquant court : il ne refuse pas une Ruée annoncée à l'arrêt.
+- Attaques qui se croisent : le recul arrive après un aller-retour, le coup continue de se jouer entre-temps. Si l'annonce d'une
+  attaque arrive après le coup adverse, ce coup touche. Un coup porté ou une explosion que le serveur refuse pour cette raison a
+  déjà montré son éclat chez son auteur. Un client modifié peut ignorer son recul, pas frapper ni se protéger pendant.
 - La cible applique elle-même son éjection : un client modifié peut l'ignorer. Son pourcentage et ses vies restent
   ceux du serveur. Même chose pour un coup bloqué et l'étourdissement d'une casse ; le serveur, lui, refuse le
   bouclier tant que dure la casse.
@@ -1254,6 +1328,7 @@ d'après les annonces existantes. **Un personnage sans `animations` garde ses `p
 | Petit coup | Le buste claque (−28° de face, +34° de dos), les pieds restent, retour en garde | `Damaged 1` et `3` |
 | Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière de face, en avant de dos, vrille debout vers le haut | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
 | Bouclier | Ramassé derrière les avant-bras, il respire ; un coup bloqué le repousse | `Shield On` |
+| Recul d'une attaque annulée | Renversé sur le talon, tassé poings devant pendant la glisse, relevé ; attend sur sa première image pendant la pause | `Clang Recoil` |
 | Casse | Soulevé bras en croix, retombé, titube jusqu'à la fin | `Shield Break` |
 | Roulades | Boule ; l'avant finit par une volte-face | `Roll F`, `Roll B` |
 | Esquive aérienne | Vrille ramassée, rouverte quand il redevient vulnérable (tick 28) | geste original (absent des modèles) |
@@ -1333,7 +1408,7 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | Mannequin | Simulé par le serveur avec `Fighter.step`, sans entrées : il encaisse, est éjecté, sort des limites, réapparaît ; saisi, il reste tenu toute la durée du maintien (il ne matraque pas) |
 | `T`, `Y`, `U` | Téléporter le mannequin sous la souris, le retirer ou le remettre, faire défiler son pourcentage (0, 50, 100, 150 %) |
 | `G` | Le mannequin tient son bouclier (il le relève dès qu'il peut) ou le relâche |
-| `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien ; toutes les 1,5 s vers le joueur le plus proche, `attack` (un Coup d'élan) ou `projectile` (son spécial neutre, issue #75) ; `counter` (il joue le Chud et contre sans arrêt, blanc pendant sa fenêtre) |
+| `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien ; toutes les 1,5 s vers le joueur le plus proche, `attack` (un Coup d'élan) ou `projectile` (son spécial neutre, issue #75) ; `counter` (il joue le Chud et contre sans arrêt, blanc pendant sa fenêtre) ; en réponse à chaque coup au sol du joueur, au moment qu'il faut pour que les deux se croisent (issue #97), `mirror` (le même coup, sans charge ; Coup d'élan contre une Ruée) ou `jab` (un Direct) |
 | `C` | Jouer le personnage suivant (Chud, Novice), sans les règles des boutons (« Choix du personnage ») : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
 | `H` | Afficher ou cacher la boîte de chaque combattant (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield` |

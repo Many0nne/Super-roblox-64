@@ -79,6 +79,9 @@ Les états de combat gardent la même correspondance que dans `DefaultR15` (tabl
 la garde, la chute ou le saut du jeu `Novice`. Les tests vérifient que chaque état de déplacement du premier
 personnage a sa propre piste, d'un asset distinct.
 
+`Rebound` (recul d'une attaque annulée, issue #97) joue le geste du Novice par-dessus la garde. Référence : 16 images chez les 12
+personnages (`Clang Recoil`), étirées sur la durée du recul : renversé jambe avant tendue (images 0 à 3), tassé (5 à 11), relevé.
+
 ## Correspondance état → piste (`DefaultR15`)
 
 | État | Piste | Fondu | Vitesse de lecture |

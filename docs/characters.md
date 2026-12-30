@@ -366,7 +366,7 @@ contrôlées à la fabrication.
 | `Hold`, `Pummel` | la canne plie, il retient de tout son poids ; coup sec de moulinet | boucle de 44 ; 4 · 5 · 6 | 4 ; 3 |
 | `ThrowForward`, `ThrowBack` | lancer de canne devant ; grand lancer par-dessus la tête | 10 · 9 · 10 ; 12 · 11 · 10 | 3 ; 3 |
 | `Held` | pendu par le devant du t-shirt, tête en arrière, il se balance autour de l'hameçon | boucle de 34 | 4 |
-| `GrabRelease` | il part à reculons, puis se rattrape | 6 · 8 | 2 |
+| `GrabRelease` | il part à reculons, puis se rattrape ; sert aussi au recul d'une attaque annulée (`Rebound`, issue #97), étiré sur sa durée | 6 · 8 | 2 |
 | `Shield`, `ShieldStun`, `ShieldDrop` | accroupi, les deux bras refermés sur la tête ; il s'écrase ; il se relève | 3 puis tenu ; 5 · 5 ; 4 · 4 | 2 ; 2 ; 2 |
 | `ShieldBreak` | sonné, la tête tourne en rond, une larme | boucle de 36 | 4 |
 | `Roll` | il se tasse, un tour en boule vers l'arrière, se déplie | 4 · 14 · 12 | 9 |
