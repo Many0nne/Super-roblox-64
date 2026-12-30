@@ -298,12 +298,13 @@ return function(T, Loader)
 
 	T.describe("Regard d'un combattant frappé : autres joueurs", function()
 		-- Chargé dans ces seuls tests : le module n'existait pas avant l'issue #130
-		-- Cette méthode permet de suivre un combattant distant : une image par tick, `look` livré par le réseau (nil : rien de neuf).
+		-- Cette méthode permet de suivre un combattant distant : une image par tick, `look` livré par le réseau (nil : rien de neuf), avec
+		-- sa vitesse de côté `vx` (par défaut, celle d'un corps poussé vers +X).
 		local function watch()
 			local StruckLook = loader:require("src/shared/Combat/StruckLook")
 			local follow = StruckLook.newFollow("1:30:1")
 			local self = { now = 0, others = {}, stamp = "1:30:1", look = 1 }
-			function self.frame(look: number?): number?
+			function self.frame(look: number?, vx: number?): number?
 				self.now += 1
 				local shown = StruckLook.follow(
 					follow,
@@ -311,7 +312,8 @@ return function(T, Loader)
 					table.clone(self.others),
 					self.now,
 					look or self.look,
-					look ~= nil
+					look ~= nil,
+					vx or 10
 				)
 				self.look = shown or look or self.look
 				return shown
@@ -338,23 +340,23 @@ return function(T, Loader)
 		T.it("attend un réseau lent après l'étourdissement, sans fin", function()
 			local s = watch()
 			s.stamp = "2:10:-1"
-			for _ = 1, 20 do
+			local limit = 10 + CombatConfig.TURN_LATE_TICKS
+			for _ = 1, limit do
 				T.expectEqual(s.frame(1), -1)
-			end
-			for _ = 21, 24 do
-				s.frame(1)
 			end
 			T.expectEqual(s.frame(1), nil)
 		end)
 
 		T.it("ne se fie pas à un regard livré qui date d'avant le coup", function()
-			-- Il regardait déjà du bon côté, puis s'est retourné juste avant d'être frappé : ce demi-tour est encore en route
+			-- Il regardait déjà du bon côté, puis s'est retourné juste avant d'être frappé. La latence dépasse l'étourdissement : quand
+			-- celui-ci finit, tout ce que livre le réseau date encore d'avant
 			local s = watch()
-			s.frame(-1)
+			s.frame(-1, 0)
 			s.stamp = "2:15:-1"
 			for tick = 1, 24 do
-				local late = if tick <= 8 then -1 elseif tick <= 21 then 1 else -1
-				T.expectEqual(s.frame(late), if tick < 22 then -1 else nil, "tick " .. tick)
+				local look = if tick <= 17 then -1 elseif tick <= 21 then 1 else -1
+				local shown = s.frame(look, if tick < 22 then 0 else 10)
+				T.expectEqual(shown, if tick < 22 then -1 else nil, "tick " .. tick)
 			end
 		end)
 

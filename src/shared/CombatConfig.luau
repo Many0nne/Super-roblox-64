@@ -191,10 +191,15 @@ local CombatConfig = {
 	LANDING_ATTRIBUTE = "CombatLanding",
 	-- Cette annonce devance le corps affiché : sa récupération se montre à partir du sol, attendu au plus ce nombre de ticks
 	LANDING_WAIT_TICKS = 15,
-	-- Ce que le serveur annonce d'un autre combattant devance le corps que le réseau livre : une fois son étourdissement fini, ticks laissés
-	-- à son départ et à son demi-tour pour arriver ; part du regard (1 : tout à fait de profil) à partir de laquelle ce demi-tour est fini
+	-- Ce que le serveur annonce d'un autre combattant devance le corps que le réseau livre. Étourdissement fini, ticks laissés à son départ
+	-- (son geste reste sur l'impact d'ici là, donc peu) et à son demi-tour (rien ne se voit attendre : à 390 ms de ping, il arrive 0,6 s
+	-- après l'annonce)
 	BODY_LATE_TICKS = 12,
+	TURN_LATE_TICKS = 30,
+	-- Ce qui prouve que le corps livré est celui d'après le coup : part du regard (1 : tout à fait de profil), et vitesse (studs/s) dos
+	-- à ce regard
 	TURNED_LOOK = 0.99,
+	PUSHED_SPEED = 1,
 	-- Nom du ForceField posé sur un combattant invulnérable (réapparition)
 	SPAWN_SHIELD_NAME = "SpawnShield",
 

@@ -1033,8 +1033,9 @@ code repris. Règles pures : `Shared.Combat.StruckLook`.
 - **Chez lui**, le pivot affiché d'un demi-tour (`TURN_TIME`) est sauté tant qu'il est figé ou étourdi (`Fighter.isStruck`).
 - **Chez les autres**, le réseau livre ce demi-tour après un aller-retour et le moteur l'étale. Le serveur annonce donc le regard avec
   l'étourdissement (`CombatStun` = `numéro:ticks:regard`), et `Client.StruckFacing` tourne le corps en tête d'image. Il tient ce regard jusqu'à la
-  fin de l'étourdissement, ou à l'annonce suivante, puis tant que le **dernier** regard livré n'est pas celui-là (`BODY_LATE_TICKS`, 12 ticks de plus au
-  plus) : à grande latence, un regard d'avant le coup peut déjà être le bon, puis changer.
+  fin de l'étourdissement, ou à l'annonce suivante, puis tant que le réseau n'a pas livré ce regard sur un corps qui part
+  en arrière (`TURN_LATE_TICKS`, 30 ticks de plus au plus : à 390 ms de ping, ce demi-tour arrive jusqu'à 0,6 s après l'annonce). Le regard seul ne
+  prouve rien : à grande latence, celui d'avant le coup peut déjà être le bon, puis changer.
 - **Projection arrière** : le geste de la cible tenue se lit en miroir au moment où elle se retourne, sinon son corps sautait de 1,3 stud.
 
 **Serveur :** il ne lit pas ce regard sur le corps que le client oriente. Couché, la boîte suit celui du coup qu'il a appliqué
@@ -1051,8 +1052,12 @@ l'étourdissement :
 | 390 ms | 8 à 10 images (0 ou 1) sur 8 à 10 | 0 |
 
 Mannequin frappé et joueur frappé par le mannequin, seul au clavier : pareil. Coup d'élan, cible au sol décalée vers le bas : 0,0 stud de haut au lieu de
-1,1 ; Frappe lourde : elle part (3,0 studs). **Non vérifié en jeu :** la fusée à bout portant et la bombe (tests seulement), la manette, plus de 15
-images par seconde à deux fenêtres.
+1,1 ; Frappe lourde : elle part (3,0 studs).
+
+Après la revue de la PR #137, à 390 ms de ping et avec les portées de l'issue #128 : fusée à bout portant (pieds de la cible derrière son centre), Ruée de
+loin et partie assez près pour traverser la cible, bombe (cible et poseur, chacun de son côté), des deux côtés sauf la bombe. Cible qui se retourne
+juste avant un Direct, étourdie 14 ticks : 8 coups, aucune image de travers ni à l'envers, demi-tour livré jusqu'à 0,6 s après l'annonce. **Non
+vérifié en jeu :** la manette, plus de 15 images par seconde à deux fenêtres.
 
 ### Décalage et éjection
 

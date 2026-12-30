@@ -45,7 +45,8 @@ local function turn(model: Model, root: BasePart, now: number)
 	end
 	local current = root.CFrame
 	local look = current.LookVector.X
-	local facing = StruckLook.follow(entry.follow, stamp, others, now, look, current ~= entry.last)
+	local delivered, vx = current ~= entry.last, root.AssemblyLinearVelocity.X
+	local facing = StruckLook.follow(entry.follow, stamp, others, now, look, delivered, vx)
 	if facing and look * facing < 1 - 1e-6 then
 		local position = current.Position
 		root.CFrame = CFrame.lookAt(position, position + Vector3.new(facing, 0, 0))
