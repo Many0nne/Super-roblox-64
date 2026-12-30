@@ -192,6 +192,16 @@ return function(T, Loader)
 			a.y = -4
 			a.send("start", "AirBack", 1)
 			T.expect(string.find(a.model.attributes.CombatMove, "AirBack") ~= nil, "tombé, il a repris la main")
+			-- Reposé plus bas avant la fin prévue du recul, il reste libre
+			server, a, b = duel()
+			strikeTogether(server, a, "SmashForward", b, "SmashForward", 0)
+			server.run(12)
+			a.y = -4
+			server.run(2)
+			T.expectEqual(a.model.attributes.CombatRebound, "")
+			a.y = 0
+			a.send("shield", "up")
+			T.expect(string.find(a.model.attributes.CombatShield, "up") ~= nil, "bouclier accepté")
 		end)
 
 		T.it("annule à trois sans dépendre de l'ordre des paires", function()
@@ -311,6 +321,21 @@ return function(T, Loader)
 				T.expect(a.cancelled ~= nil, "annulée")
 				T.expectEqual(b.rebounds, case[2], "chargé " .. case[1] .. " ticks")
 			end
+		end)
+
+		T.it("retrouve la fusée annulée par son âge, jamais la suivante", function()
+			local server = newServer()
+			local def = server.Characters.Novice.moves.SpecialNeutral.projectile
+			-- Cette méthode permet de décrire une fusée d'un âge donné.
+			local function aged(age: number)
+				local p = server.Projectile.spawn(def, 0, 0, 1)
+				p.age = age
+				return { p = p, slot = "SpecialNeutral" }
+			end
+			local nearest = server.Projectile.nearestAge
+			T.expectEqual(nearest({ aged(50), aged(13) }, "SpecialNeutral", 45), 1)
+			T.expectEqual(nearest({ aged(13) }, "SpecialNeutral", 45), nil, "déjà finie ici : l'autre reste")
+			T.expectEqual(nearest({ aged(45) }, "SpecialDown", 45), nil)
 		end)
 
 		T.it("fait disparaître deux fusées qui se croisent, sans dégâts", function()

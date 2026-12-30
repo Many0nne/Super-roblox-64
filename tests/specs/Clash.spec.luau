@@ -281,8 +281,12 @@ return function(T, Loader)
 				T.expectEqual(strikes[1].id, "C")
 				local flying = Fighter.newState(0, 20, 1, NOVICE, STAGE)
 				flying.moveId, flying.moveTick = "AirForward", 8
-				after = Fighter.applyRebound(flying, NOVICE, nil, Clash.rebound(12, -1))
+				after = Fighter.applyRebound(flying, NOVICE, nil, { hitlag = 9, ticks = 0, vx = 0 })
 				T.expectEqual(after.moveId, "AirForward")
+				T.expectEqual(after.hitlag, 9)
+				-- Déjà sorti du bord quand le recul arrive : pause, puis chute, sans le coup que le serveur a oublié
+				after = Fighter.applyRebound(flying, NOVICE, "B", Clash.rebound(12, -1))
+				T.expectEqual(after.moveId, nil)
 				T.expectEqual(after.hitlag, 9)
 				T.expectEqual(after.rebound, 0)
 			end
