@@ -71,15 +71,14 @@ return function(T, Loader)
 				local Fighter = loader:require("src/shared/Combat/Fighter")
 				local novice = loader:require("src/shared/Characters").Novice
 				local stage = loader:require("src/shared/Stages").Test
-				local tuning = loader:require("src/shared/CombatPresets").tuning({ pause = "C" })
 				local top = stage.platforms[2].rect.top
 				local state = Fighter.newState(-19, top, 1, novice, stage)
-				state = Fighter.step(state, keys.reader.read(), novice, stage, tuning)
+				state = Fighter.step(state, keys.reader.read(), novice, stage)
 				state = Fighter.applyHit(state, { vx = 2, vy = 15, hitstun = 14, hitlag = 9 })
-				state = Fighter.step(state, keys.reader.read(), novice, stage, tuning)
+				state = Fighter.step(state, keys.reader.read(), novice, stage)
 				keys.press(Enum.KeyCode[name])
 				for tick = 1, 70 do
-					state = Fighter.step(state, keys.reader.read(), novice, stage, tuning)
+					state = Fighter.step(state, keys.reader.read(), novice, stage)
 					local at = name .. ", tick " .. tick .. " : " .. state.name
 					T.expect(not string.find(state.name, "Jump") and state.name ~= "FastFall", at)
 					T.expect(state.body.y >= top or math.abs(state.body.x + 19) > 8, "descendu, " .. at)

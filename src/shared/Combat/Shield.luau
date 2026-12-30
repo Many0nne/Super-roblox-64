@@ -28,7 +28,7 @@ local Shield = {}
 function Shield.block(hit: Types.Hit, reserve: number, side: number, tuning: Types.Tuning): Types.Block
 	local stats = tuning.shield
 	local after = reserve - hit.damage * stats.damageScale
-	local hitlag = Knockback.hitlag(hit, tuning)
+	local hitlag = Knockback.hitlag(hit.damage, tuning)
 	if after <= 0 then
 		return { vx = 0, stun = stats.breakStun, hitlag = hitlag, shield = 0, broken = true }
 	end

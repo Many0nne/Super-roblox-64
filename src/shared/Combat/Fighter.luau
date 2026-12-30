@@ -955,9 +955,10 @@ end
 
 -- Cette méthode permet de décaler une cible lorsqu'une direction est donnée d'un coup sec pendant son arrêt sur image. Un geste
 -- commencé avant l'impact ne compte pas. Ni son éjection ni son étourdissement ne changent.
-local function stepNudge(s: State, input: Input, character: Character, stage: Stage, distance: number)
+local function stepNudge(s: State, input: Input, character: Character, stage: Stage)
 	local nudge = input.nudge
-	if nudge and distance > 0 and nudge.age <= s.ticksInState + 1 then
+	if nudge and nudge.age <= s.ticksInState + 1 then
+		local distance = CombatConfig.PAUSE.nudgeDistance
 		s.body = Movement.displace(s.body, nudge.x * distance, nudge.y * distance, character.movement, stage)
 	end
 end
@@ -1549,7 +1550,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 				s.fallExcess = true
 				s.pending = nil
 			else
-				stepNudge(s, input, character, stage, tuned.nudgeDistance)
+				stepNudge(s, input, character, stage)
 			end
 		elseif s.reboundVx and s.hitlag == 0 then
 			-- Fin de la pause d'une attaque annulée : le recul part, à la place de l'élan
@@ -2012,8 +2013,8 @@ function Fighter.shortenHitlag(state: State, remaining: number): State
 	return s
 end
 
--- Cette méthode permet de figer un combattant le temps d'un arrêt sur image lorsqu'il porte un coup sans zone
--- (petit coup du maintien, projection) ; retourne un nouvel état.
+-- Cette méthode permet de figer un combattant le temps d'un arrêt sur image lorsqu'il porte le petit coup
+-- du maintien, qui n'a pas de zone ; retourne un nouvel état.
 function Fighter.freeze(state: State, hitlag: number): State
 	local s = table.clone(state)
 	s.hitlag = math.max(s.hitlag, hitlag)
@@ -2225,7 +2226,7 @@ function Fighter.objectGone(state: State, slot: string): State
 	return s
 end
 
--- Cette méthode permet de savoir si une projection part à ce tick lorsque le client suit sa simulation : premier
+-- Cette méthode permet de savoir si une projection part à ce tick lorsqu'un outil suit la simulation : premier
 -- tick de sa fenêtre active, une seule fois même figé.
 function Fighter.throwLands(previous: State, current: State, character: Character): boolean
 	local slot = current.moveId

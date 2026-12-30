@@ -1,10 +1,9 @@
--- Vérifie la pause à l'impact et le décalage de la cible (issue #105), règles et simulation : le préréglage A ne change rien, B suit
--- les dégâts infligés, C laisse la cible se décaler sans toucher à son éjection ; correction de la pause de l'attaquant.
+-- Vérifie la pause à l'impact et le décalage de la cible (issue #105), règles et simulation : la pause suit les dégâts infligés, la
+-- cible se décale sans toucher à son éjection ; correction de la pause de l'attaquant.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
-	local CombatPresets = loader:require("src/shared/CombatPresets")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local HitValidation = loader:require("src/shared/Combat/HitValidation")
 	local Knockback = loader:require("src/shared/Combat/Knockback")
@@ -17,10 +16,8 @@ return function(T, Loader)
 	local STAGE = loader:require("src/shared/Stages").Test
 	local NOVICE = Characters.Novice
 	local HALF_WIDTH = NOVICE.movement.bodyHalfWidth
-	local A = CombatPresets.tuning({ pause = "A" })
-	local B = CombatPresets.tuning({ pause = "B" })
-	local C = CombatPresets.tuning({ pause = "C" })
-	local DISTANCE = C.nudgeDistance
+	local TUNING = CombatConfig.TUNING
+	local DISTANCE = CombatConfig.PAUSE.nudgeDistance
 	local LAUNCH = { vx = 30, vy = 40, hitstun = 20, hitlag = 9 }
 
 	-- Cette méthode permet de donner les entrées d'un tick sans touche, avec un coup sec s'il y en a un.
@@ -36,134 +33,54 @@ return function(T, Loader)
 	end
 
 	-- Cette méthode permet de faire passer des ticks sans touche.
-	local function wait(state, ticks: number, tuning)
+	local function wait(state, ticks: number)
 		for _ = 1, ticks do
-			state = Fighter.step(state, input(), NOVICE, STAGE, tuning)
+			state = Fighter.step(state, input(), NOVICE, STAGE)
 		end
 		return state
 	end
 
-	-- Cette méthode permet de parcourir tout ce qui frappe dans les deux kits.
-	local function eachHit(visit: (any, string) -> ())
-		for id, character in Characters do
-			for slot, move in character.moves do
-				local name = id .. " " .. slot
-				if move.hit then
-					visit(move.hit, name)
-				end
-				for _, hitbox in move.hitboxes do
-					if hitbox.hit then
-						visit(hitbox.hit, name)
+	T.describe("Pause à l'impact : durée", function()
+		T.it("garde la règle retenue le 2026-12-30 : 5 + dégâts / 3, partie entière", function()
+			for damage, ticks in { [3] = 6, [9] = 8, [10] = 8, [12] = 9, [13] = 9, [15] = 10, [18] = 11, [25.2] = 13 } do
+				T.expectEqual(Knockback.hitlag(damage, TUNING), ticks, "dégâts " .. damage)
+			end
+			T.expectEqual(Knockback.hitlag(5.5, TUNING), 6, "moitié à terre")
+			T.expectEqual(DISTANCE, 2.19)
+		end)
+
+		T.it("ne laisse aucune pause dans les coups des kits, sauf celle du petit coup du maintien", function()
+			for id, character in Characters do
+				for slot, move in character.moves do
+					local hits = { move.hit, move.projectile and move.projectile.explosion.hit }
+					for _, hitbox in move.hitboxes do
+						table.insert(hits, hitbox.hit)
+					end
+					for _, hit in hits do
+						T.expectEqual((hit :: any).hitlag, nil, id .. " " .. slot)
 					end
 				end
-				if move.projectile then
-					visit(move.projectile.explosion.hit, name)
-				end
-				if move.counter then
-					visit(move.counter.riposte.hit, name)
-				end
-				if move.pummel then
-					visit(move.pummel, name)
-				end
-			end
-		end
-	end
-
-	T.describe("Pause à l'impact : préréglages", function()
-		T.it("A est le réglage en place, sans rien remplacer, et celui de départ", function()
-			local group = CombatPresets.group("pause")
-			T.expectEqual(group.default, "A")
-			T.expectEqual(next(CombatPresets.find(group, "A").overrides), nil)
-			for _, selection in { {}, { pause = "A" }, { pause = "?" } } do
-				local tuning = CombatPresets.tuning(selection)
-				for key, value in CombatConfig.TUNING do
-					T.expectEqual(tuning[key], value, key)
-				end
-			end
-			T.expectEqual(A.hitlagByDamage, false)
-			T.expectEqual(A.nudgeDistance, 0)
-		end)
-
-		T.it(
-			"A garde la pause écrite dans chaque coup, projections comprises, quels que soient les dégâts",
-			function()
-				local count = 0
-				eachHit(function(hit, name)
-					count += 1
-					T.expectEqual(Knockback.hitlag(hit, A), hit.hitlag, name)
-					T.expectEqual(
-						Knockback.hitlag({ damage = hit.damage / 2, hitlag = hit.hitlag }, A),
-						hit.hitlag,
-						name
-					)
-					T.expectEqual(Knockback.throwHitlag(hit, A), hit.hitlag, name)
-				end)
-				T.expect(count > 40, "tous les coups")
-			end
-		)
-
-		T.it("A ne décale pas la cible : ses coups secs ne changent aucun tick", function()
-			local plain, nudged = struck(0), struck(0)
-			for tick = 1, 60 do
-				plain = Fighter.step(plain, input(), NOVICE, STAGE, A)
-				nudged = Fighter.step(nudged, input(if tick % 2 == 0 then 1 else -1, 1), NOVICE, STAGE, A)
-				for _, key in { "x", "y", "vx", "vy", "grounded", "name" } do
-					T.expectEqual(nudged.body[key], plain.body[key], key .. " au tick " .. tick)
-				end
-				T.expectEqual(nudged.name, plain.name)
-				T.expectEqual(nudged.hitstun, plain.hitstun)
+				T.expectEqual(character.moves.Grab.pummel.hitlag, 5, id)
 			end
 		end)
 
-		T.it("B et C donnent 5 + dégâts / 3, partie entière", function()
-			for damage, ticks in { [3] = 6, [9] = 8, [10] = 8, [12] = 9, [13] = 9, [15] = 10, [18] = 11, [25.2] = 13 } do
-				for _, tuning in { B, C } do
-					T.expectEqual(
-						Knockback.hitlag({ damage = damage, hitlag = 1 }, tuning),
-						ticks,
-						"dégâts " .. damage
-					)
-				end
-			end
-			T.expectEqual(Knockback.hitlag({ damage = 5.5, hitlag = 1 }, B), 6, "moitié à terre")
-		end)
-
-		T.it("B donne la même pause au coup reçu et au coup bloqué, et aucune à une projection", function()
+		T.it("donne la même pause au coup reçu et au coup bloqué", function()
 			local hit = NOVICE.moves.TiltForward.hit
-			T.expectEqual(Knockback.launch(hit, 50, 100, 1, 1, B).hitlag, 9)
-			T.expectEqual(Shield.block(hit, 50, 1, B).hitlag, 9)
-			T.expectEqual(Knockback.throwHitlag(NOVICE.moves.ThrowBack.hit, B), 0)
-		end)
-
-		T.it("seule la pause change : éjection, étourdissement et bouclier restent ceux de A", function()
-			eachHit(function(hit, name)
-				if not hit.angle then
-					return
-				end
-				local before, after = Knockback.launch(hit, 80, 90, 1, -1, A), Knockback.launch(hit, 80, 90, 1, -1, C)
-				for _, key in { "vx", "vy", "hitstun" } do
-					T.expectEqual(after[key], before[key], name .. " " .. key)
-				end
-				local blocked, slower = Shield.block(hit, 50, 1, A), Shield.block(hit, 50, 1, C)
-				for _, key in { "vx", "stun", "shield" } do
-					T.expectEqual(slower[key], blocked[key], name .. " " .. key)
-				end
-			end)
+			T.expectEqual(Knockback.launch(hit, 50, 100, 1, 1, TUNING).hitlag, 9)
+			T.expectEqual(Shield.block(hit, 50, 1, TUNING).hitlag, 9)
 		end)
 
 		T.it("n'attend pas d'un coup usé, sur une cible à terre, la pause d'un coup frais", function()
 			local move = NOVICE.moves.AirDown
 			-- 15 points : 12 usés, 6 à terre, donc 7 ticks au lieu de 10
-			local free = HitValidation.landingEnd(move, 0, 0, true, B)
-			T.expectEqual(free, move.startup + 2 + 7)
-			T.expectEqual(HitValidation.landingEnd(move, 0, 0, true, A), move.startup + 2 + move.hit.hitlag)
+			T.expectEqual(HitValidation.landingEnd(move, 0, 0, true, TUNING), move.startup + 2 + 7)
 		end)
 	end)
 
 	T.describe("Pause à l'impact : décalage", function()
 		T.it("déplace aussitôt la cible dans la direction donnée, les deux axes comptant en entier", function()
 			for _, way in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 1, 1 }, { -0.7, 0.7 } } do
-				local state = Fighter.step(struck(0), input(way[1], way[2]), NOVICE, STAGE, C)
+				local state = Fighter.step(struck(0), input(way[1], way[2]), NOVICE, STAGE)
 				T.expectNear(state.body.x, way[1] * DISTANCE)
 				T.expectNear(state.body.y, way[2] * DISTANCE)
 				T.expectEqual(state.body.vx, 0)
@@ -172,9 +89,9 @@ return function(T, Loader)
 		end)
 
 		T.it("ne change ni l'éjection, ni l'étourdissement, ni la durée de la pause", function()
-			local plain, nudged = wait(struck(0), LAUNCH.hitlag, C), struck(0)
+			local plain, nudged = wait(struck(0), LAUNCH.hitlag), struck(0)
 			for tick = 1, LAUNCH.hitlag do
-				nudged = Fighter.step(nudged, input(if tick == 4 then -1 else nil, 1), NOVICE, STAGE, C)
+				nudged = Fighter.step(nudged, input(if tick == 4 then -1 else nil, 1), NOVICE, STAGE)
 			end
 			for _, key in { "vx", "vy", "airJumpsLeft", "facing" } do
 				T.expectEqual(nudged.body[key], plain.body[key], key)
@@ -186,62 +103,62 @@ return function(T, Loader)
 		end)
 
 		T.it("s'arrête au dernier tick de la pause, et ne sert qu'à celui qui est touché", function()
-			local state = wait(struck(0), LAUNCH.hitlag - 1, C)
+			local state = wait(struck(0), LAUNCH.hitlag - 1)
 			T.expectEqual(state.hitlag, 1)
-			state = Fighter.step(state, input(1, 0), NOVICE, STAGE, C)
+			state = Fighter.step(state, input(1, 0), NOVICE, STAGE)
 			T.expectEqual(state.body.x, 0, "dernier tick : l'éjection part")
 			local block = { vx = 5, stun = 8, hitlag = 9, shield = 30, broken = false }
 			local standing = Fighter.newState(0, 0, 1, NOVICE, STAGE)
 			T.expectEqual(
-				Fighter.step(Fighter.applyBlock(standing, block), input(1), NOVICE, STAGE, C).body.x,
+				Fighter.step(Fighter.applyBlock(standing, block), input(1), NOVICE, STAGE).body.x,
 				0,
 				"bloqué"
 			)
-			T.expectEqual(Fighter.step(Fighter.freeze(standing, 9), input(1), NOVICE, STAGE, C).body.x, 0, "attaquant")
+			T.expectEqual(Fighter.step(Fighter.freeze(standing, 9), input(1), NOVICE, STAGE).body.x, 0, "attaquant")
 		end)
 
 		T.it("ignore un geste commencé avant l'impact", function()
-			local early = Fighter.step(struck(0), input(1, 0, 2), NOVICE, STAGE, C)
+			local early = Fighter.step(struck(0), input(1, 0, 2), NOVICE, STAGE)
 			T.expectEqual(early.body.x, 0)
-			local state = wait(struck(0), 1, C)
-			T.expectNear(Fighter.step(state, input(1, 0, 2), NOVICE, STAGE, C).body.x, DISTANCE)
-			T.expectEqual(Fighter.step(state, input(1, 0, 3), NOVICE, STAGE, C).body.x, 0)
+			local state = wait(struck(0), 1)
+			T.expectNear(Fighter.step(state, input(1, 0, 2), NOVICE, STAGE).body.x, DISTANCE)
+			T.expectEqual(Fighter.step(state, input(1, 0, 3), NOVICE, STAGE).body.x, 0)
 		end)
 
 		T.it("respecte sols, murs, dessous et plateformes traversables", function()
 			local ground = STAGE.platforms[1].rect
 			-- Vers le bas : posé, il y reste ; en l'air, il s'arrête sur le sol sans s'y poser
-			local low = Fighter.step(struck(0), input(1, -1), NOVICE, STAGE, C)
+			local low = Fighter.step(struck(0), input(1, -1), NOVICE, STAGE)
 			T.expectEqual(low.body.y, ground.top)
 			T.expectNear(low.body.x, DISTANCE)
-			local air = Fighter.step(struck(0, 1), input(0, -1), NOVICE, STAGE, C)
+			local air = Fighter.step(struck(0, 1), input(0, -1), NOVICE, STAGE)
 			T.expectEqual(air.body.y, ground.top)
 			T.expectEqual(air.body.grounded, false)
-			T.expectEqual(wait(air, LAUNCH.hitlag, C).body.vy > 0, true, "il part quand même")
+			T.expectEqual(wait(air, LAUNCH.hitlag).body.vy > 0, true, "il part quand même")
 			-- Contre le côté du bloc, et sous lui
 			local x = ground.right + HALF_WIDTH + 1
-			local wall = Fighter.step(struck(x, -8), input(-1, 0), NOVICE, STAGE, C)
+			local wall = Fighter.step(struck(x, -8), input(-1, 0), NOVICE, STAGE)
 			T.expectNear(wall.body.x, ground.right + HALF_WIDTH)
 			local under = struck(0, ground.bottom - NOVICE.movement.bodyHeight - 1)
 			T.expectNear(
-				Fighter.step(under, input(0, 1), NOVICE, STAGE, C).body.y,
+				Fighter.step(under, input(0, 1), NOVICE, STAGE).body.y,
 				ground.bottom - NOVICE.movement.bodyHeight
 			)
 			-- Plateforme traversable : retenu par le dessus, pas par le dessous
 			local platform = STAGE.platforms[2].rect
-			local on = Fighter.step(struck(-19, platform.top), input(0, -1), NOVICE, STAGE, C)
+			local on = Fighter.step(struck(-19, platform.top), input(0, -1), NOVICE, STAGE)
 			T.expectEqual(on.body.y, platform.top)
 			local below = struck(-19, platform.top - 1)
-			local through = Fighter.step(below, input(0, 1), NOVICE, STAGE, C)
+			local through = Fighter.step(below, input(0, 1), NOVICE, STAGE)
 			T.expectNear(through.body.y, below.body.y + DISTANCE)
 		end)
 
 		T.it("quitte le sol vers le haut ou hors du bord, sans rien perdre", function()
 			local edge = STAGE.platforms[1].rect.right
-			local out = Fighter.step(struck(edge), input(1, 0), NOVICE, STAGE, C)
+			local out = Fighter.step(struck(edge), input(1, 0), NOVICE, STAGE)
 			T.expectEqual(out.body.grounded, false)
 			T.expectEqual(out.body.airJumpsLeft, NOVICE.movement.airJumps)
-			T.expectEqual(Fighter.step(struck(0), input(1, 0), NOVICE, STAGE, C).body.grounded, true)
+			T.expectEqual(Fighter.step(struck(0), input(1, 0), NOVICE, STAGE).body.grounded, true)
 			local state = Fighter.newState(0, 0, 1, NOVICE, STAGE).body
 			local moved = Movement.displace(state, 0, 1, NOVICE.movement, STAGE)
 			T.expectEqual(moved.grounded, false)
@@ -316,10 +233,9 @@ return function(T, Loader)
 			T.expectEqual(Fighter.shortenHitlag(struck(0), 1).hitlag, LAUNCH.hitlag)
 		end)
 
-		T.it("un coup multiple ou chargé reste juste : pause d'après les dégâts chargés", function()
+		T.it("une charge allonge la pause : dégâts chargés", function()
 			local hit = Moves.chargedHit(NOVICE.moves.SmashUp.hit, CombatConfig.SMASH_CHARGE_MAX_TICKS)
-			T.expectEqual(Knockback.hitlag(hit, B), 13)
-			T.expectEqual(Knockback.hitlag(hit, A), 8)
+			T.expectEqual(Knockback.hitlag(hit.damage, TUNING), 13)
 		end)
 	end)
 end

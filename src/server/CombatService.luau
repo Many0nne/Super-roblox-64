@@ -931,7 +931,7 @@ local function applyCounter(target: Combatant, model: Model, slot: string, hit: 
 	local x = target.position()
 	local current = if model:GetPivot().LookVector.X < 0 then -1 else 1
 	local facing = Counter.facing(x, attackerX, current)
-	local hitlag = Knockback.hitlag(hit, CombatTuning.current())
+	local hitlag = Knockback.hitlag(hit.damage, CombatTuning.current())
 	local damage = Counter.returned(hit.damage, def)
 	counters[target.id] = nil
 	for player, id in playerIds do
@@ -1487,7 +1487,7 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	freezeAttack(attack, elapsed, hitlag)
 	announceFreeze(attackerModel, hitlag)
 	-- Son client s'est figé d'après ce qu'il croit infliger : il reçoit la vraie durée, le serveur n'a pas à deviner la sienne
-	if remote and typeof(number) == "number" and CombatTuning.current().hitlagByDamage then
+	if remote and typeof(number) == "number" then
 		remote:FireClient(player, CombatConfig.ACTION_PAUSE, number, hitlag)
 	end
 end
@@ -1914,7 +1914,8 @@ local function resolveThrow(hold: Defense.Hold, holder: Combatant, target: Comba
 	local percent = Knockback.percentAfter(before, Staleness.hit(hit, factor))
 	local full = Knockback.percentAfter(before, hit)
 	local launch = Knockback.launch(hit, full, target.character.movement.weight, hold.facing, side, tuning)
-	launch.hitlag = Knockback.throwHitlag(hit, tuning)
+	-- Dans la référence, une projection part sans pause (issue #105)
+	launch.hitlag = 0
 	recordUse(use)
 	endHold(hold, nil, nil)
 	local entry = guards[target.id]

@@ -29,7 +29,7 @@ local DebugConfig = {
 	-- "forward", "back", "attack" : après un court moment allongé, il se relève, roule ou attaque
 	DUMMY_RECOVERY_ATTRIBUTE = "DebugRecovery",
 	DUMMY_RECOVERIES = { "", "stand", "forward", "back", "attack", "tech", "techforward", "techback" },
-	-- Attribut chaîne du mannequin (issue #105) : où il se décale pendant la pause d'un coup reçu, si le réglage en place le permet.
+	-- Attribut chaîne du mannequin (issue #105) : où il se décale pendant la pause d'un coup reçu.
 	-- Vide : nulle part ; vers le haut, vers celui qui le frappe, ou à l'opposé. Il donne un coup sec au tick FIRST de la pause, puis
 	-- un tous les PERIOD ticks, comme un joueur qui tapote
 	DUMMY_NUDGE_ATTRIBUTE = "DebugNudge",

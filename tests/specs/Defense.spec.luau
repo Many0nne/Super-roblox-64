@@ -639,12 +639,7 @@ return function(T, Loader)
 			T.expectEqual(DODGE.airIntangible, 24)
 			T.expectEqual(DODGE.airDistance, 7)
 			T.expect(DODGE.airStartup + DODGE.airIntangible <= DODGE.airDuration, "intangibilité comprise")
-			for _, group in CombatPresets.groups do
-				for _, preset in group.presets do
-					local own = preset.overrides.grab or preset.overrides.dodge
-					T.expectEqual(own, nil, "groupes retirés une fois le choix fait")
-				end
-			end
+			T.expectEqual(#CombatPresets.groups, 0, "groupes retirés une fois le choix fait")
 		end)
 	end)
 end

@@ -24,7 +24,7 @@ local Moves: Types.MoveSet = {
 		startup = 3,
 		active = 3,
 		recovery = 9,
-		hit = { damage = 3, angle = 68, baseKnockback = 15.8, knockbackGrowth = 5.9, hitlag = 3 },
+		hit = { damage = 3, angle = 68, baseKnockback = 15.8, knockbackGrowth = 5.9 },
 		hitboxes = {
 			{ shape = "circle", x = 1.9, y = 3.6, radius = 1.2 },
 		},
@@ -38,7 +38,7 @@ local Moves: Types.MoveSet = {
 		startup = 14,
 		active = 4,
 		recovery = 22,
-		hit = { damage = 13, angle = 38, baseKnockback = 24.7, knockbackGrowth = 41.7, hitlag = 8 },
+		hit = { damage = 13, angle = 38, baseKnockback = 24.7, knockbackGrowth = 41.7 },
 		hitboxes = {
 			{ shape = "circle", x = 2.9, y = 3.1, radius = 1.6 },
 			{ shape = "circle", x = 1.2, y = 3.1, radius = 1.2 },
@@ -53,7 +53,7 @@ local Moves: Types.MoveSet = {
 		startup = 6,
 		active = 5,
 		recovery = 15,
-		hit = { damage = 10, angle = 86, baseKnockback = 31.3, knockbackGrowth = 55.6, hitlag = 5 },
+		hit = { damage = 10, angle = 86, baseKnockback = 31.3, knockbackGrowth = 55.6 },
 		hitboxes = {
 			{ shape = "circle", x = 0.5, y = 6.3, radius = 1.6 },
 			-- Le bras part de devant : il touche aussi un adversaire au contact pendant les deux premiers ticks
@@ -69,7 +69,7 @@ local Moves: Types.MoveSet = {
 		startup = 5,
 		active = 4,
 		recovery = 14,
-		hit = { damage = 10, angle = 76, baseKnockback = 25.8, knockbackGrowth = 16.7, hitlag = 4 },
+		hit = { damage = 10, angle = 76, baseKnockback = 25.8, knockbackGrowth = 16.7 },
 		hitboxes = {
 			{ shape = "box", x = 2.1, y = 0.8, halfWidth = 2.1, halfHeight = 0.8 },
 		},
@@ -88,7 +88,7 @@ local Moves: Types.MoveSet = {
 		motion = {
 			{ from = 1, to = 12, vx = 34.41 },
 		},
-		hit = { damage = 12, angle = 55, baseKnockback = 24.2, knockbackGrowth = 34.7, hitlag = 6 },
+		hit = { damage = 12, angle = 55, baseKnockback = 24.2, knockbackGrowth = 34.7 },
 		hitboxes = {
 			{ shape = "circle", x = 1.8, y = 2.8, radius = 1.6 },
 			-- Fin de la fenêtre : le coup touche moins fort
@@ -99,7 +99,7 @@ local Moves: Types.MoveSet = {
 				radius = 1.4,
 				from = 10,
 				to = 12,
-				hit = { damage = 9, angle = 60, baseKnockback = 20.7, knockbackGrowth = 26.1, hitlag = 4 },
+				hit = { damage = 9, angle = 60, baseKnockback = 20.7, knockbackGrowth = 26.1 },
 			},
 		},
 		animation = MoveAnimations.DashAttack,
@@ -113,7 +113,7 @@ local Moves: Types.MoveSet = {
 		startup = 15,
 		active = 3,
 		recovery = 30,
-		hit = { damage = 17, angle = 38, baseKnockback = 24.7, knockbackGrowth = 51.1, hitlag = 10 },
+		hit = { damage = 17, angle = 38, baseKnockback = 24.7, knockbackGrowth = 51.1 },
 		hitboxes = {
 			{ shape = "circle", x = 3.2, y = 3.0, radius = 1.7 },
 			{ shape = "circle", x = 1.4, y = 3.0, radius = 1.3 },
@@ -129,7 +129,7 @@ local Moves: Types.MoveSet = {
 		startup = 10,
 		active = 5,
 		recovery = 28,
-		hit = { damage = 18, angle = 88, baseKnockback = 32, knockbackGrowth = 73.4, hitlag = 8 },
+		hit = { damage = 18, angle = 88, baseKnockback = 32, knockbackGrowth = 73.4 },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = 6.6, radius = 1.9 },
 			-- Les bras partent de devant : ils prennent aussi un adversaire au contact au début de la fenêtre
@@ -147,7 +147,7 @@ local Moves: Types.MoveSet = {
 		startup = 8,
 		active = 8,
 		recovery = 28,
-		hit = { damage = 16, angle = 28, baseKnockback = 22.5, knockbackGrowth = 44.3, hitlag = 8, away = true },
+		hit = { damage = 16, angle = 28, baseKnockback = 22.5, knockbackGrowth = 44.3, away = true },
 		hitboxes = {
 			{ shape = "box", x = 2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 9, to = 12 },
 			{ shape = "box", x = -2.0, y = 0.8, halfWidth = 2.0, halfHeight = 0.8, from = 13, to = 16 },
@@ -165,7 +165,7 @@ local Moves: Types.MoveSet = {
 		recovery = 12,
 		landingLag = 14,
 		landingWindow = { from = 4, to = 15 },
-		hit = { damage = 9, angle = 48, baseKnockback = 14.4, knockbackGrowth = 18.7, hitlag = 3, away = true },
+		hit = { damage = 9, angle = 48, baseKnockback = 14.4, knockbackGrowth = 18.7, away = true },
 		hitboxes = {
 			-- Les zones des coups aériens horizontaux descendent sous les pieds : lancés pendant un saut court
 			-- (sommet à 5,5 studs), ils atteignent encore une cible debout au sol (5,2 studs)
@@ -183,7 +183,7 @@ local Moves: Types.MoveSet = {
 		recovery = 16,
 		landingLag = 30,
 		landingWindow = { from = 8, to = 11 },
-		hit = { damage = 12, angle = 40, baseKnockback = 17.9, knockbackGrowth = 32.8, hitlag = 5 },
+		hit = { damage = 12, angle = 40, baseKnockback = 17.9, knockbackGrowth = 32.8 },
 		hitboxes = {
 			{ shape = "circle", x = 2.4, y = 1.1, radius = 1.8 },
 		},
@@ -199,7 +199,7 @@ local Moves: Types.MoveSet = {
 		recovery = 17,
 		landingLag = 15,
 		landingWindow = { from = 7, to = 9 },
-		hit = { damage = 14, angle = 142, baseKnockback = 18.1, knockbackGrowth = 39.6, hitlag = 6 },
+		hit = { damage = 14, angle = 142, baseKnockback = 18.1, knockbackGrowth = 39.6 },
 		hitboxes = {
 			{ shape = "circle", x = -2.4, y = 1.2, radius = 1.7 },
 		},
@@ -216,7 +216,7 @@ local Moves: Types.MoveSet = {
 		recovery = 14,
 		landingLag = 40,
 		landingWindow = { from = 6, to = 10 },
-		hit = { damage = 11, angle = 84, baseKnockback = 21.8, knockbackGrowth = 46, hitlag = 4 },
+		hit = { damage = 11, angle = 84, baseKnockback = 21.8, knockbackGrowth = 46 },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = 6.1, radius = 1.6 },
 		},
@@ -233,7 +233,7 @@ local Moves: Types.MoveSet = {
 		recovery = 20,
 		landingLag = 35,
 		landingWindow = { from = 13, to = 16 },
-		hit = { damage = 15, angle = 282, baseKnockback = 12.5, knockbackGrowth = 39.3, hitlag = 7 },
+		hit = { damage = 15, angle = 282, baseKnockback = 12.5, knockbackGrowth = 39.3 },
 		hitboxes = {
 			{ shape = "circle", x = 0.3, y = -0.4, radius = 1.5 },
 		},
@@ -271,7 +271,7 @@ local Moves: Types.MoveSet = {
 			contact = true,
 			explosion = {
 				radius = 3.5,
-				hit = { damage = 9, angle = 50, baseKnockback = 20, knockbackGrowth = 38, hitlag = 6, away = true },
+				hit = { damage = 9, angle = 50, baseKnockback = 20, knockbackGrowth = 38, away = true },
 				visual = { color = { 255, 150, 40 }, duration = 0.35 },
 			},
 			-- Corps blanc de 2 studs, nez et ailerons bleus, flamme et fumée derrière
@@ -302,7 +302,7 @@ local Moves: Types.MoveSet = {
 			{ from = 5, to = 14, vy = 60, drift = 10, driftAcceleration = 80, carry = 0.5 },
 		},
 		-- Frappe légère au départ, autour du corps : soulève sans sortir
-		hit = { damage = 6, angle = 80, baseKnockback = 34, knockbackGrowth = 30, hitlag = 4 },
+		hit = { damage = 6, angle = 80, baseKnockback = 34, knockbackGrowth = 30 },
 		hitboxes = {
 			{ shape = "circle", x = 0.4, y = 2.8, radius = 2.3 },
 		},
@@ -340,7 +340,7 @@ local Moves: Types.MoveSet = {
 			ignoresClash = true,
 			explosion = {
 				radius = 4.5,
-				hit = { damage = 12, angle = 60, baseKnockback = 24, knockbackGrowth = 44, hitlag = 8, away = true },
+				hit = { damage = 12, angle = 60, baseKnockback = 24, knockbackGrowth = 44, away = true },
 				hurtsOwner = true,
 				visual = { color = { 255, 120, 30 }, duration = 0.45 },
 			},
@@ -384,7 +384,7 @@ local Moves: Types.MoveSet = {
 			active = 1,
 			recovery = 10,
 			damage = 1.5,
-			hitlag = 3,
+			hitlag = 5,
 			animation = GrabAnimations.Pummel,
 			pose = {
 				RightHip = { 70, 0, 0 },
@@ -402,7 +402,7 @@ local Moves: Types.MoveSet = {
 		startup = 10,
 		active = 1,
 		recovery = 18,
-		hit = { damage = 9, angle = 42, baseKnockback = 30, knockbackGrowth = 30, hitlag = 4 },
+		hit = { damage = 9, angle = 42, baseKnockback = 30, knockbackGrowth = 30 },
 		hitboxes = {},
 		animation = GrabAnimations.ThrowForward,
 	},
@@ -414,7 +414,7 @@ local Moves: Types.MoveSet = {
 		startup = 12,
 		active = 1,
 		recovery = 20,
-		hit = { damage = 11, angle = 140, baseKnockback = 26, knockbackGrowth = 38, hitlag = 5 },
+		hit = { damage = 11, angle = 140, baseKnockback = 26, knockbackGrowth = 38 },
 		hitboxes = {},
 		animation = GrabAnimations.ThrowBack,
 	},
@@ -429,7 +429,7 @@ local Moves: Types.MoveSet = {
 		startup = 4,
 		active = 4,
 		recovery = 22,
-		hit = { damage = 9, angle = 35, baseKnockback = 24, knockbackGrowth = 22, hitlag = 5 },
+		hit = { damage = 9, angle = 35, baseKnockback = 24, knockbackGrowth = 22 },
 		hitboxes = {
 			{ shape = "box", x = 1.8, y = 1.1, halfWidth = 2.1, halfHeight = 1.1 },
 		},
@@ -451,7 +451,6 @@ local Moves: Types.MoveSet = {
 			baseKnockback = 0,
 			knockbackGrowth = 0,
 			setKnockback = 64.4,
-			hitlag = 5,
 			away = true,
 		},
 		hitboxes = {

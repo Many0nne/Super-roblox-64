@@ -12,7 +12,7 @@ return function(T, Loader)
 	-- Réglages neutres : les tests de la formule ne dépendent pas du réglage global retenu (CombatConfig.TUNING)
 	local TUNING = { knockbackScale = 1, hitlagScale = 1 }
 	local REFERENCE = CombatConfig.WEIGHT_REFERENCE
-	local HIT = { damage = 10, angle = 30, baseKnockback = 40, knockbackGrowth = 50, hitlag = 6 }
+	local HIT = { damage = 10, angle = 30, baseKnockback = 40, knockbackGrowth = 50 }
 
 	T.describe("Knockback", function()
 		T.it("ajoute les dégâts au pourcentage, jusqu'au plafond", function()
@@ -129,10 +129,10 @@ return function(T, Loader)
 		end)
 
 		T.it("applique le réglage global d'arrêt sur image", function()
-			T.expectEqual(Knockback.hitlag(HIT, TUNING), 6)
-			T.expectEqual(Knockback.hitlag(HIT, CombatConfig.TUNING), 6 * CombatConfig.TUNING.hitlagScale)
-			T.expectEqual(Knockback.hitlag(HIT, { knockbackScale = 1, hitlagScale = 0 }), 0)
-			T.expectEqual(Knockback.hitlag(HIT, { knockbackScale = 1, hitlagScale = 2 }), 12)
+			T.expectEqual(Knockback.hitlag(HIT.damage, TUNING), 8)
+			T.expectEqual(Knockback.hitlag(HIT.damage, CombatConfig.TUNING), 8 * CombatConfig.TUNING.hitlagScale)
+			T.expectEqual(Knockback.hitlag(HIT.damage, { knockbackScale = 1, hitlagScale = 0 }), 0)
+			T.expectEqual(Knockback.hitlag(HIT.damage, { knockbackScale = 1, hitlagScale = 2 }), 16)
 		end)
 
 		T.it("garde les réglages retenus par l'utilisateur le 2026-12-06", function()

@@ -78,7 +78,7 @@ return function(T, Loader)
 			T.expectNear(block.shield, STATS.max - HEAVY.damage * STATS.damageScale)
 			T.expectNear(block.vx, STATS.pushBase + STATS.pushPerDamage * HEAVY.damage)
 			T.expectEqual(block.stun, math.floor(STATS.stunBase + STATS.stunPerDamage * HEAVY.damage + 0.5))
-			T.expectEqual(block.hitlag, HEAVY.hitlag)
+			T.expectEqual(block.hitlag, 9, "13 points")
 			T.expectNear(Shield.block(HEAVY, STATS.max, -1, TUNING).vx, -block.vx, 1e-9, "poussé de l'autre côté")
 			T.expect(
 				Shield.block(HEAVY, STATS.max, 1, TUNING).vx > Shield.block(DIRECT, STATS.max, 1, TUNING).vx,

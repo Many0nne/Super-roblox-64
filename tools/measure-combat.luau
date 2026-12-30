@@ -298,7 +298,7 @@ end
 local function hitsToBreak(move, tuning)
 	local state = shieldingTarget(tuning)
 	local hit = move.hit
-	local interval = Moves.duration(move) + Knockback.hitlag(hit, tuning)
+	local interval = Moves.duration(move) + Knockback.hitlag(hit.damage, tuning)
 	local ticks = 0
 	for count = 1, 100 do
 		local block = Shield.block(hit, state.shield, 1, tuning)

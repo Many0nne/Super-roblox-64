@@ -6,8 +6,8 @@ return function(T, Loader)
 
 	-- Cette méthode permet de monter une scène avec un seul combattant distant lorsqu'un test veut voir ce qu'il affiche.
 	-- `hook` : mouvement du bassin d'un combattant pendu à un hameçon (Client.HookedPrey).
-	-- `rival` : place d'un autre combattant, à cette distance de lui (studs). `pause` : préréglage de la pause (issue #105).
-	local function scene(missing: { [string]: boolean }?, hook: CFrame?, rival: number?, pause: string?)
+	-- `rival` : place d'un autre combattant, à cette distance de lui (studs).
+	local function scene(missing: { [string]: boolean }?, hook: CFrame?, rival: number?)
 		local clock = 100
 		local step, draw
 		local parts = {}
@@ -41,14 +41,6 @@ return function(T, Loader)
 			},
 			script = {},
 		})
-		if pause then
-			local tuning = loader:require("src/shared/CombatPresets").tuning({ pause = pause })
-			loader.cache["src/shared/CombatTuning.luau"] = {
-				current = function()
-					return tuning
-				end,
-			}
-		end
 		local client = loader.game:GetService("StarterPlayer").StarterPlayerScripts.Client
 		loader.globals.script.Parent = client
 		local BodyPose = loader:require("src/shared/Combat/BodyPose")
@@ -186,10 +178,12 @@ return function(T, Loader)
 		function self.pelvis(): CFrame
 			return joints.Root.Transform
 		end
-		-- Cette méthode permet de déplacer le corps affiché de `dx`, `dy` studs par tick lorsqu'un test le fait partir.
-		function self.drift(dx: number, dy: number, ticks: number)
+		-- Cette méthode permet de déplacer le corps affiché de `dx`, `dy` studs par tick lorsqu'un test le fait partir, vitesse
+		-- montrée comprise. `still` : décalé pendant une pause, il n'en montre pas.
+		function self.drift(dx: number, dy: number, ticks: number, still: boolean?)
 			for _ = 1, ticks do
 				local root = parts.HumanoidRootPart
+				root.AssemblyLinearVelocity = if still then Vector3.new() else Vector3.new(dx, dy, 0) / TICK
 				root.Position += Vector3.new(dx, dy, 0)
 				self.advance(1)
 			end
@@ -197,11 +191,6 @@ return function(T, Loader)
 		-- Cette méthode permet de déplacer le corps affiché avant la prochaine image, sans en dessiner une.
 		function self.shift(dx: number, dy: number)
 			parts.HumanoidRootPart.Position += Vector3.new(dx, dy, 0)
-		end
-		-- Cette méthode permet de donner au corps affiché la vitesse que transmet le réseau, avec le déplacement qui va avec.
-		function self.launch(vx: number, vy: number, ticks: number)
-			parts.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(vx, vy, 0)
-			self.drift(vx * TICK, vy * TICK, ticks)
 		end
 		-- Cette méthode permet de faire tomber le corps affiché à `speed` studs/s pendant `ticks` ticks, vitesse montrée comprise.
 		function self.fall(speed: number, ticks: number)
@@ -436,31 +425,31 @@ return function(T, Loader)
 
 		T.it("ne prend pas pour son éjection le décalage d'une cible pendant la pause (issue #105)", function()
 			-- Frappé de face, il se décale vers l'attaquant (en quatre images affichées), puis part à l'opposé
-			local s = scene(nil, nil, nil, "C")
+			local s = scene()
 			s.place(6)
 			s.advance(5)
 			s.attributes.CombatFreeze = "1:9"
 			s.attributes.CombatStun = "2:35"
 			s.advance(12)
-			s.drift(0.55, 0, 4)
+			s.drift(0.55, 0, 4, true)
 			s.advance(4)
 			local held = s.stateGap("Tumble", 10, { air = true })
 			T.expect(held < 0.5, "encore sur l'impact : " .. held)
-			s.launch(-30, 5, 8)
+			s.drift(-0.5, 0.08, 8)
 			local gap = s.stateGap("Tumble", 17, { air = true })
 			T.expect(gap < 8, "parti en arrière, de face : " .. gap)
 		end)
 
 		T.it("lit l'éjection, pas le décalage, quand les deux s'affichent à la même image (issue #105)", function()
 			-- Décalé au dernier tick de la pause, de 2,19 studs vers l'attaquant, et déjà parti à l'opposé
-			local s = scene(nil, nil, nil, "C")
+			local s = scene()
 			s.place(6)
 			s.advance(5)
 			s.attributes.CombatFreeze = "1:9"
 			s.attributes.CombatStun = "2:35"
 			s.advance(12)
 			s.shift(2.19, 0)
-			s.launch(-30, 5, 8)
+			s.drift(-0.5, 0.08, 8)
 			local gap = s.stateGap("Tumble", 17, { air = true })
 			T.expect(gap < 8, "parti en arrière, de face : " .. gap)
 		end)

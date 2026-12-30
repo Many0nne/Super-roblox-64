@@ -507,7 +507,8 @@ function TestDummy.start(stage: Types.Stage)
 			if not state.moveId then
 				break
 			elseif not (struck and struck[hit.group]) then
-				state = Fighter.registerHit(state, hit.id, hitlag or Knockback.hitlag(hit.hit, tuning), hit.group)
+				state =
+					Fighter.registerHit(state, hit.id, hitlag or Knockback.hitlag(hit.hit.damage, tuning), hit.group)
 			end
 		end
 	end

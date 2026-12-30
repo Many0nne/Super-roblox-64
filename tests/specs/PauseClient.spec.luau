@@ -3,7 +3,7 @@
 return function(T, Loader)
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
 
-	-- Cette méthode permet de monter le client d'un attaquant (Novice, B) face à une cible, lorsqu'un test joue le serveur.
+	-- Cette méthode permet de monter le client d'un attaquant (Novice) face à une cible, lorsqu'un test joue le serveur.
 	local function client(y: number)
 		local receive, hook
 		local sent = {}
@@ -72,12 +72,6 @@ return function(T, Loader)
 				hook = callback
 			end,
 		}
-		local tuning = loader:require("src/shared/CombatPresets").tuning({ pause = "B" })
-		loader.cache["src/shared/CombatTuning.luau"] = {
-			current = function()
-				return tuning
-			end,
-		}
 		local rootHeight = loader:require("src/shared/MovementConfig").ROOT_HEIGHT_ATTRIBUTE
 		target.GetAttribute = function(_, name: string)
 			return if name == rootHeight then 0 else nil
@@ -88,13 +82,20 @@ return function(T, Loader)
 		loader:require("src/client/CombatController").start(stage)
 
 		local self = { state = Fighter.newState(0, y, 1, novice, stage), kit = novice.moves }
-		-- Cette méthode permet de faire passer un tick, avec un appui sur attaque s'il est demandé.
-		function self.step(attack: boolean?)
+		-- Cette méthode permet de faire passer un tick, avec un appui sur attaque et d'autres touches s'ils sont demandés.
+		function self.step(attack: boolean?, keys: { [string]: any }?)
 			local input = table.clone(NEUTRAL)
 			input.attackPressed = attack == true
+			for key, value in keys or {} do
+				input[key] = value
+			end
 			local previous = self.state
-			local current = Fighter.step(previous, input, novice, stage, tuning)
+			local current = Fighter.step(previous, input, novice, stage)
 			self.state = hook(previous, current, own) or current
+		end
+		-- Cette méthode permet de lui faire tenir une cible.
+		function self.hold()
+			self.state = Fighter.confirmHold(Fighter.beginHold(self.state, target), 120)
 		end
 		-- Cette méthode permet de passer des ticks jusqu'à ce que le coup en cours soit au tick `at`.
 		function self.reach(at: number)
@@ -146,6 +147,19 @@ return function(T, Loader)
 	end
 
 	T.describe("Pause à l'impact : client", function()
+		T.it("fige le teneur au petit coup du maintien, pas à une projection", function()
+			for keys, ticks in { [{ attackPressed = true }] = 5, [{ moveX = 1 }] = 0 } do
+				local c = client(0)
+				c.hold()
+				local most = 0
+				for tick = 1, 14 do
+					c.step(false, if tick == 1 then keys else nil)
+					most = math.max(most, c.state.hitlag)
+				end
+				T.expectEqual(most, ticks)
+			end
+		end)
+
 		T.it("se fige d'après un coup frais, puis suit la durée du serveur", function()
 			local c = client(0)
 			jab(c)

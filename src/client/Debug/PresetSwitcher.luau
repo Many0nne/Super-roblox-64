@@ -22,10 +22,10 @@ local PresetSwitcher = {}
 -- Touches du groupe de mouvement, et touche de chaque groupe de combat (identifiant du groupe -> touche)
 local MOVEMENT_KEYS = { Enum.KeyCode.P, Enum.KeyCode.ButtonSelect }
 local MOVEMENT_KEY_HINT = "P ou Select"
--- Une touche par groupe déclaré dans Shared.CombatPresets. Choisir des lettres qui ne se lisent
--- pas comme un chiffre et qu'aucun autre outil n'utilise (voir les pièges de docs/combat.md) : V fonctionne
--- sur le clavier de l'utilisateur ; B et N servent au mannequin
-local COMBAT_KEYS: { [string]: Enum.KeyCode } = { pause = Enum.KeyCode.V }
+-- Aucune touche tant qu'aucun groupe n'est déclaré dans Shared.CombatPresets. Choisir des lettres qui ne se lisent
+-- pas comme un chiffre et qu'aucun autre outil n'utilise (voir les pièges de docs/combat.md) : V a servi et est libre ;
+-- B et N sont prises par le mannequin
+local COMBAT_KEYS: { [string]: Enum.KeyCode } = {}
 
 local GUI_NAME = "DebugPresets"
 local TEXT_SIZE = 16

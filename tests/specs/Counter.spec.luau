@@ -67,7 +67,7 @@ return function(T, Loader)
 		T.it("signale un contre incohérent", function()
 			local broken = table.clone(CHUD.moves)
 			local move = table.clone(MOVE)
-			move.hit = { damage = 1, angle = 0, baseKnockback = 1, knockbackGrowth = 1, hitlag = 1 }
+			move.hit = { damage = 1, angle = 0, baseKnockback = 1, knockbackGrowth = 1 }
 			local riposte = table.clone(RIPOSTE)
 			riposte.hitboxes = {}
 			riposte.startup = 0

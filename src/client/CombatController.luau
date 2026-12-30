@@ -594,7 +594,7 @@ function CombatController.start(stage: StageTypes.Stage)
 				printTargetProbe(state, shapes, report, #strikes)
 			end
 			for _, strike in strikes do
-				local hitlag = Knockback.hitlag(strike.hit, tuning)
+				local hitlag = Knockback.hitlag(strike.hit.damage, tuning)
 				strikeCount += 1
 				StrikePause.add(pause, state.hitlag, strikeCount, tick, hitlag)
 				state = Fighter.registerHit(state, strike.id, hitlag, strike.group)
@@ -663,16 +663,11 @@ function CombatController.start(stage: StageTypes.Stage)
 				end
 			end
 		end
-		-- Petit coup du maintien et projection : le serveur les applique à la cible tenue, le teneur se fige
+		-- Petit coup du maintien : le serveur l'applique à la cible tenue, le teneur se fige. Une projection ne fige personne
 		if Fighter.pummelLands(previous, state, character) then
 			local pummel = (character.moves[Moves.Slots.Grab] :: Types.Move).pummel :: Types.Pummel
 			remote:FireServer(CombatConfig.ACTION_PUMMEL)
-			state = Fighter.freeze(state, Knockback.hitlag(pummel, tuning))
-		elseif Fighter.throwLands(previous, state, character) then
-			state = Fighter.freeze(
-				state,
-				Knockback.throwHitlag(character.moves[state.moveId :: string].hit :: Types.Hit, tuning)
-			)
+			state = Fighter.freeze(state, math.floor(pummel.hitlag * tuning.hitlagScale + 0.5))
 		end
 
 		if meter.record then

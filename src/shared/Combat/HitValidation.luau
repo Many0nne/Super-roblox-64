@@ -72,10 +72,10 @@ function HitValidation.landingLag(move: Types.Move, announced: unknown): number
 end
 
 -- Cette méthode permet de donner le plus court arrêt sur image possible d'un coup lorsqu'on juge ce qui le suit : au plus usé, sur
--- une cible à terre. Sans effet quand il ne dépend pas des dégâts.
+-- une cible à terre.
 local function shortestHitlag(hit: Types.Hit, tuning: Types.Tuning): number
-	local worn = Staleness.hit(hit, math.min(table.unpack(CombatConfig.STALING.factors)))
-	return Knockback.hitlag({ damage = worn.damage * DownConfig.DAMAGE_SCALE, hitlag = hit.hitlag }, tuning)
+	local worn = Staleness.damage(hit.damage, math.min(table.unpack(CombatConfig.STALING.factors)))
+	return Knockback.hitlag(worn * DownConfig.DAMAGE_SCALE, tuning)
 end
 
 -- Cette méthode permet de donner le tick auquel un combattant est de nouveau libre lorsqu'un coup aérien s'est posé au

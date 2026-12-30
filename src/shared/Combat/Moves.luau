@@ -403,8 +403,8 @@ local function validateHit(problems: { string }, name: string, hit: Types.Hit)
 	if hit.baseKnockback < 0 or hit.knockbackGrowth < 0 then
 		table.insert(problems, name .. " : éjection négative")
 	end
-	if hit.hitlag < 0 or (hit.stun or 0) < 0 then
-		table.insert(problems, name .. " : arrêt sur image ou étourdissement négatif")
+	if (hit.stun or 0) < 0 then
+		table.insert(problems, name .. " : étourdissement négatif")
 	end
 end
 

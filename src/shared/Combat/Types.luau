@@ -14,8 +14,6 @@ export type Hit = {
 	-- Vitesse d'éjection ajoutée (studs/s) par tranche de 100 % de la cible (dégâts du coup compris), avant la
 	-- majoration par les dégâts du coup (CombatConfig.KNOCKBACK_DAMAGE_GROWTH)
 	knockbackGrowth: number,
-	-- Arrêt sur image (ticks) à l'impact, pour l'attaquant comme pour la cible
-	hitlag: number,
 	-- Ticks d'étourdissement ajoutés à ceux que donne la force de l'éjection (0 par défaut)
 	stun: number?,
 	-- Vrai : la cible part du côté où elle se trouve par rapport à l'attaquant, plutôt que selon son regard
@@ -178,8 +176,8 @@ export type MoveAnimation = {
 -- Variante d'une animation : ce qu'il faut réunir pour la jouer, et elle
 export type GestureCase = { needs: { string }, animation: MoveAnimation }
 
--- Petit coup porté par le teneur d'une prise à celui qu'il tient (pummel) : dégâts sans éjection, arrêt sur image
--- pour les deux. Même déroulé qu'un coup : préparation, tick actif (les dégâts), récupération.
+-- Petit coup porté par le teneur d'une prise à celui qu'il tient (pummel) : dégâts sans éjection, et un arrêt sur image à lui
+-- (`hitlag`, ticks), pour le teneur seul : la référence n'a pas ce coup. Même déroulé qu'un coup : préparation, tick actif (les dégâts), récupération.
 export type Pummel = {
 	startup: number,
 	active: number,
@@ -412,10 +410,6 @@ export type SpecialStats = {
 export type Tuning = {
 	knockbackScale: number,
 	hitlagScale: number,
-	-- Vrai : l'arrêt sur image suit les dégâts infligés (CombatConfig.PAUSE) ; faux : celui de chaque coup (issue #105)
-	hitlagByDamage: boolean,
-	-- Décalage de la cible pendant l'arrêt sur image : distance (studs) d'un coup sec à fond sur un axe ; 0 : aucun
-	nudgeDistance: number,
 	shield: ShieldStats,
 	grab: GrabStats,
 	dodge: DodgeStats,

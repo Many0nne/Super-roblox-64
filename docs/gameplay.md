@@ -116,7 +116,7 @@ Choix techniques qui en découlent :
   - Saut en l'air : il annule l'élan contraire à la direction tenue mais ne renvoie plus d'un coup dans l'autre sens.
   - Inchangés : course 24, marche 10, hauteurs et durées des sauts, chute 45 et chute rapide 70.
 - **Combat** (issue #17 ; format, formules, mesures et pièges dans `docs/combat.md`) :
-  - Un coup est une table de données (durées en images, zones, dégâts, angle, éjection, arrêt sur image) ; le kit de
+  - Un coup est une table de données (durées en images, zones, dégâts, angle, éjection) ; le kit de
     `Novice` compte neuf coups, chacun avec un rôle : Direct (rapide et faible), Coup d'élan (lent et fort), Montant
     (anti-aérien), Balayage (soulève), Toupie (tout autour), Fauchée (approche), Ruade (arrière, forte), Percée
     (verticale), Talon plongeant (vers le bas).
@@ -134,7 +134,12 @@ Choix techniques qui en découlent :
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.
     Détail dans `docs/combat.md`, « Usure des coups ».
   - Vie perdue hors limites, réapparition invulnérable 2 s ; éliminé sans vie ; fin de partie puis relance 5 s après.
-  - Force d'éjection globale × 0,8 et arrêt sur image de 3 à 8 images selon le coup : choix de l'utilisateur du
+  - Pause à l'impact (issue #105, règle de Super Smash Bros. sur Nintendo 64) : l'attaquant et la cible se figent 5 images plus un
+    tiers des dégâts infligés (6 pour un Direct, 13 pour un Coup de bélier à charge pleine), sauf sur une projection. Pendant ce temps,
+    la cible peut se décaler : chaque coup sec d'une direction la déplace de 2,19 studs. Se décaler vers l'attaquant fait survivre
+    un peu plus longtemps. Choisi le 2026-12-30 pour la fidélité à la référence, ressenti non confirmé par l'utilisateur. Détail dans
+    `docs/combat.md`, « Pause à l'impact ».
+  - Force d'éjection globale × 0,8 : choix de l'utilisateur du
     2026-12-06, après une partie de 13 minutes au réglage × 1 et sur recommandation (il n'a pas pu comparer les
     variantes en jeu, la touche de l'outil ne répondant pas chez lui ; il a confirmé ce choix et les variantes ont
     été retirées avec l'issue #18).

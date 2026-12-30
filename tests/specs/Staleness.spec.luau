@@ -89,7 +89,6 @@ return function(T, Loader)
 						local worn = Staleness.hit(hit, 0.75)
 						T.expect(worn ~= hit and hit.damage == before, "copie")
 						T.expectEqual(worn.baseKnockback, hit.baseKnockback)
-						T.expectEqual(worn.hitlag, hit.hitlag)
 					end
 				end
 			end

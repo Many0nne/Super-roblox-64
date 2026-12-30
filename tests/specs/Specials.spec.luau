@@ -458,11 +458,7 @@ return function(T, Loader)
 		T.it(
 			"garde les réglages retenus (préréglage A de chaque groupe, 2026-12-07), sans groupe en comparaison",
 			function()
-				for _, group in CombatPresets.groups do
-					for _, preset in group.presets do
-						T.expectEqual(preset.overrides.special, nil, "groupes retirés une fois le choix fait")
-					end
-				end
+				T.expectEqual(#CombatPresets.groups, 0, "groupes retirés une fois le choix fait")
 				T.expectEqual(CombatConfig.TUNING.special.upRiseScale, 1, "hauteur du coil")
 				T.expectEqual(CombatConfig.TUNING.special.floatFallScale, 1, "flottement du coil")
 				T.expectEqual(CombatConfig.TUNING.special.neutralSpeedScale, 1, "vitesse de la fusée")

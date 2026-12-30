@@ -305,7 +305,7 @@ return function(T, Loader)
 			T.expectEqual(b.rebounds, 1)
 			-- Sans attaque en face, son coup porte
 			local hitlag = server.service.serverHit(b.combatant, "A", move.hit, use, -1, "Coup d'élan")
-			T.expectEqual(hitlag, move.hit.hitlag, "sa pause")
+			T.expectEqual(hitlag, 9, "sa pause : 13 points")
 			T.expectEqual(a.launches, 1)
 		end)
 
