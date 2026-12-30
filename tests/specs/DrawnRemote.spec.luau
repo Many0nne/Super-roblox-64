@@ -210,6 +210,21 @@ return function(T, Loader)
 			T.expectEqual(Remote.step(Remote.new(), signals, CHUD, TUNING).name, States.Idle, "pas rejouée")
 		end)
 
+		T.it("oublie la récupération d'un combattant saisi, la garde s'il monte encore à l'écran", function()
+			local prey = watch()
+			prey.announce("landing", "40")
+			T.expectEqual(prey.run(5).name, States.AttackLand)
+			prey.announce("grab", "Held")
+			T.expectEqual(prey.run(1).name, States.Held)
+			local fighter = watch()
+			fighter.signals.grounded, fighter.signals.base = false, States.Jump
+			fighter.announce("landing", "30")
+			T.expectEqual(fighter.run(4).name, States.Jump)
+			fighter.signals.grounded, fighter.signals.base = true, States.Idle
+			T.expectEqual(fighter.run(30).name, States.AttackLand)
+			T.expectEqual(fighter.run(1).name, States.Idle)
+		end)
+
 		T.it("passe à la récupération quand une esquive touche le sol", function()
 			local fighter = watch()
 			fighter.announce("move", "AirDodgeDirected")

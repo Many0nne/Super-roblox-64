@@ -625,7 +625,7 @@ end
 local function onRecovered(player: Player, attacker: Combatant)
 	local attack = attacks[player]
 	local elapsed = if attack then (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE else 0
-	if not attack or not attack.freeAt or elapsed >= attack.freeAt then
+	if not attack or not attack.freeAt then
 		return
 	end
 	local move = kitOf(attacker, attack)[attack.moveId]
@@ -1538,8 +1538,9 @@ function CombatService.occupation(id: string, player: Player): string?
 	if attack and move then
 		-- Smash en charge : sa durée n'est pas encore connue, la plus longue compte
 		local charge = attack.charge or (if move.chargeable then CombatConfig.SMASH_CHARGE_MAX_TICKS else nil)
-		local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE - attack.hitlag
-		if elapsed < Moves.duration(move, charge) then
+		local elapsed = (os.clock() - attack.startedAt) * MovementConfig.TICK_RATE
+		-- Coup aérien posé : libre à la fin de sa récupération, avant ou après la durée du coup
+		if elapsed < (attack.freeAt or Moves.duration(move, charge) + attack.hitlag) then
 			return "coup en cours"
 		end
 	end

@@ -193,6 +193,26 @@ return function(T, Loader)
 			T.expect(string.find(a.model.attributes.CombatMove, ":GroundNeutral$") ~= nil, "coup accepté")
 		end)
 
+		T.it("tient pour occupé jusqu'à la fin de la récupération, ni plus ni moins", function()
+			local server, a = duel()
+			-- Cette méthode permet de demander ce qui occupe ce joueur.
+			local function occupation()
+				return server.service.occupation("A", a)
+			end
+			a.send("start", "AirUp", 1)
+			server.wait(6)
+			a.send("end", 40, 6)
+			server.wait(30)
+			T.expectEqual(occupation(), "coup en cours", "plus longue que le coup")
+			server.wait(11)
+			T.expectEqual(occupation(), nil)
+			a.send("start", "AirUp", 1)
+			server.wait(2)
+			a.send("end", 0, 2)
+			server.wait(1)
+			T.expectEqual(occupation(), nil, "atterrissage ordinaire : libre aussitôt")
+		end)
+
 		T.it("ne refuse pas la suite parce que l'annonce de l'atterrissage a pris du retard", function()
 			local server, a = duel()
 			a.send("start", "AirDown", 1)
@@ -214,7 +234,7 @@ return function(T, Loader)
 			server.wait(1)
 			a.send("start", "GroundNeutral", 1)
 			T.expect(string.find(a.model.attributes.CombatMove, ":GroundNeutral$") ~= nil, "coup accepté")
-			-- Sans récupération en cours, l'annonce ne fait rien
+			-- Sans coup aérien posé, l'annonce ne fait rien
 			local before = a.model.attributes.CombatLanding
 			a.send("recovered")
 			T.expectEqual(a.model.attributes.CombatLanding, before)

@@ -282,6 +282,9 @@ local function broadcast(actor: any, previous: any)
 		end
 		announce(actor, CombatConfig.MOVE_ATTRIBUTE, nil)
 	end
+	if Fighter.recoveredEarly(previous, state) then
+		announce(actor, CombatConfig.LANDING_ATTRIBUTE, "0")
+	end
 	local up, was = Fighter.isShielding(state), Fighter.isShielding(previous)
 	if up and not was then
 		announce(actor, ShieldConfig.ATTRIBUTE, ShieldConfig.KIND_UP .. ":" .. state.shield)

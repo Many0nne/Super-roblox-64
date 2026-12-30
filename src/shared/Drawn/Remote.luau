@@ -266,8 +266,9 @@ local function readHolds(state: State, signals: Signals, grabStats: CombatTypes.
 			state.release = grabStats.releaseLag
 		end
 		if kind then
-			-- La saisie a pris (ou il est pris) : son coup en cours s'arrête là
+			-- La saisie a pris (ou il est pris) : son coup ou sa récupération en cours s'arrête là
 			state.move = nil
+			state.landing, state.landingWait = 0, 0
 		end
 		state.grab = kind
 	end
@@ -419,7 +420,11 @@ function Remote.step(
 
 	local base = movementState(state, signals, character.movement.landingTicks)
 	if FREE[base] then
-		state.landing, state.shieldDrop, state.release = 0, 0, 0
+		state.shieldDrop, state.release = 0, 0
+		-- Annoncé posé, son corps affiché peut encore monter : ce saut-là est celui d'avant
+		if state.landingWait == 0 then
+			state.landing = 0
+		end
 	end
 	local onLedge = if state.ledge then LEDGE_STATES[state.ledge] else nil
 	if onLedge and state.ledge ~= LedgeKinds.Hang then

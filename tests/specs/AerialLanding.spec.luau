@@ -123,6 +123,9 @@ return function(T, Loader)
 						return Fighter.step(state, if before < held then SHIELD else NEUTRAL, character, STAGE)
 					end
 					T.expectEqual(fall(SMOOTH, 1).landingLag, 0, "à la limite")
+					local brief = aboutToLand(character, "AirDown", move.landingWindow.from)
+					brief = Fighter.step(brief, input({ shieldTapped = true }), character, STAGE)
+					T.expectEqual(brief.landingLag, 0, "appui plus court qu'un tick")
 					T.expectEqual(fall(SMOOTH + 1, 1).landingLag, move.landingLag, "trop tôt")
 					T.expectEqual(
 						fall(SMOOTH + 1, 99).landingLag,

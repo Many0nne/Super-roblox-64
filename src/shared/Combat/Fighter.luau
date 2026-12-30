@@ -32,13 +32,15 @@ type Stats = CharacterTypes.MovementStats
 -- pressée), `tapUp`, `tapDown`. `aim` : ces impulsions viennent du stick d'attaque, qui attaque aussi
 -- (`attackPressed`) et dirige le coup sans déplacer le combattant. Voir docs/combat.md, « Entrées ».
 -- `blockedLedges` : rebords tenus par un autre combattant (Ledge.key -> vrai), où l'on ne peut pas s'accrocher.
--- `special` et `specialPressed` : touche spéciale (issue #29), même règle d'appui que l'attaque.
+-- `special` et `specialPressed` : touche spéciale (issue #29), même règle d'appui que l'attaque. `shieldTapped` : bouclier
+-- pressé depuis le dernier tick, même trop bref pour être vu tenu ; ne sert qu'à l'atterrissage (issue #96).
 export type Input = Movement.Input & {
 	up: boolean?,
 	attack: boolean?,
 	attackPressed: boolean?,
 	special: boolean?,
 	specialPressed: boolean?,
+	shieldTapped: boolean?,
 	shield: boolean?,
 	grab: boolean?,
 	grabPressed: boolean?,
@@ -1261,7 +1263,7 @@ function Fighter.step(state: State, input: Input, character: Character, stage: S
 	local shieldPressed = input.shield == true and not state.shieldHeld
 	s.shieldHeld = input.shield == true
 	-- Compté pendant un arrêt sur image aussi : l'appui fait à l'impact vaut encore à l'atterrissage qui suit
-	s.shieldAge = if shieldPressed then 0 else math.min(s.shieldAge + 1, INPUT_AGE_CAP)
+	s.shieldAge = if shieldPressed or input.shieldTapped then 0 else math.min(s.shieldAge + 1, INPUT_AGE_CAP)
 	local specialPressed = input.special == true and not state.specialHeld
 	if input.specialPressed ~= nil then
 		specialPressed = input.specialPressed
