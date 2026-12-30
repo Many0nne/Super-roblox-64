@@ -76,13 +76,20 @@ local function claimSlot(player: Player, stage: Types.Stage): number
 	return slot
 end
 
--- Cette méthode permet de donner la couleur d'un point d'apparition lorsqu'on colore le rig ou le HUD du joueur
+-- Cette méthode permet de donner le point d'apparition d'un joueur lorsqu'un autre combattant en cherche un libre ; nil s'il n'est pas
+-- encore entré.
+function FighterSpawner.slotOf(player: Player): number?
+	return slots[player]
+end
+
+-- Cette méthode permet de donner la couleur d'un point d'apparition lorsqu'on colore le rig ou le HUD de celui
 -- qui l'occupe.
-local function slotColor(slot: number): Color3
+function FighterSpawner.slotColor(slot: number): Color3
 	local colors = GameConfig.PLAYER_COLORS
 	local rgb = colors[(slot - 1) % #colors + 1]
 	return Color3.fromRGB(rgb[1], rgb[2], rgb[3])
 end
+local slotColor = FighterSpawner.slotColor
 
 -- Cette méthode permet de poser un personnage sur un point d'apparition (pieds sur le point, tourné dans le sens
 -- prévu) lorsqu'il vient d'être chargé ; le point est aussi écrit en attribut, d'où le client démarre sa simulation. Il y

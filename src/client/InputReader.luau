@@ -36,6 +36,9 @@ local pressed = {
 	side = 0,
 }
 local stickWasDown = false
+-- Vrai pendant qu'un panneau se parcourt à la manette : la croix et A ne doivent pas aussi faire bouger le combattant. `releasing` :
+-- panneau fermé, mais le bouton qui l'a fermé est encore tenu
+local blocked, releasing = false, false
 -- Direction que donnent les touches de côté
 local sideKeys = KeyDirection.new()
 
@@ -119,6 +122,23 @@ function InputReader.clear()
 	pressed.tapX, pressed.tapUp, pressed.tapDown, pressed.side = 0, false, false, 0
 end
 
+-- Cette méthode permet de rendre le combattant sourd aux touches lorsqu'un panneau se parcourt à la manette, puis de les lui rendre
+-- une fois tous les boutons relâchés : celui qui ferme le panneau ne lance rien.
+function InputReader.setBlocked(value: boolean)
+	releasing = not value and (blocked or releasing)
+	blocked = value
+end
+
+-- Cette méthode permet de savoir si un bouton de combat de la manette est encore tenu lorsqu'un panneau vient de se fermer.
+local function anyCombatButtonDown(): boolean
+	for _, buttons in GAMEPAD_BUTTONS do
+		if anyButtonDown(buttons) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Cette méthode permet de retenir une impulsion de direction lorsqu'une touche de direction du clavier ou de la
 -- croix vient d'être pressée : au clavier, pas si la touche de marche est tenue (direction douce, donc tilt).
 local function noteTap(keyCode: Enum.KeyCode, keyboard: boolean)
@@ -149,7 +169,7 @@ function InputReader.start()
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		-- Seuls le clavier et la manette lue par ce module comptent : pas une seconde manette
 		local source = input.UserInputType
-		if gameProcessed or (source ~= Enum.UserInputType.Keyboard and source ~= GAMEPAD) then
+		if gameProcessed or blocked or releasing or (source ~= Enum.UserInputType.Keyboard and source ~= GAMEPAD) then
 			return
 		end
 		local keyCode = input.KeyCode
@@ -171,7 +191,7 @@ function InputReader.start()
 end
 
 -- Cette méthode permet de lire les entrées du joueur lorsqu'un tick de simulation va être calculé ; les appuis
--- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat).
+-- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat) ni pendant qu'un panneau se parcourt à la manette.
 function InputReader.read(): Input
 	local jumpPressed, downPressed, attackPressed, grabPressed =
 		pressed.jump, pressed.down, pressed.attack, pressed.grab
@@ -179,7 +199,8 @@ function InputReader.read(): Input
 	local tapX, tapUp, tapDown, side = pressed.tapX, pressed.tapUp, pressed.tapDown, pressed.side
 	InputReader.clear()
 	readCount += 1
-	if UserInputService:GetFocusedTextBox() then
+	releasing = releasing and anyCombatButtonDown()
+	if blocked or releasing or UserInputService:GetFocusedTextBox() then
 		stickWasDown = false
 		return {
 			moveX = 0,

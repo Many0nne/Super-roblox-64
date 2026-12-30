@@ -10,6 +10,7 @@ local Stages = require(Shared.Stages)
 
 local AnimationController = require(script.Parent.AnimationController)
 local AnimationProbe = require(script.Parent.Debug.AnimationProbe)
+local BotPanel = require(script.Parent.BotPanel)
 local BubbleDisplay = require(script.Parent.BubbleDisplay)
 local CameraController = require(script.Parent.CameraController)
 local CharacterPicker = require(script.Parent.CharacterPicker)
@@ -53,6 +54,7 @@ BubbleDisplay.start(stage)
 task.spawn(CombatController.start, stage)
 task.spawn(HudController.start)
 task.spawn(CharacterPicker.start)
+task.spawn(BotPanel.start)
 task.spawn(EffectsController.start, stage)
 
 -- Outils de debug : jamais dans le jeu publié

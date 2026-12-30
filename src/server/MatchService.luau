@@ -10,7 +10,7 @@ local Match = require(ReplicatedStorage.Shared.Combat.Match)
 
 local MatchService = {}
 
--- Valeur de l'attribut « vies » d'un combattant hors partie (mannequin de mesure) : il réapparaît sans fin
+-- Valeur de l'attribut « vies » d'un combattant hors partie (mannequin de mesure, entraînement) : il réapparaît sans fin
 local UNCOUNTED_LIVES = -1
 
 local match = Match.new(CombatConfig.LIVES)
@@ -19,6 +19,10 @@ local folder: Folder? = nil
 local entries: { [string]: Instance } = {}
 local counted: { [string]: boolean } = {}
 local ended = false
+-- Entraînement (issue #145) : personne ne perd de vie et la partie ne finit pas
+local training = false
+-- Compte les relances : une relance prévue qu'une autre a devancée ne compte plus
+local round = 0
 local joinCount = 0
 local restartCallbacks: { () -> () } = {}
 
@@ -26,7 +30,7 @@ local restartCallbacks: { () -> () } = {}
 local function publishLives(id: string)
 	local entry = entries[id]
 	if entry then
-		local lives = if counted[id] then Match.livesOf(match, id) else UNCOUNTED_LIVES
+		local lives = if counted[id] and not training then Match.livesOf(match, id) else UNCOUNTED_LIVES
 		entry:SetAttribute(CombatConfig.LIVES_ATTRIBUTE, lives)
 	end
 end
@@ -37,6 +41,7 @@ local function restart()
 	local state = folder :: Folder
 	match = Match.restart(match)
 	ended = false
+	round += 1
 	for id, entry in entries do
 		entry:SetAttribute(CombatConfig.PERCENT_ATTRIBUTE, 0)
 		publishLives(id)
@@ -52,7 +57,7 @@ end
 -- coups ne comptent plus, et la relance est programmée.
 local function checkOutcome()
 	local state = folder
-	if ended or not state then
+	if ended or training or not state then
 		return
 	end
 	local outcome = Match.outcome(match)
@@ -68,7 +73,12 @@ local function checkOutcome()
 		Workspace:GetServerTimeNow() + CombatConfig.MATCH_RESTART_DELAY
 	)
 	state:SetAttribute(CombatConfig.PHASE_ATTRIBUTE, CombatConfig.PHASE_ENDED)
-	task.delay(CombatConfig.MATCH_RESTART_DELAY, restart)
+	local current = round
+	task.delay(CombatConfig.MATCH_RESTART_DELAY, function()
+		if round == current then
+			restart()
+		end
+	end)
 end
 
 -- Cette méthode permet de faire entrer un combattant dans la partie lorsqu'il rejoint le jeu. `isCounted` faux :
@@ -115,14 +125,14 @@ function MatchService.isPlaying(): boolean
 end
 
 -- Cette méthode permet de donner l'enjeu de la partie lorsqu'un joueur demande un autre personnage : finie, pas commencée
--- (un seul combattant compte), ou disputée.
+-- (un seul combattant compte, ou entraînement), ou disputée.
 function MatchService.phase(): string
 	local count = 0
 	for _, isCounted in counted do
 		count += if isCounted then 1 else 0
 	end
 	local Phases = CharacterChoice.Phases
-	return if ended then Phases.Ended elseif count < 2 then Phases.Alone else Phases.Contested
+	return if ended then Phases.Ended elseif training or count < 2 then Phases.Alone else Phases.Contested
 end
 
 -- Cette méthode permet de savoir si un combattant peut donner et recevoir des coups : il est dans la partie et il
@@ -157,7 +167,7 @@ function MatchService.knockOut(id: string): boolean
 		return false
 	end
 	MatchService.setPercent(id, 0)
-	if ended or not counted[id] then
+	if ended or training or not counted[id] then
 		return true
 	end
 	match = Match.loseLife(match, id)
@@ -165,6 +175,40 @@ function MatchService.knockOut(id: string): boolean
 	local alive = Match.isAlive(match, id)
 	checkOutcome()
 	return alive
+end
+
+-- Cette méthode permet de commencer une partie tout de suite lorsque ceux qui la jouent viennent de changer : vies pleines,
+-- pourcentages à zéro, tout le monde réapparaît.
+function MatchService.startOver()
+	restart()
+end
+
+-- Cette méthode permet d'entrer dans l'entraînement ou d'en sortir lorsque les bots en jeu ou leur comportement changent : chacun
+-- retrouve ses vies, sans réapparaître, sauf si la partie était finie ou quelqu'un éliminé.
+function MatchService.setTraining(active: boolean)
+	training = active
+	local stuck = ended
+	for id, isCounted in counted do
+		stuck = stuck or (isCounted and not Match.isAlive(match, id))
+	end
+	if folder then
+		folder:SetAttribute(CombatConfig.TRAINING_ATTRIBUTE, if active then true else nil)
+	end
+	if stuck then
+		restart()
+		return
+	end
+	match = Match.restart(match)
+	for id in entries do
+		publishLives(id)
+	end
+end
+
+-- Cette méthode permet de remettre tous les pourcentages à zéro lorsqu'un joueur qui s'entraîne le demande.
+function MatchService.resetPercents()
+	for id in entries do
+		MatchService.setPercent(id, 0)
+	end
 end
 
 -- Cette méthode permet à un module de faire réapparaître ses combattants lorsqu'une nouvelle partie commence.

@@ -34,9 +34,11 @@ local InputConfig = {
 		shield = { Enum.KeyCode.ButtonR1, Enum.KeyCode.ButtonL1 },
 		grab = { Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL2 },
 	},
-	-- Manette : demander le personnage suivant (Client.CharacterPicker). Le seul bouton, avec les clics des sticks, que le combat
-	-- n'utilise pas ; ceux-là partent tout seuls en donnant un smash
-	GAMEPAD_NEXT_CHARACTER = Enum.KeyCode.ButtonSelect,
+	-- Manette : appui bref, le personnage suivant (Client.CharacterPicker) ; tenu, le panneau des bots (Client.BotPanel). Le seul bouton,
+	-- avec les clics des sticks, que le combat n'utilise pas ; ceux-là partent tout seuls en donnant un smash
+	GAMEPAD_SELECT = Enum.KeyCode.ButtonSelect,
+	-- Clavier : ouvrir et fermer le panneau des bots. Libre au combat, et dans les outils de debug de Studio (docs/bots.md)
+	BOT_PANEL_KEY = Enum.KeyCode.R,
 
 	-- Stick gauche : inclinaison (0 à 1) sous laquelle il est tenu pour relâché, et vers le bas ou vers le haut à partir
 	-- de laquelle « bas » ou « haut » est appuyé. Au-delà, l'inclinaison dose la marche ; départ, course et demi-tours ont

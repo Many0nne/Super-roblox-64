@@ -104,10 +104,11 @@ end
 
 -- Cette méthode permet de dire ce qu'attend une demande retenue lorsqu'on l'explique au joueur : la prochaine partie s'il n'a
 -- plus de vie, joue sa dernière ou que la partie est finie, sinon la prochaine vie. `inPlay` : son personnage est en jeu ;
--- entre deux vies, celle qui vient compte encore.
+-- entre deux vies, celle qui vient compte encore. Vies négatives : sans fin (entraînement).
 function CharacterChoice.delayOf(lives: number, inPlay: boolean, ended: boolean): string
 	local left = if inPlay then lives - 1 else lives
-	return if ended or left <= 0 then CharacterChoice.Delays.NextMatch else CharacterChoice.Delays.NextLife
+	local last = lives >= 0 and left <= 0
+	return if ended or last then CharacterChoice.Delays.NextMatch else CharacterChoice.Delays.NextLife
 end
 
 -- Cette méthode permet de donner la demande à envoyer lorsqu'un bouton est cliqué : son personnage, l'annulation s'il est

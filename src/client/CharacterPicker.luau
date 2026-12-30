@@ -1,5 +1,5 @@
 -- Boutons de choix du personnage (issue #83), un par personnage du registre, dans la place libre de la barre du haut de Roblox :
--- ni le combat, ni les vies, ni les contrôles tactiles n'y passent. Souris, doigt, et bouton Select de la manette. Ils ne
+-- ni le combat, ni les vies, ni les contrôles tactiles n'y passent. Souris, doigt, et appui bref sur le bouton Select de la manette. Ils ne
 -- décident rien : ils envoient une demande et montrent ce que le serveur publie (Server.CharacterService). Voir
 -- docs/combat.md, « Choix du personnage ».
 local CollectionService = game:GetService("CollectionService")
@@ -17,28 +17,23 @@ local CombatConfig = require(Shared.CombatConfig)
 local GameConfig = require(Shared.GameConfig)
 local InputConfig = require(Shared.InputConfig)
 local SelectionConfig = require(Shared.SelectionConfig)
+local TopbarLayout = require(Shared.TopbarLayout)
+
+local InterfaceKit = require(script.Parent.InterfaceKit)
+local SelectButton = require(script.Parent.SelectButton)
 
 local CharacterPicker = {}
 
 local GUI_NAME = "CharacterPicker"
-local INPUT_CONTEXT_NAME = "CharacterPickerInput"
--- Bouton : hauteur visée (celle des boutons de Roblox), marge gardée dans la barre, largeur du nom ; sans place pour les noms,
--- il ne reste que les vignettes
-local BUTTON_HEIGHT = 44
-local BAR_MARGIN = 4
-local NAME_WIDTH = 62
-local BUTTON_GAP = 8
-local EDGE_MARGIN = 12
-local PORTRAIT_INSET = 5
+local NAME_WIDTH = TopbarLayout.NAME_WIDTH
+local BUTTON_GAP = TopbarLayout.BUTTON_GAP
+local PORTRAIT_INSET = InterfaceKit.PORTRAIT_INSET
 local BADGE_SIZE = 16
 local HINT_SIZE = 26
 
-local PANEL_COLOR = Color3.fromRGB(18, 20, 26)
-local PANEL_TRANSPARENCY = 0.25
-local HOVER_COLOR = Color3.fromRGB(52, 57, 72)
-local TEXT_COLOR = Color3.new(1, 1, 1)
-local MUTED_COLOR = Color3.fromRGB(150, 154, 165)
-local PORTRAIT_COLOR = Color3.fromRGB(196, 204, 218)
+local PANEL_COLOR, PANEL_TRANSPARENCY = InterfaceKit.PANEL_COLOR, InterfaceKit.PANEL_TRANSPARENCY
+local HOVER_COLOR = InterfaceKit.HOVER_COLOR
+local TEXT_COLOR, MUTED_COLOR = InterfaceKit.TEXT_COLOR, InterfaceKit.MUTED_COLOR
 -- Voile posé sur la vignette d'un personnage ni joué ni demandé
 local VEIL_TRANSPARENCY = 0.5
 -- Part de la couleur du joueur dans le fond du personnage joué
@@ -71,51 +66,10 @@ type Button = {
 	hovered: boolean,
 }
 
--- Cette méthode permet de créer un rectangle uni lorsqu'on dessine un bouton ou une vignette ; `round` : arrondi, en part du
--- petit côté.
-local function createShape(parent: Instance, size: UDim2, position: UDim2, color: Color3, round: number?): Frame
-	local frame = Instance.new("Frame")
-	frame.AnchorPoint = Vector2.new(0.5, 0.5)
-	frame.Size = size
-	frame.Position = position
-	frame.BackgroundColor3 = color
-	frame.BorderSizePixel = 0
-	frame.Parent = parent
-	if round then
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(round, 0)
-		corner.Parent = frame
-	end
-	return frame
-end
-
--- Cette méthode permet de dessiner la vignette d'un personnage lorsque son bouton est créé ; retourne le carré et les formes à
--- la couleur du joueur.
-local function createPortrait(parent: Instance, character: CharacterTypes.Character): (Frame, { Frame })
-	local square = createShape(parent, UDim2.new(), UDim2.new(), PORTRAIT_COLOR, 0.18)
-	square.Name = "Portrait"
-	local playerParts = {}
-	for index, shape in CharacterRegistry.portrait(character) do
-		local color = if shape.color then Color3.fromRGB(shape.color[1], shape.color[2], shape.color[3]) else TEXT_COLOR
-		local part = createShape(
-			square,
-			UDim2.fromScale(shape.w / 100, shape.h / 100),
-			UDim2.fromScale(shape.x / 100, shape.y / 100),
-			color,
-			shape.round
-		)
-		part.Rotation = shape.rotation or 0
-		part.ZIndex = index
-		if shape.player then
-			table.insert(playerParts, part)
-		end
-	end
-	return square, playerParts
-end
-
 -- Cette méthode permet de dessiner la petite horloge lorsqu'un bouton est créé : elle marque une demande qui attend.
 local function createClock(parent: Instance): Frame
-	local clock = createShape(parent, UDim2.fromOffset(BADGE_SIZE, BADGE_SIZE), UDim2.fromScale(1, 1), TEXT_COLOR, 0.5)
+	local clock =
+		InterfaceKit.shape(parent, UDim2.fromOffset(BADGE_SIZE, BADGE_SIZE), UDim2.fromScale(1, 1), TEXT_COLOR, 0.5)
 	clock.Name = "Clock"
 	clock.ZIndex = 100
 	local stroke = Instance.new("UIStroke")
@@ -123,34 +77,17 @@ local function createClock(parent: Instance): Frame
 	stroke.Thickness = 2
 	stroke.Parent = clock
 	-- Aiguilles : midi et trois heures
-	createShape(clock, UDim2.fromOffset(2, 7), UDim2.new(0.5, 0, 0.5, -2), PANEL_COLOR).ZIndex = 101
-	createShape(clock, UDim2.fromOffset(6, 2), UDim2.new(0.5, 2, 0.5, 1), PANEL_COLOR).ZIndex = 101
+	InterfaceKit.shape(clock, UDim2.fromOffset(2, 7), UDim2.new(0.5, 0, 0.5, -2), PANEL_COLOR).ZIndex = 101
+	InterfaceKit.shape(clock, UDim2.fromOffset(6, 2), UDim2.new(0.5, 2, 0.5, 1), PANEL_COLOR).ZIndex = 101
 	return clock
 end
 
--- Cette méthode permet de créer le bouton d'un personnage lorsque le client démarre. Jamais sélectionnable : ni A, ni Entrée,
--- ni Espace ne peuvent l'activer pendant le combat.
+-- Cette méthode permet de créer le bouton d'un personnage lorsque le client démarre.
 local function createButton(parent: Instance, id: string, order: number): Button
 	local character = CharacterRegistry.find(id) :: CharacterTypes.Character
-	local frame = Instance.new("TextButton")
-	frame.Name = id
-	frame.Text = ""
-	frame.AutoButtonColor = false
-	frame.Selectable = false
-	frame.BorderSizePixel = 0
-	frame.LayoutOrder = order
-	frame.Parent = parent
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = frame
-
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = frame
-
-	local portrait, playerParts = createPortrait(frame, character)
-	local veil = createShape(portrait, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), PANEL_COLOR, 0.18)
+	local frame, stroke = InterfaceKit.button(parent, id, order, 8)
+	local portrait, playerParts = InterfaceKit.portrait(frame, character)
+	local veil = InterfaceKit.shape(portrait, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), PANEL_COLOR, 0.18)
 	veil.BackgroundTransparency = VEIL_TRANSPARENCY
 	veil.ZIndex = 99
 
@@ -242,25 +179,6 @@ local function paint(button: Button, state: string, playerColor: Color3)
 	end
 end
 
--- Cette méthode permet de brancher le bouton de la manette lorsque le client démarre. La navigation de Roblox dans l'interface,
--- que Select ouvre d'habitude, est coupée : elle ferait servir la croix et R2 à l'interface en plein combat.
-local function bindGamepad(callback: () -> ())
-	GuiService.GuiNavigationEnabled = false
-	GuiService.AutoSelectGuiEnabled = false
-
-	local context = Instance.new("InputContext")
-	context.Name = INPUT_CONTEXT_NAME
-	local action = Instance.new("InputAction")
-	action.Name = "NextCharacter"
-	action.Type = Enum.InputActionType.Bool
-	action.Parent = context
-	local binding = Instance.new("InputBinding")
-	binding.KeyCode = InputConfig.GAMEPAD_NEXT_CHARACTER
-	binding.Parent = action
-	action.Pressed:Connect(callback)
-	context.Parent = ReplicatedStorage
-end
-
 -- Cette méthode permet de suivre la partie du joueur local lorsqu'il y entre : `callback` reçoit son entrée (couleur, vies) à
 -- chaque changement, et si la partie est finie.
 local function watchMatch(callback: (Instance?, boolean) -> ())
@@ -301,7 +219,7 @@ function CharacterPicker.start()
 	local row = Instance.new("Frame")
 	row.Name = "Row"
 	row.AnchorPoint = Vector2.new(1, 0.5)
-	row.Position = UDim2.new(1, -EDGE_MARGIN, 0.5, 0)
+	row.Position = UDim2.new(1, -TopbarLayout.EDGE_MARGIN, 0.5, 0)
 	row.Size = UDim2.fromScale(1, 1)
 	row.BackgroundTransparency = 1
 	row.Parent = gui
@@ -381,28 +299,19 @@ function CharacterPicker.start()
 		end
 	end
 
-	-- Cette méthode permet de tenir dans la barre lorsque sa place libre change : noms compris s'ils tiennent, sinon les
-	-- vignettes seules, sinon des vignettes plus petites.
+	-- Cette méthode permet de tenir dans la barre lorsque sa place libre change (Shared.TopbarLayout).
 	local function fit()
 		local space = gui.AbsoluteSize
-		local hintWidth = if hint.Visible then HINT_SIZE + BUTTON_GAP else 0
-		local free = space.X - 2 * EDGE_MARGIN - hintWidth - BUTTON_GAP * (#buttons - 1)
-		local height = math.min(BUTTON_HEIGHT, space.Y - 2 * BAR_MARGIN)
-		local named = free >= #buttons * (height + NAME_WIDTH)
-		if not named then
-			height = math.min(height, free / #buttons)
-		end
+		local placing = TopbarLayout.fit(space.X, space.Y, #buttons, if hint.Visible then HINT_SIZE + BUTTON_GAP else 0)
 		for _, button in buttons do
-			resizeButton(button, math.max(math.floor(height), 1), named)
+			resizeButton(button, placing.height, placing.named)
 		end
 	end
 
 	-- Cette méthode permet de montrer le bouton de la manette lorsque le joueur la prend en main.
 	local function updateHint()
 		hint.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-		hint.Image = if hint.Visible
-			then UserInputService:GetImageForKeyCode(InputConfig.GAMEPAD_NEXT_CHARACTER)
-			else ""
+		hint.Image = if hint.Visible then UserInputService:GetImageForKeyCode(InputConfig.GAMEPAD_SELECT) else ""
 		fit()
 	end
 
@@ -427,7 +336,7 @@ function CharacterPicker.start()
 			refresh()
 		end)
 	end
-	bindGamepad(function()
+	SelectButton.onBrief(function()
 		local played, requested = published()
 		if played then
 			remote:FireServer(CharacterChoice.following(ids, played, requested))
