@@ -640,7 +640,8 @@ Pour rapprocher un coup, retoucher son geste ou son dessin, jamais décaler sa z
 - **Portée devant qui baisse** : Balayage 5,4 → 5,1, Grand balayage 7,2 → 6,9 (Novice) ; Coup de boule 7,2 → 6,5, Écran cathodique 4,0 → 3,7, It's over 8,3 → 8,0,
   Canne à pêche 5,3 → 5,1 (Chud). Direct et Frappe lourde : à 0,4 stud près.
 - **Portée devant qui monte de plus d'un stud** : Coup d'élan, Fauchée, Toupie, Ruade, Percée, Talon plongeant, Attaque de relevé, 29 ans, Clavier rasant. Pour
-  l'essentiel, c'est le bras de garde de la cible, qui se touche maintenant : sur la cible de la référence, seuls Percée, Talon et 29 ans gagnent plus d'un demi-stud.
+  l'essentiel, c'est le bras de garde de la cible, qui se touche maintenant : sur la cible de la référence, ces coups gagnent
+  0,7 stud au plus, sauf 29 ans (1,1) et Clavier rasant (3,4, l'objet étant loin devant l'ancienne zone).
 - **Dans le dos** : le Talon plongeant ne recule plus ; We're so back, Écran, Clavier et 29 ans touchent 1,3 à 2,4 studs moins loin derrière.
 - **Ordre du relevé vérifié** sur le modèle de la référence : il frappe derrière lui, puis devant.
 - **Attaque de remontée** : une seule version, celle d'en dessous de 100 %. Intangible jusqu'à sa 2e image de frappe (`LedgeConfig`, 26 ticks depuis
