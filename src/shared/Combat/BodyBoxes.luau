@@ -361,12 +361,35 @@ function BodyBoxes.gesture(animation: Types.MoveAnimation, flags: { [string]: bo
 	return { body = BodyBoxes.ofJoints(joints), joints = joints }
 end
 
+-- Cette méthode permet de choisir le dessin qui représente le mieux une boucle lorsqu'une posture n'en garde qu'un : celui dont la tête est la
+-- plus proche de sa place moyenne (le Chud passe la moitié de son repos la tête basse). Le serveur ignore où en est la boucle.
+local function typical(set: DrawingTypes.Set, track: string): Body
+	local frames = set.tracks[track].frames
+	local bodies: { [number]: Body } = {}
+	local x, y = 0, 0
+	for frame, drawing in frames do
+		local body = bodies[drawing] or BodyBoxes.ofDrawing(set, track, frame, false)
+		bodies[drawing] = body
+		local head = body.points.Head[1]
+		x, y = x + head[1] / #frames, y + head[2] / #frames
+	end
+	local best, nearest = bodies[frames[1]], math.huge
+	for _, drawing in frames do
+		local head = bodies[drawing].points.Head[1]
+		local gap = (head[1] - x) ^ 2 + (head[2] - y) ^ 2
+		if gap < nearest - 1e-9 then
+			best, nearest = bodies[drawing], gap
+		end
+	end
+	return best
+end
+
 -- Cette méthode permet de donner les postures d'un personnage dessiné lorsqu'on l'écrit : au repos, en chute, couché de chaque façon.
 function BodyBoxes.drawn(set: DrawingTypes.Set): { [string]: Stance }
 	local prone, supine = MoveTrack.LYING[true], MoveTrack.LYING[false]
 	return {
-		Standing = { body = BodyBoxes.ofDrawing(set, "Idle", 1, false) },
-		Airborne = { body = BodyBoxes.ofDrawing(set, "Fall", 1, false) },
+		Standing = { body = typical(set, "Idle") },
+		Airborne = { body = typical(set, "Fall") },
 		Prone = { body = BodyBoxes.ofDrawing(set, prone.track, prone.frame, false, prone.drop) },
 		Supine = { body = BodyBoxes.ofDrawing(set, supine.track, supine.frame, false, supine.drop) },
 	}

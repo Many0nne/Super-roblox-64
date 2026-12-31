@@ -5,7 +5,7 @@
 #
 # Taille et images d'une zone : celles de la reference. Sa place : sur le membre ou l'accessoire qui frappe dans NOTRE geste, qu'elle suit a chaque image
 # (Shared.Combat.LimbZones). Le script ne choisit que l'endroit du membre, celui qui touche le mieux les memes cibles que la-bas, sur sa cible a
-# dix boites et sur la notre. Voir docs/combat.md, « Zones posees sur les membres ».
+# dix boites et sur la notre (le Novice). Voir docs/combat.md, « Zones posees sur les membres ».
 import json
 import subprocess
 import sys
@@ -89,7 +89,8 @@ def at(chain, t):
 def job(arg):
     who, slot = arg
     d = me.load("gestes", who)
-    rows, target = d["moves"][slot]["rows"], d["standing"]
+    # Cible de chez nous : le Novice, pour les deux personnages. Un kit ne se regle pas sur la posture de celui qui le porte
+    rows, target = d["moves"][slot]["rows"], me.load("gestes", "Novice")["standing"]
     key, dy = me.MODELES[who][slot], me.heights(slot)
     ref = me.reference(key, slot)
     grab = slot == "Grab"
