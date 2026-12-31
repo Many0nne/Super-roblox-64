@@ -126,13 +126,6 @@ end
 -- Ce qu'un pied peut dépasser sous le sol sans que cela se voie (studs)
 local SOLE_MARGIN = 0.05
 
--- Cette méthode permet de donner la hauteur au-dessus du sol à laquelle une image sera affichée lorsque le combattant tombe :
--- le moteur dessine des articulations calculées avant que la position avance. `height` : hauteur actuelle ; `vy` : vitesse
--- verticale (studs/s) ; `dt` : temps entre deux images dessinées (secondes).
-function MoveAnimation.clearanceAhead(height: number, vy: number, dt: number): number
-	return math.max(height + math.min(vy, 0) * dt, 0)
-end
-
 -- Cette méthode permet de relever le corps lorsqu'un coup aérien descend sous les pieds (talon tendu) près du sol : le pied
 -- se pose sur le dessus du bloc au lieu d'y entrer. `clearance` : hauteur du combattant au-dessus du sol. Loin du sol, les
 -- transformations sont rendues telles quelles. `whole` : la tête et les mains comptent aussi (corps qui culbute).
