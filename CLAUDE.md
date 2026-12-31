@@ -19,6 +19,7 @@ revient et n'a pas de document.
 | Format d'un coup, kit, éjection, états de combat, vies, réseau, animations des coups et poses provisoires, outils de test et mesures | `docs/combat.md` |
 | Bots d'entraînement : bouton et panneau, comportements, bot qui se bat et ses niveaux, combattant simulé par le serveur | `docs/bots.md` |
 | Effets visuels : poussière, éclats des coups, traînée, perte de vie ; réseau et réglages | `docs/effects.md` |
+| Interface : direction artistique, formes et polices, HUD de combat et ses mouvements | `docs/interface.md` |
 | Modèles 3D des personnages : style, contraintes, fabrication par script Blender ; personnages dessinés (Chud) : affichage en jeu, retouche, publication | `docs/characters.md` |
 
 ## Rôles
