@@ -640,6 +640,8 @@ Pour rapprocher un coup, retoucher son geste ou son dessin, jamais décaler sa z
   tournante, 29 ans, Charbon, Clavier rasant, Clavier au sol. Pour l'essentiel, c'est le bras de garde de la cible, qui se touche maintenant : sur la cible de la
   référence, ces coups gagnent 0,7 stud au plus, sauf 29 ans et Clavier rasant, dont l'objet est loin devant l'ancienne zone.
 - **Dans le dos** : le Talon plongeant ne recule plus ; We're so back, Écran, Clavier et 29 ans touchent 1,1 à 2,3 studs moins loin derrière.
+- **Vérifié en jeu** (Studio, 2026-12-31) : cible de face touchée à 6,7 studs et ratée à 7,3 (Direct, Coup de souris), touchée à 4,9 et ratée à 5,6 (Balayage). Bots :
+  65 coups portés. Contre un bot qui se bat : sept coups annoncés, sept acceptés par le serveur. Non vérifié en jeu : deux joueurs, retard réseau, manette.
 - **Ordre du relevé vérifié** sur le modèle de la référence : il frappe derrière lui, puis devant.
 - **Attaque de remontée** : une seule version, celle d'en dessous de 100 %. Intangible jusqu'à sa 2e image de frappe (`LedgeConfig`, 26 ticks depuis
   l'appui) ; notre remontée dure 20 ticks, celle de la référence 19.
@@ -2363,29 +2365,20 @@ sous le sol.
 - **`Transform` relu n'est jamais exactement ce qu'on a écrit** (arrondi du moteur) : pour savoir si l'`Animator` a réécrit une
   articulation, comparer à la valeur relue.
 
-Mesuré en jeu (Studio, 2026-12-31), à la première image de chaque fenêtre de frappe, au dernier `RenderStep` : distance du centre
-de la zone à la pièce affichée la plus proche, en studs. « Calculé » : le corps du même tick, posé hors du moteur.
+**Zone et membre affichés**, mesurés en jeu (Studio, 2026-12-31, zones de l'issue #164), à chaque image de chaque fenêtre de frappe, au dernier `RenderStep` : distance du
+centre de chaque zone à la pièce affichée la plus proche, en studs.
 
-| Coup | Avant | Après | Calculé |
-|---|---|---|---|
-| Direct | 2,16 | 0,10 | 0,10 |
-| Coup d'élan | 0,32 | 0,28 | 0,28 |
-| Montant | 2,30 | 0,00 | 0,00 |
-| Balayage | 0,23 | 0,21 | 0,21 |
-| Ruée | 0,00 | 0,00 | 0,00 |
-| Frappe lourde | 3,07 | 0,04 | 0,00 et 0,04 |
-| Coup de bélier | 1,33 | 0,00 | 0,00 |
-| Grand balayage | 0,00 | 0,00 | 0,00 |
-| Saisie | 1,78 | 0,08 | 0,08 |
-| Toupie | 0,48 | 0,00 | 0,00 |
-| Fauchée | 2,65 | 0,00 | 0,00 |
-| Ruade | 0,65 | 0,00 | 0,00 |
-| Percée | 1,78 | 0,00 | 0,00 |
-| Talon plongeant | 2,06 | 0,00 | 0,00 |
-| Gravity coil | 0,00 | 0,00 | 0,00 |
+| Coups | Pire écart |
+|---|---|
+| Novice : Direct, Coup d'élan, Balayage, Ruée, trois smashes, Saisie, Toupie, Fauchée, Attaque de relevé | 0,00 |
+| Novice : Percée ; Ruade ; Talon plongeant | 0,35 à la première image ; 0,32 ; 0,22 |
+| Chud : Coup de souris, Fil de souris, trois smashes, Chaise tournante | 0,00 |
+| Chud : Charbon | 0,04 |
 
-Un zéro « avant » ne dit pas que le corps était à l'heure : à la Ruée et au Grand balayage, la zone est sur le tronc, et la
-main était à 5,0 et 3,6 studs de sa place. Plus grand écart d'une pièce à sa place calculée, avant puis après : 5,5 et 0,00 stud pour
+Avant l'issue #163, le corps du Novice avait une image de retard : 2,2 studs au Direct, 3,1 à la Frappe lourde. Ce qui reste en l'air vient de deux choses que la zone ne
+suit pas : le corps qui sort encore du saut, et celui qu'on relève au ras du sol. Montant : non relevé en jeu.
+
+Plus grand écart d'une pièce à sa place calculée, avant puis après : 5,5 et 0,00 stud pour
 le joueur (hors corps relevé près du sol, voulu) ; 3,3 et 0,16 pour le mannequin ; 0,08 après pour un second joueur (test à deux
 clients) ; 3,3 et 0,00 pour une cible projetée. Pause à l'impact : corps immobile. Repos, départ, saut, chute : le corps de l'`Animator`,
 à 0,000 près. Proie pendue à l'hameçon du Chud : 0,000.
