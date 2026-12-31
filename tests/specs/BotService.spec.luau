@@ -124,7 +124,7 @@ return function(T, Loader)
 		}
 		loader.cache["src/server/FighterSpawner.luau"] = {
 			slotOf = function()
-				return 1
+				return if world.unseated then nil else 1
 			end,
 			othersInside = function(player)
 				local count = 0
@@ -152,6 +152,9 @@ return function(T, Loader)
 					-- Le corps se charge : la création attend que le test la libère
 					table.insert(world.loading, coroutine.running())
 					coroutine.yield()
+				end
+				if world.broken then
+					return nil
 				end
 				local fighter = { id = options.id, options = options, character = options.character, respawns = 0 }
 				world.fighters[options.id] = fighter
@@ -387,6 +390,63 @@ return function(T, Loader)
 				T.expectEqual(world.match.phase(), "Contested", "à deux, ce n'est plus un entraînement")
 			end
 		)
+
+		T.it("un double clic n'ajoute qu'un bot, et rien tant que le jeu du joueur charge", function()
+			local world = newWorld()
+			local player = world.arrive("Seul")
+			world.unseated = true
+			world.ask(player, "add", "Chud", 2)
+			T.expectEqual(world.entries.Bot2, nil)
+			world.unseated = false
+			world.ask(player, "add", "Chud", 2)
+			world.ask(player, "add", "Chud", 2)
+			world.enter(player, "Combat")
+			T.expectEqual(world.count(), 1)
+		end)
+
+		T.it("celui qui reste seul retrouve ce qu'il avait choisi au menu", function()
+			for intent, phase in { Combat = "Contested", Training = "Alone" } do
+				local world = newWorld()
+				local first = world.join("Premier")
+				local second = world.arrive("Second")
+				world.enter(second, intent)
+				world.exit(first)
+				world.ask(second, "add", "Novice", 2)
+				T.expectEqual(world.count(), 1)
+				T.expectEqual(world.match.phase(), phase, intent)
+			end
+		end)
+
+		T.it("seul de nouveau à l'entraînement, il n'y perd plus de vie dès la partie suivante", function()
+			local world = newWorld()
+			world.join("Premier")
+			local second = world.arrive("Second")
+			world.enter(second, "Combat")
+			world.exit(second)
+			world.wait(6)
+			for _ = 1, 4 do
+				T.expectEqual(world.match.knockOut("Premier"), true)
+			end
+			T.expect(world.match.round() > 0, "celui qui attendait a pu entrer")
+		end)
+
+		T.it("ce que le panneau a réglé n'est pas défait par le bot suivant", function()
+			local world = newWorld()
+			local player = world.arrive("Seul")
+			world.enter(player, "Combat")
+			world.ask(player, "behavior", "Walk")
+			world.ask(player, "add", "Novice")
+			T.expectEqual(world.match.phase(), "Alone", "il marche, il ne se bat pas")
+		end)
+
+		T.it("un corps qui ne charge pas ne prive pas les autres de bots", function()
+			local world = newWorld()
+			local player, other = world.join("Seul"), world.arrive("Autre")
+			world.broken = true
+			world.ask(player, "add", "Novice")
+			world.exit(player)
+			T.expectEqual(other.attributes.BotsAllowed, true)
+		end)
 
 		T.it("à l'entraînement sans bot, on ne perd pas de vie ; en combat, si", function()
 			for intent, survives in { Training = true, Combat = false } do

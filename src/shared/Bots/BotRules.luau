@@ -58,10 +58,11 @@ function BotRules.spend(allowance: Allowance?, now: number): (Allowance, boolean
 end
 
 -- Cette méthode permet de donner le premier point d'apparition libre lorsqu'un bot est créé (`used` : ceux du joueur et des autres
--- bots) ; nil s'ils sont tous pris. `wanted` : celui demandé, s'il est libre.
+-- bots) ; nil s'ils sont tous pris. `wanted` : celui demandé, ou rien : un double clic ne doit pas en ajouter deux.
 function BotRules.freeSlot(used: { [number]: boolean }, count: number, wanted: number?): number?
-	if wanted and not used[wanted] and wanted % 1 == 0 and wanted >= 1 and wanted <= count then
-		return wanted
+	if wanted then
+		local exists = wanted % 1 == 0 and wanted >= 1 and wanted <= count
+		return if exists and not used[wanted] then wanted else nil
 	end
 	for slot = 1, count do
 		if not used[slot] then

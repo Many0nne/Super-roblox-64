@@ -80,7 +80,7 @@ return function(T, Loader)
 			T.expectEqual(BotRules.freeSlot({ true, true, true, true }, 4), nil)
 			T.expectEqual(BotRules.freeSlot({ true }, 4, 4), 4, "celle qu'on a touchée")
 			for _, wanted in { 1, 0, 9, 2.5, 0 / 0 } do
-				T.expectEqual(BotRules.freeSlot({ true }, 4, wanted), 2)
+				T.expectEqual(BotRules.freeSlot({ true }, 4, wanted), nil, "prise ou absente : rien")
 			end
 			T.expectEqual(BotRules.nameOf("Novice", {}), "Bot Novice")
 			T.expectEqual(BotRules.nameOf("Novice", { ["Bot Novice"] = true }), "Bot Novice 2")

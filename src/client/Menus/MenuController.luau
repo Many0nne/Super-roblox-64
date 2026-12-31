@@ -186,7 +186,9 @@ function MenuController.start()
 	local usesPad = false
 	-- Demande envoyée dont le serveur n'a pas encore publié l'effet
 	local asked: string? = nil
-	local pickedAt = 0
+	local picked, pickedAt = "", 0
+	-- Place du joueur sur l'écran ouvert
+	local shownSeat = 0
 	local input = Instance.new("InputContext")
 	local botFolder: Instance? = nil
 	local remotes: { [string]: RemoteEvent } = {}
@@ -298,8 +300,8 @@ function MenuController.start()
 			if remote then
 				remote:FireServer(request.action, request.value, request.detail)
 			end
-		elseif os.clock() - pickedAt >= DOUBLE_CLICK_TIME then
-			pickedAt = os.clock()
+		elseif id ~= picked or os.clock() - pickedAt >= DOUBLE_CLICK_TIME then
+			picked, pickedAt = id, os.clock()
 			local remote = remotes[SelectionConfig.REMOTE]
 			if remote then
 				remote:FireServer(request.value)
@@ -398,11 +400,13 @@ function MenuController.start()
 		local name = flow.screen
 		local area = canvas
 		if name and area then
-			if name ~= shownScreen or not screen then
+			-- Sa place est arrivée après l'ouverture, ou a changé : tout est à sa couleur
+			if name ~= shownScreen or not screen or view.seat ~= shownSeat then
 				if not flow.focus and name == Screens.Select then
 					flow.focus = SelectionPlaces.Prefixes.Pick .. SelectionPlaces.chosen(view.scene.me)
 				end
 				view.focus = flow.focus
+				shownSeat = view.seat
 				build(name, area, view)
 			end
 			local current = screen :: ScreenTypes.Screen
@@ -503,7 +507,8 @@ function MenuController.start()
 	local held, nextStep = false, 0
 	RunService.Heartbeat:Connect(function()
 		if not flow.screen then
-			held = false
+			-- Déjà penché à l'ouverture (le joueur courait) : il doit d'abord revenir au centre
+			held, nextStep = true, math.huge
 			return
 		end
 		local value = stick:GetState() :: Vector2

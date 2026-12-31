@@ -49,6 +49,9 @@ local bots: { [string]: Bot } = {}
 local owner: Player? = nil
 -- Joueur seul dans la partie qui a choisi « Entraînement »
 local trainee: Player? = nil
+-- Ce que chaque joueur a choisi au menu, et celui dont le choix règle la partie en ce moment
+local intents: { [Player]: string } = {}
+local host: Player? = nil
 local behavior: string = BotConfig.DEFAULT_BEHAVIOR
 -- Niveau du prochain bot : le dernier choisi
 local level: string = BotConfig.DEFAULT_LEVEL
@@ -188,6 +191,9 @@ local function deploy(bot: Bot)
 	elseif not fighter then
 		bots[bot.id] = nil
 		bot.entry:Destroy()
+		if count() == 0 then
+			owner = nil
+		end
 		applyMode()
 		publish()
 		return
@@ -331,6 +337,28 @@ local function setPercent(percent: number)
 	end
 end
 
+-- Cette méthode permet d'appliquer ce qu'un joueur a choisi au menu lorsqu'il est seul dans la partie : ses bots se battront, ou non, et
+-- l'entraînement ne compte pas les vies. Une fois par joueur : le panneau peut ensuite changer ce qu'ils font.
+local function follow(player: Player)
+	if host == player then
+		return
+	end
+	host = player
+	local trains = intents[player] == AttendanceConfig.Intents.Training
+	trainee = if trains then player else nil
+	setBehavior(BotRules.behaviorFor(trains, behavior))
+	applyMode()
+end
+
+-- Cette méthode permet de rendre la partie à celui qui s'y retrouve seul lorsqu'une nouvelle commence ou qu'il choisit un bot.
+local function followRemaining()
+	for _, player in Players:GetPlayers() do
+		if FighterSpawner.isPlaying(player) and FighterSpawner.othersInside(player) == 0 then
+			follow(player)
+		end
+	end
+end
+
 -- Cette méthode permet de traiter la demande d'un client lorsqu'elle arrive : trop nombreuse, insensée ou interdite, elle est ignorée.
 local function onRequest(player: Player, action: unknown, value: unknown, detail: unknown)
 	local allowance, passes = BotRules.spend(allowances[player], os.clock())
@@ -342,6 +370,11 @@ local function onRequest(player: Player, action: unknown, value: unknown, detail
 		return
 	end
 	if action == Actions.Add then
+		if not FighterSpawner.slotOf(player) then
+			-- Son jeu charge encore : sa place n'est pas connue, un bot pourrait la prendre
+			return
+		end
+		followRemaining()
 		add(player, CharacterRegistry.find(value) :: CharacterTypes.Character, detail :: number?)
 	elseif action == Actions.Character then
 		change(detail :: string, CharacterRegistry.find(value) :: CharacterTypes.Character)
@@ -370,7 +403,7 @@ end
 -- Cette méthode permet de rendre la place aux joueurs lorsqu'un autre entre dans la partie : les bots partent, avec un message.
 local function evict()
 	local had = count() > 0
-	trainee = nil
+	trainee, host = nil, nil
 	clear()
 	if had then
 		local state = folder :: Folder
@@ -382,24 +415,21 @@ end
 -- sortir (nil). Il entre seul : la partie de son choix. Il n'est pas seul : plus de bots, ni les siens, ni ceux d'un autre.
 local function onCrowd(player: Player, intent: string?)
 	if not intent then
-		if trainee == player then
-			trainee = nil
+		if host == player then
+			trainee, host = nil, nil
 		end
 		if owner == player then
 			withdrawAll()
 		end
 		applyMode()
 	else
+		intents[player] = intent
 		if not isAlone(player) then
 			evict()
 		end
-		if FighterSpawner.othersInside(player) > 0 then
-			publish()
-			return
+		if FighterSpawner.othersInside(player) == 0 then
+			follow(player)
 		end
-		local trains = intent == AttendanceConfig.Intents.Training
-		trainee = if trains then player else nil
-		setBehavior(BotRules.behaviorFor(trains, behavior))
 	end
 	publish()
 end
@@ -459,6 +489,7 @@ function BotService.start(stage: StageTypes.Stage)
 	Players.PlayerAdded:Connect(publish)
 	Players.PlayerRemoving:Connect(function(player)
 		allowances[player] = nil
+		intents[player] = nil
 		if owner == player then
 			clear()
 		end
@@ -466,6 +497,7 @@ function BotService.start(stage: StageTypes.Stage)
 	end)
 
 	MatchService.onRestart(function()
+		followRemaining()
 		for _, bot in bots do
 			if bot.fighter then
 				ServerFighter.respawn(bot.fighter, false)

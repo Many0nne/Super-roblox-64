@@ -302,7 +302,7 @@ local function layoutPlace(
 	local barY =
 		math.min((if compact then 164 else 618) + down, top - low - between - barHeight - (if compact then 2 else 8))
 	local lowY = barY + barHeight + between
-	-- Coin bas gauche d'une bande : elle suit le bord du champ
+	-- Cette méthode permet de donner le bord gauche d'une bande lorsqu'on la pose : elle suit le biais du champ (`bottom` : son bas).
 	local function edge(bottom: number): number
 		return math.max(left - lean(bottom) + (if compact then 5 else 34), if compact then 8 else 20)
 	end

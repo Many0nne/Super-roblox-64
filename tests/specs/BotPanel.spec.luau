@@ -262,6 +262,21 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("ne dit rien à celui qui avait retiré ses bots, ou quitté la partie", function()
+			for _, case in { "retirés", "parti" } do
+				local world = newWorld()
+				world.TrainingBots:SetAttribute("Count", 1)
+				if case == "retirés" then
+					world.TrainingBots:SetAttribute("Count", 0)
+				else
+					world.publish("Attendance", "Menu")
+				end
+				world.publish("BotsAllowed", false)
+				world.TrainingBots:SetAttribute("Evicted", 1)
+				T.expectEqual(world.shown["UN AUTRE JOUEUR ARRIVE : LES BOTS S'EN VONT"], nil, case)
+			end
+		end)
+
 		T.it("ne s'ouvre ni au menu, ni sans y avoir droit, ni derrière un écran", function()
 			for _, case in { "Attendance", "BotsAllowed", "écran" } do
 				local world = newWorld()

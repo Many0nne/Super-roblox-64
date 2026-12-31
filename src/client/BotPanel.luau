@@ -226,7 +226,15 @@ function BotPanel.start()
 		local available = isAvailable()
 		-- Plus seul, ou au menu : fermé pour de bon, il ne se rouvre pas de lui-même en plein combat
 		open, openedByPad = open and available, openedByPad and available
-		hosted = hosted or (available and (folder:GetAttribute(BotConfig.COUNT_ATTRIBUTE) or 0) > 0)
+		local count = folder:GetAttribute(BotConfig.COUNT_ATTRIBUTE) or 0
+		local playing = player:GetAttribute(AttendanceConfig.STATE_ATTRIBUTE) == Attendance.States.Playing
+		local allowed = player:GetAttribute(BotConfig.ALLOWED_ATTRIBUTE) == true
+		if not playing or (allowed and count == 0) then
+			-- Il est parti, ou les a retirés lui-même
+			hosted = false
+		elseif allowed then
+			hosted = true
+		end
 		local pad = open and (openedByPad or usesGamepad())
 		local keyboard = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		TopbarButton.update(toggle, {
@@ -315,11 +323,11 @@ function BotPanel.start()
 	end)
 
 	folder.AttributeChanged:Connect(function(attribute)
-		draw()
 		if attribute == BotConfig.EVICTED_ATTRIBUTE and hosted then
 			hosted = false
 			drawNotice()
 		end
+		draw()
 	end)
 	player:GetAttributeChangedSignal(BotConfig.ALLOWED_ATTRIBUTE):Connect(function()
 		draw()
