@@ -35,6 +35,7 @@ local Types = require(Shared.Combat.Types)
 
 local HookedPrey = require(script.Parent.HookedPrey)
 local MovementController = require(script.Parent.MovementController)
+local PosedJoints = require(script.Parent.PosedJoints)
 local PropDisplay = require(script.Parent.PropDisplay)
 local RebirthDisplay = require(script.Parent.RebirthDisplay)
 local RigJoints = require(script.Parent.RigJoints)
@@ -44,12 +45,8 @@ local PoseController = {}
 
 -- Durée (secondes) du fondu d'une pose : entrée, sortie, et lissage du poids pendant un coup
 local BLEND_TIME = 0.06
--- Écart maximal (secondes) entre deux images dessinées dont on tient compte pour prévoir une chute
-local MAX_RENDER_STEP = 0.1
 -- Hauteur (studs) au-dessus du sol à partir de laquelle un combattant distant est montré en l'air
 local AIRBORNE_HEIGHT = CombatConfig.AIRBORNE_HEIGHT
--- Images d'avance prises sur la chute d'un corps annoncé à terre : une image plus longue que la précédente ne l'enfonce pas
-local LANDING_FRAMES = 2
 -- Combattant distant frappé : déplacement par image sous lequel son corps affiché est immobile, distance à partir de laquelle
 -- l'éjection l'a fait partir (studs)
 local STILL_STEP = 0.03
@@ -67,7 +64,8 @@ local DODGE_GRACE_TICKS = 10
 -- Écart toléré (studs) entre une cible et la place où son teneur la tenait, quand elle vient d'être frappée ou s'envole déjà
 local HOLD_TOLERANCE = 1.5
 
-local RENDER_STEP_NAME = "FighterGroundClearance"
+local RENDER_STEP_NAME = "FighterPose"
+local HELD_STEP_NAME = "FighterHeldPose"
 
 -- Animation de coup à montrer : son tick (charge comprise), sa charge, sa durée, et ce qui identifie ce coup-ci (une
 -- autre valeur : un nouveau coup, le corps y passe par un fondu)
@@ -100,11 +98,11 @@ type Playing = {
 	prone: boolean?,
 }
 
--- Pose en cours d'un modèle : ses articulations (par nom), la pose jouée et son poids (0 : animation seule, 1 :
+-- Pose en cours d'un modèle : ce que montre son corps (`body`), la pose jouée et son poids (0 : animation seule, 1 :
 -- pose seule), et pour un combattant distant le coup et l'étourdissement annoncés par le serveur avec l'heure
 -- locale de leur arrivée.
 type Rig = {
-	joints: { [string]: Instance },
+	body: PosedJoints.Layer,
 	pose: { [string]: CFrame }?,
 	weight: number,
 	-- Mouvement du bassin d'une proie pendue à un hameçon, tant que sa pose se voit
@@ -127,7 +125,7 @@ type Rig = {
 	landing: boolean?,
 	-- Ce dont il en décolle dans ce geste (studs)
 	rise: number,
-	-- Hauteur prévue au-dessus du sol à la prochaine image dessinée
+	-- Hauteur au-dessus du sol à cette image
 	clearance: number,
 	-- Mis à terre (issue #103) : annonce, sorte, sur le ventre, début affiché ; `falling` : son corps affiché n'a pas encore touché
 	-- le sol
@@ -237,7 +235,7 @@ local function rigOf(model: Model): Rig
 	local down, prone = Downed.parse(model:GetAttribute(DownConfig.ATTRIBUTE))
 	local lasting = down == DownConfig.Kinds.Crash or down == DownConfig.Kinds.Tumble
 	local created: Rig = {
-		joints = RigJoints.track(model),
+		body = PosedJoints.new(RigJoints.track(model)),
 		pose = nil,
 		weight = 0,
 		hang = nil,
@@ -1033,10 +1031,10 @@ local function playingTarget(
 	return target, pose.rise or 0
 end
 
--- Cette méthode permet de donner la hauteur d'un combattant au-dessus du bloc sous lui, là où ce client le verra à la prochaine
--- image dessinée (`step` : secondes entre deux images), lorsqu'un coup aérien descend vers le sol ; infinie dans le vide. Annoncé à
--- terre par le serveur, il y est posé même si sa racine passe dessous.
-local function clearanceOf(model: Model, rig: Rig, stage: StageTypes.Stage, step: number): number
+-- Cette méthode permet de donner la hauteur d'un combattant au-dessus du bloc sous lui, là où ce client le voit à cette image,
+-- lorsqu'un coup aérien descend vers le sol ; infinie dans le vide. Annoncé à terre par le serveur, il y est posé même si sa racine
+-- passe dessous.
+local function clearanceOf(model: Model, rig: Rig, stage: StageTypes.Stage): number
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 	if not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
@@ -1046,13 +1044,12 @@ local function clearanceOf(model: Model, rig: Rig, stage: StageTypes.Stage, step
 		return 0
 	end
 	local halfWidth = CharacterRegistry.of(model).movement.bodyHalfWidth
-	local x, y, vy = root.Position.X, root.Position.Y - rootHeight, root.AssemblyLinearVelocity.Y
+	local x, y = root.Position.X, root.Position.Y - rootHeight
 	local down = rig.downKind ~= nil and rig.downKind ~= DownConfig.Kinds.Tumble and rig.contact ~= nil
 	if down and model ~= Players.LocalPlayer.Character then
-		return Downed.shownHeight(stage, x, y, halfWidth, vy, step * LANDING_FRAMES, not rig.downFalling)
+		return Downed.shownHeight(stage, x, y, halfWidth, not rig.downFalling)
 	end
-	local height = StageGeometry.heightAbove(stage, x, y, halfWidth)
-	return MoveAnimation.clearanceAhead(height, vy, step)
+	return math.max(StageGeometry.heightAbove(stage, x, y, halfWidth), 0)
 end
 
 -- Cette méthode permet de prévoir dans combien de ticks un corps qui culbute touchera le sol lorsqu'une image est rendue, d'après la
@@ -1102,8 +1099,8 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 		return
 	end
 	local shown = {}
-	for name, joint in rig.joints do
-		shown[name] = (joint :: any).Transform
+	for name in rig.body.joints do
+		shown[name] = PosedJoints.read(rig.body, name)
 	end
 	if playing then
 		rig.pose, rig.weight = nil, 0
@@ -1171,10 +1168,7 @@ local function applyPlaying(rig: Rig, playing: Playing?, dt: number, model: Mode
 		image = MoveAnimation.aboveGround(image, rig.clearance, rig.whole)
 	end
 	for name, transform in image do
-		local joint = rig.joints[name] :: any
-		if joint then
-			joint.Transform = transform
-		end
+		PosedJoints.write(rig.body, name, transform)
 	end
 	if not playing and not fade.from then
 		fade.shown = {}
@@ -1191,7 +1185,7 @@ local function showProp(model: Model, playing: Playing?)
 	end
 end
 
--- Cette méthode permet d'appliquer la pose provisoire d'un modèle lorsqu'une image est rendue, après l'Animator : chaque
+-- Cette méthode permet d'appliquer la pose provisoire d'un modèle lorsqu'une image est rendue, par-dessus l'Animator : chaque
 -- articulation de la pose est tournée vers elle selon le poids, les autres gardent l'animation.
 local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 	local target = if pose then weight else 0
@@ -1209,14 +1203,14 @@ local function apply(rig: Rig, pose: Types.Pose?, weight: number, dt: number)
 		return
 	end
 	for name, transform in playing do
-		local joint = rig.joints[name] :: any
-		if joint then
-			joint.Transform = (joint.Transform :: CFrame):Lerp(transform, rig.weight)
+		local shown = PosedJoints.read(rig.body, name)
+		if shown then
+			PosedJoints.write(rig.body, name, shown:Lerp(transform, rig.weight))
 		end
 	end
-	local pelvis = if rig.hang then rig.joints.Root :: any else nil
+	local pelvis = if rig.hang then PosedJoints.read(rig.body, "Root") else nil
 	if pelvis and rig.hang then
-		pelvis.Transform = (pelvis.Transform :: CFrame):Lerp(rig.hang, rig.weight)
+		PosedJoints.write(rig.body, "Root", pelvis:Lerp(rig.hang, rig.weight))
 	end
 end
 
@@ -1326,38 +1320,33 @@ local function isHeld(model: Model, state: Fighter.State?, character: CharacterT
 	return parse(model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)) == DefenseConfig.KIND_HELD
 end
 
--- Cette méthode permet de jouer les poses de combat lorsque le client démarre : à chaque image, juste après
--- l'Animator et avant la physique, pour tous les combattants en jeu qui ont un rig articulé. `stage` : le stage en cours.
+-- Cette méthode permet de jouer les poses de combat lorsque le client démarre : à chaque image, avant qu'elle soit dessinée, pour tous
+-- les combattants en jeu qui ont un rig articulé. Le corps, sa place et la zone de son coup montrent ainsi le même tick. `stage` : le
+-- stage en cours.
 function PoseController.start(stage: StageTypes.Stage)
 	local player = Players.LocalPlayer
-	-- Lue quand l'image est dessinée, après MovementController : entre deux images, la physique fait encore descendre la
-	-- racine, parfois sous le sol quand plusieurs pas de simulation les séparent (appareil lent, fenêtre en arrière-plan)
-	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Character.Value, function(dt: number)
-		for model, rig in rigs do
-			rig.clearance = clearanceOf(model, rig, stage, math.min(dt, MAX_RENDER_STEP))
-		end
-	end)
-	RunService.PreSimulation:Connect(function(dt: number)
+	-- Les combattants tenus passent en dernier : leur geste suit celui que leur teneur montre à cette image
+	local waiting: { Model } = {}
+
+	-- Cette méthode permet de poser un combattant lorsqu'une image est rendue ; tenu, il attend le second passage (`late`).
+	local function pose(model: Model, dt: number, late: boolean)
 		local localState, localModel = MovementController.getState()
 		local now = os.clock()
-		-- Les combattants tenus passent en dernier : leur geste suit celui que leur teneur montre à cette image
-		local waiting = {}
-		-- Cette méthode permet de poser un combattant lorsqu'une image est rendue ; tenu, il attend le second passage (`late`)
-		local function pose(model: Model, late: boolean)
-			local rig = rigOf(model)
-			local own = if model == localModel then localState else nil
-			if parse(model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)) ~= DefenseConfig.KIND_HELD then
-				rig.heldSide = nil
-			end
-			if next(rig.joints) == nil or (not own and model == player.Character) then
-				return
-			end
-			local character = CharacterRegistry.of(model)
-			local held = isHeld(model, own, character)
-			if held and not late then
-				table.insert(waiting, model)
-				return
-			end
+		local rig = rigOf(model)
+		local own = if model == localModel then localState else nil
+		if parse(model:GetAttribute(DefenseConfig.GRAB_ATTRIBUTE)) ~= DefenseConfig.KIND_HELD then
+			rig.heldSide = nil
+		end
+		local idle = next(rig.body.joints) == nil or (not own and model == player.Character)
+		local character = CharacterRegistry.of(model)
+		local held = not idle and isHeld(model, own, character)
+		if held and not late then
+			table.insert(waiting, model)
+			return
+		end
+		PosedJoints.begin(rig.body)
+		if not idle then
+			rig.clearance = clearanceOf(model, rig, stage)
 			local shape, weight, playing
 			if own then
 				-- Ses propres coups reçus disent aussi pourquoi son teneur l'a lâché
@@ -1382,11 +1371,34 @@ function PoseController.start(stage: StageTypes.Stage)
 			applyPlaying(rig, playing, dt, model, if own then own.body.facing else rig.look)
 			showProp(model, playing)
 		end
+		PosedJoints.show(rig.body)
+	end
+
+	-- Après MovementController, avant les personnages dessinés, qui lisent le geste de leur teneur
+	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Input.Value + 2, function(dt: number)
+		table.clear(waiting)
+		local present = {}
 		for _, model in CollectionService:GetTagged(GameConfig.FIGHTER_TAG) do
-			pose(model, false)
+			present[model] = true
+			pose(model, dt, false)
 		end
+		for model, rig in rigs do
+			if not present[model] then
+				-- Sorti du jeu : son corps revient à l'Animator
+				PosedJoints.begin(rig.body)
+				PosedJoints.show(rig.body)
+			end
+		end
+	end)
+	-- Après les personnages dessinés, qui disent où est leur hameçon
+	RunService:BindToRenderStep(HELD_STEP_NAME, Enum.RenderPriority.Input.Value + 4, function(dt: number)
 		for _, model in waiting do
-			pose(model, true)
+			pose(model, dt, true)
+		end
+	end)
+	RunService.PreSimulation:Connect(function()
+		for _, rig in rigs do
+			PosedJoints.keep(rig.body)
 		end
 	end)
 end

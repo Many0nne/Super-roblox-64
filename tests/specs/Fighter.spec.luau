@@ -90,9 +90,9 @@ return function(T, Loader)
 		return state
 	end
 
-	-- Cette méthode permet de décrire une cible aux pieds posés en (x, y) lorsqu'un test cherche si un coup touche.
+	-- Cette méthode permet de décrire une cible aux pieds posés en (x, y), tournée vers l'origine, lorsqu'un test cherche si un coup touche.
 	local function target(id: string, x: number, y: number)
-		return { id = id, x = x, y = y, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) }
+		return { id = id, x = x, y = y, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, if x > 0 then -1 else 1) }
 	end
 
 	T.describe("Fighter : déplacement", function()
@@ -555,7 +555,7 @@ return function(T, Loader)
 				{ Slots.TiltUp, 0, target("devant", 5.5, 0) },
 				{ Slots.TiltUp, 0, target("au-dessus", 0.5, 8), 7 },
 				{ Slots.TiltUp, 0, target("dans son dos", -2.8, 0), 12 },
-				{ Slots.TiltDown, 0, target("loin au ras du sol", 5.3, 0), 9 },
+				{ Slots.TiltDown, 0, target("loin au ras du sol", 5, 0), 10 },
 				{ Slots.DashAttack, 0, target("sous lui", 0, 0) },
 				{ Slots.LedgeAttack, 0, target("devant", 4, 0) },
 				{ Slots.LedgeAttack, 0, target("au-dessus", 2, 6), 7 },
@@ -581,7 +581,7 @@ return function(T, Loader)
 			local up = midMove(0, 0, 1, Slots.TiltUp, MOVES.TiltUp.startup + MOVES.TiltUp.active)
 			T.expectEqual(#Fighter.detectHits(up, NOVICE, { target("devant", 4, 0) }), 0)
 			local sweep = midMove(0, 0, 1, Slots.TiltDown, MOVES.TiltDown.startup + 1)
-			T.expectEqual(#Fighter.detectHits(sweep, NOVICE, { target("en l'air", 2, 2) }), 0)
+			T.expectEqual(#Fighter.detectHits(sweep, NOVICE, { target("en l'air", 2, 2.7) }), 0)
 		end)
 
 		T.it("les coups aériens horizontaux atteignent une cible debout pendant le bas d'un saut", function()
@@ -602,10 +602,10 @@ return function(T, Loader)
 			end
 			T.expect(#heights > 10, "saut court simulé")
 			local cases = {
-				{ Slots.AirNeutral, target("devant", 2, 0), 3, 4.8 },
+				{ Slots.AirNeutral, target("devant", 2, 0), 3, 4.3 },
 				{ Slots.AirNeutral, target("derrière", -2, 0), 36, 4.5 },
 				{ Slots.AirForward, target("devant", 5, 0), 12, 3.8 },
-				{ Slots.AirForward, target("devant", 4, 0), 15, 5 },
+				{ Slots.AirForward, target("devant", 4, 0), 15, 4.5 },
 				{ Slots.AirBack, target("derrière", -4, 0), 12, 3.6 },
 			}
 			for _, case in cases do

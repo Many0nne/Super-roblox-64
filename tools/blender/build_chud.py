@@ -543,7 +543,7 @@ CHECKS = {
     "impact : silhouette jusqu'à 4,7 studs devant": min(impact[k]["extent"][1] for k in ("full", "quick")) >= 4.7,
     "armement : corps 0,9 stud plus en arrière qu'à l'impact": impact["body"][0] - wind["body"][0] >= 0.9,
     # Même règle que les coups tirés de la référence (`covers`), à pleine charge et sans
-    "SmashForward : zone de frappe couverte": max(max(one) for one in struck) <= 0.55,
+    "SmashForward : zone de frappe couverte": max((max(one) for one in struck), default=0) <= 0.55,
     # La masse poussée est d'un seul tenant avec le corps ; trois jetons détachés au plus
     "masse d'un seul volume avec le corps": len(impact["quick"]["volumes"]) <= 4 and all(v < 0.5 for v in impact["quick"]["volumes"][1:]),
     "pied posé : revient au même point d'une pose à l'autre": all(tracks[name]["slipBetweenPoses"] <= 0.02 for name in anims.GROUND_SPEEDS),

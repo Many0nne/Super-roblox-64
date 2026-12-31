@@ -122,6 +122,12 @@ export type PortraitShape = {
 -- `at`, tourné de `yaw` degrés depuis la face. Personnage dessiné : image `at` de la piste `track`, `mirrored` s'il regarde à gauche
 export type ShowcasePose = { track: string, at: number, yaw: number?, mirrored: boolean? }
 
+-- Corps au repos dans une posture : ses boîtes, les points de ses membres, et ses articulations s'il n'est pas dessiné
+export type Stance = {
+	body: { hurtbox: CombatTypes.Hurtbox, points: { [string]: { { number } } } },
+	joints: { [string]: CFrame }?,
+}
+
 export type Character = {
 	id: string,
 	-- Poses au menu et dans la sélection ; sans elles, debout ou au repos
@@ -135,7 +141,9 @@ export type Character = {
 	animationSet: string,
 	-- Personnage dessiné : ses dessins (clé du registre `Shared.Drawings`) remplacent le rig à l'écran, une fois chargés
 	drawings: string?,
-	-- Boîtes dans lesquelles le personnage peut être touché, une par posture (Shared.Combat.Hitboxes.Postures)
+	-- Corps au repos dans chaque posture (Shared.Combat.Hitboxes.Postures) : une pose, un geste ou un dessin (Shared.Combat.BodyBoxes)
+	stances: { [string]: Stance },
+	-- Boîtes où il peut être touché dans ces postures, tirées de ces corps (BodyBoxes.hurtboxes), jamais écrites à la main
 	hurtboxes: CombatTypes.PostureBoxes,
 	-- Kit de coups : un coup par emplacement du moveset (Shared.Combat.Moves.Slots), au moins ceux de Moves.REQUIRED
 	moves: CombatTypes.MoveSet,

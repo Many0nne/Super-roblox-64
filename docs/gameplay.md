@@ -160,14 +160,14 @@ Choix techniques qui en découlent :
     pareil que Smash ») : durées, portées, dégâts et avance du corps de Super Smash Bros. (Nintendo 64), les mêmes pour les deux personnages. Ils
     touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. La saisie, elle, ne coûte presque plus rien ratée, et la
     projection arrière fait tournoyer la cible, dont le corps frappe les autres. Pas de réglage à comparer. La charge des smashes, absente de l'original, est gardée pour
-    l'instant. Détail dans `docs/combat.md`, « Zones tirées de la référence ».
+    l'instant. Détail dans `docs/combat.md`, « Zones posées sur les membres ».
   - Coups aériens (issue #128, lot 3, même consigne) : ceux de la référence aussi. Ils durent environ 40 images au lieu de 25, touchent
     presque deux fois plus loin, forts au début puis plus faibles. Le Talon plongeant devient huit coups de 3 points : il ne tue plus sous le
     stage, il entraîne sa cible. La chute rapide ne se lance plus pendant une attaque aérienne ; lancée avant, elle continue. Détail dans
     `docs/combat.md`, « Coups aériens de la référence ».
-  - Un attaquant qui plonge s'expose (issue #133, même consigne) : pendant un coup, il se touche là où est son corps, et sur le bras ou la jambe
-    qu'il lance. Frapper de loin un adversaire qui vient de rater paie donc davantage ; on ne le saisit que par le corps. Vaut pour tous les coups.
-    Détail dans `docs/combat.md`, « Boîte touchée ».
+  - On touche ce qu'on voit (issues #133 et #164, même consigne) : un combattant se touche sur sa tête, son tronc, ses bras et ses jambes, bras de garde compris, pas dans
+    le vide à côté ; un coup touche là où passe le poing, le pied ou l'objet qui frappe. Un attaquant qui plonge s'expose donc, et celui qui replie ses jambes en l'air se protège. Frapper de loin un adversaire qui vient de rater paie donc davantage ; on ne le saisit que par le corps. Vaut pour tous les coups.
+    Détail dans `docs/combat.md`, « Boîtes touchées ».
   - Deux attaques lancées au même instant s'annulent, connexion lente ou pas, et une Ruée lancée en pleine course aussi (issue #135). Avec du retard, on peut
     voir un bref impact avant le recul. Détail dans `docs/combat.md`, « Attaques qui se croisent ».
   - Usure des coups (issue #104, demande de l'utilisateur du 2026-12-30 ; règle de Super Smash Bros. sur Nintendo 64) : un coup

@@ -4,6 +4,9 @@
 -- docs/combat.md, « Kit du Chud ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BodyBoxes = require(ReplicatedStorage.Shared.Combat.BodyBoxes)
+local LimbZones = require(ReplicatedStorage.Shared.Combat.LimbZones)
+local Drawings = require(ReplicatedStorage.Shared.Drawings)
 local Novice = require(ReplicatedStorage.Shared.Characters.Novice)
 local Types = require(ReplicatedStorage.Shared.Characters.Types)
 
@@ -12,6 +15,9 @@ local moves = require(ReplicatedStorage.Shared.Characters.Chud.Moves)
 -- Il redescend de Chuddha en tailleur, comme il monte
 local poses = table.clone(Novice.poses)
 poses.Helpless = moves.SpecialUp.pose
+
+-- Corps au repos, tirés de ses dessins
+local stances = BodyBoxes.drawn(Drawings.Chud)
 
 local Chud: Types.Character = {
 	id = "Chud",
@@ -31,10 +37,11 @@ local Chud: Types.Character = {
 	-- Le rig, caché, joue toujours ces pistes : elles disent aux autres joueurs comment il se déplace (Shared.Drawn.Remote)
 	animationSet = "Novice",
 	drawings = "Chud",
-	-- Dessin au repos : 5,22 studs de haut, 2,4 de large, nez compris
-	hurtboxes = Novice.hurtboxes,
+	stances = stances,
+	hurtboxes = BodyBoxes.hurtboxes(stances),
 	moves = moves,
 	poses = poses,
 }
 
-return Chud
+-- Zones de frappe posées sur ses membres et ses accessoires
+return LimbZones.settle(Chud)

@@ -1,10 +1,10 @@
--- Articulations d'un personnage, par nom : les AnimationConstraint du rig R15 (ou des Motor6D sur un ancien rig). Le corps
+-- Articulations d'un personnage, par nom : les Motor6D que le serveur lui a donnés (Server.RigBuilder). Le corps
 -- arrive chez le client pièce par pièce, parfois après le premier affichage : la liste se complète donc d'elle-même.
 local RigJoints = {}
 
 -- Cette méthode permet de ranger une articulation sous son nom lorsqu'elle est trouvée dans un modèle ; le reste est ignoré.
 local function add(joints: { [string]: Instance }, instance: Instance)
-	if instance:IsA("AnimationConstraint") or instance:IsA("Motor6D") then
+	if instance:IsA("Motor6D") then
 		joints[instance.Name] = instance
 	end
 end

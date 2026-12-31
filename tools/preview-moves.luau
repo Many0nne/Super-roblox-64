@@ -30,6 +30,7 @@ local BodyPose = loader:require("src/shared/Combat/BodyPose")
 local Characters = loader:require("src/shared/Characters")
 local CombatConfig = loader:require("src/shared/CombatConfig")
 local Fighter = loader:require("src/shared/Combat/Fighter")
+local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 local MovementConfig = loader:require("src/shared/MovementConfig")
 local Moves = loader:require("src/shared/Combat/Moves")
@@ -279,9 +280,10 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 		if playing and not charging then
 			for _, number in Moves.activeHitboxes(move, index, charge) do
 				local hitbox = move.hitboxes[number]
+				local centerX, centerY = Hitboxes.center(hitbox, index - charge)
 				table.insert(zones, {
-					x = hitbox.x,
-					y = hitbox.y,
+					x = centerX,
+					y = centerY,
 					w = hitbox.radius or hitbox.halfWidth,
 					h = hitbox.radius or hitbox.halfHeight,
 					circle = hitbox.shape == "circle",
@@ -289,7 +291,7 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 				-- Seule la première zone compte : les suivantes, plus proches, sont traversées par le même membre
 				if #zones == 1 then
 					for key, set in { before = framesA, after = framesB } do
-						local gap, missing = Body.cover(set, hitbox, slot)
+						local gap, missing = Body.cover(set, Hitboxes.place(hitbox, 0, 0, 1, 0, index - charge), slot)
 						worst[key][1] = math.max(worst[key][1], gap)
 						worst[key][2] = math.max(worst[key][2], missing)
 					end
@@ -524,9 +526,10 @@ local function exportReel()
 			if move and not state.charging then
 				for _, number in Moves.activeHitboxes(move, state.moveTick, state.charge) do
 					local hitbox = move.hitboxes[number]
+					local centerX, centerY = Hitboxes.center(hitbox, state.moveTick - state.charge)
 					table.insert(zones, {
-						x = hitbox.x * body.facing,
-						y = hitbox.y,
+						x = centerX * body.facing,
+						y = centerY,
 						w = hitbox.radius or hitbox.halfWidth,
 						h = hitbox.radius or hitbox.halfHeight,
 						circle = hitbox.shape == "circle",
