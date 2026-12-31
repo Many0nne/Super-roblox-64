@@ -248,7 +248,7 @@ return function(T, Loader)
 			local swing = { move = move, tick = 9, charge = 0, facing = 1, x = 0, y = 0, struck = {} }
 			local rects = { Hitboxes.hurtRect(10, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) }
 			local moved = Clash.touching(swing, 1, rects)
-			local shape = Hitboxes.place(move.hitboxes[1], moved.x, 0, 1)
+			local shape = Hitboxes.place(move.hitboxes[1], moved.x, 0, 1, 1e-6, moved.tick)
 			T.expect(Hitboxes.struck(shape, rects) ~= nil, "au contact")
 			T.expect(moved.x < 10 and moved.x > 5, "pas plus loin qu'il ne faut : " .. moved.x)
 			T.expectEqual(Clash.touching(moved, 1, rects), moved, "déjà au contact : inchangé")
@@ -339,9 +339,9 @@ return function(T, Loader)
 				b.send("start", "DashAttack", -1, if claimed then seen - 8 else nil)
 				a.send("start", "AirForward", 1, a.x)
 				server.run(9)
-				-- Vue 1 stud plus près seulement, elle a couru 8 studs et avancé de 6 : elle est à 7 studs du coup aérien, pas à 21
+				-- Vue 1 stud plus près seulement, elle a couru 8 studs et avancé de 6 : elle est à 9 studs du coup aérien, pas à 23
 				b.x = seen - 1
-				a.x = seen - 8 - Moves.advance(DASH, 10) - 7
+				a.x = seen - 8 - Moves.advance(DASH, 10) - 9
 				a.send("hit", b.model, 1, 1)
 				T.expectEqual(b.launches, landed, if claimed then "place annoncée" else "sans elle")
 			end

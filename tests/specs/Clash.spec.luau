@@ -33,16 +33,30 @@ return function(T, Loader)
 	-- (Ruée, plus faible en fin de fenêtre).
 	local function outcome(first: string, second: string): string
 		local seen = {}
-		for step = 0, 120 do
-			for _, a in KIT[first].hitboxes do
-				for _, b in KIT[second].hitboxes do
-					if Hitboxes.crosses(Hitboxes.place(a, 0, 0, 1), Hitboxes.place(b, step / 10, 0, -1)) then
-						local one = Moves.hitOf(KIT[first], a).damage
-						local two = Moves.hitOf(KIT[second], b).damage
-						local lost, won = Clash.isCancelled(one, two), Clash.isCancelled(two, one)
+		-- Cette méthode permet de placer une zone à chaque tick où elle frappe : elle suit son membre.
+		local function placed(slot: string, facing: number)
+			local shapes = {}
+			for _, hitbox in KIT[slot].hitboxes do
+				for tick = hitbox.from, hitbox.to do
+					local shape = Hitboxes.place(hitbox, 0, 0, facing, 0, tick)
+					table.insert(shapes, { shape = shape, damage = Moves.hitOf(KIT[slot], hitbox).damage })
+				end
+			end
+			return shapes
+		end
+		local others = placed(second, -1)
+		for _, a in placed(first, 1) do
+			for _, b in others do
+				local from = b.shape.x
+				for step = 0, 60 do
+					b.shape.x = from + step / 5
+					if Hitboxes.crosses(a.shape, b.shape) then
+						local lost, won = Clash.isCancelled(a.damage, b.damage), Clash.isCancelled(b.damage, a.damage)
 						seen[if lost and won then "=" elseif won then ">" else "<"] = true
+						break
 					end
 				end
+				b.shape.x = from
 			end
 		end
 		local result = (if seen["<"] then "<" else "")
@@ -72,11 +86,11 @@ return function(T, Loader)
 				"LedgeAttack",
 			}
 			local expected = {
-				"= < · = <= < < < =",
-				"> = = · = = = = =",
-				"· = = · · = = · =",
-				"= · · = = = · = =",
-				"=> = · = = = · = =",
+				"= < = = <= < < < =",
+				"> = = = = = = = =",
+				"= = = · = = = · =",
+				"= = · = = = · = =",
+				"=> = = = = = · = =",
 				"> = = = = = = = >",
 				"> = = · · = = · >",
 				"> = · = = = · = =>",
@@ -93,24 +107,24 @@ return function(T, Loader)
 
 		T.it("croise les zones hors de portée des corps, pendant leurs fenêtres seulement", function()
 			local a = Clash.zones(swing("TiltForward", 10, 0, 1), "B")
-			local b = Clash.zones(swing("TiltForward", 10, 9, -1), "A")
+			local b = Clash.zones(swing("TiltForward", 10, 8, -1), "A")
 			local meeting = Clash.meet(a, b)
 			T.expect(meeting ~= nil, "zones qui se touchent")
-			T.expectNear(meeting.x, 4.5, 1e-6, "entre les deux")
+			T.expectNear(meeting.x, 4, 1e-6, "entre les deux")
 			T.expectEqual(meeting.first, 13)
-			local body = Hitboxes.hurtRect(9, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
+			local body = Hitboxes.hurtRect(8, 0, Hitboxes.hurtbox(NOVICE.hurtboxes))
 			T.expect(not Hitboxes.overlaps(a[1].shape, body), "le corps, lui, est hors de portée")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 8, 0, 1), "B"), 0, "avant la fenêtre")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 16, 0, 1), "B"), 0, "après")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 6, 0, 1), "B", 0, 2), 0)
-			T.expectEqual(#Clash.zones(swing("TiltForward", 7, 0, 1), "B", 0, 2), 2, "tolérance")
-			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 10, 9.4, -1), "A")), nil, "trop loin")
+			T.expectEqual(#Clash.zones(swing("TiltForward", 7, 0, 1), "B", 0, 2), 3, "tolérance")
+			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 10, 8.6, -1), "A")), nil, "trop loin")
 		end)
 
 		T.it("ignore un adversaire déjà touché ou déjà croisé", function()
 			local struck = Clash.mark({}, KIT.TiltForward, "B")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 10, 0, 1, { struck = struck }), "B"), 0)
-			T.expectEqual(#Clash.zones(swing("TiltForward", 10, 0, 1, { struck = struck }), "C"), 2)
+			T.expectEqual(#Clash.zones(swing("TiltForward", 10, 0, 1, { struck = struck }), "C"), 3)
 		end)
 
 		T.it("compte les dégâts chargés sans les arrondir, juste sous et juste au seuil", function()

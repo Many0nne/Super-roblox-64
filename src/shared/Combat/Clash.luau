@@ -99,7 +99,9 @@ end
 function Clash.touching(swing: Swing, hitboxIndex: number, rects: { Types.HurtRect }, seen: { Types.HurtRect }?): Swing
 	local hitbox = swing.move.hitboxes[hitboxIndex]
 	local shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, 0, swing.tick)
-	if Hitboxes.struck(shape, rects) or Hitboxes.struck(shape, seen or {}) then
+	-- Un rien de marge : posée bord à bord par un appel précédent, elle y touche encore
+	local edged = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, 1e-6, swing.tick)
+	if Hitboxes.struck(edged, rects) or Hitboxes.struck(edged, seen or {}) then
 		return swing
 	end
 	local bounds = Hitboxes.bounds(shape)
@@ -129,7 +131,7 @@ end
 -- zones ; `damage` : dégâts de l'objet, rendus en second.
 function Clash.meetObject(zones: { Zone }, rect: StageTypes.Rect, damage: number): Meeting?
 	for _, zone in zones do
-		if Hitboxes.overlaps(zone.shape, rect) then
+		if Hitboxes.overlaps(zone.shape, rect :: any) then
 			local x, y = Hitboxes.between(Hitboxes.bounds(zone.shape), rect)
 			return { x = x, y = y, first = zone.damage, second = damage }
 		end

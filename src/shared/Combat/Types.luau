@@ -37,8 +37,11 @@ export type Hitbox = {
 	-- Ticks du coup (1 = premier tick) pendant lesquels elle touche ; par défaut toute la fenêtre active du coup
 	from: number?,
 	to: number?,
-	-- Zone posée sur un membre (issue #164) : son centre à chaque tick, de `from` à `to`, tiré du geste (Shared.Combat.LimbZones) ; `x` et
-	-- `y` sont alors ceux du premier
+	-- Zone posée sur un membre (issue #164) : lequel (`Arm`, `Leg` : le plus tendu des deux ; `RightArm`..., `Head`, `Trunk`, `Prop` :
+	-- l'accessoire d'un dessin), et où (0 la racine, 1 le coude ou le genou, 2 la main ou le pied, par défaut ; accessoire : 0 la prise, 1 le
+	-- bout). `path` : son centre à chaque tick, de `from` à `to`, tiré du geste (Shared.Combat.LimbZones) ; `x`, `y` : le premier
+	limb: string?,
+	at: number?,
 	path: { { number } }?,
 	-- Remplace `hit` du coup pour cette zone (zone plus forte ou plus faible que les autres)
 	hit: Hit?,

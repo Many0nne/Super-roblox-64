@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BodyBoxes = require(ReplicatedStorage.Shared.Combat.BodyBoxes)
+local LimbZones = require(ReplicatedStorage.Shared.Combat.LimbZones)
 local Drawings = require(ReplicatedStorage.Shared.Drawings)
 local Novice = require(ReplicatedStorage.Shared.Characters.Novice)
 local Types = require(ReplicatedStorage.Shared.Characters.Types)
@@ -37,4 +38,5 @@ local Chud: Types.Character = {
 	poses = poses,
 }
 
-return Chud
+-- Zones de frappe posées sur ses membres et ses accessoires
+return LimbZones.settle(Chud)

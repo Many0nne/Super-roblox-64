@@ -54,7 +54,7 @@ return function(T, Loader)
 				T.expectEqual(problems, "", "kit de " .. id)
 				T.expectEqual(table.concat(Moves.validatePoses(character.poses), " ; "), "", "poses de " .. id)
 				T.expect(
-					character.hurtboxes.Standing.front > 0 and character.hurtboxes.Standing.height > 0,
+					character.hurtboxes.Standing.right > 0 and character.hurtboxes.Standing.height > 0,
 					id .. " : boîte vide"
 				)
 			end

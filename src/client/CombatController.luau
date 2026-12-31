@@ -397,8 +397,8 @@ local function printTargetProbe(
 	local zones = {}
 	for _, entry in shapes do
 		local s = entry.shape
-		local halfWidth = if s.shape == "circle" then s.radius else s.halfWidth
-		local halfHeight = if s.shape == "circle" then s.radius else s.halfHeight
+		local halfWidth = if s.shape == "box" then s.halfWidth else s.radius
+		local halfHeight = if s.shape == "box" then s.halfHeight else s.radius
 		table.insert(
 			zones,
 			string.format(

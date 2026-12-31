@@ -1887,7 +1887,8 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	elseif attack.charge then
 		label ..= string.format(" (charge %d ticks, dégâts %.1f)", attack.charge, hit.damage)
 	end
-	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
+	local own = elapsed + 1 - (attack.charge or 0)
+	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing, 0, own)
 	local effect = { predictedBy = player, shape = shape }
 	local side = Explosion.side(attackerX, targetX, attack.facing)
 	local _, hitlag, undo = applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect)

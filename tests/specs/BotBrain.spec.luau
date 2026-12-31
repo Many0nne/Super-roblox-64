@@ -226,7 +226,7 @@ return function(T, Loader)
 		T.it("classe les niveaux : chacun domine le précédent", function()
 			for _, pair in { { "Easy", "Medium" }, { "Medium", "Hard" } } do
 				local dealt = { 0, 0 }
-				for seed = 1, 5 do
+				for seed = 1, 8 do
 					local arena = Arena.new(seed)
 					for _, level in pair do
 						Arena.join(arena, "Novice", "Fight", LEVELS[level])
@@ -305,7 +305,10 @@ return function(T, Loader)
 			longer.hitboxes = table.clone(move.hitboxes)
 			for index, hitbox in longer.hitboxes do
 				longer.hitboxes[index] = table.clone(hitbox)
-				longer.hitboxes[index].x += 3
+				longer.hitboxes[index].path = {}
+				for at, point in hitbox.path do
+					longer.hitboxes[index].path[at] = { point[1] + 3, point[2] }
+				end
 			end
 			T.expectNear(Reach.of(longer).front, Reach.of(move).front + 3, 1e-6)
 		end)
@@ -313,7 +316,7 @@ return function(T, Loader)
 		T.it("touche avec chacun de ses coups au sol, quel que soit son personnage (#144)", function()
 			for _, id in { "Novice", "Chud" } do
 				local launched, landed = {}, {}
-				for seed = 1, 2 do
+				for seed = 1, 3 do
 					local arena = Arena.new(seed)
 					local bot = Arena.join(arena, id, "Fight", LEVELS.Hard)
 					local target = Arena.join(arena, "Novice", nil, nil, 5, 0)

@@ -6,7 +6,8 @@ local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 -- Zone placée dans le plan : centre (x, y) en studs, cube, cercle ou boîte. Un cube (la zone de la référence) est un carré tourné comme ce
--- qu'il touche : il atteint une boîte penchée si son centre en est à moins de `radius` sur chacun de ses deux axes.
+-- qu'il touche : il atteint une boîte penchée si son centre en est à moins de `radius` sur chacun de ses deux axes. `margin` : ce qu'on lui
+-- tolère de plus, arrondi autour de lui, pour ne pas s'étirer dans ses coins.
 export type Shape = {
 	shape: string,
 	x: number,
@@ -14,6 +15,7 @@ export type Shape = {
 	radius: number,
 	halfWidth: number,
 	halfHeight: number,
+	margin: number?,
 }
 
 type Rect = StageTypes.Rect
@@ -56,11 +58,13 @@ function Hitboxes.place(
 ): Shape
 	local extra = margin or 0
 	local dx, dy = Hitboxes.center(hitbox, tick)
+	local cube = hitbox.shape == Hitboxes.CUBE
 	return {
 		shape = hitbox.shape,
 		x = x + facing * dx,
 		y = y + dy,
-		radius = (hitbox.radius or 0) + extra,
+		radius = (hitbox.radius or 0) + (if cube then 0 else extra),
+		margin = if cube then extra else nil,
 		halfWidth = (hitbox.halfWidth or 0) + extra,
 		halfHeight = (hitbox.halfHeight or 0) + extra,
 	}
@@ -215,7 +219,9 @@ function Hitboxes.overlaps(shape: Shape, rect: HurtRect): boolean
 	local u, v, halfWidth, halfHeight = within(rect, shape.x, shape.y)
 	local du, dv = math.max(math.abs(u) - halfWidth, 0), math.max(math.abs(v) - halfHeight, 0)
 	if shape.shape == Hitboxes.CUBE then
-		return du <= shape.radius and dv <= shape.radius
+		du, dv = math.max(du - shape.radius, 0), math.max(dv - shape.radius, 0)
+		local margin = shape.margin or 0
+		return du * du + dv * dv <= margin * margin
 	end
 	return du * du + dv * dv <= shape.radius * shape.radius
 end
@@ -232,9 +238,10 @@ function Hitboxes.struck(shape: Shape, rects: { HurtRect }): HurtRect?
 end
 
 -- Cette méthode permet de donner le rectangle qui contient une zone placée lorsqu'on la compare à une autre.
-function Hitboxes.bounds(shape: Shape): Rect
-	local halfWidth = if shape.shape == Hitboxes.BOX then shape.halfWidth else shape.radius
-	local halfHeight = if shape.shape == Hitboxes.BOX then shape.halfHeight else shape.radius
+function Hitboxes.bounds(shape: Shape): HurtRect
+	local reach = shape.radius + (shape.margin or 0)
+	local halfWidth = if shape.shape == Hitboxes.BOX then shape.halfWidth else reach
+	local halfHeight = if shape.shape == Hitboxes.BOX then shape.halfHeight else reach
 	return {
 		left = shape.x - halfWidth,
 		right = shape.x + halfWidth,

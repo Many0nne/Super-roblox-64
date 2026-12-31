@@ -101,7 +101,7 @@ local TOWARDS = {
 -- corps (membres et tête), et ce qui manque pour atteindre son bord le plus lointain dans la direction du coup.
 function Body.cover(frames: { any }, hitbox: any, slot: string): (number, number)
 	local towards = TOWARDS[slot] or { if hitbox.x < -0.5 then -1 else 1, 0 }
-	local half = if hitbox.shape == "circle"
+	local half = if hitbox.shape ~= "box"
 		then hitbox.radius
 		else hitbox.halfWidth * math.abs(towards[1]) + hitbox.halfHeight * math.abs(towards[2])
 	local far = hitbox.x * towards[1] + hitbox.y * towards[2] + half

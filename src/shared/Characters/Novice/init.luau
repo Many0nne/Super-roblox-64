@@ -19,6 +19,7 @@ local SHIELD_POSE = {
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BodyBoxes = require(ReplicatedStorage.Shared.Combat.BodyBoxes)
+local LimbZones = require(ReplicatedStorage.Shared.Combat.LimbZones)
 local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
 local StateAnimations = require(ReplicatedStorage.Shared.Characters.Novice.StateAnimations)
@@ -258,4 +259,5 @@ local Novice: Types.Character = {
 	},
 }
 
-return Novice
+-- Zones de frappe posées sur ses membres et ses accessoires
+return LimbZones.settle(Novice)
