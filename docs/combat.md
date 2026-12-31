@@ -1002,6 +1002,9 @@ Super Smash Bros. (Nintendo 64) n'a pas de charge, et avec ses valeurs un smash 
 (Frappe lourde : 8 %). La charge, validée le 2026-12-06 quand Ultimate servait de modèle, a été retirée entièrement ; ses
 réglages, poses et dessins sont dans l'historique git. Une attaque restée tenue ne relance rien et ne bloque rien.
 
+**Vérifié en jeu** (Studio, 2026-12-31, touches simulées) : les trois smashes du Novice et du Chud, tapés puis tenus, partent au tick 1 et durent
+autant ; à deux joueurs, l'autre voit le geste et les accessoires dès l'annonce ; les bots en smashent et touchent. Non vérifié : la manette.
+
 ## Attaques qui se croisent
 
 Issue #97. Règle et valeurs relevées dans la décompilation publique de la référence (Nintendo 64), aucun code repris ; sources
@@ -2926,6 +2929,8 @@ pour un autre, intangibilité vue d'un autre client).
 - **Vérité d'un croisement : celle du réseau, pas d'une seule simulation.** Chacun voit l'autre en retard, donc touche plus tard ; comparé à une
   partie sans réseau, un serveur juste paraît croiser à tort.
 - **Mesurer « avant » depuis une copie figée** (`git archive` servi par Rojo) : modifier les sources pendant un essai à deux joueurs change le code testé.
+- **Changer une signature de `src/shared`** : `tests/` et `tools/` ne passent pas par luau-lsp. Un argument de trop n'y lève rien et décale les
+  suivants (issue #143 : `Footing` lisait la piste de riposte). Chercher les appels, et comparer la sortie des outils de mesure avant et après.
 - **Une boîte par coup ne se règle pas** : pour viser, juger ou dessiner, `Hurtbox.of` (serveur : `hurtboxOf` ; client : `CombatController.seenHurtbox`) ;
   pour frapper, `Hitboxes.hurtRects`, qui compte les membres. `Hitboxes.hurtRect` seul ne sert qu'aux saisies.
 - **Une zone calée sur le seul bout du membre rate une cible collée** : la référence balaie le trajet du membre entre deux images. Garder une zone
