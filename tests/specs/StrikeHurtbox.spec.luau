@@ -4,6 +4,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local newServer = loader:require("tests/lib/CombatServer")(Loader)
 	local Body = loader:require("tests/lib/Body")
+	local BodyBoxes = loader:require("src/shared/Combat/BodyBoxes")
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
@@ -305,6 +306,89 @@ return function(T, Loader)
 			T.expect(charging.left < -1.8, "ramassé en arrière : " .. charging.left)
 			moment.tick, moment.charging = 60 + move.startup + 2, false
 			T.expect(Hurtbox.of(NOVICE, nil, 1, moment).right > 3, "puis abattu devant")
+		end)
+	end)
+
+	T.describe("Boîte touchée pendant un coup : corps gardés", function()
+		local SMASHES = { Slots.SmashForward, Slots.SmashUp, Slots.SmashDown }
+
+		-- Cette méthode permet de donner le corps d'un smash du Novice tel qu'il est gardé.
+		local function kept(move, tick: number, charge: number, charging: boolean)
+			return Hurtbox.bodyAt(NOVICE, {
+				move = move,
+				tick = tick,
+				charge = charge,
+				charging = charging,
+				riposting = false,
+				flags = {},
+			})
+		end
+
+		-- Cette méthode permet de recalculer ce corps sans rien garder ni ramener : le geste au tick et à la charge demandés.
+		local function fresh(move, tick: number, charge: number, charging: boolean)
+			local animation, rest = move.animation, NOVICE.stances.Standing.joints
+			local entered = math.clamp(tick / (animation.enter or MoveAnimation.ENTER_TICKS), 0, 1)
+			local weight = MoveAnimation.weight(animation, tick, Moves.duration(move, charge))
+			return BodyBoxes.ofJoints(BodyBoxes.jointsAt(animation, tick, charge, charging, false, {
+				from = rest,
+				entered = MoveAnimation.EASES.smooth(entered),
+				rest = rest,
+				left = if charging then 1 else weight,
+			}))
+		end
+
+		-- Cette méthode permet de vérifier que deux corps ont exactement les mêmes boîtes.
+		local function expectSame(a, b, label: string)
+			for _, part in { "core", "limbs" } do
+				for index, rect in b.hurtbox[part] do
+					local other = a.hurtbox[part][index]
+					for _, side in { "left", "right", "bottom", "top" } do
+						T.expectEqual(other[side], rect[side], label)
+					end
+					T.expectEqual(other.tilt and other.tilt.sin, rect.tilt and rect.tilt.sin, label)
+				end
+			end
+		end
+
+		T.it("n'en garde qu'un nombre borné, même si la charge ne finit jamais", function()
+			for _, slot in SMASHES do
+				local move = NOVICE.moves[slot]
+				local bodies, count = {}, 0
+				-- Cette méthode permet de compter les corps différents gardés.
+				local function note(body)
+					if not bodies[body] then
+						bodies[body] = true
+						count += 1
+					end
+				end
+				for tick = 1, 3600 do
+					note(kept(move, tick + 0.3, tick, true))
+				end
+				T.expect(count <= CombatConfig.SMASH_CHARGE_MAX_TICKS + 1, slot .. " en charge : " .. count)
+				for charge = 0, CombatConfig.SMASH_CHARGE_MAX_TICKS do
+					for tick = charge + 1, Moves.duration(move, charge) do
+						note(kept(move, tick, charge, false))
+					end
+				end
+				T.expect(count < 600, slot .. ", toutes les charges : " .. count)
+			end
+		end)
+
+		T.it("rend le même corps que s'il était recalculé, à toute charge", function()
+			for _, slot in SMASHES do
+				local move = NOVICE.moves[slot]
+				for _, charge in { 0, 1, 2, 7, 31, 60 } do
+					-- Une charge annoncée peut dépasser de peu ce que le serveur a mesuré : ticks d'avant le geste compris
+					for tick = math.max(charge - 3, 1), Moves.duration(move, charge) do
+						local label = string.format("%s, charge %d, tick %d", slot, charge, tick)
+						expectSame(kept(move, tick, charge, false), fresh(move, tick, charge, false), label)
+					end
+				end
+				for tick = 1, 100, 3 do
+					local label = string.format("%s en charge, tick %d", slot, tick)
+					expectSame(kept(move, tick, tick, true), fresh(move, tick, tick, true), label)
+				end
+			end
 		end)
 	end)
 

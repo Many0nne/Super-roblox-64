@@ -33,7 +33,8 @@ local Hurtbox = {}
 
 local Postures = Hitboxes.Postures
 
--- Corps déjà placés, par coup puis par geste ou piste, puis par tick : ils ne dépendent de rien d'autre. Partagés d'un combattant à l'autre
+-- Corps déjà placés, par coup puis par geste ou piste, puis par tick et charge (settled) : ils ne dépendent de rien d'autre. Partagés d'un
+-- combattant à l'autre
 local placed: { [Types.Move]: { [any]: { [number]: Body } } } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Cette méthode permet de placer un corps une seule fois lorsque plusieurs combattants, ou plusieurs ticks, le demandent.
@@ -56,11 +57,35 @@ local function remember(move: Types.Move, source: any, key: number, build: () ->
 	return body
 end
 
+-- Cette méthode permet de ramener un tick et une charge aux plus petits qui montrent la même pose lorsqu'on garde un corps : une charge n'y
+-- change plus rien une fois sa dernière pose clé tenue, ni une fois le geste lancé. Le nombre de corps reste donc borné, même si elle ne finit jamais.
+local function settled(
+	animation: Types.MoveAnimation,
+	tick: number,
+	charge: number,
+	charging: boolean
+): (number, number)
+	local entered = animation.enter or MoveAnimation.ENTER_TICKS
+	local keys = animation.charge
+	local own = tick - charge
+	if not charging and own >= math.max(entered, if keys then animation.keys[1].at else 0) then
+		return own, 0
+	end
+	local held = math.ceil(math.max(entered, if keys then keys[#keys].at else 0, 1)) - math.min(own, 0)
+	local kept = math.min(charge, held)
+	return own + kept, kept
+end
+
 -- Cette méthode permet de placer le corps articulé d'un coup lorsqu'il a un geste : l'image que montre Client.PoseController, fondus
 -- d'entrée et de sortie compris (de la garde, de la chute ou du sol).
-local function jointed(character: CharacterTypes.Character, moment: Moment, tick: number, charge: number): Body
+local function jointed(
+	character: CharacterTypes.Character,
+	moment: Moment,
+	animation: Types.MoveAnimation,
+	tick: number,
+	charge: number
+): Body
 	local move, flags = moment.move, moment.flags
-	local animation = MoveAnimation.pick(move.animation :: Types.MoveAnimation, flags)
 	local stances = character.stances
 	local rest = if flags.air then stances.Airborne else stances.Standing
 	-- Attaque de relevé : il part du sol
@@ -97,14 +122,15 @@ function Hurtbox.bodyAt(character: CharacterTypes.Character, moment: Moment): Bo
 	if not move.animation then
 		return nil
 	end
-	local tick = math.floor(moment.tick + 0.5)
 	local flags = moment.flags
-	local key = (charge * 1024 + tick) * 8
+	local animation = MoveAnimation.pick(move.animation, flags)
+	local tick, held = settled(animation, math.floor(moment.tick + 0.5), charge, moment.charging)
+	local key = (held * 1024 + tick) * 8
 		+ (if flags.air then 4 else 0)
 		+ (if flags.prone then 2 else 0)
 		+ (if moment.charging then 1 else 0)
-	return remember(move, MoveAnimation.pick(move.animation, flags), key, function()
-		return jointed(character, moment, tick, charge)
+	return remember(move, animation, key, function()
+		return jointed(character, moment, animation, tick, held)
 	end)
 end
 
