@@ -417,6 +417,24 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("un bot ajouté reçoit la sélection, jamais sur ce qui le retire", function()
+			for _, case in SCREENS do
+				local canvas = canvasOf(case)
+				for _, fights in { true, false } do
+					local before = MenuLayout.selection(canvas, Places.places(scene(0)), IDS).items
+					local after = MenuLayout.selection(canvas, Places.places(scene(3, { fights = fights })), IDS).items
+					for seat = 2, 4 do
+						local add = "add:" .. seat
+						local kept = FocusMap.keep(after, FocusMap.find(before, add), add, nil) :: string
+						T.expect(
+							kept == "character:Bot" .. seat or kept == "level:Bot" .. seat,
+							case[1] .. " : " .. kept
+						)
+					end
+				end
+			end
+		end)
+
 		T.it("un bot retiré laisse la sélection au plus près", function()
 			local canvas = canvasOf(SCREENS[11])
 			local before = MenuLayout.selection(canvas, Places.places(scene(1)), IDS).items

@@ -368,7 +368,9 @@ function MenuLayout.selection(canvas: Canvas, places: { SelectionPlaces.Place },
 				table.insert(extras, half)
 			end
 			if layout.remove then
-				table.insert(items, hit(Prefixes.Remove .. bot, layout.remove, touch))
+				local remove = hit(Prefixes.Remove .. bot, layout.remove, touch)
+				remove.undoes = true
+				table.insert(items, remove)
 			end
 		end
 	end

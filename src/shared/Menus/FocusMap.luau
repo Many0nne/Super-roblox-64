@@ -2,8 +2,16 @@
 -- la direction demandée. Les boutons sont des rectangles (Shared.Menus.MenuLayout). Voir docs/interface.md, « Menus ».
 
 -- Bouton : son identifiant et son rectangle (coin haut gauche, taille). `guarded` : il coûte cher (quitter la partie), on n'y arrive de haut en
--- bas que s'il n'y a rien d'autre
-export type Item = { id: string, x: number, y: number, width: number, height: number, guarded: boolean? }
+-- bas que s'il n'y a rien d'autre. `undoes` : il défait quelque chose (retirer un bot), la sélection n'y tombe jamais d'elle-même
+export type Item = {
+	id: string,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	guarded: boolean?,
+	undoes: boolean?,
+}
 
 local FocusMap = {}
 
@@ -76,7 +84,7 @@ function FocusMap.keep(items: { Item }, before: Item?, id: string?, fallback: st
 		local dx = (item.x + item.width / 2) - (before.x + before.width / 2)
 		local dy = (item.y + item.height / 2) - (before.y + before.height / 2)
 		local distance = dx * dx + dy * dy
-		if distance < bestDistance then
+		if distance < bestDistance and not item.undoes and not item.guarded then
 			best, bestDistance = item.id, distance
 		end
 	end
