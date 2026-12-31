@@ -18,7 +18,7 @@ return function(T, Loader)
 	local STAGE = Stages.Main
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
 
-	-- Préparation, fenêtre, fin ; dégâts ; première et dernière portée sur une cible debout, de face, depuis l'appui (studs) ; avance finale du corps. Chacun a les
+	-- Préparation, fenêtre, fin ; dégâts ; première et dernière portée sur une cible debout (le Novice), de face, depuis l'appui (studs) ; avance finale du corps. Chacun a les
 	-- siennes (issue #144) : docs/combat.md, « Chacun son modèle »
 	local EXPECTED = {
 		Novice = {
@@ -34,16 +34,16 @@ return function(T, Loader)
 			SmashDown = { 7, 15, 27, 16, -6.45, 6.9, 0 },
 		},
 		Chud = {
-			GroundNeutral = { 5, 4, 14, 5, -0.9, 6.3, 0 },
-			TiltForward = { 14, 6, 19, 18, -1.25, 6.45, 0 },
-			TiltUp = { 4, 15, 15, 7, -1.3, 5.35, 0 },
-			TiltDown = { 11, 8, 20, 12, 0.4, 8.05, 0 },
-			DashAttack = { 4, 15, 38, 12, 0.8, 16.8, 15.1 },
-			LedgeAttack = { 4, 6, 28, 6, -1.8, 6.9, 0 },
-			GetUpAttack = { 19, 7, 23, 6, -5.0, 7.2, 0 },
-			SmashForward = { 11, 4, 26, 18, -0.05, 7.65, 0 },
-			SmashUp = { 15, 3, 41, 21, -0.75, 4.8, 0 },
-			SmashDown = { 8, 15, 26, 16, -6.4, 8.5, 0 },
+			GroundNeutral = { 5, 4, 14, 5, -1.2, 6.95, 0 },
+			TiltForward = { 14, 6, 19, 18, -2.25, 7.35, 0 },
+			TiltUp = { 4, 15, 15, 7, -2.2, 3.55, 0 },
+			TiltDown = { 11, 8, 20, 12, -0.4, 7.95, 0 },
+			DashAttack = { 4, 15, 38, 12, -0.15, 17.75, 15.1 },
+			LedgeAttack = { 4, 6, 28, 6, -2.15, 6.75, 0 },
+			GetUpAttack = { 19, 7, 23, 6, -6.5, 7.4, 0 },
+			SmashForward = { 11, 4, 26, 18, -0.35, 8.25, 0 },
+			SmashUp = { 15, 3, 41, 21, -1.6, 3.25, 0 },
+			SmashDown = { 8, 15, 26, 16, -6.8, 8.35, 0 },
 		},
 	}
 
@@ -59,7 +59,7 @@ return function(T, Loader)
 			x = state.body.x
 			for step = -180, 360 do
 				local at = step / 20
-				local target = { id = "B", x = at, y = 0, hurtbox = Hitboxes.hurtbox(character.hurtboxes, nil, -1) }
+				local target = { id = "B", x = at, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1) }
 				if #Fighter.detectHits(state, character, { target }) > 0 then
 					near, far = math.min(near, at), math.max(far, at)
 				end
@@ -107,7 +107,7 @@ return function(T, Loader)
 				local far = 0
 				local state = Fighter.newState(0, 0, 1, character, STAGE)
 				state.moveId, state.moveTick = "Grab", moves.Grab.startup + 1
-				local hurtbox = Hitboxes.hurtbox(character.hurtboxes, nil, -1)
+				local hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1)
 				for step = 0, 200 do
 					local target = { id = "B", x = step / 20, y = 0, hurtbox = hurtbox }
 					if Fighter.detectGrab(state, character, { target }) then

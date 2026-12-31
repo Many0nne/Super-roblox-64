@@ -222,14 +222,14 @@ ses dessins (« Boîtes touchées »).
 
 | Coup | Prép. / active / récup. | Dégâts | Angle | Portée debout | Met à terre / sort | Rôle |
 |---|---|---|---|---|---|---|
-| Coup de souris | 5 / 4 / 14 | 5 | auto | 6,8 | 171 % / jamais | Fouettée de haut en bas ; interrompt moins vite que le Direct |
-| Clavier | 14 / 6 / 19 | 18 | auto | 7,2 | 12 % / 45 % | Passé par-dessus la tête, abattu jusqu'au sol ; lent, très fort |
-| Écran | 4 / 15 / 15 | 7 | 100° | 4,2 | 0 % / jamais | Tenu au-dessus de lui : soulève toujours à peu près autant, pour enchaîner |
-| Fil de souris | 11 / 8 / 20 | 12 | 80° | 8,3 | 6 % / 187 % | Le plus long coup sur place des deux kits ; soulève la cible devant lui |
-| Chaise à roulettes | 4 / 15 / 38 | 12 | auto | 16,9 | 0 % / 65 % | Traverse 15,1 studs tête en avant, puis il finit sur le visage : raté, 38 images d'ouverture |
-| All in | 11 / 4 / 26 | 18 | auto | 7,3 | 2 % / 34 % (chargé : 13 %) | Smash avant court et rapide |
-| We're so back | 15 / 3 / 41 | 21 | 90° | 3,8 | 0 % / 73 % (chargé : 40 %) | Au-dessus de lui seulement, trois images ; use 4 points de bouclier de plus |
-| It's over | 8 / 15 / 26 | 16 | 40° | 8,0 devant, 6,3 derrière | 0 % / 24 % (chargé : 8 %) | Devant (9 à 13), puis derrière (21 à 23) : le coup qui sort le plus tôt des deux kits |
+| Coup de souris | 5 / 4 / 14 | 5 | auto | 6,9 | 171 % / jamais | Fouettée de haut en bas ; interrompt moins vite que le Direct |
+| Clavier | 14 / 6 / 19 | 18 | auto | 7,3 | 12 % / 45 % | Passé par-dessus la tête, abattu jusqu'au sol ; lent, très fort |
+| Écran | 4 / 15 / 15 | 7 | 100° | 3,5 | 0 % / jamais | Tenu au-dessus de lui : soulève toujours à peu près autant, pour enchaîner |
+| Fil de souris | 11 / 8 / 20 | 12 | 80° | 7,9 | 6 % / 187 % | Le plus long coup sur place des deux kits ; soulève la cible devant lui |
+| Chaise à roulettes | 4 / 15 / 38 | 12 | auto | 17,7 | 0 % / 65 % | Traverse 15,1 studs tête en avant, puis il finit sur le visage : raté, 38 images d'ouverture |
+| All in | 11 / 4 / 26 | 18 | auto | 8,2 | 2 % / 34 % (chargé : 13 %) | Smash avant court et rapide |
+| We're so back | 15 / 3 / 41 | 21 | 90° | 3,2 | 0 % / 73 % (chargé : 40 %) | Au-dessus de lui seulement, trois images ; use 4 points de bouclier de plus |
+| It's over | 8 / 15 / 26 | 16 | 40° | 8,3 devant, 6,8 derrière | 0 % / 24 % (chargé : 8 %) | Devant (9 à 13), puis derrière (21 à 23) : le coup qui sort le plus tôt des deux kits |
 
 | Emplacement | Nom | Emplacement chez le Novice |
 |---|---|---|
@@ -527,7 +527,7 @@ géant prêterait une allonge qui n'est pas celle de son geste. Durées, dégât
 | | Préparation | Durée | Dégâts | Portée devant | Sort le plus tôt |
 |---|---|---|---|---|---|
 | Novice | 55 images | 318 | 100 | 61,5 studs | Frappe lourde, 27 % |
-| Chud | 72 | 341 | 109 | 62,5 | It's over, 24 % |
+| Chud | 72 | 341 | 109 | 63,4 | It's over, 24 % |
 
 Le Chud part 2 images plus tard en moyenne et frappe un peu plus fort. Son neutre part à la 6e image, celui du Novice à la 2e : de près, le Novice prend
 l'initiative ; à 8 studs, le Fil de souris le tient à distance.
@@ -587,7 +587,7 @@ uv run --no-project --python 3.13 --with numpy python -I tools/reference/fit_hit
 ```
 
 Avant → maintenant, en %. « Communes » et « manquées » : cibles que l'original touche aussi, et cibles qu'il touche et pas nous, coup entier, sur sa vraie cible à dix
-boîtes ; « en jeu » : sur notre cible. Portée sur une cible debout, de face (en l'air, meilleure hauteur de 0 à 7 studs), en studs :
+boîtes ; « en jeu » : sur la nôtre, le Novice pour les deux personnages. Portée sur lui debout, de face (en l'air, meilleure hauteur de 0 à 7 studs), en studs :
 
 | Coup (modèle) | Zones | Communes | Manquées | Manquées en jeu | Portée : référence | Avant l'issue #164 | Maintenant |
 |---|---|---|---|---|---|---|---|
@@ -607,22 +607,22 @@ boîtes ; « en jeu » : sur notre cible. Portée sur une cible debout, de face 
 | Saisie (Mario) | bras 1,1 | 65 → 100 | 35 → 0 | 2 → 18 | 0,0 à 5,3 | 0,0 à 5,3 | 0,1 à 5,3 |
 | Attaque de remontée (Mario) | jambe 1,1, tronc | 76 → 78 | 23 → 22 | 22 → 21 | −0,5 à 7,2 | 0,4 à 7,5 | 0,1 à 7,9 |
 | Attaque de relevé (Mario) | jambe 1,8 | 83 → 72 | 15 → 26 | 15 → 27 | −6,7 à 6,1 | −6,7 à 6,1 | −6,0 à 7,8 |
-| Coup de souris (Link) | objet 1,0, bras 1,0 | 79 → 86 | 14 → 6 | 13 → 6 | −0,6 à 6,8 | −0,7 à 6,7 | −0,7 à 6,8 |
-| Clavier (Link) | objet 0,75, bras 1,6 | 90 → 85 | 7 → 7 | 6 → 13 | −3,5 à 7,2 | −3,5 à 7,2 | −2,1 à 7,2 |
-| Écran (Ness) | objet 0,57 | 87 → 86 | 13 → 14 | 14 → 23 | −3,8 à 3,7 | −3,8 à 3,7 | −2,1 à 4,1 |
-| Fil de souris (Link) | objet 1,0, objet 0,25 | 86 → 84 | 14 → 3 | 14 → 2 | 0,5 à 8,2 | 0,7 à 8,1 | 0,5 à 8,2 |
-| Chaise à roulettes (Pikachu) | tête, tronc | 89 → 83 | 7 → 10 | 7 → 8 | 0,4 à 16,4 | 0,4 à 16,6 | 0,7 à 16,8 |
-| All in (Samus) | objet 0,75, objet 0,0, bras 0,0 | 87 → 81 | 12 → 18 | 13 → 20 | −0,3 à 6,9 | −0,3 à 6,8 | −0,2 à 7,2 |
-| We're so back (Donkey Kong) | objet 0,45 | 87 → 89 | 12 → 9 | 13 → 18 | −2,8 à 2,7 | −2,7 à 2,7 | −1,4 à 3,7 |
-| It's over (Link) | objet 0,88, objet 0,12, objet 1,0, bras 1,5 | 84 → 85 | 13 → 4 | 13 → 10 | −7,0 à 8,3 | −6,7 à 8,3 | −6,3 à 8,1 |
-| Chaise tournante (Mario) | objet 0,5, jambe 1,9, tronc | 85 → 74 | 7 → 0 | 6 → 4 | −3,4 à 4,3 | −3,3 à 4,3 | −3,3 à 5,0 |
-| Coup de boule (Mario) | tête, tronc | 84 → 77 | 10 → 19 | 7 → 18 | −2,3 à 7,4 | −1,6 à 7,2 | −1,0 à 6,5 |
-| Écran cathodique (Mario) | objet 0,5, tronc, bras 1,9 | 87 → 81 | 7 → 14 | 6 → 11 | −6,6 à 4,1 | −6,6 à 4,0 | −6,2 à 3,7 |
-| 29 ans (Mario) | objet 0,62, bras 1,7 | 78 → 71 | 21 → 25 | 19 → 22 | −4,2 à 8,1 | −3,7 à 6,0 | −1,3 à 8,1 |
-| Charbon (Mario) | objet 0,5, objet 0,0 | 79 → 74 | 13 → 25 | 13 → 25 | −2,4 à 8,1 | −2,8 à 6,4 | −1,7 à 6,4 |
-| Canne à pêche (Mario) | objet 0,57 | 65 → 66 | 35 → 13 | 2 → 4 | 0,0 à 5,3 | 0,0 à 5,3 | 0,0 à 5,1 |
-| Clavier rasant (Mario) | objet 0,88, tronc | 57 → 70 | 39 → 20 | 40 → 23 | −0,5 à 7,2 | −1,4 à 4,6 | −1,6 à 7,1 |
-| Clavier au sol (Mario) | objet 0,62 | 83 → 78 | 15 → 18 | 15 → 25 | −6,7 à 6,1 | −6,7 à 6,1 | −4,8 à 6,2 |
+| Coup de souris (Link) | objet 0,62, bras 1,0 | 79 → 88 | 14 → 10 | 13 → 9 | −0,6 à 6,8 | −0,7 à 6,7 | −1,2 à 6,9 |
+| Clavier (Link) | objet 0,5, bras 1,7 | 90 → 80 | 7 → 19 | 6 → 18 | −3,5 à 7,2 | −3,5 à 7,2 | −2,3 à 7,4 |
+| Écran (Ness) | objet 0,57 | 87 → 86 | 13 → 14 | 14 → 15 | −3,8 à 3,7 | −3,8 à 3,7 | −2,1 à 3,4 |
+| Fil de souris (Link) | objet 0,88, objet 0,25 | 86 → 87 | 14 → 4 | 14 → 5 | 0,5 à 8,2 | 0,7 à 8,1 | −0,3 à 7,9 |
+| Chaise à roulettes (Pikachu) | tête, tronc | 89 → 83 | 7 → 10 | 7 → 7 | 0,4 à 16,4 | 0,4 à 16,6 | −0,2 à 17,7 |
+| All in (Samus) | objet 0,75, objet 0,0, bras 0,3 | 87 → 81 | 12 → 19 | 13 → 17 | −0,3 à 6,9 | −0,3 à 6,8 | −0,3 à 8,2 |
+| We're so back (Donkey Kong) | objet 0,45 | 87 → 89 | 12 → 9 | 13 → 10 | −2,8 à 2,7 | −2,7 à 2,7 | −1,6 à 3,2 |
+| It's over (Link) | objet 1,0, objet 0,12, bras 1,5 | 84 → 85 | 13 → 4 | 13 → 2 | −7,0 à 8,3 | −6,7 à 8,3 | −6,7 à 8,3 |
+| Chaise tournante (Mario) | objet 0,5, jambe 1,9, tronc | 85 → 74 | 7 → 0 | 6 → 1 | −3,4 à 4,3 | −3,3 à 4,3 | −4,0 à 6,0 |
+| Coup de boule (Mario) | tête, tronc | 84 → 77 | 10 → 19 | 7 → 16 | −2,3 à 7,4 | −1,6 à 7,2 | −2,3 à 7,5 |
+| Écran cathodique (Mario) | objet 0,5, tronc, bras 2,0 | 87 → 81 | 7 → 14 | 6 → 12 | −6,6 à 4,1 | −6,6 à 4,0 | −7,3 à 4,1 |
+| 29 ans (Mario) | objet 0,88, bras 1,9 | 78 → 70 | 21 → 23 | 19 → 20 | −4,2 à 8,1 | −3,7 à 6,0 | −1,4 à 8,1 |
+| Charbon (Mario) | objet 0,5, objet 0,0 | 79 → 74 | 13 → 25 | 13 → 24 | −2,4 à 8,1 | −2,8 à 6,4 | −2,4 à 7,6 |
+| Canne à pêche (Mario) | objet 0,82 | 65 → 69 | 35 → 4 | 2 → 6 | 0,0 à 5,3 | 0,0 à 5,3 | 0,1 à 5,3 |
+| Clavier rasant (Mario) | objet 0,88, tronc | 57 → 70 | 39 → 20 | 40 → 20 | −0,5 à 7,2 | −1,4 à 4,6 | −2,1 à 6,8 |
+| Clavier au sol (Mario) | objet 0,75 | 83 → 78 | 15 → 17 | 15 → 14 | −6,7 à 6,1 | −6,7 à 6,1 | −6,5 à 7,4 |
 
 **La part commune ne monte pas partout, et c'est le prix de la règle.** Les anciennes zones étaient calées librement sur cette mesure, y compris là où rien n'était
 dessiné. Posées sur le membre, elles ne vont que là où va notre geste :
@@ -635,12 +635,11 @@ dessiné. Posées sur le membre, elles ne vont que là où va notre geste :
 
 Pour rapprocher un coup, retoucher son geste ou son dessin, jamais décaler sa zone.
 
-- **Portée devant qui baisse** : Balayage 5,4 → 5,1, Grand balayage 7,2 → 6,9 (Novice) ; Coup de boule 7,2 → 6,5, Écran cathodique 4,0 → 3,7, It's over 8,3 → 8,0,
-  Canne à pêche 5,3 → 5,1 (Chud). Direct et Frappe lourde : à 0,4 stud près.
-- **Portée devant qui monte de plus d'un stud** : Coup d'élan, Fauchée, Toupie, Ruade, Percée, Talon plongeant, Attaque de relevé, 29 ans, Clavier rasant. Pour
-  l'essentiel, c'est le bras de garde de la cible, qui se touche maintenant : sur la cible de la référence, ces coups gagnent
-  0,7 stud au plus, sauf 29 ans (1,1) et Clavier rasant (3,4, l'objet étant loin devant l'ancienne zone).
-- **Dans le dos** : le Talon plongeant ne recule plus ; We're so back, Écran, Clavier et 29 ans touchent 1,3 à 2,4 studs moins loin derrière.
+- **Portée devant qui baisse** : Balayage 5,4 → 5,1, Grand balayage 7,2 → 6,9 (Novice), Écran 3,7 → 3,5, Fil de souris 8,1 → 7,9 (Chud). Rien d'autre ne perd.
+- **Portée devant qui monte d'un stud ou plus** : Coup d'élan, Fauchée, Toupie, Ruade, Percée, Talon plongeant, Attaque de relevé ; Chaise à roulettes, All in, Chaise
+  tournante, 29 ans, Charbon, Clavier rasant, Clavier au sol. Pour l'essentiel, c'est le bras de garde de la cible, qui se touche maintenant : sur la cible de la
+  référence, ces coups gagnent 0,7 stud au plus, sauf 29 ans et Clavier rasant, dont l'objet est loin devant l'ancienne zone.
+- **Dans le dos** : le Talon plongeant ne recule plus ; We're so back, Écran, Clavier et 29 ans touchent 1,1 à 2,3 studs moins loin derrière.
 - **Ordre du relevé vérifié** sur le modèle de la référence : il frappe derrière lui, puis devant.
 - **Attaque de remontée** : une seule version, celle d'en dessous de 100 %. Intangible jusqu'à sa 2e image de frappe (`LedgeConfig`, 26 ticks depuis
   l'appui) ; notre remontée dure 20 ticks, celle de la référence 19.
@@ -882,19 +881,20 @@ l'affichage (`H`). Le résultat est gardé en mémoire et partagé : ne pas le m
 | Moment | Boîtes | Corps affiché hors des boîtes |
 |---|---|---|
 | Pendant un coup (spéciaux, saisie, roulade, projections compris) | celles du geste à ce tick, fondus d'entrée et de sortie compris | 0 (au plus 0,7 stud de vide au bord d'un corps en boule) |
-| `Standing` : au sol | la garde (Novice), le premier dessin au repos (Chud) | repos et marche 13 à 30 %, course 26 à 31 %, freinage 48 à 58 % |
+| `Standing` : au sol | la garde (Novice), le dessin moyen de la boucle de repos (Chud) | repos et marche 13 à 19 %, course 26 à 33 %, freinage 48 à 57 % |
 | `Airborne` : en l'air, culbute et rebord compris | la chute | chute 3 à 6 %, sauts 21 à 34 %, culbute 33 à 39 % |
 | `Prone`, `Supine` : allongé | le corps couché, sur le ventre ou sur le dos | 0 ; le rebond de l'écrasement n'est pas suivi |
 
 La marche, la course et les sauts ont une phase que le serveur ne connaît pas : la suivre demanderait de croire le client. Leur corps reste proche de la posture (tête à
-0,2 à 0,8 stud, 1,5 au départ de course et au saut arrière). Étourdi, au bouclier, tenu ou en culbute, l'écart est plus grand, surtout chez le Chud (35 à 63 %) : ces états,
+0,2 à 0,8 stud, 1,5 au départ de course et au saut arrière). Étourdi, au bouclier, tenu ou en culbute, l'écart est plus grand, surtout chez le Chud (27 à 65 %) : ces états,
 le serveur les connaît, ils peuvent avoir leur posture. Une posture de plus = une ligne dans `Hitboxes.Postures`, un corps dans `stances` (pose, geste ou dessin), et
 `Hurtbox.posture` qui la choisit.
 
 **Passage d'une posture à l'autre :** debout ou en l'air dès qu'il n'est plus couché (relevé, roulade, attaque, rattrapage). L'intangibilité couvre le changement. En finissant
 une roulade au sol, il se touche comme debout alors que la référence est encore ramassée.
 
-**Taille.** Au repos : bras de garde jusqu'à 2,4 studs devant (Novice), 1,8 (Chud, sa tête) ; tête à 4,9 et 5,3 de haut. La cible de la référence va à 1,8 devant et 4,8 de haut.
+**Taille.** Au repos : bras de garde jusqu'à 2,4 studs devant (Novice), 2,5 (Chud, sa tête) ; tête à 4,9 et 5,2 de haut. Le Chud passe la moitié de son repos la tête
+basse : sa posture est entre les deux, à un demi-stud près en moyenne. La cible de la référence va à 1,8 devant et 4,8 de haut.
 
 **Surface où un attaquant se touche**, images actives (studs², avant → maintenant ; référence quand le modèle est le personnage moyen) :
 
@@ -927,9 +927,9 @@ une roulade au sol, il se touche comme debout alors que la référence est encor
 
 | Coup du Chud | Au repos | Coup de souris | Clavier | Écran | Fil de souris | Chaise à roulettes |
 |---|---|---|---|---|---|---|
-| Coup de souris | 6,8 | 7,7 | 7,7 | 5,7 | 7,5 | 9,8 |
-| Clavier | 7,2 | 8,4 | 8,3 | 6,4 | 7,8 | 10,4 |
-| Fil de souris | 8,3 | 9,9 | 10,2 | 8,5 | 9,5 | 11,5 |
+| Coup de souris | 6,3 | 7,0 | 7,0 | 4,9 | 6,7 | 9,0 |
+| Clavier | 6,4 | 7,5 | 7,4 | 5,4 | 6,8 | 9,5 |
+| Fil de souris | 8,0 | 9,3 | 9,6 | 7,9 | 8,9 | 10,9 |
 
 Entre deux coups au sol, le croisement passe toujours avant les corps : l'exposition compte surtout contre un coup déjà raté, un coup aérien ou un objet.
 
@@ -976,26 +976,26 @@ un corps couché n'est plus un bloc.
 
 | Coup (Chud) | Debout, de face | Ventre, de face | Ventre, de dos | Dos, de face | Dos, de dos |
 |---|---|---|---|---|---|
-| Coup de souris | −0,7 à 6,8 | −2,4 à 8,1 | −3,0 à 7,6 | −2,6 à 7,9 | −2,8 à 7,7 |
-| Clavier | −2,2 à 7,2 | −2,7 à 8,6 | −2,4 à 8,0 | −3,4 à 8,3 | −3,5 à 8,2 |
-| Écran | −2,1 à 4,2 | −2,4 à 0,0 * | 0,2 à 2,7 * | 1,2 à 1,5 | −1,2 à −1,0 |
-| Fil de souris | 0,4 à 8,3 | −1,0 à 10,2 | −1,7 à 9,6 | −1,3 à 10,0 | −1,5 à 9,8 |
-| Chaise à roulettes | 0,7 à 16,9 | −1,1 à 18,2 | −1,7 à 17,5 | −1,3 à 18,1 | −1,4 à 17,8 |
-| All in | −0,2 à 7,3 | −1,9 à 8,6 | −2,5 à 7,5 | −2,1 à 8,3 | −2,3 à 8,2 |
-| We're so back | −1,5 à 3,8 | −2,0 à 0,1 * | 0,5 à 2,6 * | **non** | **non** |
-| It's over | −6,3 à 8,0 * | −8,2 à 9,5 | −8,8 à 8,8 | −8,4 à 9,3 | −8,6 à 9,1 |
-| Chaise tournante | −3,1 à 5,0 | −5,0 à 6,1 | −5,3 à 5,7 | −4,9 à 5,8 | −5,1 à 5,7 |
-| Coup de boule | −1,1 à 6,5 | −2,5 à 7,6 | −3,7 à 7,0 | −3,3 à 7,3 | −3,4 à 7,2 |
-| Écran cathodique | −6,2 à 3,8 | −7,8 à 3,4 | −8,4 à 3,4 | −8,0 à 4,6 | −8,1 à 4,5 |
-| 29 ans | −1,3 à 8,1 | −2,2 à 6,6 | −2,4 à 6,8 | −2,0 à 7,9 | −2,1 à 7,9 |
-| Charbon | −1,8 à 6,3 | −3,0 à 7,4 | −3,2 à 7,1 | −2,8 à 7,4 | −3,4 à 7,0 |
-| Truth Nuke, contact en vol | 0,4 à 37,2 | −1,0 à 36,6 | −0,4 à 37,2 | −1,8 à 36,1 | 0,1 à 38,0 |
-| Chuddha | −2,1 à 4,4 | −3,4 à 4,7 | −3,9 à 4,2 | −4,3 à 5,0 | −4,2 à 5,1 |
-| Pichenette | −0,6 à 5,9 | −2,3 à 7,1 | −2,9 à 6,5 | −2,5 à 6,9 | −2,7 à 6,7 |
-| Canne à pêche | −0,1 à 5,2 | −0,7 à 6,5 | −2,7 à 4,4 | −2,3 à 4,1 | −0,4 à 6,1 |
-| Grand lancer | −6,2 à 7,8 | −7,8 à 8,8 | −8,4 à 8,1 | −8,0 à 8,8 | −8,1 à 8,7 |
-| Clavier rasant | −1,6 à 7,1 | −3,5 à 8,4 | −4,1 à 7,8 | −3,7 à 8,3 | −3,8 à 8,0 |
-| Clavier au sol | −4,8 à 6,3 * | −6,2 à 6,0 * | −5,9 à 6,4 * | −7,1 à 7,3 | −7,2 à 7,2 |
+| Coup de souris | −1,2 à 6,9 | −2,4 à 7,4 | −3,5 à 6,4 | −3,5 à 6,3 | −2,4 à 7,3 |
+| Clavier | −2,2 à 7,3 | −1,9 à 8,1 | −2,8 à 7,0 | −2,7 à 7,0 | −1,6 à 8,0 |
+| Écran | −2,2 à 3,5 | **non** | **non** | **non** | **non** |
+| Fil de souris | −0,4 à 7,9 | −1,1 à 10,1 | −2,1 à 9,3 | −2,0 à 8,9 | −0,9 à 9,9 |
+| Chaise à roulettes | −0,1 à 17,7 | −0,1 à 18,7 | −1,3 à 18,2 | −0,5 à 17,5 * | 0,6 à 18,5 |
+| All in | −0,3 à 8,2 | −1,5 à 8,1 * | −2,8 à 6,8 | −2,7 à 5,9 | −1,6 à 6,4 |
+| We're so back | −1,6 à 3,2 | **non** | **non** | **non** | **non** |
+| It's over | −6,8 à 8,3 * | −8,0 à 10,5 * | −8,7 à 9,5 | −8,8 à 9,3 | −7,4 à 10,4 |
+| Chaise tournante | −3,9 à 5,8 | −4,6 à 6,6 | −5,9 à 5,3 | −5,9 à 5,5 | −4,8 à 6,7 |
+| Coup de boule | −2,3 à 7,6 | −1,8 à 8,2 | −3,2 à 6,8 | −2,6 à 6,8 | −1,6 à 8,2 |
+| Écran cathodique | −7,3 à 4,1 | −7,6 à 2,0 * | −8,0 à 2,6 * | −7,2 à 1,6 * | −6,1 à 2,0 |
+| 29 ans | −1,5 à 8,0 | −1,4 à 6,7 | −2,7 à 5,4 | −2,7 à 5,7 | −1,7 à 6,7 |
+| Charbon | −2,3 à 7,6 | −3,3 à 8,1 | −4,1 à 7,5 | −3,9 à 7,1 | −2,9 à 8,1 |
+| Truth Nuke, contact en vol | −0,4 à 37,9 | **non** | **non** | **non** | **non** |
+| Chuddha | −2,9 à 4,9 | −2,6 à 4,3 * | −3,5 à 3,4 * | −2,2 à 2,3 | −1,5 à 3,0 |
+| Pichenette | −1,1 à 6,6 | −2,3 à 7,6 | −3,4 à 6,5 | −3,3 à 6,4 | −2,2 à 7,5 |
+| Canne à pêche | 0,1 à 5,3 | 6,0 à 6,1 | −1,5 à −1,4 | **non** | **non** |
+| Grand lancer | −6,8 à 8,6 | −7,8 à 8,7 | −8,9 à 7,6 | −8,8 à 7,3 | −7,7 à 8,5 |
+| Clavier rasant | −2,1 à 6,7 | −3,4 à 8,9 | −4,2 à 8,4 | −4,1 à 7,7 | −3,1 à 8,8 |
+| Clavier au sol | −6,5 à 7,4 * | −5,7 à 2,3 * | −2,1 à 5,9 * | −5,1 à 4,9 * | −3,1 à 5,3 * |
 
 - **Ne touchent pas une cible allongée** : le contact de la fusée. Le Montant, le Coup de bélier et l'Écran ne l'atteignent que par endroits (un genou, un bras levé), comme
   là-bas où leurs zones descendent aussi sous 2,6 studs.

@@ -27,7 +27,8 @@ for _, argument in process.args do
 		assert(character, "personnage inconnu : " .. argument)
 	end
 end
-local boxes = forced or character.hurtboxes
+-- Même cible pour tous les kits : le Novice
+local boxes = forced or Characters.Novice.hurtboxes
 
 -- Sol sans fin : seule la portée compte
 local STAGE = {

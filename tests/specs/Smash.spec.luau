@@ -469,7 +469,7 @@ return function(T, Loader)
 					local ticks, damage = 1, nil
 					while state.moveId == slot do
 						T.expect(not state.charging and state.charge == 0, slot .. " : aucune charge")
-						local target = { id = "B", x = 2, y = 0, hurtbox = character.hurtboxes.Standing }
+						local target = { id = "B", x = 2, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1) }
 						for _, strike in BareFighter.detectHits(state, character, { target }) do
 							damage = damage or strike.hit.damage
 						end
