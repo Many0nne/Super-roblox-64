@@ -69,7 +69,7 @@ end
 local function rigContent(character: CharacterTypes.Character, menu: boolean, color: Color3): Content?
 	local folder = ReplicatedStorage:FindFirstChild(FigureConfig.FOLDER)
 	local source = folder and folder:FindFirstChild(character.id)
-	if not source or #source:GetDescendants() < (source:GetAttribute(FigureConfig.SIZE_ATTRIBUTE) or math.huge) then
+	if not source or Showcase.pieceCount(source) < (source:GetAttribute(FigureConfig.SIZE_ATTRIBUTE) or math.huge) then
 		return nil
 	end
 	local body = source:Clone() :: Model

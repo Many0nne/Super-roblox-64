@@ -87,8 +87,8 @@ dans `docs/combat.md`, « Entrer dans la partie, la quitter ».
 
 | Mesure | Valeur |
 |---|---|
-| Du démarrage du script client au menu affiché | 0,29 et 0,63 s (deux essais) |
-| Personnages du menu, serveur tout neuf | Novice 4,0 à 4,1 s, Chud 4,6 à 4,7 s : le premier corps est à fabriquer, les maillages à charger. Ils entrent dès qu'ils sont prêts |
+| Du démarrage du script client au menu affiché | 0 à 0,63 s (cinq essais) |
+| Personnages du menu, serveur tout neuf | Novice 2,5 à 2,7 s, Chud 3,0 à 3,5 s (trois essais) : le premier corps est à fabriquer, les maillages à charger. Ils entrent dès qu'ils sont prêts |
 | Rendu, processeur, médiane | menu 6,8 ms, sélection en pleine partie 16,5 ms, même partie sans écran 8,0 ms |
 | Instances | menu 609, sélection avec deux bots 1 328 |
 
@@ -157,4 +157,4 @@ vignettes font l'essentiel des instances (trois par combattant).
 - **Texte enrichi** : `<font size>` n'accepte qu'un entier. Avec 12,5, Roblox affiche les balises (testé dans `Hud.spec`). L'épaisseur de
   `<stroke>` accepte une virgule.
 - **Contour d'une forme** : la même, plus grande, derrière. Un `UIStroke` suivrait le cadre, pas la découpe.
-- **Captures** : fenêtre Studio réduite, le décor 3D n'est plus dessiné et sort blanc.
+- **Captures** : fenêtre Studio réduite, le décor 3D n'est plus dessiné et sort blanc, et les personnages des menus manquent.

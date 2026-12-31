@@ -3,8 +3,18 @@
 return {
 	-- Dossier de ReplicatedStorage : un corps par personnage, à son identifiant
 	FOLDER = "MenuFigures",
-	-- Attribut de chaque corps : nombre de ses descendants, pour savoir quand il est arrivé en entier chez un client
-	SIZE_ATTRIBUTE = "Descendants",
+	-- Attribut de chaque corps : nombre de ses pièces, attaches et articulations, pour savoir quand il est arrivé en entier chez un client. Pas
+	-- tous ses descendants : Roblox en garde (Camera, Status) qu'il n'envoie pas
+	SIZE_ATTRIBUTE = "PieceCount",
+	COUNTED = table.freeze({
+		"BasePart",
+		"Attachment",
+		"AnimationConstraint",
+		"JointInstance",
+		"Clothing",
+		"Decal",
+		"DataModelMesh",
+	}),
 	LOAD_TRIES = 3,
 	LOAD_RETRY_DELAY = 2,
 

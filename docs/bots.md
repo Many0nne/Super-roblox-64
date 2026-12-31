@@ -30,7 +30,8 @@ Bros., Nintendo 64).
 - **« Se bat » lance une vraie partie** : tout le monde réapparaît avec trois vies et 0 %, il y a un vainqueur, puis la partie suivante
   commence. Un combat sans enjeu ne dirait pas si l'on gagne. Repasser à un autre comportement ramène à l'entraînement.
 - **« Combat » et « Entraînement »** (2026-12-31, issue #161) : en combat, les bots se battent ; à l'entraînement, ils reprennent le dernier geste choisi
-  (immobiles au départ), et l'on ne perd pas de vie, même sans bot. Le panneau peut ensuite tout changer.
+  (immobiles au départ), et l'on ne perd pas de vie, même sans bot. Le panneau peut ensuite tout changer. Celui qui se retrouve seul après le départ
+  des autres joueurs reprend ce qu'il avait choisi au menu, à la partie suivante ou en ajoutant un bot.
 - **Un seul comportement pour tous les bots** : sinon une partie serait à moitié comptée. Le niveau, lui, se règle bot par bot.
 - **Changer l'adversaire en pleine partie en commence une autre** : un bot neuf n'arrive pas au milieu.
 - **Le pourcentage choisi est gardé** à l'entraînement : un bot éjecté réapparaît avec lui, pour essayer dix fois le même coup. En vraie partie, il

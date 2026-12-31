@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Characters = require(ReplicatedStorage.Shared.Characters)
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local FigureConfig = require(ReplicatedStorage.Shared.Menus.FigureConfig)
+local Showcase = require(ReplicatedStorage.Shared.Menus.Showcase)
 
 local RigBuilder = require(script.Parent.RigBuilder)
 
@@ -29,7 +30,7 @@ local function build(id: string, character: CharacterTypes.Character, folder: Fo
 					descendant:Destroy()
 				end
 			end
-			model:SetAttribute(FigureConfig.SIZE_ATTRIBUTE, #model:GetDescendants())
+			model:SetAttribute(FigureConfig.SIZE_ATTRIBUTE, Showcase.pieceCount(model))
 			model.Parent = folder
 			return
 		end

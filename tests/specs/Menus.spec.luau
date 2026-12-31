@@ -519,6 +519,29 @@ return function(T, Loader)
 			T.expectEqual(Showcase.drawing(set, { track = "Inconnue", at = 5 }), set.poses[set.tracks.Idle.frames[1]])
 		end)
 
+		T.it("attend les pièces d'un corps, pas ce que Roblox n'envoie pas", function()
+			-- Cette méthode permet de créer un corps simulé d'après les classes de ses descendants.
+			local function body(classes)
+				return {
+					GetDescendants = function()
+						local list = {}
+						for index, class in classes do
+							list[index] = {
+								IsA = function(_, name)
+									return name == class
+								end,
+							}
+						end
+						return list
+					end,
+				}
+			end
+			T.expectEqual(
+				Showcase.pieceCount(body({ "BasePart", "Camera", "Attachment", "Status", "JointInstance" })),
+				3
+			)
+		end)
+
 		T.it("les personnages du menu sont au registre", function()
 			T.expect(Characters[MenuConfig.COVER.left] and Characters[MenuConfig.COVER.middle])
 		end)

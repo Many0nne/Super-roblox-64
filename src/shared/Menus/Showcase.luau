@@ -5,12 +5,27 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
 local DrawingTypes = require(ReplicatedStorage.Shared.Drawings.Types)
+local FigureConfig = require(ReplicatedStorage.Shared.Menus.FigureConfig)
 
 local Showcase = {}
 
 -- Personnage sans pose choisie : de trois quarts
 local DEFAULT_YAW = 12
 local IDLE_TRACK = "Idle"
+
+-- Cette méthode permet de compter ce qu'il faut pour dessiner un corps lorsqu'on l'envoie aux clients, ou qu'on attend qu'il soit arrivé.
+function Showcase.pieceCount(model: Instance): number
+	local count = 0
+	for _, descendant in model:GetDescendants() do
+		for _, class in FigureConfig.COUNTED do
+			if descendant:IsA(class) then
+				count += 1
+				break
+			end
+		end
+	end
+	return count
+end
 
 -- Cette méthode permet de donner la pose choisie d'un personnage lorsqu'un écran (`menu`, sinon la sélection) le montre ; nil sans choix.
 function Showcase.choice(character: CharacterTypes.Character, menu: boolean): CharacterTypes.ShowcasePose?
