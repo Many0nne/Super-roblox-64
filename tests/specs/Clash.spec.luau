@@ -121,6 +121,42 @@ return function(T, Loader)
 			T.expectEqual(Clash.meet(a, Clash.zones(swing("TiltForward", 10, 8.6, -1), "A")), nil, "trop loin")
 		end)
 
+		T.it("croise encore deux zones qui se touchaient quand l'une des horloges a 2 ticks de retard", function()
+			-- Le poing du Montant monte : 2 ticks plus tard, il est au-dessus du pied du Coup d'élan
+			local crossed = Clash.between(swing("TiltForward", 9, 0, 1), "A", swing("TiltUp", 6, 6, -1), "B")
+			T.expect(crossed ~= nil, "au même instant")
+			crossed = Clash.between(swing("TiltForward", 9, 0, 1), "A", swing("TiltUp", 8, 6, -1), "B")
+			T.expect(crossed ~= nil, "le Montant vu 2 ticks plus tard")
+		end)
+
+		T.it("ne donne à une zone que ses vraies places, à la tolérance de temps près", function()
+			for _, slot in { "TiltUp", "TiltDown", "SmashForward" } do
+				local move = KIT[slot]
+				for tick = move.startup - 3, move.startup + move.active + 5 do
+					for tolerance = 0, 3, 3 do
+						local zones = Clash.zones(swing(slot, tick + 0.4, 0, 1), "B", 0, tolerance)
+						local expected = 0
+						for _, hitbox in move.hitboxes do
+							for at = math.max(hitbox.from, tick - tolerance), math.min(hitbox.to, tick + tolerance) do
+								expected += 1
+								local x, y = Hitboxes.center(hitbox, at)
+								local found = false
+								for _, zone in zones do
+									found = found or (zone.shape.x == x and zone.shape.y == y)
+								end
+								T.expect(found, string.format("%s, tick %d, place du tick %d", slot, tick, at))
+							end
+						end
+						T.expectEqual(
+							#zones,
+							expected,
+							string.format("%s, tick %d, à %d près", slot, tick, tolerance)
+						)
+					end
+				end
+			end
+		end)
+
 		T.it("ignore un adversaire déjà touché ou déjà croisé", function()
 			local struck = Clash.mark({}, KIT.TiltForward, "B")
 			T.expectEqual(#Clash.zones(swing("TiltForward", 10, 0, 1, { struck = struck }), "B"), 0)

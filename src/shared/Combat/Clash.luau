@@ -48,7 +48,8 @@ function Clash.isGrounded(move: Types.Move): boolean
 end
 
 -- Cette méthode permet de lister les zones actives d'une attaque lorsqu'on cherche ce qu'elle croise : pas celles d'un
--- groupe qui a déjà touché ou croisé `opponent`. `margin` les agrandit, `tolerance` (ticks) allonge leurs fenêtres.
+-- groupe qui a déjà touché ou croisé `opponent`. `margin` les agrandit, `tolerance` (ticks) allonge leurs fenêtres, et compte aussi les
+-- places qu'une zone qui suit son membre avait ou aura à ces ticks-là, la plus proche dans le temps d'abord.
 function Clash.zones(swing: Swing, opponent: any, margin: number?, tolerance: number?): { Zone }
 	local zones = {}
 	local extra = tolerance or 0
@@ -59,10 +60,17 @@ function Clash.zones(swing: Swing, opponent: any, margin: number?, tolerance: nu
 		local active = swing.tick >= from - extra and swing.tick < to + 1 + extra
 		if active and not (struck and struck[Moves.groupOf(hitbox)]) then
 			local full = Moves.chargedHit(Moves.hitOf(move, hitbox), swing.charge).damage
-			table.insert(zones, {
-				shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin, swing.tick),
-				damage = Staleness.damage(full, swing.factor or 1),
-			})
+			local damage = Staleness.damage(full, swing.factor or 1)
+			local now, moves = math.floor(swing.tick), hitbox.path ~= nil
+			for gap = 0, if moves then extra else 0 do
+				local ticks: { number } = if gap == 0 then { now } else { now - gap, now + gap }
+				for _, tick in ticks do
+					if not moves or (tick >= from and tick <= to) then
+						local shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin, tick)
+						table.insert(zones, { shape = shape, damage = damage })
+					end
+				end
+			end
 		end
 	end
 	return zones

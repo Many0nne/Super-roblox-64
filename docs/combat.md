@@ -641,7 +641,7 @@ Pour rapprocher un coup, retoucher son geste ou son dessin, jamais décaler sa z
   référence, ces coups gagnent 0,7 stud au plus, sauf 29 ans et Clavier rasant, dont l'objet est loin devant l'ancienne zone.
 - **Dans le dos** : le Talon plongeant ne recule plus ; We're so back, Écran, Clavier et 29 ans touchent 1,1 à 2,3 studs moins loin derrière.
 - **Vérifié en jeu** (Studio, 2026-12-31) : cible de face touchée à 6,7 studs et ratée à 7,3 (Direct, Coup de souris), touchée à 4,9 et ratée à 5,6 (Balayage). Bots :
-  65 coups portés. Contre un bot qui se bat : sept coups annoncés, sept acceptés par le serveur. Non vérifié en jeu : deux joueurs, retard réseau, manette.
+  65 coups portés. Contre un bot qui se bat : six coups annoncés, six acceptés par le serveur (un septième sur le mannequin, accepté aussi). Non vérifié en jeu : deux joueurs, retard réseau, manette.
 - **Ordre du relevé vérifié** sur le modèle de la référence : il frappe derrière lui, puis devant.
 - **Attaque de remontée** : une seule version, celle d'en dessous de 100 %. Intangible jusqu'à sa 2e image de frappe (`LedgeConfig`, 26 ticks depuis
   l'appui) ; notre remontée dure 20 ticks, celle de la référence 19.
@@ -950,6 +950,10 @@ ventre ou le dos se lit en touchant le sol, ensuite il ne change plus. Un client
 
 **Coût** (`Lune`, huit combattants qui frappent tous et se visent tous) : 0,29 ms par tick, contre 2,3 avant : chaque corps n'est placé qu'une fois. Quatre combattants : 0,10 ms.
 
+**Corps gardés** (`Hurtbox.bodyAt`) : leur nombre est borné, même si un client lance un smash et n'annonce jamais sa charge. La charge n'entre dans la clé que tant qu'elle change la
+pose : jusqu'à sa dernière pose clé pendant qu'elle dure, et pendant les premiers ticks du geste ensuite (`settled`). Trois smashes du Novice à toutes les charges : 9 Mo sous
+`Lune`, contre 81 à 105 quand chaque charge avait ses corps ; charge jamais annoncée pendant 60 s : moins de 1 Mo, contre 32, et cela ne grossit plus.
+
 **Où chaque coup touche**, écart entre les pieds, cible devant soi (`lune run tools/measure-reach.luau [Novice|Chud]`). Étoile : avec des trous entre ces bornes,
 un corps couché n'est plus un bloc.
 
@@ -1130,7 +1134,8 @@ passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'u
   le déplacement du coup : en tenir compte donnait 11 studs de plus à un client modifié immobile.
 - **Un coup porté plausible dit où est son auteur** : au contact de sa cible. Pour chercher le croisement, il y est placé (`Clash.touching`).
 - **Tolérances propres** : une attaque est vraiment active, l'autre à 3 ticks près, et 0,5 stud. Rien n'est donc jugé tant
-  qu'aucune des deux ne frappe, et deux Directs partis à 4 ticks d'écart se croisent encore, pas à 5. Celles de `hit` (12 ticks, 8 studs) feraient croiser
+  qu'aucune des deux ne frappe, et deux Directs partis à 4 ticks d'écart se croisent encore, pas à 5. À 3 ticks près, une zone qui suit son membre compte aussi à
+  ses places de ces ticks-là (`Clash.zones`) : essayée à une seule, elle manquait 201 croisements exacts du Novice avec une horloge en retard de 1 ou 2 ticks, aucun depuis. Celles de `hit` (12 ticks, 8 studs) feraient croiser
   un Direct pendant 26 ticks. Mesuré à deux joueurs simulés (2026-12-30, 32 paires de Directs, fenêtres à 10 images/s) : l'écart
   entre deux départs vu par le serveur diffère du vrai de 0,6 tick en médiane et 2,3 au plus (une fois 5,4, pendant le chargement), avec ou
   sans réseau irrégulier (20 ms ± 10). À 60 images/s et sur une vraie connexion : non mesuré. La marge de portée n'est pas mesurée non plus.
@@ -1155,11 +1160,11 @@ zones se touchent avant que l'un des deux écrans ait vu un contact. Entre paren
 |---|---|---|---|
 | Direct contre Direct | 100 % (1) | 100 % (2) | 100 % (4) |
 | Ruée contre Direct | 100 % (32) | 100 % (37) | 100 % (32) |
-| Ruée contre Ruée | 100 % (51) | 100 % (57) | 100 % (54) |
-| Grand balayage contre Balayage | 100 % (27) | 100 % (33) | 100 % (36) |
-| Frappe lourde contre Coup d'élan | 100 % (14) | 100 % (10) | 100 % (9) |
+| Ruée contre Ruée | 100 % (51) | 100 % (55) | 100 % (53) |
+| Grand balayage contre Balayage | 100 % (25) | 100 % (30) | 100 % (34) |
+| Frappe lourde contre Coup d'élan | 100 % (14) | 100 % (11) | 100 % (7) |
 
-Nettement pas croisées, jugées croisées à tort : 2 sur 262. Avant l'issue #135, ces rencontres n'étaient bien jugées qu'à 50 % (Directs), 61 % (Ruée contre
+Nettement pas croisées, jugées croisées à tort : 2 sur 259. Avant l'issue #135, ces rencontres n'étaient bien jugées qu'à 50 % (Directs), 61 % (Ruée contre
 Direct) et 0 % (deux Ruées) à 0 ms.
 
 **Le Grand balayage ne croise plus le Coup d'élan** : sa zone au ras du sol passe sous le coup de pied haut (aucun croisement sur 493 départs essayés, de 5 à 13
