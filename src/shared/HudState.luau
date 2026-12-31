@@ -1,5 +1,9 @@
 -- État d'un combattant au HUD et ce qui vient de lui arriver, en fonctions pures, d'après l'état de la partie que publie le serveur
 -- (CombatConfig.MATCH_FOLDER). Dessin : Client.HudPanel. Voir docs/interface.md.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local HudConfig = require(ReplicatedStorage.Shared.HudConfig)
+
 export type Fighter = { percent: number, lives: number, training: boolean }
 
 -- Ce qui a changé : dégâts reçus (points de pourcentage), pourcentage qui redescend, rang de la vie perdue, passage à la dernière vie,
@@ -37,7 +41,8 @@ function HudState.events(before: Fighter?, after: Fighter): Events
 		return events
 	end
 	local change = after.percent - before.percent
-	events.damage = if change > 0 and after.lives ~= 0 then change else nil
+	local isHit = change > 0 and change < HudConfig.Motion.SET_PERCENT
+	events.damage = if isHit and after.lives ~= 0 then change else nil
 	events.dropped = change < 0
 	if after.lives >= 0 and before.lives > after.lives then
 		events.lostLife = before.lives

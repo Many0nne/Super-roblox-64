@@ -80,6 +80,8 @@ end
 -- Cette méthode permet de suivre le personnage joué par chaque combattant lorsqu'un modèle entre en jeu ou en change : `callback` reçoit
 -- l'identifiant du combattant et son personnage. Un éliminé n'a plus de modèle : le HUD garde le dernier connu.
 local function watchCharacters(callback: (string, CharacterTypes.Character) -> ())
+	-- Modèles déjà suivis : un bot perd et reprend son tag à chaque vie, sur le même modèle
+	local watched: { [Instance]: boolean } = {}
 	-- Cette méthode permet de suivre un modèle lorsqu'il reçoit le tag des combattants.
 	local function add(model: Instance)
 		-- Cette méthode permet de transmettre le personnage lorsqu'un attribut du modèle arrive ou change.
@@ -89,6 +91,14 @@ local function watchCharacters(callback: (string, CharacterTypes.Character) -> (
 				callback(id, CharacterRegistry.of(model))
 			end
 		end
+		if watched[model] then
+			read()
+			return
+		end
+		watched[model] = true
+		model.Destroying:Connect(function()
+			watched[model] = nil
+		end)
 		model:GetAttributeChangedSignal(CombatConfig.COMBATANT_ATTRIBUTE):Connect(read)
 		model:GetAttributeChangedSignal(CombatConfig.CHARACTER_ATTRIBUTE):Connect(read)
 		read()
@@ -153,6 +163,7 @@ function HudController.start()
 	panelRow, fullScreen = row, screen
 
 	local panels: { [Instance]: HudPanel.Panel } = {}
+	-- Gardé quand une entrée part : le serveur peut la recréer sans toucher au modèle, qui n'annoncerait rien
 	local characters: { [string]: CharacterTypes.Character } = {}
 	local shape: HudLayout.Layout? = nil
 
@@ -227,7 +238,6 @@ function HudController.start()
 		local panel = panels[entry]
 		if panel then
 			panels[entry] = nil
-			characters[entry.Name] = nil
 			panel.frame:Destroy()
 			fit()
 		end

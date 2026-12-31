@@ -7,6 +7,7 @@ return function(T, Loader)
 	local HudMotion = loader:require("src/shared/HudMotion")
 	local HudState = loader:require("src/shared/HudState")
 	local GameConfig = loader:require("src/shared/GameConfig")
+	local BotConfig = loader:require("src/shared/Bots/BotConfig")
 	local InterfaceConfig = loader:require("src/shared/InterfaceConfig")
 
 	local MOTION = HudConfig.Motion
@@ -111,6 +112,12 @@ return function(T, Loader)
 			T.expect(HudState.events(fighter(0, 2), fighter(0, 1)).lastLife)
 			local out = HudState.events(fighter(0, 1), fighter(0, 0))
 			T.expect(out.eliminated and not out.lastLife)
+		end)
+
+		T.it("ne prend pas pour un coup un pourcentage donné par le panneau des bots", function()
+			for _, percent in BotConfig.PERCENTS do
+				T.expectEqual(HudState.events(fighter(0, -1, true), fighter(percent, -1, true)).damage, nil)
+			end
 		end)
 
 		T.it("ne prend pas l'entraînement pour une vie perdue", function()

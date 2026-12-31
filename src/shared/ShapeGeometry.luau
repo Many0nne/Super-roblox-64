@@ -56,17 +56,20 @@ end
 -- Un dessin par forme : côté, élargissement
 local EMBLEMS: { [string]: (number, number) -> { Piece } } = {}
 
+-- Cette méthode permet de décrire un disque lorsque le joueur 1 est dessiné.
 function EMBLEMS.Disc(size, grow)
 	local side = size + 2 * grow
 	return { { x = size / 2, y = size / 2, width = side, height = side, rotation = 0, round = 0.5 } }
 end
 
+-- Cette méthode permet de décrire un losange lorsque le joueur 2 est dessiné : un carré tourné.
 function EMBLEMS.Diamond(size, grow)
 	local side = size / math.sqrt(2) + 2 * grow
 	return { { x = size / 2, y = size / 2, width = side, height = side, rotation = 45 } }
 end
 
--- Deux moitiés : chacune est un grand carré tourné dont un bord suit le côté du triangle
+-- Cette méthode permet de décrire un triangle lorsque le joueur 3 est dessiné : deux moitiés, chacune un grand carré tourné dont un bord
+-- suit le côté du triangle.
 function EMBLEMS.Triangle(size, grow)
 	local ratio = 1 + grow / (TRIANGLE_RADIUS * size)
 	local width, height = size * ratio, TRIANGLE_HEIGHT * size * ratio
@@ -92,7 +95,8 @@ function EMBLEMS.Triangle(size, grow)
 	return pieces
 end
 
--- Trois rectangles croisés, chacun d'un côté à celui d'en face
+-- Cette méthode permet de décrire un hexagone lorsque le joueur 4 est dessiné : trois rectangles croisés, chacun d'un côté à celui d'en
+-- face.
 function EMBLEMS.Hexagon(size, grow)
 	local width = size + grow / HEXAGON_HALF
 	local pieces = {}

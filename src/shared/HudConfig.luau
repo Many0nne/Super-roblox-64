@@ -1,7 +1,8 @@
 -- Réglages du HUD de combat (issue #161) : place de chaque élément dans le bloc d'un combattant, couleurs du pourcentage, et mouvements.
 -- Dessin : Client.HudPanel. Calculs : Shared.HudLayout, Shared.HudMotion. Voir docs/interface.md.
 
--- Bloc d'un combattant, en points avant sa mise à l'échelle. Les lettres de Luckiest Guy occupent le haut de leur ligne : `y` compense. Le numéro se place selon la forme de l'emblème (`numbers`)
+-- Bloc d'un combattant, en points avant sa mise à l'échelle. Les lettres de Luckiest Guy occupent le haut de leur
+-- ligne : `y` compense. Le numéro se place selon la forme de l'emblème (`numbers`)
 export type Style = {
 	width: number,
 	height: number,
@@ -125,6 +126,9 @@ return {
 	Motion = {
 		-- Dégâts : le chiffre grossit puis revient, et tremble. Du petit coup au gros, dégâts reçus d'un coup en points de pourcentage
 		HIT_DAMAGE = { min = 2, max = 18 },
+		-- Hausse d'un coup à partir de laquelle ce n'est plus un coup, mais un pourcentage donné (panneau des bots, retour d'un bot à
+		-- l'entraînement : 50 au moins). Le plus gros coup, un contre, en fait 30
+		SET_PERCENT = 45,
 		HIT_SCALE = { min = 1.15, max = 1.45 },
 		-- Point autour duquel il grossit, en part de sa largeur : surtout vers son emblème, pour ne jamais toucher le voisin de droite
 		HIT_PIVOT = 0.75,

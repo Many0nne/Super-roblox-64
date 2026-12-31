@@ -49,7 +49,8 @@ Un bloc par combattant : emblème numéroté, une tête par vie (vignette du per
   de l'échelle est plus vif qu'avant : cerné de noir, le rouge sombre ne se lisait plus.
 - **Dégâts** : le chiffre grossit de 1,15 à 1,45 fois et tremble selon les dégâts reçus d'un coup (de 2 à 18 points). Un coup pris pendant le
   précédent repart de l'échelle du moment, plafonnée. Il grossit vers son emblème (`HIT_PIVOT`) pour ne jamais toucher le voisin.
-  Au-dessus de 120 %, il tremble sans arrêt.
+  Au-dessus de 120 %, il tremble sans arrêt. Une hausse de 45 points ou plus n'est pas un coup (le plus gros en fait 30) mais un pourcentage donné
+  par le panneau des bots : il s'affiche sans bouger.
 - **Mouvements réduits** (réglage de Roblox) : tout devient un fondu de 0,1 s.
 - **Tout est calculé d'après l'heure**, jamais en ajoutant à l'image d'avant : rien ne dérive. Un bloc au repos n'est pas redessiné.
 
