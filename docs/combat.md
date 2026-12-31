@@ -499,8 +499,7 @@ inchangés. Les autres coups aériens n'ont pas été touchés : la Fauchée ava
 - Coups touchés à la portée annoncée, ratés un stud plus loin : Balayage, Frappe lourde, Grand balayage ; Coup de souris, Fil de souris, All in, It's over.
 - Distance entre le centre de chaque zone et la pièce affichée la plus proche, huit coups par personnage (neutre, inclinés avant et bas, trois
   smashes, Percée, Talon plongeant) : 0,54 stud au plus (Novice), 0,45 (Chud). Incliné haut et Ruée : 0,18 et 0.
-- **Piège de mesure** : le corps articulé du Novice ne prend sa pose qu'au pas de simulation qui suit l'image. Jugée au rendu, la première image d'un coup
-  montre encore l'armé (3,8 studs d'écart à la Frappe lourde) ; lire les pièces après le `PostSimulation` suivant. Le Chud, dessiné, n'a pas ce retard.
+- Relevé après le pas de simulation : le corps avait alors une image de retard au rendu. Ce n'est plus le cas (« Le corps et sa zone à la même image »).
 
 Non vérifié en jeu : deux joueurs, la manette.
 
@@ -832,8 +831,9 @@ il arrive à plat, jamais debout. `contact` (« Gestes des états ») le pose su
   qu'annonce le serveur. Le recalculer à chaque image faisait basculer le corps juste avant le sol (jusqu'à 173° en une image).
 - **Allongé jusqu'à l'annonce suivante** : l'autre joueur ne le redresse jamais de lui-même, même si le relevé arrive tard.
 - **Corps d'un autre joueur sous le sol** (`Downed.shownHeight`) : le moteur l'interpole et, à l'atterrissage, fait passer sa racine
-  jusqu'à 2,1 studs sous le bloc une image ou deux. Annoncé à terre, il est posé sur le bloc quand même (`SINK_MAX`), et sa chute
-  est prévue deux images d'avance. Point le plus bas : de −3,2 studs à −0,36 au pire, deux images sur 14 chutes.
+  jusqu'à 2,1 studs sous le bloc une image ou deux. Annoncé à terre, il est posé sur le bloc quand même (`SINK_MAX`), à la
+  hauteur de l'image dessinée. Avec une pose en retard d'une image et une chute prévue d'avance, son point le plus bas était passé de −3,2
+  studs à −0,36 au pire (14 chutes) ; non remesuré en jeu depuis l'issue #163.
 
 **Vérifié en jeu** (Studio, 2026-12-30) : joueur (Novice, Chud) et mannequin ; écrasement, allongé, relevé seul, rattrapage (`L`), attaque
 (`J`), roulade (`D`, 13,7 studs). Corps du mannequin allongé : point le plus bas à 0,00 stud.
@@ -2337,10 +2337,51 @@ penche le buste de 40° même si le bassin est incliné. Au sol, `rf`, `rh`, `rp
 derniers ticks. À chaque changement d'occupation (début, fin, atterrissage, coup reçu), le corps part de la dernière image
 affichée et rejoint la nouvelle en quelques ticks : ni la course, ni le saut en cours, ni une interruption ne font de saut.
 Près du sol, un coup aérien qui descend sous les pieds (Talon plongeant, 1,5 stud) pose son pied sur le bloc au lieu d'y
-entrer : le corps est relevé d'autant (`MoveAnimation.aboveGround`), d'après la hauteur de la **prochaine image dessinée**
-(`clearanceAhead`) : le moteur dessine les articulations écrites pendant `PreSimulation` avec la position posée au `RenderStep`
-d'après, plus bas dans la chute. Cette hauteur se lit au `RenderStep` : à cadence basse, plusieurs pas de simulation séparent deux
-images, et la physique y fait descendre la racine jusque sous le sol.
+entrer : le corps est relevé d'autant (`MoveAnimation.aboveGround`), d'après sa hauteur à l'image dessinée. Elle se lit au
+`RenderStep` : à cadence basse, plusieurs pas de simulation séparent deux images, et la physique y fait descendre la racine jusque
+sous le sol.
+
+**Le corps et sa zone à la même image** (issue #163). La simulation avance au `RenderStep` ; le corps prend sa pose juste après
+(`Input + 2`), avant que l'image soit dessinée. Il montre donc le tick qui est jugé, comme la zone affichée et comme le Chud.
+
+- **`Transform` ne suffit pas** : le moteur ne l'applique aux pièces qu'à la physique, après le dessin. Écrit au `RenderStep`, il ne
+  se voit pas. Le `C0` d'un `Motor6D`, lui, est suivi aussitôt. `Client.PosedJoints` pose donc l'image par `C0`, en retirant le
+  `Transform` encore en place ; à `PreSimulation`, après l'`Animator`, l'image passe dans `Transform` et `C0` reprend sa place.
+  Ce que l'`Animator` a écrit attend dessous : c'est de là que part l'image suivante, jamais de la pose elle-même.
+- **D'où les `Motor6D`** (`Server.RigBuilder`), alors que Roblox donne des `AnimationConstraint` : essayé en jeu, rien ne bouge
+  une `AnimationConstraint` avant la physique (ni `Transform`, ni ses attaches, ni `Enabled`). Couper `IsKinematic` et placer les
+  15 pièces marche, mais coûte environ 1 ms par corps et par image ; `C0`, 0,04 ms.
+- **Ordre** : teneur, puis personnages dessinés (`Input + 3`), puis cibles tenues (`Input + 4`). Un corps dessiné lit le geste de
+  son teneur, une proie pendue l'hameçon du sien : tous à la même image.
+- **`Transform` relu n'est jamais exactement ce qu'on a écrit** (arrondi du moteur) : pour savoir si l'`Animator` a réécrit une
+  articulation, comparer à la valeur relue.
+
+Mesuré en jeu (Studio, 2026-12-31), à la première image de chaque fenêtre de frappe, au dernier `RenderStep` : distance du centre
+de la zone à la pièce affichée la plus proche, en studs. « Calculé » : le corps du même tick, posé hors du moteur.
+
+| Coup | Avant | Après | Calculé |
+|---|---|---|---|
+| Direct | 2,16 | 0,10 | 0,10 |
+| Coup d'élan | 0,32 | 0,28 | 0,28 |
+| Montant | 2,30 | 0,00 | 0,00 |
+| Balayage | 0,23 | 0,21 | 0,21 |
+| Ruée | 0,00 | 0,00 | 0,00 |
+| Frappe lourde | 3,07 | 0,04 | 0,00 et 0,04 |
+| Coup de bélier | 1,33 | 0,00 | 0,00 |
+| Grand balayage | 0,00 | 0,00 | 0,00 |
+| Saisie | 1,78 | 0,08 | 0,08 |
+| Toupie | 0,48 | 0,00 | 0,00 |
+| Fauchée | 2,65 | 0,00 | 0,00 |
+| Ruade | 0,65 | 0,00 | 0,00 |
+| Percée | 1,78 | 0,00 | 0,00 |
+| Talon plongeant | 2,06 | 0,00 | 0,00 |
+| Gravity coil | 0,00 | 0,00 | 0,00 |
+
+Un zéro « avant » ne dit pas que le corps était à l'heure : à la Ruée et au Grand balayage, la zone est sur le tronc, et la
+main était à 5,0 et 3,6 studs de sa place. Plus grand écart d'une pièce à sa place calculée, avant puis après : 5,5 et 0,00 stud pour
+le joueur (hors corps relevé près du sol, voulu) ; 3,3 et 0,16 pour le mannequin ; 0,08 après pour un second joueur (test à deux
+clients) ; 3,3 et 0,00 pour une cible projetée. Pause à l'impact : corps immobile. Repos, départ, saut, chute : le corps de l'`Animator`,
+à 0,000 près. Proie pendue à l'hameçon du Chud : 0,000.
 
 **Le geste de chaque coup**, choisi parmi ceux de 12 personnages de référence (relevé et planches sur le poste,
 `references/novice/releve-attaques.md`), et ce que le corps couvre de la zone, au pire tick de la fenêtre active. « Centre » :
@@ -2490,9 +2531,8 @@ Un coup sans `animation` (ceux du Chud) porte une seule pose : rotations d'artic
 `Characters.<id>.poses` porte celles des états sans coup (`Tumble`, `Stunned`, bouclier, prises, rebord...), montrées par un
 personnage qui n'a pas de geste pour cet état. Celles du Novice ne servent plus qu'au Chud, qui en part.
 
-`Client.PoseController` les écrit dans `Transform` des 15 `AnimationConstraint` du rig pendant
-`RunService.PreSimulation`, donc après l'`Animator` : les articulations de la pose sont tournées vers elle, les autres
-gardent l'animation de fond (repos pour un coup au sol, chute pour un coup aérien). La pose se met en
+`Client.PoseController` les pose sur les 15 `Motor6D` du rig, par-dessus l'`Animator` (`Client.PosedJoints`) : les articulations
+de la pose sont tournées vers elle, les autres gardent l'animation de fond (repos pour un coup au sol, chute pour un coup aérien). La pose se met en
 place pendant la préparation, tient pendant la fenêtre active et se défait pendant la récupération.
 
 Chaque client joue les poses de tous les combattants : celles du joueur local d'après sa simulation, celles des
@@ -2533,11 +2573,11 @@ la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
 - Piloter un joueur tick par tick : remplacer `InputReader.read` (même instance de module que `MovementController` dans un
   script client) par une fonction qui rend les entrées voulues d'après `MovementController.getState()`. Répéter d'abord le
   scénario sous Lune avec `Fighter.step`.
-- Comparer l'affichage : lire `Transform` des `AnimationConstraint` pendant `PostSimulation`, après `PoseController`.
+- Comparer l'affichage : lire le `CFrame` des pièces au dernier `RenderStep`, ou `Transform` des `Motor6D` pendant `PostSimulation`.
 - Les fenêtres des clients sont en arrière-plan : Studio n'y dessine qu'une image sur quatre environ (`RenderStep` à 15 Hz)
   alors que `PreSimulation` et `PostSimulation` restent à 60 Hz. Compter en ticks. Pour
-  juger ce qui est dessiné (un pied dans le sol), lire au dernier `RenderStep` le `CFrame` des **pièces**, pas les `Transform` : à
-  ce moment-là l'`Animator` peut déjà les avoir réécrits.
+  juger ce qui est dessiné (un pied dans le sol), lire au dernier `RenderStep` le `CFrame` des **pièces**, pas les `Transform` : ils
+  portent encore l'image d'avant.
 - Regarder le rendu, pas seulement les mesures : `PrintWindow` (option 2) photographie les fenêtres « Place1 » des deux clients même
   en arrière-plan ; noter l'heure (`DateTime.now().UnixTimestampMillis`) au début de chaque geste pour retrouver ses images. Mettre
   l'attribut `HitboxDisplay` de `Workspace` à faux pour cacher les boîtes.

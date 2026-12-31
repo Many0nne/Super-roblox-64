@@ -71,13 +71,6 @@ return function(T, Loader)
 			T.expectEqual(MoveAnimation.weight(animation, 20, 20), 0)
 		end)
 
-		T.it("prévoit la hauteur de l'image suivante pendant une chute, jamais sous le sol", function()
-			T.expectEqual(MoveAnimation.clearanceAhead(3, -30, 0.1), 0)
-			T.expectEqual(MoveAnimation.clearanceAhead(3, -10, 0.1), 2)
-			T.expectEqual(MoveAnimation.clearanceAhead(3, 10, 0.1), 3, "en montée, la hauteur actuelle")
-			T.expectEqual(MoveAnimation.clearanceAhead(math.huge, -30, 0.1), math.huge, "dans le vide")
-		end)
-
 		T.it("passe d'une occupation à l'autre sans saut, et ne retarde rien ensuite", function()
 			local fade = MoveAnimation.newFade()
 			local rest = { Waist = CFrame.new() }
