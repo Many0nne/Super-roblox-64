@@ -228,11 +228,11 @@ return function(T, Loader)
 			T.expectEqual(Choice.clicked("Novice", "Novice", nil), nil)
 		end)
 
-		T.it("la manette fait le tour des personnages, le joué compris (annulation)", function()
-			local ids = { "Novice", "Chud", "Autre" }
-			T.expectEqual(Choice.following(ids, "Novice", nil), "Chud")
-			T.expectEqual(Choice.following(ids, "Novice", "Chud"), "Autre")
-			T.expectEqual(Choice.following(ids, "Novice", "Autre"), "Novice")
+		T.it("au menu, le changement est immédiat et ne fait réapparaître personne", function()
+			local choice, now = Choice.request(Choice.new("Novice"), "Chud", { outside = true, phase = "Contested" })
+			T.expectEqual(choice.played, "Chud")
+			T.expectEqual(choice.requested, nil)
+			T.expectEqual(now, false)
 		end)
 
 		T.it("propose tous les personnages du registre, celui par défaut d'abord, chacun avec sa vignette", function()

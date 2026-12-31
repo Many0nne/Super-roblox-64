@@ -41,8 +41,8 @@ function CharacterRegistry.ids(): { string }
 	return ids
 end
 
--- Cette méthode permet de donner l'identifiant du personnage suivant lorsque la touche de debug en change ; après le dernier,
--- on revient au premier.
+-- Cette méthode permet de donner l'identifiant du personnage suivant lorsqu'on en change pour un bot ; après le dernier, on revient au
+-- premier.
 function CharacterRegistry.following(id: string): string
 	local ids = CharacterRegistry.ids()
 	return ids[(table.find(ids, id) or 0) % #ids + 1]

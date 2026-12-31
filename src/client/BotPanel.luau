@@ -1,43 +1,41 @@
--- Bots d'entraînement à l'écran (issue #145) : le bouton « Bots » à gauche de la barre du haut, et le panneau qu'il ouvre dessous, en
--- haut à gauche. Souris, doigt, touche R, et Select tenu à la manette. Il n'envoie que des demandes et montre ce que le serveur publie
--- (Server.Bots.BotService) ; le contenu des lignes est dans Shared.Bots.BotMenu. Voir docs/bots.md.
+-- Bots d'entraînement en jeu (issues #145, #161) : le bouton « Bots » à gauche de la barre du haut, et le panneau qu'il ouvre dessous : ce que
+-- font les bots, leurs dégâts, et l'accès à la sélection, où on les choisit. Souris, doigt, touche R, et Select tenu à la manette. Il n'envoie
+-- que des demandes et montre ce que le serveur publie (Server.Bots.BotService) ; contenu et places : Shared.Bots.BotMenu. Voir docs/bots.md.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Attendance = require(Shared.Attendance)
+local AttendanceConfig = require(Shared.AttendanceConfig)
 local BotConfig = require(Shared.Bots.BotConfig)
 local BotMenu = require(Shared.Bots.BotMenu)
-local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
+local HudConfig = require(Shared.HudConfig)
 local InputConfig = require(Shared.InputConfig)
-local TopbarLayout = require(Shared.TopbarLayout)
+local ShapeGeometry = require(Shared.ShapeGeometry)
 
 local InputReader = require(script.Parent.InputReader)
-local InterfaceKit = require(script.Parent.InterfaceKit)
+local InterfaceShapes = require(script.Parent.InterfaceShapes)
+local MenuController = require(script.Parent.Menus.MenuController)
+local MenuKit = require(script.Parent.Menus.MenuKit)
 local SelectButton = require(script.Parent.SelectButton)
+local TopbarButton = require(script.Parent.Menus.TopbarButton)
 
 local BotPanel = {}
 
 local GUI_NAME = "BotPanel"
+local BLOCKER = "Bots"
 -- Sous les bulles des combattants hors de l'image (Client.BubbleDisplay) : le panneau ne les cache jamais
 local PANEL_ORDER = -2
--- Panneau, en points avant sa mise à l'échelle : largeur, marges, hauteur et écart des lignes, largeur des titres
-local PANEL_WIDTH = 500
-local PADDING = 8
-local ROW_HEIGHT = 34
-local ROW_GAP = 5
-local ITEM_GAP = 5
-local TITLE_WIDTH = 52
--- Écart avec le bord de l'écran et la barre du haut, et hauteur gardée en bas pour les panneaux de vies
+-- Écart avec le bord de l'écran et la barre du haut
 local SCREEN_GAP = 8
-local HUD_HEIGHT = 110
-local HINT_SIZE = 26
--- Réglage en cours : bleu du premier joueur
-local SELECTED_COLOR = Color3.fromRGB(74, 144, 226)
-local DISABLED_TRANSPARENCY = 0.6
-local NOTICE = "Un autre joueur arrive : les bots s'en vont"
+-- Hauteur d'écran à partir de laquelle le panneau est à sa taille, la plus petite échelle, et celle d'un bouton au doigt (44 points)
+local FULL_HEIGHT, SMALLEST, SMALLEST_TOUCH = 1080, 0.68, 44 / 48
+local BUTTON_TEXT = "BOTS"
+local NOTICE = "UN AUTRE JOUEUR ARRIVE : LES BOTS S'EN VONT"
 local NOTICE_TIME = 5
+local DISABLED_SHADE = 0.45
 
 -- Tête de robot du bouton, dans un carré de 100 (Characters.Types.PortraitShape)
 local ROBOT: { CharacterTypes.PortraitShape } = {
@@ -48,30 +46,6 @@ local ROBOT: { CharacterTypes.PortraitShape } = {
 	{ x = 66, y = 47, w = 16, h = 16, color = { 174, 243, 253 }, round = 0.5 },
 	{ x = 50, y = 71, w = 36, h = 7, color = { 27, 27, 30 } },
 }
-
--- Cette méthode permet de créer un texte du panneau ou de la barre lorsqu'il est assemblé.
-local function createLabel(parent: Instance, text: string, size: number, color: Color3): TextLabel
-	local label = Instance.new("TextLabel")
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = size
-	label.TextColor3 = color
-	label.Text = text
-	label.Parent = parent
-	return label
-end
-
--- Cette méthode permet de ranger les enfants d'un cadre en ligne ou en colonne lorsqu'il est créé.
-local function createList(parent: Instance, direction: Enum.FillDirection, gap: number)
-	local list = Instance.new("UIListLayout")
-	list.FillDirection = direction
-	list.VerticalAlignment = if direction == Enum.FillDirection.Horizontal
-		then Enum.VerticalAlignment.Center
-		else Enum.VerticalAlignment.Top
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, gap)
-	list.Parent = parent
-end
 
 -- Cette méthode permet de créer un InputAction à un bouton lorsque le panneau branche ses commandes.
 local function bindKey(context: InputContext, name: string, keyCode: Enum.KeyCode, callback: () -> ())
@@ -85,113 +59,46 @@ local function bindKey(context: InputContext, name: string, keyCode: Enum.KeyCod
 	action.Pressed:Connect(callback)
 end
 
+-- Cette méthode permet de créer un écran d'interface du panneau lorsque le client démarre.
+local function createGui(name: string, playerGui: Instance): ScreenGui
+	local gui = Instance.new("ScreenGui")
+	gui.Name = name
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.DisplayOrder = PANEL_ORDER
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Enabled = false
+	gui.Parent = playerGui
+	return gui
+end
+
 -- Cette méthode permet d'afficher le bouton et son panneau lorsque le client démarre, puis de les tenir à jour : état publié par le
 -- serveur, place libre à l'écran, type de commandes utilisé.
 function BotPanel.start()
+	local player = Players.LocalPlayer
 	local folder = ReplicatedStorage:WaitForChild(BotConfig.FOLDER)
 	local remote = ReplicatedStorage:WaitForChild(BotConfig.REMOTE) :: RemoteEvent
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local characters = CharacterRegistry.ids()
+	local playerGui = player:WaitForChild("PlayerGui")
 
-	-- Bouton de la barre du haut
-	local bar = Instance.new("ScreenGui")
-	bar.Name = GUI_NAME .. "Button"
-	bar.ResetOnSpawn = false
-	bar.ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets
-	local toggle, toggleStroke = InterfaceKit.button(bar, "Bots", 1, 8)
-	toggle.AnchorPoint = Vector2.new(0, 0.5)
-	toggle.Position = UDim2.new(0, TopbarLayout.EDGE_MARGIN, 0.5, 0)
-	toggleStroke.Color = InterfaceKit.TEXT_COLOR
-	toggleStroke.Thickness = 2
-	local robot = InterfaceKit.shape(toggle, UDim2.new(), UDim2.new(), InterfaceKit.PORTRAIT_COLOR, 0.18)
-	for index, shape in ROBOT do
-		local color = shape.color :: { number }
-		local part = InterfaceKit.shape(
-			robot,
-			UDim2.fromScale(shape.w / 100, shape.h / 100),
-			UDim2.fromScale(shape.x / 100, shape.y / 100),
-			Color3.fromRGB(color[1], color[2], color[3]),
-			shape.round
-		)
-		part.ZIndex = index
-	end
-	local toggleLabel = createLabel(toggle, "Bots", 14, InterfaceKit.TEXT_COLOR)
-	toggleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	-- Rappel de la commande : la touche au clavier, Select tenu à la manette
-	local keyHint = createLabel(toggle, "", 12, InterfaceKit.MUTED_COLOR)
-	keyHint.AnchorPoint = Vector2.new(1, 0)
-	keyHint.Position = UDim2.new(1, -8, 0, 0)
-	keyHint.Size = UDim2.new(0, 14, 1, 0)
-
-	-- Panneau
-	local screen = Instance.new("ScreenGui")
-	screen.Name = GUI_NAME
-	screen.ResetOnSpawn = false
-	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	screen.DisplayOrder = PANEL_ORDER
-	local panel = Instance.new("Frame")
-	panel.Name = "Panel"
-	panel.Position = UDim2.fromOffset(SCREEN_GAP, SCREEN_GAP)
-	panel.Size = UDim2.fromOffset(PANEL_WIDTH, 0)
-	panel.AutomaticSize = Enum.AutomaticSize.Y
-	panel.BackgroundColor3 = InterfaceKit.PANEL_COLOR
-	panel.BackgroundTransparency = InterfaceKit.PANEL_TRANSPARENCY
-	panel.BorderSizePixel = 0
-	panel.Active = true
-	panel.Visible = false
-	InterfaceKit.round(panel, 0, 8)
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop, padding.PaddingBottom = UDim.new(0, PADDING), UDim.new(0, PADDING)
-	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, PADDING), UDim.new(0, PADDING)
-	padding.Parent = panel
-	createList(panel, Enum.FillDirection.Vertical, ROW_GAP)
-	local scale = Instance.new("UIScale")
-	scale.Parent = panel
-	panel.Parent = screen
-
-	-- Message du départ des bots, sous la barre du haut
-	local notice = createLabel(screen, NOTICE, 14, InterfaceKit.TEXT_COLOR)
-	notice.Name = "Notice"
-	notice.AnchorPoint = Vector2.new(0.5, 0)
-	notice.Position = UDim2.new(0.5, 0, 0, SCREEN_GAP)
-	notice.Size = UDim2.fromOffset(0, 30)
-	notice.AutomaticSize = Enum.AutomaticSize.X
-	notice.BackgroundColor3 = InterfaceKit.PANEL_COLOR
-	notice.BackgroundTransparency = InterfaceKit.PANEL_TRANSPARENCY
-	notice.Visible = false
-	InterfaceKit.round(notice, 0, 8)
-	local noticePadding = Instance.new("UIPadding")
-	noticePadding.PaddingLeft, noticePadding.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
-	noticePadding.Parent = notice
+	local screen = createGui(GUI_NAME, playerGui)
+	local notice = createGui(GUI_NAME .. "Notice", playerGui)
 
 	-- Panneau ouvert, et ouvert par le bouton Select : il se parcourt alors à la manette, même si Roblox croit encore le joueur au
 	-- clavier (PreferredInput ne change pas au premier bouton pressé)
 	local open, openedByPad = false, false
-	-- Il a demandé quelque chose ici : le message du départ des bots le concerne, pas celui qui arrive (son jeu lui montre un instant
-	-- l'état d'avant son arrivée)
+	-- Il a eu des bots en jeu : le message de leur départ le concerne, pas celui qui arrive
 	local hosted = false
 	local focus: BotMenu.Focus = { row = 1, item = 1 }
 	local rows: { BotMenu.Row } = {}
 	local padInput = Instance.new("InputContext")
+	local draw: () -> ()
+	local toggle: TopbarButton.Button
 
-	-- Cette méthode permet de lire l'état publié par le serveur lorsqu'on redessine le panneau.
-	local function readState(): BotMenu.State
-		local bots = {}
-		for _, entry in folder:GetChildren() do
-			local character = entry:GetAttribute(BotConfig.CHARACTER_ATTRIBUTE)
-			if typeof(character) == "string" then
-				table.insert(bots, { id = entry.Name, character = character })
-			end
-		end
-		table.sort(bots, function(first, second)
-			return first.id < second.id
-		end)
-		return {
-			bots = bots,
-			behavior = folder:GetAttribute(BotConfig.BEHAVIOR_ATTRIBUTE) or BotConfig.DEFAULT_BEHAVIOR,
-			level = folder:GetAttribute(BotConfig.LEVEL_ATTRIBUTE) or BotConfig.DEFAULT_LEVEL,
-			percent = folder:GetAttribute(BotConfig.PERCENT_ATTRIBUTE) or 0,
-		}
+	-- Cette méthode permet de savoir si le joueur peut ouvrir le panneau : en jeu, seul, sans écran ouvert.
+	local function isAvailable(): boolean
+		return player:GetAttribute(BotConfig.ALLOWED_ATTRIBUTE) == true
+			and player:GetAttribute(AttendanceConfig.STATE_ATTRIBUTE) == Attendance.States.Playing
+			and not MenuController.isOpen()
 	end
 
 	-- Cette méthode permet de savoir si le panneau se parcourt à la manette à cet instant.
@@ -199,134 +106,142 @@ function BotPanel.start()
 		return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	end
 
-	-- Cette méthode permet d'envoyer la demande d'un bouton lorsqu'il est activé.
+	-- Cette méthode permet d'ouvrir ou de fermer le panneau lorsqu'on le demande ; `byPad` : par le bouton de la manette.
+	local function setOpen(value: boolean, byPad: boolean?)
+		if open ~= value and isAvailable() then
+			open, openedByPad = value, value and byPad == true
+			focus = { row = 1, item = 1 }
+			draw()
+		end
+	end
+
+	-- Cette méthode permet d'exécuter un bouton lorsqu'il est activé : envoyer sa demande, ou ouvrir la sélection.
 	local function send(item: BotMenu.Item)
-		if item.enabled then
-			hosted = true
+		if item.opens then
+			MenuController.openSelection(openedByPad or usesGamepad())
+		elseif item.enabled then
 			remote:FireServer(item.action, item.value)
 		end
 	end
 
 	-- Cette méthode permet de dessiner un bouton du panneau lorsque ses lignes changent.
-	local function drawItem(parent: Instance, item: BotMenu.Item, order: number, focused: boolean)
-		local button, stroke = InterfaceKit.button(parent, item.text, order, 6)
-		local base = if item.selected then SELECTED_COLOR else InterfaceKit.HOVER_COLOR
-		button.BackgroundColor3 = base
-		button.BackgroundTransparency = if item.enabled then 0 else DISABLED_TRANSPARENCY
-		button.Font = Enum.Font.GothamMedium
-		button.TextSize = 14
-		button.TextColor3 = if item.enabled then InterfaceKit.TEXT_COLOR else InterfaceKit.MUTED_COLOR
-		stroke.Enabled = focused
-		stroke.Color = InterfaceKit.TEXT_COLOR
-		stroke.Thickness = 2
-		local character = CharacterRegistry.find(item.portrait)
-		if character then
-			-- Bot en jeu : sa vignette à sa couleur, et la croix qui le retire
-			button.Size = UDim2.new(0, 52, 1, 0)
-			local portrait, playerParts = InterfaceKit.portrait(button, character)
-			portrait.Size = UDim2.fromOffset(26, 26)
-			portrait.Position = UDim2.new(0, 17, 0.5, 0)
-			local entry = folder:FindFirstChild(item.value :: string)
-			local color = entry and entry:GetAttribute(BotConfig.COLOR_ATTRIBUTE)
-			for _, part in playerParts do
-				part.BackgroundColor3 = if typeof(color) == "Color3" then color else InterfaceKit.TEXT_COLOR
-			end
-			local cross = createLabel(button, item.text, 18, InterfaceKit.TEXT_COLOR)
-			cross.Position = UDim2.fromOffset(32, 0)
-			cross.Size = UDim2.new(0, 18, 1, 0)
-		else
-			button.Text = item.text
-			button.Size = UDim2.fromScale(0, 1)
-			button.AutomaticSize = Enum.AutomaticSize.X
-			local inner = Instance.new("UIPadding")
-			inner.PaddingLeft, inner.PaddingRight = UDim.new(0, 9), UDim.new(0, 9)
-			inner.Parent = button
+	local function drawItem(parent: Instance, item: BotMenu.Item, place: BotMenu.Band, focused: boolean)
+		local band = MenuKit.band(parent, place, item.text, { outline = 5, padding = 0, center = true })
+		local background = if item.opens
+			then MenuKit.SECONDARY
+			elseif item.selected then MenuKit.YELLOW
+			else MenuKit.WHITE
+		local color = if item.opens then MenuKit.WHITE else MenuKit.INK
+		if not item.enabled then
+			background = MenuKit.shade(background, DISABLED_SHADE)
 		end
-		button.MouseEnter:Connect(function()
-			if item.enabled and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
-				button.BackgroundColor3 = base:Lerp(InterfaceKit.TEXT_COLOR, 0.18)
-			end
-		end)
-		button.MouseLeave:Connect(function()
-			button.BackgroundColor3 = base
-		end)
-		button.Activated:Connect(function()
+		band.outline.frame.Visible = focused
+		band.paint(background, color, MenuKit.RED)
+		band.frame.Name = item.text
+		band.frame.ZIndex = if focused then 3 else 2
+		if item.opens then
+			local size = place.size * 0.75
+			local label = band.label :: TextLabel
+			label.Position -= UDim2.fromOffset(size * 0.8, 0)
+			local x = place.width - ShapeGeometry.lean(place.height) - size * 0.9
+			MenuKit.arrow(band.frame, x, place.height / 2, size, 0, MenuKit.YELLOW, 4)
+		end
+		-- Du milieu d'un biais au milieu de l'autre : deux boutons voisins ne se recouvrent pas
+		local slant = ShapeGeometry.lean(place.height)
+		local zone =
+			{ id = item.text, x = place.x + slant / 2, y = place.y, width = place.width - slant, height = place.height }
+		MenuKit.hit(parent, zone, 5, function()
 			send(item)
 		end)
 	end
 
-	-- Cette méthode permet de redessiner le bouton et le panneau lorsque l'état, la place ou la commande change.
-	local function draw()
-		local available = folder:GetAttribute(BotConfig.AVAILABLE_ATTRIBUTE) == true
-		bar.Enabled = available
-		-- Plus seul : fermé pour de bon, il ne se rouvre pas de lui-même en plein combat
-		open, openedByPad = open and available, openedByPad and available
-		local shown = open
-		panel.Visible = shown
-		toggle.BackgroundColor3 = if shown then InterfaceKit.HOVER_COLOR else InterfaceKit.PANEL_COLOR
-		toggle.BackgroundTransparency = if shown then 0 else InterfaceKit.PANEL_TRANSPARENCY
-		toggleStroke.Enabled = shown
-		local pad = shown and (openedByPad or usesGamepad())
-		padInput.Enabled = pad
-		InputReader.setBlocked(pad)
-		for _, child in panel:GetChildren() do
-			if child:IsA("Frame") then
-				child:Destroy()
-			end
-		end
-		if not shown then
-			return
-		end
-		rows = BotMenu.rows(readState(), characters)
-		focus = BotMenu.clamp(rows, focus)
-		for index, row in rows do
-			local line = Instance.new("Frame")
-			line.Name = row.title
-			line.BackgroundTransparency = 1
-			line.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
-			line.LayoutOrder = index
-			createList(line, Enum.FillDirection.Horizontal, ITEM_GAP)
-			local title = createLabel(line, row.title, 13, InterfaceKit.MUTED_COLOR)
-			title.Size = UDim2.new(0, TITLE_WIDTH, 1, 0)
-			title.TextXAlignment = Enum.TextXAlignment.Left
-			title.LayoutOrder = 0
-			for rank, item in row.items do
-				drawItem(line, item, rank, pad and focus.row == index and focus.item == rank)
-			end
-			line.Parent = panel
-		end
-	end
-
-	-- Cette méthode permet de tenir à l'écran lorsque sa taille change : le bouton dans la barre, le panneau entre elle et les vies.
-	local function fit()
-		local space = bar.AbsoluteSize
-		local gamepad = usesGamepad()
-		local layout =
-			TopbarLayout.fit(space.X, space.Y, #characters, if gamepad then HINT_SIZE + TopbarLayout.BUTTON_GAP else 0)
-		local side = layout.height
-		toggle.Size = UDim2.fromOffset(side + (if layout.botsNamed then TopbarLayout.BOTS_NAME_WIDTH else 0), side)
-		robot.Size = UDim2.fromOffset(side - 2 * InterfaceKit.PORTRAIT_INSET, side - 2 * InterfaceKit.PORTRAIT_INSET)
-		robot.Position = UDim2.new(0, side / 2, 0.5, 0)
-		toggleLabel.Visible = layout.botsNamed
-		toggleLabel.Position = UDim2.fromOffset(side + 3, 0)
-		toggleLabel.Size = UDim2.new(0, TopbarLayout.BOTS_NAME_WIDTH, 1, 0)
-		keyHint.Visible = layout.botsNamed and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-		keyHint.Text = UserInputService:GetStringForKeyCode(InputConfig.BOT_PANEL_KEY)
+	-- Cette méthode permet de donner l'échelle du panneau lorsqu'il se dessine : sa taille sur un grand écran, moins sur un petit.
+	local function scaleFor(width: number, compact: boolean): number
 		local area = screen.AbsoluteSize
-		local tallest = 4 * ROW_HEIGHT + 3 * ROW_GAP + 2 * PADDING
-		scale.Scale = math.clamp(
-			math.min((area.X - 2 * SCREEN_GAP) / PANEL_WIDTH, (area.Y - HUD_HEIGHT - 2 * SCREEN_GAP) / tallest),
-			0.4,
-			1
-		)
+		local room = (area.X - 2 * SCREEN_GAP) / width
+		if compact then
+			return math.min(room, 1.3)
+		end
+		local least = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then SMALLEST_TOUCH else SMALLEST
+		return math.min(math.clamp(area.Y / FULL_HEIGHT, least, 1), room)
 	end
 
-	-- Cette méthode permet d'ouvrir ou de fermer le panneau lorsqu'on le demande ; `byPad` : par le bouton de la manette.
-	local function setOpen(value: boolean, byPad: boolean?)
-		if open ~= value and folder:GetAttribute(BotConfig.AVAILABLE_ATTRIBUTE) == true then
-			open, openedByPad = value, value and byPad == true
-			focus = { row = 1, item = 1 }
-			draw()
+	-- Cette méthode permet de dessiner le panneau lorsqu'il est ouvert.
+	local function drawPanel(pad: boolean)
+		local area = screen.AbsoluteSize
+		local compact = math.min(area.X, area.Y) < HudConfig.COMPACT_BELOW
+		rows = BotMenu.rows({
+			count = folder:GetAttribute(BotConfig.COUNT_ATTRIBUTE) or 0,
+			behavior = folder:GetAttribute(BotConfig.BEHAVIOR_ATTRIBUTE) or BotConfig.DEFAULT_BEHAVIOR,
+			percent = folder:GetAttribute(BotConfig.PERCENT_ATTRIBUTE) or 0,
+		})
+		focus = BotMenu.clamp(rows, focus)
+		local layout = BotMenu.layout(rows, compact)
+		local scale = scaleFor(layout.band.width, compact)
+		-- Sous son bouton, sans sortir de l'écran
+		local left = if compact then SCREEN_GAP / 2 else toggle.gui.AbsolutePosition.X - screen.AbsolutePosition.X - 30
+		left = math.clamp(
+			left,
+			SCREEN_GAP / 2,
+			math.max(area.X - layout.band.width * scale - SCREEN_GAP / 2, SCREEN_GAP / 2)
+		)
+		local panel = InterfaceShapes.holder(
+			screen,
+			left,
+			if compact then 0 else SCREEN_GAP,
+			layout.band.width,
+			layout.band.height
+		)
+		panel.Name = "Panel"
+		panel.Active = true
+		local uiScale = Instance.new("UIScale")
+		uiScale.Scale = scale
+		uiScale.Parent = panel
+		InterfaceShapes.band(panel, 0, 0, layout.band.width, layout.band.height, MenuKit.INK)
+		for index, row in rows do
+			local title = layout.titles[index]
+			MenuKit.text(panel, {
+				text = row.title,
+				size = title.size,
+				x = title.x,
+				y = title.y + title.height / 2,
+				color = MenuKit.YELLOW,
+				layer = 2,
+			})
+			for rank, item in row.items do
+				drawItem(panel, item, layout.items[index][rank], pad and focus.row == index and focus.item == rank)
+			end
+		end
+		if pad and not compact then
+			local hints = {
+				{ text = "CHOISIR", key = Enum.KeyCode.Return, pad = Enum.KeyCode.ButtonA, id = "" },
+				{ text = "FERMER", key = Enum.KeyCode.Backspace, pad = Enum.KeyCode.ButtonB, id = "" },
+			}
+			MenuKit.hints(panel, { x = 0, y = layout.band.height + 38, size = 26 }, hints, "Gamepad")
+		end
+	end
+
+	-- Cette méthode permet de redessiner le bouton et le panneau lorsque l'état, la place ou la commande change.
+	draw = function()
+		local available = isAvailable()
+		-- Plus seul, ou au menu : fermé pour de bon, il ne se rouvre pas de lui-même en plein combat
+		open, openedByPad = open and available, openedByPad and available
+		hosted = hosted or (available and (folder:GetAttribute(BotConfig.COUNT_ATTRIBUTE) or 0) > 0)
+		local pad = open and (openedByPad or usesGamepad())
+		local keyboard = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+		TopbarButton.update(toggle, {
+			shown = available,
+			shapes = ROBOT,
+			color = MenuKit.WHITE,
+			key = if keyboard then UserInputService:GetStringForKeyCode(InputConfig.BOT_PANEL_KEY) else "",
+			open = open,
+		})
+		padInput.Enabled = pad
+		InputReader.setBlocked(pad, BLOCKER)
+		screen.Enabled = open
+		screen:ClearAllChildren()
+		if open then
+			drawPanel(pad)
 		end
 	end
 
@@ -338,7 +253,28 @@ function BotPanel.start()
 		end
 	end
 
-	toggle.Activated:Connect(function()
+	-- Cette méthode permet de dire que les bots s'en vont lorsqu'un autre joueur entre dans la partie.
+	local function drawNotice()
+		notice:ClearAllChildren()
+		local size, height = 18, 34
+		local width = (utf8.len(NOTICE) or 0) * size * 0.58 + 50
+		local scale = math.min((notice.AbsoluteSize.X - 2 * SCREEN_GAP) / width, 1)
+		local place = {
+			x = (notice.AbsoluteSize.X - width * scale) / 2,
+			y = SCREEN_GAP,
+			width = width * scale,
+			height = height,
+			size = size * scale,
+		}
+		local band = MenuKit.band(notice, place, NOTICE, { outline = 0, padding = 0, center = true })
+		band.paint(MenuKit.INK, MenuKit.YELLOW, MenuKit.INK)
+		notice.Enabled = true
+		task.delay(NOTICE_TIME, function()
+			notice.Enabled = false
+		end)
+	end
+
+	toggle = TopbarButton.create(playerGui, "Bots", BUTTON_TEXT, 0, function()
 		setOpen(not open)
 	end)
 	SelectButton.onHold(function()
@@ -378,26 +314,28 @@ function BotPanel.start()
 		end
 	end)
 
-	folder.ChildAdded:Connect(draw)
-	folder.ChildRemoved:Connect(draw)
 	folder.AttributeChanged:Connect(function(attribute)
 		draw()
 		if attribute == BotConfig.EVICTED_ATTRIBUTE and hosted then
-			notice.Visible = true
-			task.delay(NOTICE_TIME, function()
-				notice.Visible = false
-			end)
+			hosted = false
+			drawNotice()
 		end
 	end)
-	bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-		fit()
+	player:GetAttributeChangedSignal(BotConfig.ALLOWED_ATTRIBUTE):Connect(function()
 		draw()
 	end)
-	bar.Parent = playerGui
-	screen.Parent = playerGui
-	fit()
+	player:GetAttributeChangedSignal(AttendanceConfig.STATE_ATTRIBUTE):Connect(function()
+		draw()
+	end)
+	MenuController.onChanged(function()
+		draw()
+	end)
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		draw()
+	end)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+		draw()
+	end)
 	draw()
 end
 

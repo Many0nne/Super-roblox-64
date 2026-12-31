@@ -91,6 +91,9 @@ return function(T, Loader)
 
 		local player = { UserId = 1, DisplayName = "Joueur", Parent = {}, Presence = Presences[presence] }
 		local presenceChanged = newSignal()
+		function player.SetAttribute(_, name, value)
+			player[name] = value
+		end
 		function player.GetPropertyChangedSignal()
 			return presenceChanged
 		end
@@ -193,10 +196,12 @@ return function(T, Loader)
 			take = function()
 				return Characters.Novice
 			end,
+			settle = nothing,
 			forget = nothing,
 		}
 		loader.cache["src/server/CombatService.luau"] = {
 			reset = nothing,
+			unregister = nothing,
 			onStruck = function(callback)
 				world.strike = callback
 			end,
@@ -217,6 +222,9 @@ return function(T, Loader)
 		loader.cache["src/server/EffectsService.luau"] = { knockOut = nothing }
 		loader.cache["src/server/MatchService.luau"] = {
 			join = nothing,
+			round = function()
+				return 0
+			end,
 			phase = function()
 				return "Contested"
 			end,
@@ -265,6 +273,8 @@ return function(T, Loader)
 		function world.restart()
 			restart()
 		end
+		-- « Jouer » pressé dès l'arrivée : la demande attend que le jeu soit chargé
+		remotes[2].OnServerEvent.fire(player, "play", "Combat")
 		if not silent then
 			world.announce(nil)
 		end

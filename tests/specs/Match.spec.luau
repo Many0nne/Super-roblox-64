@@ -1,5 +1,16 @@
 -- Vérifie les règles de la partie (Shared.Combat.Match) : vies, élimination, fin de partie, vainqueur, relance.
 return function(T, Loader)
+	T.describe("Match : abandon", function()
+		local Match = Loader.new():require("src/shared/Combat/Match")
+		T.it("donne la partie au dernier qui reste, seulement s'il est en vie et seul", function()
+			local match = Match.join(Match.join(Match.new(1), "A"), "B")
+			T.expectEqual(Match.forfeited(match), nil, "ils sont encore deux")
+			T.expectEqual((Match.forfeited(Match.leave(match, "A")) :: any).winner, "B")
+			T.expectEqual(Match.forfeited(Match.leave(Match.loseLife(match, "B"), "A")), nil)
+			T.expectEqual(Match.forfeited(Match.new(1)), nil)
+		end)
+	end)
+
 	local loader = Loader.new()
 	local Match = loader:require("src/shared/Combat/Match")
 	local CombatConfig = loader:require("src/shared/CombatConfig")

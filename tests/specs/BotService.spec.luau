@@ -12,11 +12,21 @@ return function(T, Loader)
 			fighters = {},
 			added = nil,
 			removing = nil,
+			playing = {},
+			entries = {},
 			frame = nil,
 		}
 		-- Cette méthode permet de créer une instance simulée : attributs, enfants, signaux des remotes.
 		local function newInstance(class: string)
-			local instance = { ClassName = class, attributes = {}, children = {}, Name = "" }
+			local instance = setmetatable({ ClassName = class, attributes = {}, children = {} }, {
+				__newindex = function(self, key, value)
+					rawset(self, key, value)
+					if key == "Name" and class == "Configuration" and not world.entries[value] then
+						-- La première est celle du bot ; la suivante, son entrée dans la partie
+						world.entries[value] = self
+					end
+				end,
+			})
 			function instance.SetAttribute(_, name, value)
 				instance.attributes[name] = value
 			end
@@ -81,7 +91,7 @@ return function(T, Loader)
 			debug = { profilebegin = function() end, profileend = function() end },
 			task = {
 				spawn = function(callback, ...)
-					callback(...)
+					coroutine.wrap(callback)(...)
 				end,
 				defer = function(callback)
 					callback()
@@ -115,6 +125,22 @@ return function(T, Loader)
 		loader.cache["src/server/FighterSpawner.luau"] = {
 			slotOf = function()
 				return 1
+			end,
+			othersInside = function(player)
+				local count = 0
+				for other in world.playing do
+					count += if other ~= player then 1 else 0
+				end
+				return count
+			end,
+			isPlaying = function(player)
+				return world.playing[player] == true
+			end,
+			onCrowd = function(callback)
+				world.crowd = callback
+			end,
+			onEntered = function(callback)
+				world.entered = callback
 			end,
 			slotColor = function()
 				return "couleur"
@@ -151,17 +177,42 @@ return function(T, Loader)
 		match.start()
 		loader:require("src/server/Bots/BotService").start(loader:require("src/shared/Stages").Main)
 
-		-- Cette méthode permet de faire arriver un joueur, qui entre aussitôt dans la partie.
-		function world.join(id: string)
-			local player = { Name = id }
+		-- Cette méthode permet de faire arriver un joueur au menu.
+		function world.arrive(id: string)
+			local player = { Name = id, attributes = {} }
+			function player.SetAttribute(_, name, value)
+				player.attributes[name] = value
+			end
 			table.insert(world.players, player)
 			world.added(player)
-			match.join(id, id, "bleu", true)
+			return player
+		end
+		-- Cette méthode permet de faire entrer un joueur dans la partie, comme Server.FighterSpawner.
+		function world.enter(player, intent: string)
+			world.crowd(player, intent)
+			match.join(player.Name, player.Name, "bleu", true)
+			world.playing[player] = true
+			world.entered(player)
+		end
+		-- Cette méthode permet de ramener un joueur au menu, comme Server.FighterSpawner.
+		function world.exit(player)
+			world.playing[player] = nil
+			world.crowd(player, nil)
+			local others = next(world.playing) ~= nil
+			match.leave(player.Name, others)
+			if not others then
+				match.startOver()
+			end
+		end
+		-- Cette méthode permet de faire arriver un joueur, qui entre aussitôt dans la partie, à l'entraînement.
+		function world.join(id: string)
+			local player = world.arrive(id)
+			world.enter(player, "Training")
 			return player
 		end
 		-- Cette méthode permet d'envoyer une demande d'un client, qui peut attendre un chargement.
-		function world.ask(player, action, value)
-			coroutine.wrap(world.handler)(player, action, value)
+		function world.ask(player, action, value, detail)
+			coroutine.wrap(world.handler)(player, action, value, detail)
 		end
 		-- Cette méthode permet de laisser passer du temps : les délais échus se déclenchent.
 		function world.wait(seconds: number)
@@ -262,9 +313,10 @@ return function(T, Loader)
 			world.ask(second, "add", "Novice")
 			T.expectEqual(world.count(), 0)
 			T.expectEqual(world.match.phase(), "Contested", "une partie normale à deux")
+			world.exit(second)
 			world.players = { player }
 			world.removing(second)
-			world.match.leave("Second")
+			world.wait(6)
 			world.ask(player, "add", "Novice")
 			T.expectEqual(world.count(), 1, "seul de nouveau")
 		end)
@@ -282,6 +334,116 @@ return function(T, Loader)
 			world.match.setPercent("Seul", 80)
 			world.ask(player, "reset")
 			T.expectEqual(world.match.percent("Bot2") + world.match.percent("Seul"), 0)
+		end)
+	end)
+
+	T.describe("Bots : au menu et en jeu", function()
+		T.it("choisis au menu, ils n'entrent en jeu qu'avec leur joueur, et en sortent avec lui", function()
+			local world = newWorld()
+			local player = world.arrive("Seul")
+			world.ask(player, "add", "Novice")
+			world.ask(player, "add", "Chud")
+			T.expectEqual(world.count(), 0, "personne ne joue encore")
+			world.enter(player, "Combat")
+			T.expectEqual(world.count(), 2)
+			T.expectEqual(world.match.phase(), "Contested", "en combat, ils se battent")
+			world.match.knockOut("Seul")
+			world.exit(player)
+			T.expectEqual(world.count(), 0)
+			T.expect(world.match.isPlaying(), "personne n'est déclaré vainqueur")
+			world.enter(player, "Training")
+			T.expectEqual(world.count(), 2, "toujours choisis")
+			T.expectEqual(world.match.phase(), "Alone", "à l'entraînement, plus rien ne compte")
+		end)
+
+		T.it("un joueur au menu ne chasse pas les bots d'un autre ; entré, si", function()
+			local world = newWorld()
+			local first = world.join("Premier")
+			world.ask(first, "add", "Novice")
+			local second = world.arrive("Second")
+			T.expectEqual(world.count(), 1)
+			T.expectEqual(first.attributes.BotsAllowed, true)
+			T.expectEqual(second.attributes.BotsAllowed, false)
+			world.ask(second, "clear")
+			T.expectEqual(world.count(), 1, "ce ne sont pas les siens")
+			world.enter(second, "Combat")
+			T.expectEqual(world.count(), 0)
+			T.expectEqual(first.attributes.BotsAllowed, false)
+			T.expectEqual(world.match.phase(), "Contested")
+		end)
+
+		T.it(
+			"des bots préparés au menu disparaissent si un autre joueur entre d'abord, qui joue à sa façon",
+			function()
+				local world = newWorld()
+				local first, second = world.arrive("Premier"), world.arrive("Second")
+				world.ask(first, "add", "Novice")
+				world.enter(second, "Training")
+				T.expectEqual(world.count(), 0)
+				T.expectEqual(first.attributes.BotsAllowed, false)
+				T.expectEqual(world.match.knockOut("Second"), true)
+				T.expectEqual(world.match.phase(), "Alone", "seul à l'entraînement")
+				world.enter(first, "Combat")
+				T.expectEqual(world.match.phase(), "Contested", "à deux, ce n'est plus un entraînement")
+			end
+		)
+
+		T.it("à l'entraînement sans bot, on ne perd pas de vie ; en combat, si", function()
+			for intent, survives in { Training = true, Combat = false } do
+				local world = newWorld()
+				world.enter(world.arrive("Seul"), intent)
+				local alive = true
+				for _ = 1, 3 do
+					alive = world.match.knockOut("Seul")
+				end
+				T.expectEqual(alive, survives, intent)
+			end
+		end)
+
+		T.it("change le personnage et le niveau d'un seul bot", function()
+			local world = newWorld()
+			local player = world.join("Seul")
+			world.ask(player, "add", "Novice")
+			world.ask(player, "add", "Novice")
+			world.ask(player, "character", "Chud", "Bot2")
+			T.expectEqual(world.fighters.Bot2.character.id, "Chud")
+			T.expectEqual(world.fighters.Bot3.character.id, "Novice")
+			world.ask(player, "level", "Hard", "Bot3")
+			T.expectEqual(world.entries.Bot3.attributes.Level, "Hard")
+			T.expectEqual(world.entries.Bot2.attributes.Level, "Medium")
+			world.ask(player, "character", "Chud", "Bot9")
+			T.expectEqual(world.count(), 2)
+		end)
+
+		T.it("changer d'adversaire en plein combat commence une autre partie, sans vainqueur", function()
+			local world = newWorld()
+			local player = world.arrive("Seul")
+			world.ask(player, "add", "Novice")
+			world.enter(player, "Combat")
+			world.match.setPercent("Seul", 90)
+			world.match.knockOut("Bot2")
+			world.ask(player, "character", "Chud", "Bot2")
+			T.expect(world.match.isPlaying())
+			T.expectEqual(world.match.percent("Seul"), 0)
+			T.expectEqual(world.match.knockOut("Bot2"), true)
+			T.expectEqual(world.match.knockOut("Bot2"), true, "trois vies")
+			T.expectEqual(world.match.knockOut("Bot2"), false)
+		end)
+
+		T.it("son joueur parti pendant qu'il se charge, un bot n'entre pas", function()
+			local world = newWorld()
+			local player = world.arrive("Seul")
+			world.ask(player, "add", "Novice")
+			world.slow = true
+			world.enter(player, "Combat")
+			world.exit(player)
+			for _, thread in world.loading do
+				coroutine.resume(thread)
+			end
+			T.expectEqual(world.count(), 0)
+			world.players = {}
+			world.removing(player)
+			T.expectEqual(next(world.fighters), nil)
 		end)
 	end)
 
@@ -324,8 +486,8 @@ return function(T, Loader)
 				world.match.onRestart(function()
 					restarts += 1
 				end)
-				world.ask(player, "behavior", "Fight")
 				world.ask(player, "add", "Novice")
+				world.ask(player, "behavior", "Fight")
 				restarts = 0
 				for _ = 1, 3 do
 					world.match.knockOut("Seul")

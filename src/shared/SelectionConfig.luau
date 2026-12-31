@@ -1,5 +1,5 @@
 -- Choix du personnage pendant la partie (issue #83) : réseau et délais, lus par le serveur (Server.CharacterService,
--- Server.FighterSpawner) et par les boutons (Client.CharacterPicker). Règles : Shared.CharacterChoice.
+-- Server.FighterSpawner) et par l'écran de sélection (Client.Menus). Règles : Shared.CharacterChoice.
 local SelectionConfig = {
 	-- RemoteEvent de ReplicatedStorage : le client demande un personnage (clé de Shared.Characters) ; demander celui qu'il
 	-- joue annule sa demande en attente

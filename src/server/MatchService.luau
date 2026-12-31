@@ -53,14 +53,14 @@ local function restart()
 	end
 end
 
--- Cette méthode permet de terminer la partie lorsque les règles la disent finie : le vainqueur est publié, les
--- coups ne comptent plus, et la relance est programmée.
-local function checkOutcome()
+-- Cette méthode permet de terminer la partie lorsque les règles la disent finie (`forfeit` : issue d'un abandon) : le vainqueur est
+-- publié, les coups ne comptent plus, et la relance est programmée.
+local function checkOutcome(forfeit: Match.Outcome?)
 	local state = folder
 	if ended or training or not state then
 		return
 	end
-	local outcome = Match.outcome(match)
+	local outcome = Match.outcome(match) or forfeit
 	if not outcome then
 		return
 	end
@@ -105,18 +105,24 @@ function MatchService.join(id: string, name: string, color: Color3, isCounted: b
 	entry.Parent = state
 end
 
--- Cette méthode permet de retirer un combattant de la partie lorsqu'il quitte le jeu ; s'il ne reste qu'un
--- combattant en jeu, la partie se termine.
-function MatchService.leave(id: string)
+-- Cette méthode permet de retirer un combattant de la partie lorsqu'il la quitte ; s'il ne reste qu'un combattant en jeu, la partie se
+-- termine. `forfeits` : un joueur abandonne, le dernier qui reste d'une partie disputée la gagne.
+function MatchService.leave(id: string, forfeits: boolean?)
 	local entry = entries[id]
 	if not entry then
 		return
 	end
+	local contested = MatchService.phase() == CharacterChoice.Phases.Contested
 	entries[id] = nil
 	counted[id] = nil
 	match = Match.leave(match, id)
 	entry:Destroy()
-	checkOutcome()
+	checkOutcome(if forfeits and contested then Match.forfeited(match) else nil)
+end
+
+-- Cette méthode permet de donner le numéro de la partie en cours lorsqu'on retient qui l'a quittée : il change à chaque relance.
+function MatchService.round(): number
+	return round
 end
 
 -- Cette méthode permet de savoir si les coups comptent : vrai pendant une partie, faux entre deux parties.

@@ -96,6 +96,13 @@ function Match.outcome(match: Match): Outcome?
 	return nil
 end
 
+-- Cette méthode permet de désigner celui qui gagne par abandon lorsque quelqu'un vient de quitter une partie disputée : le seul qui reste,
+-- s'il a encore une vie. Nil si la partie continue à plusieurs.
+function Match.forfeited(match: Match): Outcome?
+	local last = match.order[1]
+	return if #match.order == 1 and Match.isAlive(match, last) then { winner = last } else nil
+end
+
 -- Cette méthode permet de relancer une partie lorsque la précédente est finie : tous les combattants présents
 -- retrouvent toutes leurs vies.
 function Match.restart(match: Match): Match

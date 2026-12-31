@@ -27,6 +27,11 @@ local length = ReferenceScale.length
 local Novice: Types.Character = {
 	id = "Novice",
 	portrait = require(ReplicatedStorage.Shared.Characters.Novice.Portrait),
+	-- Fin de son smash avant : les poings en avant, le regard vers nous
+	showcase = {
+		menu = { track = "SmashForward", at = 31, yaw = 12 },
+		selection = { track = "SmashForward", at = 31, yaw = 12 },
+	},
 	movement = {
 		-- Valeurs de la référence, en unités et en images ; en studs dans docs/movement.md, « Valeurs du premier personnage »
 		walkSpeed = speed(24),

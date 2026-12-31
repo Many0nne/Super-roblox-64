@@ -111,7 +111,7 @@ return function(T, Loader)
 			T.expectEqual(CharacterRegistry.of(model("Chud")), CHUD)
 		end)
 
-		T.it("refuse une demande inconnue ou mal formée, et la touche passe de l'un à l'autre", function()
+		T.it("refuse une demande inconnue ou mal formée, et on passe de l'un à l'autre", function()
 			for _, id in { "Inconnu", 12, true, {} } do
 				T.expectEqual(CharacterRegistry.find(id), nil)
 			end

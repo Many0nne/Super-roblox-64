@@ -102,7 +102,7 @@ export type Appearance = {
 	classicFace: string?,
 }
 
--- Forme d'une vignette (Client.CharacterPicker) : un rectangle posé dans un carré de 100 × 100, y vers le bas ; les suivantes
+-- Forme d'une vignette (sélection, HUD, barre du haut) : un rectangle posé dans un carré de 100 × 100, y vers le bas ; les suivantes
 -- passent devant. Le carré se dessine en 34 pixels environ : une vingtaine de formes au plus, aucun détail sous 4.
 export type PortraitShape = {
 	-- Centre et taille
@@ -118,9 +118,15 @@ export type PortraitShape = {
 	rotation: number?,
 }
 
+-- Pose montrée dans les menus, prise dans les gestes du jeu (Shared.Menus.Showcase). Corps articulé : pose clé du coup `track` au tick
+-- `at`, tourné de `yaw` degrés depuis la face. Personnage dessiné : image `at` de la piste `track`, `mirrored` s'il regarde à gauche
+export type ShowcasePose = { track: string, at: number, yaw: number?, mirrored: boolean? }
+
 export type Character = {
 	id: string,
-	-- Vignette sur le bouton de choix ; sans elle, un buste aux couleurs de l'apparence (CharacterRegistry.portrait)
+	-- Poses au menu et dans la sélection ; sans elles, debout ou au repos
+	showcase: { menu: ShowcasePose, selection: ShowcasePose }?,
+	-- Vignette dans la sélection ; sans elle, un buste aux couleurs de l'apparence (CharacterRegistry.portrait)
 	portrait: { PortraitShape }?,
 	movement: MovementStats,
 	-- Apparence du rig
