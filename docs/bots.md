@@ -113,6 +113,9 @@ Studio, 2026-12-30, un client, combattants tous en mouvement :
 | Téléphone simulé (Galaxy A06), trois bots difficiles | 60,0 images/s, 95e centile 18,3 ms, pire image 22 ms |
 | Le même sans bot | 60,0 images/s, 95e centile 18,0 ms |
 
+Décision d'un bot qui se bat (`Brain.think`, sous `Lune`, 15 s de combat, trois relevés) : 0,04 à 0,06 ms par tick en moyenne à deux bots, 0,08 à 0,09 à quatre, pire tick de 0,4 à 1,6. La cible n'est placée
+qu'une fois par décision, et un coup trop loin de tout son corps est écarté sans regarder ses dix boîtes (`Reach.target`, `Reach.hits`) : sans cela, environ 5 fois plus.
+
 C'est le poste de développement qui calcule : **non mesuré sur un vrai téléphone**. Contre un joueur presque immobile, trois bots moyens prennent
 les trois vies en 40 s ; un seul (facile puis difficile en route), en 50 s.
 

@@ -229,18 +229,16 @@ local function watch(memory: Memory, seen: { Seen }, body, world: Types.World, l
 	end
 end
 
--- Cette méthode permet de donner les boîtes de la cible lorsqu'un bot vise : couchée, debout ou en l'air, avec son erreur du moment.
-local function boxesOf(memory: Memory, target: Seen, stage: StageTypes.Stage): (number) -> { CombatTypes.HurtRect }
+-- Cette méthode permet de placer la cible lorsqu'un bot vise : couchée, debout ou en l'air, avec son erreur du moment.
+local function targetOf(memory: Memory, target: Seen, stage: StageTypes.Stage): Reach.Target
 	local sight = target.sight
 	local height = StageGeometry.heightAbove(stage, target.x, target.y, 0)
 	local lying = if sight.down then Hitboxes.Postures.Prone else Hitboxes.Postures.Standing
 	local posture = Hurtbox.posture(lying, height > CombatConfig.AIRBORNE_HEIGHT)
 	local hurtbox = Hurtbox.of(sight.character, posture, sight.facing)
-	return function(ticks)
-		local x = target.x + target.vx * ticks / RATE + memory.aim
-		local y = target.y + math.max(target.vy * ticks / RATE, -height)
-		return Hitboxes.hurtRects(x, y, hurtbox)
-	end
+	return Reach.target(hurtbox, function(ticks)
+		return target.x + target.vx * ticks / RATE + memory.aim, target.y + math.max(target.vy * ticks / RATE, -height)
+	end)
 end
 
 -- Cette méthode permet de donner le poids d'un coup lorsqu'un bot choisit parmi ceux qui toucheraient : il préfère ce qui fait mal,
@@ -305,7 +303,7 @@ local function tryAttack(
 	end
 	local stats = character.movement
 	local side = if target.x >= body.x then 1 else -1
-	local boxes = boxesOf(memory, target, world.stage)
+	local aimed = targetOf(memory, target, world.stage)
 	local height = if body.grounded then 0 else StageGeometry.heightAbove(world.stage, body.x, body.y, 0)
 	-- Cette méthode permet de prévoir la place du bot lorsqu'un coup frappera : au sol il s'arrête, en l'air il continue.
 	local function mine(ticks: number): (number, number)
@@ -325,7 +323,7 @@ local function tryAttack(
 			local safe = not body.grounded
 				or strike.advance <= 1
 				or Footing.room(world.stage, body.x, facing) > strike.advance + FIGHT.walkMargin
-			if safe and Reach.hits(strike, facing, mine, boxes) then
+			if safe and Reach.hits(strike, facing, mine, aimed) then
 				weights[slot] = weightOf(memory, slot, move, target.sight.percent)
 			end
 		end
