@@ -15,6 +15,12 @@
       }
     },
 
+    "StarterGui": {
+      "$properties": {
+        "ClipsDescendantsSupportsRotation": "Enabled"
+      }
+    },
+
     "StarterPlayer": {
       "$properties": {
         "DevComputerMovementMode": "Scriptable",

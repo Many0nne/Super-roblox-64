@@ -58,7 +58,7 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Client.StruckFacing` | Tourne aussitôt vers son attaquant tout combattant distant que le serveur dit frappé |
 | `Client.DrawnFighters`, `Client.HookedPrey` | Personnages dessinés à la place de leur rig, proie pendue à l'hameçon (`docs/characters.md`, « Du modèle au jeu ») |
 | `Client.RigJoints` | Articulations d'un personnage par nom, complétées à mesure qu'elles arrivent |
-| `Client.HudController` | Pourcentage et vies de chaque combattant, bandeau de fin de partie |
+| `Client.HudController`, `Client.HudPanel` | Pourcentage et vies de chaque combattant, bandeau de fin de partie (`docs/interface.md`) |
 | `Client.CharacterPicker` | Boutons de choix du personnage |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
 | `Client.EffectsController`, `Server.EffectsService` | Éclats des coups, traînée, perte de vie (`docs/effects.md`) |
@@ -2128,8 +2128,8 @@ Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
 - Un client qui ne prend pas la main de son personnage en `GameConfig.DRIVE_TIMEOUT` (30 s) perd aussi une vie : personne ne
   peut l'éjecter, la partie ne finirait pas.
 - **Entraînement** (issue #145, `docs/bots.md`) : avec des bots qui ne se battent pas, aucune vie ne se perd et la partie ne finit pas.
-- HUD (`Client.HudController`) : un panneau par combattant (nom, pourcentage coloré du blanc au rouge, vies), et le
-  bandeau « … gagne ! » ou « Partie terminée » avec le compte à rebours.
+- HUD (`Client.HudController`) : un bloc par combattant (emblème, pourcentage, une tête par vie, nom), décrit dans `docs/interface.md`, et
+  le bandeau « … gagne ! » ou « Partie terminée » avec le compte à rebours.
 - Pourcentage non entier (issue #41, petits coups à 1,5 %) : façon Smash Ultimate, partie entière en grand, puis
   décimale et « % » en plus petit (RichText, `<font size>`) sur la même ligne de base, virgule française. Le chiffre
   décimal est toujours affiché (« 12,0 % ») pour que la largeur ne saute pas. Arrondi au dixième le plus proche (la
