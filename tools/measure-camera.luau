@@ -3,17 +3,18 @@
 local loader = require("../tests/lib/Loader").new()
 local CameraFraming = loader:require("src/shared/CameraFraming")
 local CameraConfig = loader:require("src/shared/CameraConfig")
+local HudConfig = loader:require("src/shared/HudConfig")
+local HudLayout = loader:require("src/shared/HudLayout")
 local stage = loader:require("src/shared/Stages/MainStage")
 
 local BODY = loader:require("src/shared/ReferenceScale").BODY_STUDS
--- Hauteur (points) que couvrent les panneaux de vies : HudController
-local HUD = 102
--- Écrans : largeur et hauteur de l'image en points, et marge de sécurité du bas (relevée sur le simulateur d'appareil)
+-- Écrans : largeur et hauteur de l'image en points ; au téléphone, marge de sécurité du bas, puis largeur et hauteur de la place sûre
+-- (relevées sur le simulateur d'appareil)
 local SCREENS = {
 	{ "référence 15:11", 1473, 1080 },
 	{ "tablette 4:3", 1024, 768 },
 	{ "16:9", 1920, 1080 },
-	{ "téléphone 2,23", 799, 359, 21 },
+	{ "téléphone 2,23", 799, 359, 21, 705, 338 },
 	{ "fenêtre 2,40", 1289, 536 },
 }
 
@@ -43,10 +44,17 @@ local CASES = {
 	{ "un au centre, un en bas de la zone suivie", { at(0, 2.9, 1), at(35, stage.cameraBounds.bottom, -1) } },
 }
 
+-- Cette méthode permet de donner la hauteur que couvre le HUD lorsqu'un écran est mesuré.
+local function covered(screen): number
+	local layout = HudLayout.fit(screen[5] or screen[2], screen[6] or screen[3], HudConfig.SEATS)
+	local style = HudConfig.Styles[layout.style]
+	return (style.height + style.bottom) * layout.scale + (screen[4] or 0)
+end
+
 for _, screen in SCREENS do
 	print(screen[1])
 	for _, case in CASES do
-		local aspect, share = screen[2] / screen[3], (HUD + (screen[4] or 0)) / screen[3]
+		local aspect, share = screen[2] / screen[3], covered(screen) / screen[3]
 		local frame = CameraFraming.computeTarget(case[2], stage.cameraBounds, aspect, CameraConfig, share)
 		local height = frame.halfHeight * 2
 		print(
