@@ -120,7 +120,8 @@ function MenuScreen.open(
 		items = now.items
 		choices:ClearAllChildren()
 		for index, choice in now.choices do
-			local lit = choice.selected and view.showFocus
+			-- Au doigt aussi, le choix d'office se voit ; seule la flèche manque
+			local lit = choice.selected
 			local band = MenuKit.band(choices, choice.band, choice.text, {
 				display = true,
 				outline = if canvas.compact then 5 else 10,

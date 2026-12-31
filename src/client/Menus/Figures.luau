@@ -27,7 +27,7 @@ local DRAWN_PATIENCE = 6
 type Content = { world: WorldModel, parts: { BasePart }, distance: number, pitch: number }
 
 -- Cette méthode permet de donner la place de chaque pièce d'un corps lorsqu'on le met en pose : de la racine aux extrémités, articulation par
--- articulation. Ce qui n'en a pas (cheveux, tête classique) suit la tête.
+-- articulation, soudures comprises (cheveux). Ce qui n'en a pas (tête classique) suit la tête.
 local function solve(body: Model, root: CFrame, joints: { [string]: CFrame }): { [BasePart]: CFrame }
 	local links = {}
 	for _, joint in body:GetDescendants() do
@@ -35,8 +35,9 @@ local function solve(body: Model, root: CFrame, joints: { [string]: CFrame }): {
 		if joint:IsA("AnimationConstraint") and joint.Attachment0 and joint.Attachment1 then
 			local from, to = joint.Attachment0, joint.Attachment1
 			table.insert(links, { from.Parent, to.Parent, from.CFrame * transform * to.CFrame:Inverse() } :: { any })
-		elseif joint:IsA("Motor6D") and joint.Part0 and joint.Part1 then
-			table.insert(links, { joint.Part0, joint.Part1, joint.C0 * transform * joint.C1:Inverse() } :: { any })
+		elseif joint:IsA("JointInstance") and joint.Part0 and joint.Part1 then
+			local offset = joint.C0 * transform * joint.C1:Inverse()
+			table.insert(links, { joint.Part0, joint.Part1, offset } :: { any })
 		end
 	end
 	local placed: { [any]: CFrame } = { [body:FindFirstChild(ROOT_NAME)] = root }
@@ -47,6 +48,10 @@ local function solve(body: Model, root: CFrame, joints: { [string]: CFrame }): {
 			local parent, child = link[1], link[2]
 			if placed[parent] and not placed[child] then
 				placed[child] = placed[parent] * link[3]
+				moved = true
+			elseif placed[child] and not placed[parent] then
+				-- Un accessoire porte sa soudure : c'est lui la première pièce
+				placed[parent] = placed[child] * link[3]:Inverse()
 				moved = true
 			end
 		end

@@ -34,6 +34,8 @@ local TEXT_FONT = InterfaceShapes.font(InterfaceConfig.TEXT_FONT)
 -- À lettres égales, Titillium Web se règle plus haut qu'une taille de maquette ; Luckiest Guy occupe le haut de sa ligne
 local TEXT_FACTOR = 1.52
 local DISPLAY_DROP = 0.13
+-- Roblox plafonne la taille d'un texte : au-delà, il est agrandi
+local LARGEST_TEXT = 100
 -- Un champ biaisé dépasse d'autant de l'écran, en haut et en bas
 local BEYOND = 60
 local MOTION = MenuConfig.Motion
@@ -93,7 +95,9 @@ function MenuKit.text(parent: Instance, options: TextOptions): TextLabel
 	local align = options.align or Enum.TextXAlignment.Left
 	label.BackgroundTransparency = 1
 	label.FontFace = if options.display then DISPLAY_FONT else TEXT_FONT
-	label.TextSize = size
+	-- Tout ce qui suit est dans l'échelle du texte agrandi
+	local grown = math.max(size / LARGEST_TEXT, 1)
+	label.TextSize = size / grown
 	label.TextColor3 = options.color
 	label.Text = options.text
 	label.TextXAlignment = align
@@ -103,14 +107,19 @@ function MenuKit.text(parent: Instance, options: TextOptions): TextLabel
 	)
 	label.Position =
 		UDim2.fromOffset(options.x, options.y + (if options.display then DISPLAY_DROP * options.size else 0))
-	label.Size = UDim2.fromOffset(options.width or 10, size * 1.4)
+	label.Size = UDim2.fromOffset((options.width or 10) / grown, size * 1.4 / grown)
 	label.TextTruncate = if options.width then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None
 	label.ZIndex = options.layer or 1
 	if options.stroke then
 		local stroke = Instance.new("UIStroke")
 		stroke.Color = options.strokeColor or MenuKit.INK
-		stroke.Thickness = options.stroke
+		stroke.Thickness = options.stroke / grown
 		stroke.Parent = label
+	end
+	if grown > 1 then
+		local scale = Instance.new("UIScale")
+		scale.Scale = grown
+		scale.Parent = label
 	end
 	label.Parent = parent
 	return label
@@ -264,9 +273,11 @@ function MenuKit.solid(parent: Instance, seat: number, place: MenuLayout.Shape, 
 	local function add(offset: number, fill: Color3, grow: number, order: number)
 		InterfaceShapes.emblem(frame, name, offset, offset, place.size, fill, grow).frame.ZIndex = order
 	end
-	add(place.depth, MenuKit.INK, place.outline, 1)
-	add(place.depth, dark, 0, 2)
-	add(place.depth / 2, dark, 0, 3)
+	if place.depth > 0 then
+		add(place.depth, MenuKit.INK, place.outline, 1)
+		add(place.depth, dark, 0, 2)
+		add(place.depth / 2, dark, 0, 3)
+	end
 	add(0, MenuKit.INK, place.outline, 4)
 	add(0, color, 0, 5)
 	return frame

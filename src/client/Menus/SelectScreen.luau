@@ -312,7 +312,11 @@ function SelectScreen.open(
 			portrait.Size = UDim2.fromOffset(cell.portrait, cell.portrait)
 			portrait.Position = UDim2.fromOffset(place.x + place.width / 2, place.y + place.height * 0.52)
 			-- Les marques des places qui l'ont choisi
-			local badge, count = layout.badge, 0
+			local wearers = 0
+			for _, other in places do
+				wearers += if other.character == cell.character then 1 else 0
+			end
+			local badge, count = MenuLayout.badge(layout, wearers), 0
 			for _, other in places do
 				if other.character == cell.character then
 					local spot = {

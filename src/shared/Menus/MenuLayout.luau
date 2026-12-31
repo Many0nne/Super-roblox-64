@@ -213,6 +213,7 @@ export type PlaceLayout = {
 	plus: Text?,
 }
 export type Cell = { id: string, character: string, band: Band, portrait: number }
+export type Badge = { width: number, height: number, size: number, step: number, drop: number }
 export type Selection = {
 	-- Hauteur des champs, épaisseur des séparations, largeur d'une place
 	top: number,
@@ -223,7 +224,9 @@ export type Selection = {
 	strip: Rect,
 	empty: { Rect },
 	cells: { Cell },
-	badge: { width: number, height: number, size: number, step: number, drop: number },
+	-- Écart entre deux cases, et marque « J1 » d'une place sous la sienne
+	pitch: number,
+	badge: Badge,
 	title: Text,
 	play: Band,
 	menu: Band,
@@ -243,6 +246,9 @@ local function layoutPlace(
 ): PlaceLayout
 	local compact, touch = canvas.compact, canvas.touch
 	local occupied = place.kind ~= Kinds.Free and place.kind ~= Kinds.Closed
+	-- Un personnage dessiné est à plat : sa forme aussi, et il occupe toute la hauteur
+	local character = CharacterRegistry.find(place.character)
+	local ink = character ~= nil and character.drawings ~= nil
 	local down = (top - (if compact then 236 else 770)) / 2
 	-- Milieu du champ à mi-hauteur : la forme et le personnage y sont
 	local middle = left + column / 2 - lean(top) / 2
@@ -250,8 +256,8 @@ local function layoutPlace(
 		left = left,
 		shape = if occupied
 			then (if compact
-				then { x = middle - 60, y = 50 + down, size = 118, outline = 3.5, depth = 8 }
-				else { x = middle - 210, y = 95 + down, size = 418, outline = 11, depth = 26 })
+				then { x = middle - 60, y = 50 + down, size = 118, outline = 3.5, depth = if ink then 0 else 8 }
+				else { x = middle - 210, y = 95 + down, size = 418, outline = 11, depth = if ink then 0 else 26 })
 			else (if compact
 				then { x = middle - 38, y = 58 + down, size = 84, outline = 4, depth = 0 }
 				else {
@@ -262,8 +268,13 @@ local function layoutPlace(
 					depth = 0,
 				}),
 		figure = if compact
-			then { x = middle, y = 240 + down, stud = 35, shadow = 5 }
-			else { x = middle + 14, y = 750 + down, stud = 112, shadow = 14 },
+			then { x = middle, y = (if ink then 236 else 244) + down, stud = if ink then 38.3 else 33.5, shadow = 5 }
+			else {
+				x = middle + 14,
+				y = (if ink then 772 else 740) + down,
+				stud = if ink then 136.5 else 107.3,
+				shadow = 14,
+			},
 	}
 	local center = result.shape.x + result.shape.size / 2
 	if place.kind == Kinds.Free or place.kind == Kinds.Closed then
@@ -369,7 +380,7 @@ function MenuLayout.selection(canvas: Canvas, places: { SelectionPlaces.Place },
 	}
 	local menu: Band = if compact
 		then {
-			x = play.x - menuWidth + lean(playHeight) - 6,
+			x = play.x - menuWidth + lean(playHeight) - 14,
 			y = play.y,
 			width = menuWidth,
 			height = playHeight,
@@ -417,7 +428,7 @@ function MenuLayout.selection(canvas: Canvas, places: { SelectionPlaces.Place },
 
 	local empty = {}
 	local emptyWidth, emptyHeight = if compact then 52 else 150, if compact then 52 else 118
-	local x = start + #characters * pitch + (if compact then 6 else 16)
+	local x = start + #characters * pitch - (if compact then 1 else 5)
 	while x + emptyWidth <= strip.x + strip.width - (if compact then 6 else 14) do
 		table.insert(
 			empty,
@@ -434,6 +445,7 @@ function MenuLayout.selection(canvas: Canvas, places: { SelectionPlaces.Place },
 		strip = strip,
 		empty = empty,
 		cells = cells,
+		pitch = pitch,
 		badge = if compact
 			then { width = 32, height = 18, size = 12.5, step = 26, drop = 7 }
 			else { width = 74, height = 40, size = 26, step = 62, drop = 14 },
@@ -443,6 +455,20 @@ function MenuLayout.selection(canvas: Canvas, places: { SelectionPlaces.Place },
 		hints = if compact then nil else { x = 150, y = top + 268, size = 26 },
 		items = items,
 		extras = extras,
+	}
+end
+
+-- Cette méthode permet de donner la taille des marques sous un personnage lorsque `count` places l'ont choisi : elles restent sous sa case.
+function MenuLayout.badge(layout: Selection, count: number): Badge
+	local badge = layout.badge
+	local step = math.min(badge.step, (layout.pitch - (if badge.width > 50 then 6 else 2)) / math.max(count, 1))
+	local width = math.min(badge.width, step + lean(badge.height))
+	return {
+		width = width,
+		height = badge.height,
+		size = math.min(badge.size, (width - lean(badge.height)) * 0.75),
+		step = step,
+		drop = badge.drop,
 	}
 end
 

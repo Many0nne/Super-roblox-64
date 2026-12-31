@@ -26,6 +26,8 @@ local TRIANGLE_RADIUS = TRIANGLE_HEIGHT / (1 + 2 * math.sqrt(0.25 + TRIANGLE_HEI
 local TRIANGLE_CENTER = TRIANGLE_TOP + TRIANGLE_HEIGHT - TRIANGLE_RADIUS
 -- Demi-hauteur d'un hexagone de largeur 1
 local HEXAGON_HALF = math.sqrt(3) / 4
+-- Les deux moitiés d'un triangle se recouvrent d'autant (points) : bord à bord, un trait de fond passerait entre elles
+local SEAM = 0.75
 
 -- Cette méthode permet de savoir de combien une bande de cette hauteur se décale entre son bas et son haut.
 function ShapeGeometry.lean(height: number): number
@@ -96,7 +98,8 @@ function ShapeGeometry.field(left: number, right: number, height: number, beyond
 		x = (left + right) / 2 - ShapeGeometry.lean(height) / 2,
 		y = height / 2,
 		width = (right - left) * math.cos(angle),
-		height = (height + 2 * beyond) / math.cos(angle),
+		-- Tourné, un champ large perd ses coins : il s'allonge d'autant
+		height = (height + 2 * beyond) / math.cos(angle) + (right - left) * math.sin(angle),
 		rotation = InterfaceConfig.SLANT,
 	}
 end
@@ -209,9 +212,9 @@ function EMBLEMS.Triangle(size, grow)
 			height = side,
 			rotation = -half * math.deg(slope),
 			clip = {
-				x = size / 2 + (if half < 0 then -width / 2 else 0),
+				x = size / 2 + (if half < 0 then -width / 2 else -SEAM),
 				y = top,
-				width = width / 2,
+				width = width / 2 + SEAM,
 				height = height,
 			},
 		})

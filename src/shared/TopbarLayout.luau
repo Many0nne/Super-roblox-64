@@ -10,6 +10,8 @@ local TopbarLayout = {
 	BOTS_WIDTH = 146,
 	CHANGE_WIDTH = 178,
 	SMALL_WIDTH = 58,
+	-- Largeur libre à partir de laquelle les noms s'affichent : pas sur un téléphone, où ils cacheraient le combat
+	NAMED_FROM = 640,
 }
 
 -- Mise en page : hauteur, largeur de chaque bouton, et s'ils portent leur nom
@@ -21,7 +23,7 @@ function TopbarLayout.fit(width: number, height: number): Layout
 	local L = TopbarLayout
 	local side = math.max(math.floor(math.min(L.BUTTON_HEIGHT, height - 2 * L.BAR_MARGIN)), 1)
 	local free = width - 2 * L.EDGE_MARGIN - L.BUTTON_GAP
-	if free >= L.BOTS_WIDTH + L.CHANGE_WIDTH then
+	if width >= L.NAMED_FROM then
 		return { height = side, bots = L.BOTS_WIDTH, change = L.CHANGE_WIDTH, named = true }
 	end
 	local small = math.max(math.floor(math.min(L.SMALL_WIDTH, free / 2)), 1)
