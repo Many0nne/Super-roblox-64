@@ -255,18 +255,11 @@ return function(T, Loader)
 			-- La cible plongeait vers lui et s'est redressée : il la touchait bien de là, l'avancer croiserait à tort son attaque
 			local dived = { { left = 1, right = 9, bottom = 0, top = 4 } }
 			T.expectEqual(Clash.touching(swing, 1, rects, dived), swing, "bien placé pour ce qu'il a vu")
-			-- Deux Ruées qui se rejoignent, vues chacune trop loin : le premier coup porté les croise
-			local server, a, b = duel(nil, 30)
-			runUp(server, a, 10, RUN)
-			for _ = 1, 10 do
-				b.x -= RUN
-				server.run(1)
-			end
-			local gap = b.x - a.x
-			a.send("start", "DashAttack", 1)
-			b.send("start", "DashAttack", -1)
-			a.x, b.x = a.x + gap / 2 - 5, b.x - gap / 2 + 5
-			server.wait(8)
+			-- Deux Directs vus trop loin l'un de l'autre : le premier coup porté les croise, poing contre poing
+			local server, a, b = duel(nil, 14)
+			a.send("start", "GroundNeutral", 1)
+			b.send("start", "GroundNeutral", -1)
+			server.wait(1)
 			a.send("hit", b.model, 1, 1)
 			T.expectEqual(b.launches, 0)
 			T.expectEqual(a.rebounds + b.rebounds, 2)

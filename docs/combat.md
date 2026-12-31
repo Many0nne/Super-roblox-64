@@ -1055,7 +1055,7 @@ du coup est minutée depuis la seconde.
 Issue #97. Règle et valeurs relevées dans la décompilation publique de la référence (Nintendo 64), aucun code repris ; sources
 et recoupements dans le premier commentaire de l'issue. Valeurs : `CombatConfig.CLASH`. Règles pures : `Shared.Combat.Clash`.
 
-**Quand :** deux coups **au sol** dont les zones se touchent, corps à portée ou non. Jugé **avant** les corps : une attaque annulée
+**Quand :** deux coups **au sol** dont les zones se touchent, corps à portée ou non (deux Ruées : bassin contre bassin, une jambe qui glisse devant peut donc être touchée d'abord). Jugé **avant** les corps : une attaque annulée
 ne touche plus cet adversaire. Une attaque qui l'a déjà touché ne se croise plus avec lui.
 
 **Qui passe :** chaque attaque est annulée si ses dégâts moins 10 sont sous ceux de l'autre. À moins de 10 points d'écart, les
@@ -1147,18 +1147,18 @@ passe en tête de `onHit` et de `serverHit`**, et les fusées aussi en tête d'u
 - **Invulnérable** à la réapparition, un combattant peut déjà frapper : ses attaques se croisent aussi, et il recule.
 - **Mannequin** : il fournit son attaque et ses objets (`swing`, `flying`) d'après sa simulation, jugés avec la même tolérance.
 
-**Croisements bien jugés**, kit de l'issue #144 (`lune run tools/measure-clash-network.luau 150`, vrai serveur, réseau simulé). « Vraiment croisées » : les
+**Croisements bien jugés**, zones de l'issue #164 (`lune run tools/measure-clash-network.luau 60`, vrai serveur, réseau simulé). « Vraiment croisées » : les
 zones se touchent avant que l'un des deux écrans ait vu un contact. Entre parenthèses, le nombre de ces rencontres.
 
 | Rencontre (Novice) | 0 ms | 100 ms | 200 ms |
 |---|---|---|---|
-| Direct contre Direct | 100 % (9) | 100 % (11) | 100 % (11) |
-| Ruée contre Direct | 99 % (95) | 100 % (92) | 100 % (96) |
-| Ruée contre Ruée | 98 % (118) | 100 % (141) | 100 % (136) |
-| Grand balayage contre Balayage | 100 % (61) | 100 % (76) | 100 % (73) |
-| Frappe lourde contre Coup d'élan | 100 % (35) | 100 % (42) | 100 % (52) |
+| Direct contre Direct | 100 % (1) | 100 % (2) | 100 % (4) |
+| Ruée contre Direct | 100 % (32) | 100 % (37) | 100 % (32) |
+| Ruée contre Ruée | 100 % (51) | 100 % (57) | 100 % (54) |
+| Grand balayage contre Balayage | 100 % (27) | 100 % (33) | 100 % (36) |
+| Frappe lourde contre Coup d'élan | 100 % (14) | 100 % (10) | 100 % (9) |
 
-Nettement pas croisées, jugées croisées à tort : 2 sur 474. Avant l'issue #135, ces rencontres n'étaient bien jugées qu'à 50 % (Directs), 61 % (Ruée contre
+Nettement pas croisées, jugées croisées à tort : 2 sur 262. Avant l'issue #135, ces rencontres n'étaient bien jugées qu'à 50 % (Directs), 61 % (Ruée contre
 Direct) et 0 % (deux Ruées) à 0 ms.
 
 **Le Grand balayage ne croise plus le Coup d'élan** : sa zone au ras du sol passe sous le coup de pied haut (aucun croisement sur 493 départs essayés, de 5 à 13

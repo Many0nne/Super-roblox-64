@@ -26,7 +26,7 @@ return function(T, Loader)
 			TiltForward = { 8, 7, 14, 13, -1.25, 6.75, 0 },
 			TiltUp = { 4, 12, 25, 10, -2.75, 6.0, 0 },
 			TiltDown = { 7, 8, 15, 11, -1.05, 5.1, 0 },
-			DashAttack = { 7, 21, 12, 12, 2.0, 14.15, 11.7 },
+			DashAttack = { 7, 21, 12, 12, 1.75, 13.9, 11.7 },
 			LedgeAttack = { 4, 6, 28, 6, 0.05, 8.05, 4.5 },
 			GetUpAttack = { 19, 7, 23, 6, -6.15, 7.85, 0 },
 			SmashForward = { 15, 5, 33, 17, 1.3, 9.75, 0 },
