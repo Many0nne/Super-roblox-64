@@ -36,6 +36,17 @@ else
 	echo "ok"
 fi
 
+echo "== binaires"
+# Une branche d'avant la sortie de Git LFS peut ramener un pointeur (3 lignes de texte) à la place du vrai fichier
+pointers=$(git grep -l "^version https://git-lfs.github.com/spec/" -- assets)
+if [ -n "$pointers" ]; then
+	echo "$pointers"
+	echo "pointeurs Git LFS ci-dessus, pour chacun : git lfs smudge < fichier > fichier.tmp && mv fichier.tmp fichier, puis git add"
+	status=1
+else
+	echo "ok"
+fi
+
 echo "== tests"
 lune run tests/run.luau || status=1
 
