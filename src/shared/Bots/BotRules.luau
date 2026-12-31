@@ -22,7 +22,7 @@ local Modes = BotRules.Modes
 -- connue, valeur du bon type et parmi celles proposées. `detail` : le bot concerné.
 function BotRules.isValid(action: unknown, value: unknown, detail: unknown): boolean
 	if action == Actions.Add then
-		return CharacterRegistry.find(value) ~= nil
+		return CharacterRegistry.find(value) ~= nil and (detail == nil or type(detail) == "number")
 	elseif action == Actions.Character then
 		return CharacterRegistry.find(value) ~= nil and type(detail) == "string"
 	elseif action == Actions.Remove then
@@ -58,8 +58,11 @@ function BotRules.spend(allowance: Allowance?, now: number): (Allowance, boolean
 end
 
 -- Cette méthode permet de donner le premier point d'apparition libre lorsqu'un bot est créé (`used` : ceux du joueur et des autres
--- bots) ; nil s'ils sont tous pris.
-function BotRules.freeSlot(used: { [number]: boolean }, count: number): number?
+-- bots) ; nil s'ils sont tous pris. `wanted` : celui demandé, s'il est libre.
+function BotRules.freeSlot(used: { [number]: boolean }, count: number, wanted: number?): number?
+	if wanted and not used[wanted] and wanted % 1 == 0 and wanted >= 1 and wanted <= count then
+		return wanted
+	end
 	for slot = 1, count do
 		if not used[slot] then
 			return slot

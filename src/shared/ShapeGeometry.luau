@@ -167,7 +167,8 @@ function ShapeGeometry.rays(
 			right,
 			height
 		)
-		if x1 then
+		-- Un bout plus court que large ne serait qu'une tache
+		if x1 and (x2 - x1) ^ 2 + (y2 - y1) ^ 2 > (3 * width) ^ 2 then
 			table.insert(pieces, {
 				x = (x1 + x2) / 2,
 				y = (y1 + y2) / 2,

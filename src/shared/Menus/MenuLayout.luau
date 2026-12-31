@@ -25,6 +25,8 @@ export type Canvas = {
 	left: number,
 	top: number,
 	touch: number,
+	-- Largeur prise par les boutons de Roblox en haut à gauche
+	corner: number,
 }
 export type Rect = { x: number, y: number, width: number, height: number }
 -- Bande de texte : rectangle de pointe à pointe, et taille du texte
@@ -40,16 +42,18 @@ local MenuLayout = {
 	TOUCH_SIZE = 44,
 	-- Bouton « Retour » de l'écran des commandes
 	BACK = "Back",
-	-- Boutons de Roblox, en haut à gauche de la zone sûre (points de l'écran) : rien d'utile dessous
-	ROBLOX_BUTTONS = { width = 122, height = 56 },
+	-- Boutons de Roblox, en haut à gauche de la zone sûre (points de l'écran) : rien d'utile dessous. Largeur tant qu'elle n'est pas mesurée :
+	-- menu, discussion et micro
+	ROBLOX_BUTTONS = { width = 215, height = 56 },
 }
 
 -- Largeur moyenne d'une lettre, en part de la taille d'une maquette
 local LETTER_WIDTH = 0.56
 local DISPLAY_LETTER_WIDTH = 0.6
 
--- Cette méthode permet de choisir la forme et l'échelle des écrans lorsque la fenêtre change. `safe` : place hors encoches.
-function MenuLayout.canvas(safe: Rect, touch: boolean): Canvas
+-- Cette méthode permet de choisir la forme et l'échelle des écrans lorsque la fenêtre change. `safe` : place hors encoches ; `corner` : largeur des
+-- boutons de Roblox (points de l'écran).
+function MenuLayout.canvas(safe: Rect, touch: boolean, corner: number?): Canvas
 	local compact = math.min(safe.width, safe.height) < HudConfig.COMPACT_BELOW
 	local width, height = if compact then 705 else 1920, if compact then 338 else 1080
 	local scale = math.max(math.min(safe.width / width, safe.height / height), 0.05)
@@ -61,6 +65,7 @@ function MenuLayout.canvas(safe: Rect, touch: boolean): Canvas
 		left = safe.x,
 		top = safe.y,
 		touch = if touch then MenuLayout.TOUCH_SIZE / scale else 0,
+		corner = (corner or MenuLayout.ROBLOX_BUTTONS.width) / scale,
 	}
 end
 
@@ -185,7 +190,7 @@ function MenuLayout.menu(canvas: Canvas, selected: string?, trainable: boolean):
 			else { x = 905 + middle * 1.5, y = 470 + down, count = 46, radius = 330, width = 7 },
 		title = if compact
 			then { x = canvas.width - 18, y = 14 + down, size = 41 }
-			else { x = canvas.width - 56, y = 58 + down, size = 128 },
+			else { x = canvas.width - 56, y = 42 + down, size = 128 },
 		choices = choices,
 		cursor = cursor or { x = 0, y = 0, width = 0, height = 0 },
 		note = if compact
@@ -513,8 +518,10 @@ function MenuLayout.commands(canvas: Canvas, count: number): Commands
 	local columns = if compact then { 300, 492 + extraX / 2 } else { 742, 1262 + extraX / 2 }
 	local headerY = firstY - (if compact then 25 else 82)
 	-- Jamais sous les boutons de Roblox, qui ne changent pas de taille avec l'écran
-	local titleX = math.max(if compact then 0 else 146, MenuLayout.ROBLOX_BUTTONS.width / canvas.scale + 8)
-	local titleSize = if compact then 25 else fitted(TEXTS.Commands, 84, 634 + lean(down) - titleX, 0.62)
+	local titleX = math.max(if compact then 0 else 146, canvas.corner + 10)
+	-- Au téléphone, le titre déborde sur le jaune, jusqu'à « Retour »
+	local titleRoom = (if compact then canvas.width - 130 else 622 + lean(down)) - titleX
+	local titleSize = fitted(TEXTS.Commands, if compact then 25 else 84, titleRoom, 0.63)
 	local backHeight = math.max(if compact then 40 else 58, canvas.touch)
 	local back: Band = {
 		x = canvas.width - (if compact then 118 else 300),
@@ -526,7 +533,7 @@ function MenuLayout.commands(canvas: Canvas, count: number): Commands
 	return {
 		left = (if compact then 300 else 640) + lean(down),
 		line = if compact then 9 else 26,
-		title = { x = titleX, y = (if compact then 12 else 34) + (if compact then 0 else down), size = titleSize },
+		title = { x = titleX, y = (if compact then 2 else 34 + down), size = titleSize },
 		figure = if compact then nil else { x = 146, y = 506 + down, stud = 53.7, shadow = 7 },
 		headers = {
 			{

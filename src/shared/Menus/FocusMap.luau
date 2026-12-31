@@ -7,7 +7,9 @@ export type Item = { id: string, x: number, y: number, width: number, height: nu
 local FocusMap = {}
 
 -- Un écart de travers compte plus qu'un écart dans la direction demandée
-local SIDE_WEIGHT = 2.5
+local AHEAD_WEIGHT, SIDE_WEIGHT = 1.5, 2
+-- De côté, un bouton de la même ligne passe avant tous les autres, si loin soit-il
+local OTHER_ROW = 1e5
 -- Écart de travers admis, en part de l'écart dans la direction demandée : de côté, on reste à peu près sur la même ligne
 local SIDE_LIMIT, UPRIGHT_LIMIT = 0.5, 2
 -- Écart (points) sous lequel deux boutons sont tenus pour alignés
@@ -48,7 +50,10 @@ function FocusMap.move(items: { Item }, id: string?, dx: number, dy: number): st
 				then gap(from.y, from.height, item.y, item.height)
 				else gap(from.x, from.width, item.x, item.width)
 			local offset = math.abs(if dx ~= 0 then alongY else alongX)
-			local score = ahead + SIDE_WEIGHT * side + 0.2 * offset
+			local score = AHEAD_WEIGHT * ahead
+				+ SIDE_WEIGHT * side
+				+ 0.2 * offset
+				+ (if dx ~= 0 and side > 0 then OTHER_ROW else 0)
 			if ahead > ALIGNED and side <= limit * ahead and score < bestScore then
 				best, bestScore = item.id, score
 			elseif dy ~= 0 and ahead < -ALIGNED and -ahead - SIDE_WEIGHT * side > farthestScore then

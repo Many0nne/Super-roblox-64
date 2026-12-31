@@ -32,7 +32,7 @@ local function drawParts(
 	for _, part in parts do
 		if part.kind == CommandSheet.Kinds.Text then
 			MenuKit.text(parent, { text = part.text, size = key.text, x = x, y = y, color = MenuKit.NOTE, layer = 3 })
-			x += (utf8.len(part.text) or 0) * key.text * 0.5 + key.gap
+			x += (utf8.len(part.text) or 0) * key.text * 0.45 + key.gap
 		else
 			x += MenuKit.keyCap(parent, part, x, y, key.size, key.text) + key.gap
 		end

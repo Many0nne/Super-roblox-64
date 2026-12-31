@@ -225,9 +225,10 @@ local function withdrawAll()
 	end
 end
 
--- Cette méthode permet de choisir un bot de plus lorsque le joueur le demande ; il entre en jeu si le joueur y est.
-local function add(player: Player, character: CharacterTypes.Character)
-	local slot = BotRules.freeSlot(usedSlots(player), #(currentStage :: StageTypes.Stage).spawnPoints)
+-- Cette méthode permet de choisir un bot de plus lorsque le joueur le demande, à la place `wanted` si elle est libre ; il entre en jeu si
+-- le joueur y est.
+local function add(player: Player, character: CharacterTypes.Character, wanted: number?)
+	local slot = BotRules.freeSlot(usedSlots(player), #(currentStage :: StageTypes.Stage).spawnPoints, wanted)
 	if not slot then
 		return
 	end
@@ -341,7 +342,7 @@ local function onRequest(player: Player, action: unknown, value: unknown, detail
 		return
 	end
 	if action == Actions.Add then
-		add(player, CharacterRegistry.find(value) :: CharacterTypes.Character)
+		add(player, CharacterRegistry.find(value) :: CharacterTypes.Character, detail :: number?)
 	elseif action == Actions.Character then
 		change(detail :: string, CharacterRegistry.find(value) :: CharacterTypes.Character)
 	elseif action == Actions.Remove then

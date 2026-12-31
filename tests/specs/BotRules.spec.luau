@@ -78,6 +78,10 @@ return function(T, Loader)
 		T.it("choisit la place, le nom et la partie", function()
 			T.expectEqual(BotRules.freeSlot({ true, [3] = true }, 4), 2)
 			T.expectEqual(BotRules.freeSlot({ true, true, true, true }, 4), nil)
+			T.expectEqual(BotRules.freeSlot({ true }, 4, 4), 4, "celle qu'on a touchée")
+			for _, wanted in { 1, 0, 9, 2.5, 0 / 0 } do
+				T.expectEqual(BotRules.freeSlot({ true }, 4, wanted), 2)
+			end
 			T.expectEqual(BotRules.nameOf("Novice", {}), "Bot Novice")
 			T.expectEqual(BotRules.nameOf("Novice", { ["Bot Novice"] = true }), "Bot Novice 2")
 			T.expectEqual(BotRules.modeOf(0, "Fight", false), BotRules.Modes.Solo)

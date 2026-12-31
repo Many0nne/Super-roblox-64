@@ -292,6 +292,7 @@ function MenuController.start()
 			return
 		end
 		flow.focus = if FocusMap.find((screen :: ScreenTypes.Screen).items(), id) then id else flow.focus
+		usesPad = usesPad and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch
 		if request.bot then
 			local remote = remotes[BotConfig.REMOTE]
 			if remote then
@@ -332,10 +333,12 @@ function MenuController.start()
 			return nil
 		end
 		local rect = { x = corner.X, y = corner.Y, width = size.X, height = size.Y }
-		return MenuLayout.canvas(rect, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
+		-- Ce que Roblox laisse dans sa barre commence après ses boutons
+		local corner = math.max(GuiService.TopbarInset.Min.X, 0)
+		return MenuLayout.canvas(rect, UserInputService.PreferredInput == Enum.PreferredInput.Touch, corner)
 	end
 
-	-- Cette méthode permet de construire l'écran demandé lorsqu'il change, ou que la fenêtre change de taille (`still` : sans mouvement).
+	-- Cette méthode permet de construire l'écran demandé lorsqu'il change, ou que la fenêtre change de taille (alors sans mouvement).
 	local function build(name: string, area: ScreenTypes.Canvas, view: ScreenTypes.View)
 		gui:ClearAllChildren()
 		local backdrop = Instance.new("Frame")
@@ -357,8 +360,10 @@ function MenuController.start()
 		scale.Scale = area.scale
 		scale.Parent = root
 		root.Parent = gui
+		MenuKit.setStill(name == shownScreen)
 		screen = OPENERS[name](root, area, { activate = activate, focus = hover }, view)
-		if GuiService.ReducedMotionEnabled then
+		MenuKit.setStill(false)
+		if GuiService.ReducedMotionEnabled and name ~= shownScreen then
 			local veil = backdrop:Clone()
 			veil.Name = "Veil"
 			veil.Active = false
@@ -441,7 +446,9 @@ function MenuController.start()
 		end
 		local same = before ~= nil
 		for key, value in now :: any do
-			same = same and (before :: any)[key] == value
+			-- Les boutons de Roblox changent de largeur avec l'appareil : seul le titre des commandes en dépend
+			local matters = key ~= "corner" or flow.screen == Screens.Commands
+			same = same and (not matters or (before :: any)[key] == value)
 		end
 		if not same then
 			screen = nil
@@ -534,6 +541,7 @@ function MenuController.start()
 	fit()
 	safe:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	safe:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fit)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 		usesPad = false
 		fit()

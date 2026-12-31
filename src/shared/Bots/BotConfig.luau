@@ -8,7 +8,7 @@ local BotConfig = {
 	-- RemoteEvent de ReplicatedStorage : le client demande une action (Actions) et sa valeur
 	REMOTE = "TrainingBotRequest",
 	Actions = table.freeze({
-		-- Ajouter un bot (valeur : personnage), en changer un (valeur : personnage ; détail : son identifiant), en retirer un (valeur : son
+		-- Ajouter un bot (valeur : personnage ; détail : sa place, sinon la première libre), en changer un (valeur : personnage ; détail : son identifiant), en retirer un (valeur : son
 		-- identifiant), les retirer tous
 		Add = "add",
 		Character = "character",

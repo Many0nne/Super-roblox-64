@@ -34,7 +34,7 @@ export type Place = {
 	bot: string?,
 }
 -- Demande : personnage pour soi (`bot` faux), ou action sur les bots (BotConfig.Actions)
-export type Request = { bot: boolean, action: string?, value: string?, detail: string? }
+export type Request = { bot: boolean, action: string?, value: string?, detail: (string | number)? }
 
 local SelectionPlaces = {
 	Kinds = table.freeze({
@@ -151,7 +151,8 @@ function SelectionPlaces.request(id: string, scene: Scene): Request?
 		-- Un autre que le dernier venu : deux personnages différents d'abord
 		local last = scene.bots[#scene.bots]
 		local after = if last then last.character else SelectionPlaces.chosen(scene.me)
-		return { bot = true, action = BotConfig.Actions.Add, value = CharacterRegistry.following(after) }
+		local following = CharacterRegistry.following(after)
+		return { bot = true, action = BotConfig.Actions.Add, value = following, detail = tonumber(value) }
 	end
 	local bot = findBot(scene, value)
 	if not bot then

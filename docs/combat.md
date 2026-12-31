@@ -59,7 +59,7 @@ l'issue #103 le 23e, l'attaque de relevé. 22 sont remplis (tous sauf `Shield`, 
 | `Client.DrawnFighters`, `Client.HookedPrey` | Personnages dessinés à la place de leur rig, proie pendue à l'hameçon (`docs/characters.md`, « Du modèle au jeu ») |
 | `Client.RigJoints` | Articulations d'un personnage par nom, complétées à mesure qu'elles arrivent |
 | `Client.HudController`, `Client.HudPanel` | Pourcentage et vies de chaque combattant, bandeau de fin de partie (`docs/interface.md`) |
-| `Client.CharacterPicker` | Boutons de choix du personnage |
+| `Client.Menus` | Menu, sélection du personnage et des bots, commandes (`docs/interface.md`, « Menus ») |
 | `Client.ShieldDisplay` | Bulle du bouclier de chaque combattant, repère d'étourdissement après une casse |
 | `Client.EffectsController`, `Server.EffectsService` | Éclats des coups, traînée, perte de vie (`docs/effects.md`) |
 | `Shared.Characters.Novice.StateAnimations` et voisins | Gestes du Novice hors de ses attaques : coups reçus (`StateAnimations`), défense (`DefenseAnimations`), prises (`GrabAnimations`), spéciaux (`SpecialAnimations`), rebord (`LedgeAnimations`) ; postures communes (`Stances`) |
@@ -2123,8 +2123,8 @@ Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
 - **Fin de partie** : à plusieurs, dès qu'il reste au plus un combattant en jeu, qui gagne ; seul, quand il n'a plus
   de vie (pas de vainqueur). Les coups ne comptent plus, et `MATCH_RESTART_DELAY` (5 s) plus tard tout le monde
   réapparaît avec 3 vies.
-- Un joueur qui arrive en cours de partie entre avec 3 vies, une fois son jeu chargé et son client prêt à piloter
-  (`docs/stage-camera.md`, « Apparition ») ; un joueur qui part est retiré (la partie peut s'en trouver finie).
+- Un joueur qui arrive est au menu ; il entre avec 3 vies quand il choisit « Jouer », même en cours de partie (« Entrer dans la partie, la
+  quitter »). Un joueur qui part est retiré ; s'il ne reste qu'un adversaire en vie dans une partie disputée, il la gagne.
 - Un client qui ne prend pas la main de son personnage en `GameConfig.DRIVE_TIMEOUT` (30 s) perd aussi une vie : personne ne
   peut l'éjecter, la partie ne finirait pas.
 - **Entraînement** (issue #145, `docs/bots.md`) : avec des bots qui ne se battent pas, aucune vie ne se perd et la partie ne finit pas.
@@ -2136,14 +2136,35 @@ Règles dans `Shared.Combat.Match`, appliquées par `Server.MatchService`.
   moitié monte), avec une marge de 1e-6 qui absorbe les erreurs de flottant (0,1 + 0,2 → 0,3) :
   `Shared.PercentFormat.split`, testé sous Lune. La couleur suit la valeur réelle, non arrondie.
 
+## Entrer dans la partie, la quitter
+
+Issue #161. Règles dans `Shared.Attendance` (pur), appliquées par `Server.FighterSpawner`.
+
+| État (`Attendance`, attribut du `Player`) | Ce que cela veut dire |
+|---|---|
+| absent | son jeu charge encore ; « Jouer » pressé trop tôt est retenu |
+| `Menu` | hors de la partie : ni corps, ni bloc au HUD, ni vies ; il ne bloque ni ne termine la partie des autres |
+| `Waiting` | il a demandé à jouer et entrera à la partie suivante ; un message le dit en haut de l'écran |
+| `Playing` | dans la partie |
+
+- **Quitter une partie disputée la perd** : celui qui revient attend la suivante, déconnexion comprise (retenue par `UserId`). Il ne regagne ni vie, ni
+  partie, et n'échappe à aucun KO.
+- **Abandon** : s'il ne reste qu'un combattant, en vie, il gagne aussitôt et la partie suivante vient 5 s après. Sans cela, celui qui a quitté attendrait
+  une partie qui ne finit pas.
+- **Le dernier parti remet tout à neuf** : revenir seul, ou contre ses bots, c'est commencer une autre partie.
+- **Place** (`Seat`, 1 à 4 : point d'apparition, couleur, forme) : donnée à l'arrivée au menu, gardée ensuite, sauf si un joueur en jeu a déjà la même.
+- **Réseau** : `RemoteEvent` `MatchAttendance`, `play` (avec `Combat` ou `Training`) ou `leave`. Tout le reste est ignoré.
+- **Quitter pendant qu'un corps se charge** : le chargement ne s'annule pas ; `visits` reconnaît un corps d'un séjour précédent et le jette.
+
 ## Choix du personnage
 
-Issue #83. Un bouton par personnage du registre, utilisable avant et pendant la partie. Changer fait réapparaître : en plein
+Issue #83. Dans l'écran de sélection, avant et pendant la partie. Changer fait réapparaître : en plein
 combat ce serait un moyen d'échapper à un KO ou à une prise, donc **le serveur décide** (`Shared.CharacterChoice`, pur, appliqué
 par `Server.CharacterService`).
 
 | Situation du joueur | Changement |
 |---|---|
+| Au menu | tout de suite, sans apparition |
 | Partie disputée (deux combattants qui comptent, ou plus), vie intacte, au sol et libre | tout de suite |
 | Partie disputée, vie intacte, mais en l'air, occupé, tout juste apparu ou pas encore piloté par son client | dès qu'il est au sol et libre, si sa vie est toujours intacte |
 | Partie disputée, vie entamée | à la prochaine apparition |
@@ -2167,17 +2188,12 @@ par `Server.CharacterService`).
 - État publié en attributs du `Player` : `CharacterPlayed`, `CharacterRequested` (absent sans demande), `CharacterHeld` (vrai
   si elle est retenue pour la prochaine apparition).
 
-Interface (`Client.CharacterPicker`) :
+Interface (`docs/interface.md`, « Menus ») :
 
-- **Place** : à droite dans la barre du haut de Roblox (`ScreenInsets.TopbarSafeInsets`), que le combat, les vies, la liste des
-  joueurs et de futurs contrôles tactiles n'occupent pas, encoche comprise. Sans place pour les noms, vignettes seules.
-- **États** : joué, fond et liseré à la couleur du joueur ; demandé, liseré blanc qui bat et horloge ; disponible, éteint.
-- **Explication** : une demande retenue montre 4 s sous son bouton « Prochaine vie », ou « Prochaine partie » si le joueur est
-  éliminé, joue sa dernière vie ou que la partie est finie (`CharacterChoice.delayOf`). Pas dans le bouton : sous le nom il
-  reste 56 points de large, et « Prochaine partie » n'y tiendrait qu'en dessous d'une taille lisible.
-- **Commandes** : clic ou doigt sur un bouton (sur celui déjà demandé : annule) ; manette, `Select` pressé brièvement passe au suivant (tenu, il ouvre les bots, `docs/bots.md`), et revenir sur
-  le personnage joué annule. Les boutons ne sont pas sélectionnables et la navigation de Roblox dans l'interface est coupée
-  (`GuiNavigationEnabled`) : ouverte par `Select`, elle prendrait la croix et `R2` au combat.
+- **Un seul bouton**, `Changer`, à droite dans la barre du haut de Roblox (`ScreenInsets.TopbarSafeInsets`), `C` ou `Select` bref. Il ouvre la sélection.
+- **Explication** : une demande retenue s'affiche sous le nom du joueur, « Prochaine vie », ou « Prochaine partie » s'il est éliminé, joue sa dernière vie
+  ou que la partie est finie (`CharacterChoice.delayOf`). Choisir de nouveau le même personnage, ou celui qu'il joue, annule.
+- La navigation de Roblox dans l'interface est coupée (`GuiNavigationEnabled`) : ouverte par `Select`, elle prendrait la croix et `R2` au combat.
 - **Vignette** : des rectangles, sans image à publier (`Characters.Types.PortraitShape`, `Characters/<id>/Portrait.luau`). Un
   personnage sans la sienne reçoit un buste aux couleurs de son apparence (`CharacterRegistry.portrait`).
 
@@ -2508,7 +2524,6 @@ autres d'après `CombatMove` et `CombatStun`, minutées sur son horloge à la r�
 | `F` | Fait défiler ce que le mannequin fait de lui-même (attribut `DebugBehavior`, issue #29) : rien ; toutes les 1,5 s vers le joueur le plus proche, `attack` (un Coup d'élan) ou `projectile` (son spécial neutre, issue #75) ; `counter` (il joue le Chud et contre sans arrêt, blanc pendant sa fenêtre) ; en réponse à chaque coup au sol du joueur, au moment qu'il faut pour que les deux se croisent (issue #97), `mirror` (le même coup, sans charge ; Coup d'élan contre une Ruée) ou `jab` (un Direct) |
 | `B` | Fait défiler où le mannequin se décale pendant la pause d'un coup reçu (attribut `DebugNudge`, issue #105) : nulle part, `up`, `down`, `toward` (vers l'attaquant), `away` |
 | `N` | Fait défiler comment le mannequin quitte le sol une fois mis à terre (attribut `DebugRecovery`, issue #103) : rien (relevé seul après 180 ticks), `stand`, `forward`, `back`, `attack`, `tech`, `techforward`, `techback` |
-| `C` | Jouer le personnage suivant (Chud, Novice), sans les règles des boutons (« Choix du personnage ») : réapparition immédiate sans perdre de vie, pourcentage gardé ; prise, rebord, contre et coup en cours oubliés (issue #75) |
 | `H` | Afficher ou cacher la boîte de chaque combattant, avec le membre qu'il lance pendant un coup (verte, bleue s'il est invulnérable, ou pour le joueur local intangible pendant une esquive ou une riposte ; jaune pendant la fenêtre de son contre) et les zones actives du coup local (rouges, saisie comprise à la portée en vigueur) |
 | Attributs du mannequin (DataModel **Server**) | `PlanePosition` (Vector2, centre du corps), `Enabled`, `DebugPercent`, `Participant`, `DebugShield`, `DebugBehavior`, `DebugRecovery`, `DebugNudge` |
 | Attribut `CombatProbe` de `Workspace` (Server) | Vrai : coups portés reçus, validés, refusés ou ignorés (cible invulnérable, partie finie), coups bloqués, boucliers refusés, saisies, petits coups, matraquage, fins de prise, esquives refusées et relevé d'éjection dans la console ; pour chaque coup appliqué, son usure (`usure × 0.75 (13.0 -> 10.0 points)`) |
@@ -2541,6 +2556,9 @@ la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
 - Regarder le rendu, pas seulement les mesures : `PrintWindow` (option 2) photographie les fenêtres « Place1 » des deux clients même
   en arrière-plan ; noter l'heure (`DateTime.now().UnixTimestampMillis`) au début de chaque geste pour retrouver ses images. Mettre
   l'attribut `HitboxDisplay` de `Workspace` à faux pour cacher les boîtes.
+
+- **Écrans à plusieurs** (issue #161) : un script client temporaire active les vraies `InputAction` des menus (`action:Fire`) et relève les textes affichés ;
+  un script serveur déroule le scénario. Trois joueurs, vingt situations, en moins de deux minutes.
 
 ### Manette et doigt, sans matériel (issue #83)
 

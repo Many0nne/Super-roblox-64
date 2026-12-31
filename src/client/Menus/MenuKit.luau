@@ -39,6 +39,8 @@ local LARGEST_TEXT = 100
 -- Un champ biaisé dépasse d'autant de l'écran, en haut et en bas
 local BEYOND = 60
 local MOTION = MenuConfig.Motion
+-- Vrai pendant qu'un écran est refait sur place
+local still = false
 
 -- Ce qu'il faut pour écrire un texte : `x`, `y` : son bord (ou son milieu, selon `align`) et le milieu de sa hauteur ; `stroke` : contour
 export type TextOptions = {
@@ -414,6 +416,11 @@ function MenuKit.hit(
 	button.Parent = parent
 end
 
+-- Cette méthode permet de couper les entrées animées lorsqu'un écran déjà ouvert est refait sur place (fenêtre qui change).
+function MenuKit.setStill(value: boolean)
+	still = value
+end
+
 -- Cette méthode permet de faire entrer un élément lorsqu'un écran s'ouvre : il part décalé (`dx`, `dy`) et rejoint sa place. Rien si le
 -- joueur demande moins de mouvements.
 function MenuKit.enter(
@@ -424,7 +431,7 @@ function MenuKit.enter(
 	duration: number,
 	style: Enum.EasingStyle
 )
-	if GuiService.ReducedMotionEnabled then
+	if still or GuiService.ReducedMotionEnabled then
 		return
 	end
 	local final = instance.Position

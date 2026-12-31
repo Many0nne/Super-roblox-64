@@ -6,19 +6,20 @@ Bros., Nintendo 64).
 
 ## À l'écran
 
-Bouton **« Bots »** à gauche de la barre du haut ; il ouvre un panneau juste dessous, en haut à gauche.
+**Dans la sélection** (`docs/interface.md`, « Menus »), avant ou pendant la partie : ajouter un bot (trois au plus), changer son personnage et son niveau
+(`Facile`, `Moyen` au départ, `Difficile`), le retirer. Choisis au menu, ils entrent en jeu avec leur joueur et en sortent avec lui.
+
+**En jeu**, bouton **« Bots »** à gauche de la barre du haut ; il ouvre un panneau juste dessous.
 
 | Ligne | Boutons |
 |---|---|
-| Bots | `+ Novice`, `+ Chud` (trois bots au plus) ; une vignette par bot en jeu, qui le retire ; `Retirer tout` |
-| Action | `Immobile` (au départ), `Marche`, `Saute`, `Attaque`, `Se protège`, `Se bat` : la même pour tous les bots |
-| Niveau | `Facile`, `Moyen` (au départ), `Difficile` : seulement quand ils se battent |
-| Dégâts | `0 %`, `50 %`, `100 %`, `150 %` pour les bots ; `Tous à 0 %`, joueur compris |
+| Action | `Immobile`, `Marche`, `Saute`, `Attaque`, `Se protège`, `Se bat` : la même pour tous les bots |
+| Dégâts | `0 %`, `50 %`, `100 %`, `150 %` pour les bots ; `Tous à 0 %`, joueur compris ; `Bots et niveau` ouvre la sélection |
 
-- **Commandes** : souris, doigt, touche `R` ; à la manette, `Select` **tenu** 0,4 s (bref, il change toujours de personnage), puis croix,
+- **Commandes** : souris, doigt, touche `R` ; à la manette, `Select` **tenu** 0,4 s (bref, il ouvre la sélection), puis croix,
   `A` pour valider, `B` pour fermer. Un clic ailleurs ferme aussi.
-- **Place** : fermé, il n'occupe que la barre du haut (`Shared.TopbarLayout` la partage avec les boutons de personnage). Ouvert, le panneau
-  s'arrête au-dessus des vies, rapetisse sur un petit écran, et passe sous les bulles des combattants hors de l'image.
+- **Place** : fermé, il n'occupe que la barre du haut (`Shared.TopbarLayout` la partage avec `Changer`). Ouvert, deux lignes : 146 points de haut en
+  1080p, 104 sur un petit téléphone, où ses boutons font 44 points. Il passe sous les bulles des combattants hors de l'image.
 - Au clavier, le panneau ouvert n'empêche pas de se battre. À la manette, la croix et `A` y servent : le combattant ne les reçoit plus
   tant qu'il est ouvert (`InputReader.setBlocked`).
 
@@ -28,14 +29,18 @@ Bouton **« Bots »** à gauche de la barre du haut ; il ouvre un panneau juste 
   sans être interrompu. Les panneaux affichent « entraînement » à la place des vies. Changer de personnage y reste immédiat.
 - **« Se bat » lance une vraie partie** : tout le monde réapparaît avec trois vies et 0 %, il y a un vainqueur, puis la partie suivante
   commence. Un combat sans enjeu ne dirait pas si l'on gagne. Repasser à un autre comportement ramène à l'entraînement.
-- **Un seul comportement pour tous les bots** : sinon une partie serait à moitié comptée.
+- **« Combat » et « Entraînement »** (2026-12-31, issue #161) : en combat, les bots se battent ; à l'entraînement, ils reprennent le dernier geste choisi
+  (immobiles au départ), et l'on ne perd pas de vie, même sans bot. Le panneau peut ensuite tout changer.
+- **Un seul comportement pour tous les bots** : sinon une partie serait à moitié comptée. Le niveau, lui, se règle bot par bot.
+- **Changer l'adversaire en pleine partie en commence une autre** : un bot neuf n'arrive pas au milieu.
 - **Le pourcentage choisi est gardé** à l'entraînement : un bot éjecté réapparaît avec lui, pour essayer dix fois le même coup. En vraie partie, il
   ne se donne qu'une fois.
 - **Retour sur un socle** (`docs/stage-camera.md`, « Réapparition »), comme un joueur. À l'entraînement, un bot en descend dès qu'il est debout
   (1,75 s), immobile compris, et sa protection finit là : on peut le frapper aussitôt. « Se bat » choisit son moment (5 à 45 ticks une
   fois debout, 2 s si on le guette dessous) et garde les 2 s de protection de tout le monde. Remis en jeu par le panneau, il n'est pas protégé.
-- **Réservé à un joueur seul.** Dès qu'un autre arrive (`PlayerAdded`, avant même la fin de son chargement), les bots partent, un message le dit
-  5 s, et le bouton disparaît jusqu'à ce que le joueur soit seul de nouveau.
+- **Réservé à un joueur seul dans la partie.** Un autre joueur au menu ne change rien ; dès qu'il entre (ou s'inscrit pour la suivante), les bots partent, un
+  message le dit 5 s, et le bouton disparaît jusqu'à ce que le joueur soit seul de nouveau. Deux joueurs au menu : le premier qui choisit un bot les a, et
+  les perd si l'autre entre d'abord.
 - **Bots l'un contre l'autre aussi** : à plusieurs, chacun vise le plus proche, comme dans une partie à quatre.
 
 ## Architecture
@@ -44,7 +49,7 @@ Bouton **« Bots »** à gauche de la barre du haut ; il ouvre un panneau juste 
 |---|---|
 | `Shared.Bots.BotConfig` | Réseau, limites, textes, comportements, niveaux |
 | `Shared.Bots.BotRules` | Pur : demande sensée, permise, pas trop fréquente ; place, nom, partie qui se joue |
-| `Shared.Bots.BotMenu`, `Shared.TopbarLayout` | Pur : lignes du panneau et déplacement à la manette ; place des boutons dans la barre |
+| `Shared.Bots.BotMenu`, `Shared.TopbarLayout` | Pur : lignes du panneau, leur place et déplacement à la manette ; place des boutons dans la barre |
 | `Shared.Bots.Drills` | Pur : comportements simples |
 | `Shared.Bots.Brain` | Pur : le bot qui se bat |
 | `Shared.Bots.Footing` | Pur : ne pas tomber, revenir, rebord, relevé ; commun aux deux |
@@ -52,7 +57,8 @@ Bouton **« Bots »** à gauche de la barre du haut ; il ouvre un panneau juste 
 | `Server.Bots.BotService` | Demandes, création et retrait, état publié (`ReplicatedStorage.TrainingBots`) |
 | `Server.Bots.BotSight` | Ce qu'un bot voit des autres |
 | `Server.ServerFighter` | Combattant simulé par le serveur, commun aux bots et au mannequin de Studio |
-| `Client.BotPanel`, `Client.SelectButton`, `Client.InterfaceKit` | Panneau ; bouton `Select` bref ou tenu ; vignettes et couleurs communes |
+| `Client.BotPanel`, `Client.SelectButton` | Panneau ; bouton `Select` bref ou tenu |
+| `Shared.Menus.SelectionPlaces`, `Client.Menus.SelectScreen` | Choix des bots dans la sélection |
 
 ### Combattant simulé par le serveur
 
@@ -63,10 +69,10 @@ se retire quand un bot entre en jeu et revient quand il n'y en a plus.
 
 ### Réseau
 
-`RemoteEvent` `TrainingBotRequest` (client → serveur) : action et valeur (`BotConfig.Actions`). Le serveur ignore ce qui n'est pas proposé à
-l'écran, ce que demande un joueur qui n'est pas seul, un quatrième bot (ceux dont le corps se charge comptent), et tout ce qui dépasse
-12 demandes d'affilée puis 6 par seconde. État publié en attributs du dossier `TrainingBots` (`Count`, `Behavior`, `Level`, `Percent`,
-`Available`, `Evicted`), une entrée par bot. L'attribut `Training` de `MatchState` dit que les vies ne comptent pas.
+`RemoteEvent` `TrainingBotRequest` (client → serveur) : action, valeur et détail (`BotConfig.Actions`). Le serveur ignore ce qui n'est pas proposé à
+l'écran, ce que demande un joueur qui n'est pas seul, un quatrième bot, et tout ce qui dépasse
+12 demandes d'affilée puis 6 par seconde. État publié en attributs du dossier `TrainingBots` (`Count`, `Behavior`, `Percent`, `Evicted`), une entrée
+par bot (nom, personnage, place, niveau), et `BotsAllowed` sur chaque `Player` : s'il y a droit en ce moment. L'attribut `Training` de `MatchState` dit que les vies ne comptent pas.
 
 ## Le bot qui se bat
 
@@ -151,4 +157,6 @@ au sol.
 - **Clics simulés du MCP** : l'émulateur de manette se clique à 0,8 fois les coordonnées de sa capture (écran à 125 %) ; au téléphone, la barre du
   haut est à y négatif, viser ses boutons par `instance_path`.
 - **Tester l'arrivée d'un second joueur** : `StudioTestService:AddPlayers(1)` côté serveur, pendant un test à un client.
+- **Un bot choisi n'est pas un bot en jeu** (issue #161) : `BotService` retient les bots, et leur corps n'existe que tant que leur joueur joue. Chaque corps
+  demandé porte un numéro (`body`) : retiré, changé ou parti pendant son chargement, il est jeté à l'arrivée.
 - **Retirer trois bots un à un** désignait un vainqueur en route : `BotService` passe d'abord à l'entraînement.

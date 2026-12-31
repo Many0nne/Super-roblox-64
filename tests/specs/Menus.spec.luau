@@ -172,7 +172,9 @@ return function(T, Loader)
 		end)
 
 		T.it("ajoute d'abord un autre personnage que le sien", function()
-			T.expectEqual(Places.request("add:2", scene(0)).value, "Chud")
+			local request = Places.request("add:4", scene(0))
+			T.expectEqual(request.value, "Chud")
+			T.expectEqual(request.detail, 4, "à la place touchée")
 		end)
 	end)
 
@@ -366,6 +368,7 @@ return function(T, Loader)
 					T.expect(free, case[1] .. " : « Retour » sur l'en-tête " .. index)
 				end
 				T.expect(last.x >= 0, case[1])
+				T.expect(layout.title.size * canvas.scale >= 15, case[1] .. " : titre illisible")
 			end
 		end)
 	end)
@@ -378,6 +381,43 @@ return function(T, Loader)
 			T.expectEqual(FocusMap.move(items, "Commands", 0, 1), "Combat")
 			T.expectEqual(FocusMap.move(items, "Training", 1, 0), "Training")
 			T.expectEqual(FocusMap.move(items, nil, 0, 1), "Combat", "rien de sélectionné")
+		end)
+
+		T.it("sélection : on longe les personnages jusqu'à « Jouer », et chaque ligne de bots", function()
+			for _, case in SCREENS do
+				local canvas = canvasOf(case)
+				local free = MenuLayout.selection(canvas, Places.places(scene(0)), IDS).items
+				T.expectEqual(
+					FocusMap.move(free, "Play", -1, 0),
+					if canvas.compact then "Menu" else "pick:" .. IDS[#IDS],
+					case[1]
+				)
+				local id = "pick:" .. IDS[1] :: string?
+				for _ = 1, #IDS + (if canvas.compact then 1 else 0) do
+					id = FocusMap.move(free, id, 1, 0)
+				end
+				T.expectEqual(id, "Play", case[1])
+				T.expectEqual(FocusMap.move(free, "add:2", 1, 0), "add:3", case[1])
+				local full = MenuLayout.selection(canvas, Places.places(scene(3)), IDS).items
+				T.expectEqual(FocusMap.move(full, "level:Bot2", 1, 0), "remove:Bot2", case[1])
+				T.expectEqual(FocusMap.move(full, "remove:Bot2", 1, 0), "level:Bot3", case[1])
+				T.expectEqual(FocusMap.move(full, "character:Bot2", 0, 1), "level:Bot2", case[1])
+				-- « Menu » quitte la partie : on n'y tombe pas en descendant d'un bot. Au téléphone, il est juste dessous
+				if canvas.compact then
+					continue
+				end
+				local calm = MenuLayout.selection(canvas, Places.places(scene(3, { fights = false })), IDS).items
+				for _, items in { full, calm } do
+					for _, prefix in { "character:Bot", "level:Bot", "remove:Bot" } do
+						for bot = 2, 4 do
+							local from = prefix .. bot
+							if FocusMap.find(items, from) then
+								T.expect(FocusMap.move(items, from, 0, 1) ~= "Menu", case[1] .. " : " .. from)
+							end
+						end
+					end
+				end
+			end
 		end)
 
 		T.it("un bot retiré laisse la sélection au plus près", function()

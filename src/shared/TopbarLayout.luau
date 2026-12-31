@@ -8,7 +8,7 @@ local TopbarLayout = {
 	BUTTON_GAP = 16,
 	-- Largeurs, de pointe à pointe : avec le nom, et vignette seule
 	BOTS_WIDTH = 146,
-	CHANGE_WIDTH = 178,
+	CHANGE_WIDTH = 190,
 	SMALL_WIDTH = 58,
 	-- Largeur libre à partir de laquelle les noms s'affichent : pas sur un téléphone, où ils cacheraient le combat
 	NAMED_FROM = 640,
