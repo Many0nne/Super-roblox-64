@@ -60,7 +60,7 @@ function Clash.zones(swing: Swing, opponent: any, margin: number?, tolerance: nu
 		if active and not (struck and struck[Moves.groupOf(hitbox)]) then
 			local full = Moves.chargedHit(Moves.hitOf(move, hitbox), swing.charge).damage
 			table.insert(zones, {
-				shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin),
+				shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin, swing.tick),
 				damage = Staleness.damage(full, swing.factor or 1),
 			})
 		end
@@ -96,14 +96,9 @@ end
 -- Cette méthode permet de placer un attaquant au contact de sa cible (`rects`) lorsque son coup porté est plausible : la zone
 -- annoncée y touchait, quel que soit le retard avec lequel le serveur voit son corps. `seen` : autres boîtes qu'il a pu voir d'elle ; s'il
 -- en touchait une, il était bien là. Rend l'attaque, avancée ou reculée d'autant.
-function Clash.touching(
-	swing: Swing,
-	hitboxIndex: number,
-	rects: { StageTypes.Rect },
-	seen: { StageTypes.Rect }?
-): Swing
+function Clash.touching(swing: Swing, hitboxIndex: number, rects: { Types.HurtRect }, seen: { Types.HurtRect }?): Swing
 	local hitbox = swing.move.hitboxes[hitboxIndex]
-	local shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing)
+	local shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, 0, swing.tick)
 	if Hitboxes.struck(shape, rects) or Hitboxes.struck(shape, seen or {}) then
 		return swing
 	end
