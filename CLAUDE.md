@@ -138,7 +138,10 @@ lune run tests/run.luau     # tests unitaires seuls
 - Tests (`tests/specs/*.spec.luau`) : chaque spec retourne `function(T, Loader)` ;
   `Loader.new({ Players = mock }):require("src/...")` charge un module de `src/` en simulant `game:GetService`. Ajouter
   un test pour toute correction de bug de physique.
-- Git LFS pour les binaires d'assets (`.gitattributes`) : déclarer un nouveau format avant son premier commit.
+- Binaires d'assets en Git ordinaire (attribut `binary` dans `.gitattributes`), jamais en Git LFS (quota gratuit du compte
+  presque atteint) : déclarer un nouveau format avant son premier commit, 100 Mo max par fichier. Chaque version reste dans
+  l'historique : ne commiter un gros `.fbx` ou `.blend` qu'une fois validé, pas à chaque essai. Branche d'avant la sortie
+  de LFS : après avoir intégré `main`, `check.sh` liste les pointeurs LFS restants et la commande qui les remplace.
 
 ## Roblox Studio MCP
 

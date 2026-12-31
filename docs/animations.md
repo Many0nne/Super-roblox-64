@@ -249,8 +249,8 @@ spéciaux compris ; `scripts/` refait les mesures.
 ## Fabriquer et publier les pistes originales
 
 Les pistes du jeu `Novice` sont fabriquées par code, pas dans l'éditeur d'animation : `lune run
-tools/build-animations.luau Novice` écrit une KeyframeSequence par piste dans `assets/animations/Novice/<piste>.rbxm`
-(Git LFS). Chaque piste est une fonction du temps qui rend une pose (`tools/animations/Novice.luau`), échantillonnée
+tools/build-animations.luau Novice` écrit une KeyframeSequence par piste dans `assets/animations/Novice/<piste>.rbxm`.
+Chaque piste est une fonction du temps qui rend une pose (`tools/animations/Novice.luau`), échantillonnée
 de 30 à 60 fois par seconde en images clés linéaires. Les conventions des poses (clés, signes des angles) sont en tête
 de `tools/animations/Builder.luau`.
 
