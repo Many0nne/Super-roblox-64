@@ -81,7 +81,8 @@ avance chacun tout droit depuis, comme on anticipe.
 1. Au-dessus du vide : direction vers le stage, saut en l'air une fois sous le bord, puis spécial haut, puis rebord. Au rebord : remontée,
    roulade ou attaque. À terre : relevé, roulade vers le centre, ou attaque si quelqu'un est tout près.
 2. Une attaque vue venir, ou un adversaire trop proche : bouclier, parfois ; le Chud s'y sert aussi de son contre.
-3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, à la place prévue de sa cible. Il préfère ce qui
+3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, aux boîtes de sa cible à sa place prévue (mêmes formes et
+   même règle que pour un coup porté, membres compris). Il préfère ce qui
    fait mal, évite ses quatre derniers coups, garde ses smashes pour une cible à 70 % et plus.
 4. Sinon il s'approche, saute, tire, attend ou recule, sans jamais marcher vers le vide.
 

@@ -21,7 +21,7 @@ WIDTH, HEIGHT = 1280, 720
 VIEW_W, VIEW_H = WIDTH / SCALE, HEIGHT / SCALE
 SOIL = np.array(((214, 197, 168), (166, 147, 126)), np.float32)
 SKY_LINE = np.array((192, 202, 214), np.float32)
-# Mannequin : le corps dessiné (hauteur, demi-largeur), et sa boîte touchée debout (docs/combat.md, « Boîte touchée »)
+# Mannequin : le corps dessiné (hauteur, demi-largeur), et sa boîte touchée debout (docs/combat.md, « Boîtes touchées »)
 DUMMY_H, DUMMY_HALF = 5.2, 0.9
 HURT_H, HURT_HALF = 4.8, 1.1
 DUMMY, STRUCK = np.array((150, 156, 168), np.float32), np.array((255, 236, 200), np.float32)

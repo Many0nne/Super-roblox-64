@@ -1,5 +1,5 @@
 -- Vérifie les coups au sol, les smashes et les prises tirés de la référence (issue #128) : durées, dégâts, avance du corps et portée de chaque coup, tels
--- que le relevé les donne (docs/combat.md, « Zones tirées de la référence »), et ce qui en dépend dans les règles.
+-- que le relevé les donne (docs/combat.md, « Zones posées sur les membres »), et ce qui en dépend dans les règles.
 return function(T, Loader)
 	local loader = Loader.new()
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")

@@ -32,7 +32,7 @@ ZONES = {"Novice": {
     "TiltForward": [([(L, TIP)], .88, 9, 15), ([(L, ROOT)], .80, 9, 15), ([(L, ROOT), (T, None)], .56, 9, 15)],
     "TiltUp": [([(A, TIP)], 1.69, 5, 16), ([(A, ROOT), (T, None)], 1.05, 5, 16)],
     "TiltDown": [([(L, TIP)], .80, 8, 15), ([(L, ROOT)], .80, 8, 15)],
-    "DashAttack": [([(L, (0, .5))], 1.45, 8, 28)],
+    "DashAttack": [([(L, (0, .2))], 1.45, 8, 28)],
     "SmashForward": [([(A, TIP)], 1.40, 16, 20), ([(A, ROOT), (T, None)], 1.05, 16, 20)],
     "SmashUp": [([(A, TIP)], 2.21, 7, 15)],
     "SmashDown": [([(L, TIP)], 1.20, 8, 12), ([(L, ROOT)], .84, 8, 12), ([(L, TIP)], 1.20, 19, 22), ([(L, ROOT)], .84, 19, 22)],
