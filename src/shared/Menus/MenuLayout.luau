@@ -429,7 +429,9 @@ function MenuLayout.selection(canvas: Canvas, places: { SelectionPlaces.Place },
 		})
 	end
 	table.insert(items, hit(Ids.Play, play, touch))
-	table.insert(items, hit(Ids.Menu, menu, touch))
+	local leave = hit(Ids.Menu, menu, touch)
+	leave.guarded = true
+	table.insert(items, leave)
 
 	local empty = {}
 	local emptyWidth, emptyHeight = if compact then 52 else 150, if compact then 52 else 118

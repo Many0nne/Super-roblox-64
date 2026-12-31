@@ -222,6 +222,10 @@ return function(T, Loader)
 		loader.cache["src/server/EffectsService.luau"] = { knockOut = nothing }
 		loader.cache["src/server/MatchService.luau"] = {
 			join = nothing,
+			leave = function()
+				world.left = (world.left or 0) + 1
+			end,
+			startOver = nothing,
 			round = function()
 				return 0
 			end,
@@ -266,6 +270,10 @@ return function(T, Loader)
 				root.Position = Vector3.new(x, y, 0)
 			end
 		end
+		-- Cette méthode permet d'envoyer une demande du menu : jouer, ou quitter la partie.
+		function world.ask(action, intent)
+			remotes[2].OnServerEvent.fire(player, action, intent)
+		end
 		function world.connect()
 			player.Presence = Presences.Connected
 			presenceChanged.fire()
@@ -284,9 +292,9 @@ return function(T, Loader)
 		return world
 	end
 
-	T.describe("Apparition : le serveur face à un client lent", function()
-		local OUT_X = Loader.new():require("src/shared/Stages").Main.blastZone.left - 1
+	local OUT_X = Loader.new():require("src/shared/Stages").Main.blastZone.left - 1
 
+	T.describe("Apparition : le serveur face à un client lent", function()
 		T.it("tient le personnage à son point tant que le client ne le pilote pas, puis le lui donne", function()
 			local world = newWorld("Connected")
 			local root = world.player.Character.children.HumanoidRootPart
@@ -372,6 +380,67 @@ return function(T, Loader)
 				end
 			end
 		)
+	end)
+
+	T.describe("Apparition : du menu à la partie, et retour (issue #161)", function()
+		T.it("quitter retire le corps et le combattant ; rejouer en donne un autre", function()
+			local world = newWorld("Connected")
+			local first = world.player.Character
+			T.expectEqual(world.player.Attendance, "Playing")
+			world.ask("leave")
+			T.expectEqual(world.player.Attendance, "Menu")
+			T.expectEqual(world.player.Character, nil)
+			T.expectEqual(world.left, 1)
+			world.ask("leave")
+			T.expectEqual(world.left, 1, "déjà au menu")
+			world.wait(40)
+			T.expectEqual(world.losses, 0, "au menu, rien à perdre")
+			world.ask("play", "Training")
+			T.expectEqual(world.joined, 2)
+			T.expect(world.player.Character ~= nil and world.player.Character ~= first)
+		end)
+
+		T.it("ignore une demande insensée", function()
+			local world = newWorld("Connected")
+			world.ask("leave")
+			for _, request in { { "play" }, { "play", "Danse" }, { "play", 3 }, { "vole", "Combat" }, {} } do
+				world.ask(request[1], request[2])
+				T.expectEqual(world.player.Attendance, "Menu")
+			end
+		end)
+
+		T.it("quitter pendant que son corps se charge ne laisse personne sur le stage", function()
+			for _, returns in { false, true } do
+				local world = newWorld("Connected")
+				world.ask("leave")
+				world.whileLoading = function()
+					world.whileLoading = nil
+					world.ask("leave")
+					if returns then
+						world.ask("play", "Combat")
+					end
+				end
+				world.ask("play", "Combat")
+				local character = world.player.Character
+				T.expectEqual(character ~= nil, returns, "revenu entre-temps : un corps, un seul")
+				T.expectEqual(world.player.Attendance, if returns then "Playing" else "Menu")
+				if character then
+					T.expectEqual(character.attributes.CombatantId, "Player1", "prêt à jouer")
+				end
+			end
+		end)
+
+		T.it("mourir puis quitter : le retour prévu n'a pas lieu", function()
+			local world = newWorld("Connected")
+			world.announce(world.player.Character)
+			world.receive(OUT_X, 0)
+			world.wait(0.1)
+			T.expectEqual(world.losses, 1)
+			world.ask("leave")
+			world.wait(3)
+			T.expectEqual(world.player.Character, nil)
+			T.expectEqual(world.losses, 1)
+		end)
 	end)
 
 	T.describe("Réapparition : le serveur, le socle et la protection (issues #124 et #93)", function()

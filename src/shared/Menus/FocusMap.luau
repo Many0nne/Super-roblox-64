@@ -1,17 +1,18 @@
 -- Déplacement de la sélection dans un écran, en fonctions pures : à la croix, au stick ou aux flèches, on va au bouton le plus proche dans
 -- la direction demandée. Les boutons sont des rectangles (Shared.Menus.MenuLayout). Voir docs/interface.md, « Menus ».
 
--- Bouton : son identifiant et son rectangle (coin haut gauche, taille)
-export type Item = { id: string, x: number, y: number, width: number, height: number }
+-- Bouton : son identifiant et son rectangle (coin haut gauche, taille). `guarded` : il coûte cher (quitter la partie), on n'y arrive de haut en
+-- bas que s'il n'y a rien d'autre
+export type Item = { id: string, x: number, y: number, width: number, height: number, guarded: boolean? }
 
 local FocusMap = {}
 
 -- Un écart de travers compte plus qu'un écart dans la direction demandée
 local AHEAD_WEIGHT, SIDE_WEIGHT = 1.5, 2
--- De côté, un bouton de la même ligne passe avant tous les autres, si loin soit-il
-local OTHER_ROW = 1e5
--- Écart de travers admis, en part de l'écart dans la direction demandée : de côté, on reste à peu près sur la même ligne
-local SIDE_LIMIT, UPRIGHT_LIMIT = 0.5, 2
+-- De côté, un bouton de la même ligne passe avant tous les autres, si loin soit-il ; un bouton gardé, après tous les autres
+local LAST_RESORT = 1e5
+-- De côté, écart de travers admis en part de l'écart demandé : on reste à peu près sur la même ligne
+local SIDE_LIMIT = 0.5
 -- Écart (points) sous lequel deux boutons sont tenus pour alignés
 local ALIGNED = 4
 
@@ -38,7 +39,7 @@ function FocusMap.move(items: { Item }, id: string?, dx: number, dy: number): st
 	if not from then
 		return if items[1] then items[1].id else nil
 	end
-	local limit = if dx ~= 0 then SIDE_LIMIT else UPRIGHT_LIMIT
+	local limit = if dx ~= 0 then SIDE_LIMIT else math.huge
 	local best, bestScore = nil, math.huge
 	local farthest, farthestScore = nil, -math.huge
 	for _, item in items do
@@ -50,10 +51,8 @@ function FocusMap.move(items: { Item }, id: string?, dx: number, dy: number): st
 				then gap(from.y, from.height, item.y, item.height)
 				else gap(from.x, from.width, item.x, item.width)
 			local offset = math.abs(if dx ~= 0 then alongY else alongX)
-			local score = AHEAD_WEIGHT * ahead
-				+ SIDE_WEIGHT * side
-				+ 0.2 * offset
-				+ (if dx ~= 0 and side > 0 then OTHER_ROW else 0)
+			local isLast = if dx ~= 0 then side > 0 else item.guarded == true
+			local score = AHEAD_WEIGHT * ahead + SIDE_WEIGHT * side + 0.2 * offset + (if isLast then LAST_RESORT else 0)
 			if ahead > ALIGNED and side <= limit * ahead and score < bestScore then
 				best, bestScore = item.id, score
 			elseif dy ~= 0 and ahead < -ALIGNED and -ahead - SIDE_WEIGHT * side > farthestScore then

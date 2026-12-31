@@ -176,16 +176,20 @@ function SelectScreen.open(
 			return
 		end
 		local solid = MenuKit.solid(layers.Shapes, place.seat, spot.shape, MenuConfig.SEAT_DEPTH, index)
-		local figure = Figures.create(layers.Figures, character, false, color, spot.figure)
+		-- Au premier affichage, chacun son tour ; ensuite, le nouveau venu arrive aussitôt
+		local side, entering = if index <= 2 then -1 else 1, not opened
+		local figure = Figures.create(layers.Figures, character, false, color, spot.figure, function(holder, waited)
+			if entering then
+				MenuKit.enterFigure(holder, height, index, side, waited)
+			else
+				MenuKit.enter(holder, -0.12 * height, 0, 0, MenuConfig.Motion.FIGURE_TIME, Enum.EasingStyle.Back)
+			end
+		end)
 		figure.ZIndex = index
 		table.insert(parts, solid)
 		table.insert(parts, figure)
-		-- Au premier affichage, chacun son tour ; ensuite, le nouveau venu arrive aussitôt
-		if opened then
-			MenuKit.enter(figure, -0.12 * height, 0, 0, MenuConfig.Motion.FIGURE_TIME, Enum.EasingStyle.Back)
-		else
-			MenuKit.enterFigure(solid, height, index, if index <= 2 then -1 else 1)
-			MenuKit.enterFigure(figure, height, index, if index <= 2 then -1 else 1)
+		if entering then
+			MenuKit.enterFigure(solid, height, index, side)
 		end
 		if spot.title then
 			local names = MenuKit.layer(layers.Names, index)

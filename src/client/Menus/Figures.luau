@@ -189,13 +189,15 @@ local function show(holder: Frame, content: Content, place: MenuLayout.Figure)
 end
 
 -- Cette méthode permet de montrer un personnage lorsqu'un écran s'affiche (`menu` : le menu, sinon la sélection). Rend son cadre tout de
--- suite ; le personnage y paraît dès que son modèle est là.
+-- suite ; le personnage y paraît dès que son modèle est là, et `onShown` reçoit alors le cadre et le temps attendu (secondes) : c'est à ce
+-- moment qu'il fait son entrée.
 function Figures.create(
 	parent: Instance,
 	character: CharacterTypes.Character,
 	menu: boolean,
 	color: Color3,
-	place: MenuLayout.Figure
+	place: MenuLayout.Figure,
+	onShown: (Frame, number) -> ()
 ): Frame
 	local holder = InterfaceShapes.holder(parent, 0, 0, 0, 0)
 	holder.Name = character.id
@@ -218,6 +220,7 @@ function Figures.create(
 		end
 		if content and holder:IsDescendantOf(game) then
 			show(holder, content, place)
+			onShown(holder, os.clock() - started)
 		end
 	end)
 	return holder

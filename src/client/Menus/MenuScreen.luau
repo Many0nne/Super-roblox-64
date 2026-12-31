@@ -89,9 +89,10 @@ function MenuScreen.open(
 		MenuKit.enterFigure(shape, height, index, if index == 1 then -1 else 1)
 		local character = CharacterRegistry.find(id) :: CharacterTypes.Character
 		local color = MenuKit.seatColor(seats[index])
-		local figure = Figures.create(figures, character, true, color, layout.figures[index])
+		local figure = Figures.create(figures, character, true, color, layout.figures[index], function(holder, waited)
+			MenuKit.enterFigure(holder, height, index, if index == 1 then -1 else 1, waited)
+		end)
 		figure.ZIndex = 3 - index
-		MenuKit.enterFigure(figure, height, index, if index == 1 then -1 else 1)
 	end
 
 	local title = MenuKit.layer(root, LAYERS.Title)

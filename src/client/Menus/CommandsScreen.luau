@@ -64,12 +64,9 @@ function CommandsScreen.open(
 			then MenuConfig.COVER.seats[2]
 			else MenuConfig.COVER.seats[1]
 		local figures = MenuKit.layer(root, 3)
-		MenuKit.enterFigure(
-			Figures.create(figures, character, true, MenuKit.seatColor(seat), layout.figure),
-			height,
-			1,
-			-1
-		)
+		Figures.create(figures, character, true, MenuKit.seatColor(seat), layout.figure, function(holder, waited)
+			MenuKit.enterFigure(holder, height, 1, -1, waited)
+		end)
 	end
 	local content = MenuKit.layer(root, 4)
 	MenuKit.title(content, {

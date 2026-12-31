@@ -436,6 +436,13 @@ function MenuKit.enter(
 	end
 	local final = instance.Position
 	instance.Position = final + UDim2.fromOffset(dx, dy)
+	if delay > 0 then
+		-- Caché jusqu'à son tour
+		instance.Visible = false
+		task.delay(delay, function()
+			instance.Visible = true
+		end)
+	end
 	local info = TweenInfo.new(duration, style, Enum.EasingDirection.Out, 0, false, delay)
 	TweenService:Create(instance, info, { Position = final }):Play()
 end
@@ -458,9 +465,10 @@ function MenuKit.enterBand(instance: GuiObject, height: number, index: number, s
 	MenuKit.enter(instance, side * MOTION.BAND_SLIDE * height, 0, delay, MOTION.BAND_TIME, Enum.EasingStyle.Quad)
 end
 
--- Cette méthode permet de faire arriver un personnage de côté lorsqu'un écran s'ouvre ; il dépasse un peu sa place.
-function MenuKit.enterFigure(instance: GuiObject, height: number, index: number, side: number)
-	local delay = MOTION.FIGURE_DELAY + (index - 1) * MOTION.FIGURE_STAGGER
+-- Cette méthode permet de faire arriver un personnage de côté lorsqu'un écran s'ouvre ; il dépasse un peu sa place. `waited` : temps déjà
+-- passé à attendre son modèle.
+function MenuKit.enterFigure(instance: GuiObject, height: number, index: number, side: number, waited: number?)
+	local delay = math.max(MOTION.FIGURE_DELAY + (index - 1) * MOTION.FIGURE_STAGGER - (waited or 0), 0)
 	MenuKit.enter(instance, side * MOTION.FIGURE_SLIDE * height, 0, delay, MOTION.FIGURE_TIME, Enum.EasingStyle.Back)
 end
 

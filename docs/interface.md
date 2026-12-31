@@ -83,6 +83,18 @@ dans `docs/combat.md`, « Entrer dans la partie, la quitter ».
 - **Tant qu'un écran est ouvert** : `InputReader.setBlocked` rend le combat sourd, puis attend que toutes les touches soient relâchées ; la liste des joueurs
   et la discussion de Roblox, qui passeraient par-dessus, sont cachées.
 
+### Mesures des menus (2026-12-31, Studio, poste chargé)
+
+| Mesure | Valeur |
+|---|---|
+| Du démarrage du script client au menu affiché | 0,29 et 0,63 s (deux essais) |
+| Personnages du menu, serveur tout neuf | Novice 4,0 à 4,1 s, Chud 4,6 à 4,7 s : le premier corps est à fabriquer, les maillages à charger. Ils entrent dès qu'ils sont prêts |
+| Rendu, processeur, médiane | menu 6,8 ms, sélection en pleine partie 16,5 ms, même partie sans écran 8,0 ms |
+| Instances | menu 609, sélection avec deux bots 1 328 |
+
+Fenêtre de Studio en arrière-plan, donc bridée : la cadence ne veut rien dire, et le rendu n'est qu'un ordre de grandeur. **Non mesuré** sur un vrai
+téléphone, ni sur un serveur publié. **Non vérifié en jeu** : le réglage de Roblox qui réduit les mouvements (aucun script ne peut l'activer).
+
 ## HUD de combat
 
 Un bloc par combattant : emblème numéroté, une tête par vie (vignette du personnage joué), pourcentage, nom.

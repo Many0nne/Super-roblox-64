@@ -402,10 +402,7 @@ return function(T, Loader)
 				T.expectEqual(FocusMap.move(full, "level:Bot2", 1, 0), "remove:Bot2", case[1])
 				T.expectEqual(FocusMap.move(full, "remove:Bot2", 1, 0), "level:Bot3", case[1])
 				T.expectEqual(FocusMap.move(full, "character:Bot2", 0, 1), "level:Bot2", case[1])
-				-- « Menu » quitte la partie : on n'y tombe pas en descendant d'un bot. Au téléphone, il est juste dessous
-				if canvas.compact then
-					continue
-				end
+				-- « Menu » quitte la partie : on n'y tombe pas en descendant d'un bot
 				local calm = MenuLayout.selection(canvas, Places.places(scene(3, { fights = false })), IDS).items
 				for _, items in { full, calm } do
 					for _, prefix in { "character:Bot", "level:Bot", "remove:Bot" } do

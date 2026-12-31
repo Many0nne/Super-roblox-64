@@ -334,8 +334,8 @@ function MenuController.start()
 		end
 		local rect = { x = corner.X, y = corner.Y, width = size.X, height = size.Y }
 		-- Ce que Roblox laisse dans sa barre commence après ses boutons
-		local corner = math.max(GuiService.TopbarInset.Min.X, 0)
-		return MenuLayout.canvas(rect, UserInputService.PreferredInput == Enum.PreferredInput.Touch, corner)
+		local taken = math.max(GuiService.TopbarInset.Min.X, 0)
+		return MenuLayout.canvas(rect, UserInputService.PreferredInput == Enum.PreferredInput.Touch, taken)
 	end
 
 	-- Cette méthode permet de construire l'écran demandé lorsqu'il change, ou que la fenêtre change de taille (alors sans mouvement).
