@@ -2558,7 +2558,7 @@ la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
   l'attribut `HitboxDisplay` de `Workspace` à faux pour cacher les boîtes.
 
 - **Écrans à plusieurs** (issue #161) : un script client temporaire active les vraies `InputAction` des menus (`action:Fire`) et relève les textes affichés ;
-  un script serveur déroule le scénario. Trois joueurs, vingt situations, en moins de deux minutes.
+  un script serveur déroule le scénario. Trois joueurs, quatorze situations, en moins de deux minutes.
 
 ### Manette et doigt, sans matériel (issue #83)
 
