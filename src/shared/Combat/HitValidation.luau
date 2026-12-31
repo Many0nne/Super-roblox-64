@@ -263,14 +263,19 @@ function HitValidation.checkHit(
 			table.insert(rects, rect)
 		end
 	end
+	-- Une zone suit son membre : l'horloge du serveur et celle du client diffèrent, toute place de la zone dans la tolérance compte
+	local first = math.max(math.ceil(elapsedTicks - tolerance), from) - (charge or 0)
+	local last = math.min(math.floor(elapsedTicks + tolerance), to) - (charge or 0)
 	-- De là où il voit l'attaquant à là où la suite de son chemin l'a mené
 	local unseen =
 		HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX, late and late.lead)
 	for _, share in { 0, 0.5, 1 } do
 		local x = attackerX + facing * unseen * share
-		local shape = Hitboxes.place(hitbox, x, attackerY, facing, margin or CombatConfig.RANGE_TOLERANCE)
-		if Hitboxes.struck(shape, rects) then
-			return true, nil
+		for tick = first, if hitbox.path then math.max(last, first) else first do
+			local shape = Hitboxes.place(hitbox, x, attackerY, facing, margin or CombatConfig.RANGE_TOLERANCE, tick)
+			if Hitboxes.struck(shape, rects) then
+				return true, nil
+			end
 		end
 	end
 	return false, Reasons.OutOfRange
@@ -378,14 +383,18 @@ function HitValidation.checkGrab(
 	if elapsedTicks < from - tolerance or elapsedTicks > to + tolerance then
 		return false, Reasons.OutOfWindow
 	end
-	local rects = { Hitboxes.hurtRect(targetX, targetY, hurtbox) }
+	local rects = Hitboxes.grabRects(targetX, targetY, hurtbox)
 	for _, place in others or {} :: { Place } do
-		table.insert(rects, Hitboxes.hurtRect(place.x, targetY, place.hurtbox))
+		for _, rect in Hitboxes.grabRects(place.x, targetY, place.hurtbox) do
+			table.insert(rects, rect)
+		end
 	end
 	local placed = Defense.grabHitbox(hitbox, rangeScale)
-	local shape = Hitboxes.place(placed, attackerX, attackerY, facing, DefenseConfig.GRAB_RANGE_TOLERANCE)
-	if Hitboxes.struck(shape, rects) then
-		return true, nil
+	for tick = from, if hitbox.path then to else from do
+		local shape = Hitboxes.place(placed, attackerX, attackerY, facing, DefenseConfig.GRAB_RANGE_TOLERANCE, tick)
+		if Hitboxes.struck(shape, rects) then
+			return true, nil
+		end
 	end
 	return false, Reasons.OutOfRange
 end

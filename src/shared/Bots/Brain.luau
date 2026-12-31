@@ -6,10 +6,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
 local BotConfig = require(ReplicatedStorage.Shared.Bots.BotConfig)
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Dice = require(ReplicatedStorage.Shared.Bots.Dice)
 local Fighter = require(ReplicatedStorage.Shared.Combat.Fighter)
 local Footing = require(ReplicatedStorage.Shared.Bots.Footing)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
+local Hurtbox = require(ReplicatedStorage.Shared.Combat.Hurtbox)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
@@ -227,17 +229,16 @@ local function watch(memory: Memory, seen: { Seen }, body, world: Types.World, l
 	end
 end
 
--- Cette méthode permet de donner le rectangle de la cible lorsqu'un bot vise : couchée ou debout, avec son erreur du moment.
-local function boxOf(memory: Memory, target: Seen, stage: StageTypes.Stage): (number) -> StageTypes.Rect
+-- Cette méthode permet de placer la cible lorsqu'un bot vise : couchée, debout ou en l'air, avec son erreur du moment.
+local function targetOf(memory: Memory, target: Seen, stage: StageTypes.Stage): Reach.Target
 	local sight = target.sight
-	local posture = if sight.down then Hitboxes.Postures.Prone else Hitboxes.Postures.Standing
-	local hurtbox = Hitboxes.hurtbox(sight.character.hurtboxes, posture, sight.facing)
 	local height = StageGeometry.heightAbove(stage, target.x, target.y, 0)
-	return function(ticks)
-		local x = target.x + target.vx * ticks / RATE + memory.aim
-		local y = target.y + math.max(target.vy * ticks / RATE, -height)
-		return Hitboxes.hurtRect(x, y, hurtbox)
-	end
+	local lying = if sight.down then Hitboxes.Postures.Prone else Hitboxes.Postures.Standing
+	local posture = Hurtbox.posture(lying, height > CombatConfig.AIRBORNE_HEIGHT)
+	local hurtbox = Hurtbox.of(sight.character, posture, sight.facing)
+	return Reach.target(hurtbox, function(ticks)
+		return target.x + target.vx * ticks / RATE + memory.aim, target.y + math.max(target.vy * ticks / RATE, -height)
+	end)
 end
 
 -- Cette méthode permet de donner le poids d'un coup lorsqu'un bot choisit parmi ceux qui toucheraient : il préfère ce qui fait mal,
@@ -302,7 +303,7 @@ local function tryAttack(
 	end
 	local stats = character.movement
 	local side = if target.x >= body.x then 1 else -1
-	local box = boxOf(memory, target, world.stage)
+	local aimed = targetOf(memory, target, world.stage)
 	local height = if body.grounded then 0 else StageGeometry.heightAbove(world.stage, body.x, body.y, 0)
 	-- Cette méthode permet de prévoir la place du bot lorsqu'un coup frappera : au sol il s'arrête, en l'air il continue.
 	local function mine(ticks: number): (number, number)
@@ -322,7 +323,7 @@ local function tryAttack(
 			local safe = not body.grounded
 				or strike.advance <= 1
 				or Footing.room(world.stage, body.x, facing) > strike.advance + FIGHT.walkMargin
-			if safe and Reach.hits(strike, facing, mine, box) then
+			if safe and Reach.hits(strike, facing, mine, aimed) then
 				weights[slot] = weightOf(memory, slot, move, target.sight.percent)
 			end
 		end

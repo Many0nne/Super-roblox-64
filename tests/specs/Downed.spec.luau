@@ -257,7 +257,7 @@ return function(T, Loader)
 				end
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			end
-			T.expectEqual(hits["derrière"], 21, "au contact, la seconde image")
+			T.expectEqual(hits["derrière"], 20)
 			T.expectEqual(hits["devant"], 25)
 			T.expectEqual(safe, DownConfig.ACTIONS.Attack.intangible)
 		end)

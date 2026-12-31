@@ -56,10 +56,10 @@ return function(T, Loader)
 					end
 					T.expectEqual(#own.hitboxes, #other.hitboxes, slot)
 					for index, hitbox in own.hitboxes do
-						for key, value in other.hitboxes[index] do
-							if key ~= "hit" then
-								T.expectEqual(hitbox[key], value, slot .. " zone " .. index .. " " .. key)
-							end
+						-- Même taille, mêmes images ; chacun la porte sur son membre ou son objet (issue #164)
+						for _, key in { "shape", "radius", "from", "to", "group" } do
+							local value = other.hitboxes[index][key]
+							T.expectEqual(hitbox[key], value, slot .. " zone " .. index .. " " .. key)
 						end
 					end
 				end

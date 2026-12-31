@@ -26,7 +26,8 @@ export type Push = {
 
 -- Zone qui touche. `x`, `y` : centre par rapport aux pieds de l'attaquant, x vers l'avant (son regard), y vers le haut.
 export type Hitbox = {
-	-- "circle" (rayon `radius`) ou "box" (demi-largeur `halfWidth`, demi-hauteur `halfHeight`)
+	-- "cube" (demi-côté `radius` : la zone de la référence), "circle" (rayon `radius`) ou "box" (demi-largeur `halfWidth`, demi-hauteur
+	-- `halfHeight`)
 	shape: string,
 	x: number,
 	y: number,
@@ -36,6 +37,12 @@ export type Hitbox = {
 	-- Ticks du coup (1 = premier tick) pendant lesquels elle touche ; par défaut toute la fenêtre active du coup
 	from: number?,
 	to: number?,
+	-- Zone posée sur un membre (issue #164) : lequel (`Arm`, `Leg` : le plus tendu des deux ; `RightArm`..., `Head`, `Trunk`, `Prop` :
+	-- l'accessoire d'un dessin), et où (0 la racine, 1 le coude ou le genou, 2 la main ou le pied, par défaut ; accessoire : 0 la prise, 1 le
+	-- bout). `path` : son centre à chaque tick, de `from` à `to`, tiré du geste (Shared.Combat.LimbZones) ; `x`, `y` : le premier
+	limb: string?,
+	at: number?,
+	path: { { number } }?,
 	-- Remplace `hit` du coup pour cette zone (zone plus forte ou plus faible que les autres)
 	hit: Hit?,
 	-- Coups multiples (issue #29) : une cible est touchée une fois par groupe (1 par défaut). Des zones de groupes
@@ -286,27 +293,30 @@ export type Nudge = { x: number, y: number, age: number }
 -- Kit d'un personnage : un coup par emplacement
 export type MoveSet = { [string]: Move }
 
--- Boîte dans laquelle un personnage peut être touché dans une posture : étendue (studs) devant ses pieds et derrière eux, selon
--- son regard, et hauteur
-export type PostureBox = {
-	front: number,
-	back: number,
-	height: number,
+-- Rectangle où un combattant se touche. `left`, `right`, `bottom`, `top` : ce qui le contient, droit ; `tilt` : son inclinaison autour de son
+-- milieu, s'il est penché comme le membre qu'il couvre (axe de sa largeur, demi-tailles)
+export type HurtRect = {
+	left: number,
+	right: number,
+	bottom: number,
+	top: number,
+	tilt: { cos: number, sin: number, halfWidth: number, halfHeight: number }?,
 }
 
--- Boîtes d'un personnage, par posture (Shared.Combat.Hitboxes.Postures)
-export type PostureBoxes = { [string]: PostureBox }
-
--- Boîte dans laquelle un combattant peut être touché maintenant, posture, regard et coup en cours compris (Shared.Combat.Hurtbox) :
--- bords gauche et droit par rapport à x, hauteur depuis les pieds. Pendant un coup : `bottom`, son bas s'il n'est pas aux pieds, et
--- `limbs`, les membres qui frappent, un rectangle chacun. Une saisie ne prend que le corps, sans eux
+-- Là où un combattant peut être touché maintenant, posture, regard et coup en cours compris (Shared.Combat.Hurtbox) : `core`, son tronc et
+-- sa tête, les seuls qu'une saisie prend ; `limbs`, ses bras et ses jambes. `left`, `right`, `bottom`, `height` : ce qui contient `core`,
+-- depuis ses pieds ; sans `core`, c'est ce rectangle qui se touche
 export type Hurtbox = {
 	left: number,
 	right: number,
 	height: number,
 	bottom: number?,
-	limbs: { { left: number, right: number, bottom: number, top: number } }?,
+	core: { HurtRect }?,
+	limbs: { HurtRect }?,
 }
+
+-- Boîtes d'un personnage tourné vers +X, par posture (Shared.Combat.Hitboxes.Postures)
+export type PostureBoxes = { [string]: Hurtbox }
 
 -- Éjection calculée pour un coup reçu : vitesse (studs/s) dans le plan, ticks d'étourdissement et d'arrêt sur image
 export type Launch = {

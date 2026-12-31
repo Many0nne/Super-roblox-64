@@ -59,6 +59,8 @@ function Shown.hulls(character: any, slot: string, tick: number): { Hull }
 	local joints = BodyPose.solve(pose, animation.legs)
 	if animation.contact then
 		joints = MoveAnimation.onGround(joints, 0, animation.contact, pose.rise)
+	elseif animation.legs == "air" and not move.air then
+		joints = MoveAnimation.aboveGround(joints, 0, animation.whole)
 	end
 	for index, frame in Body.place(joints, Body.ROOT) do
 		table.insert(hulls, Body.outline(frame, Body.JOINTS[index][6] :: any))

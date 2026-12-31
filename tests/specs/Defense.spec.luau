@@ -80,7 +80,13 @@ return function(T, Loader)
 	-- Cette méthode permet de placer une cible au repos devant le teneur lorsqu'un test cherche ce qu'attrape une
 	-- saisie.
 	local function target(x: number, grabbable: boolean?)
-		return { id = "cible", x = x, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes), grabbable = grabbable }
+		return {
+			id = "cible",
+			x = x,
+			y = 0,
+			hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1),
+			grabbable = grabbable,
+		}
 	end
 
 	-- Cette méthode permet d'obtenir un teneur qui tient sa cible, confirmation du serveur reçue, lorsqu'un test

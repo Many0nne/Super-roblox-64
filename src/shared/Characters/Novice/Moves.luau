@@ -82,10 +82,12 @@ local Moves: Types.MoveSet = {
 		recovery = 12,
 		motion = ReferenceMoves.motion("Novice.DashAttack"),
 		hit = { damage = 12, push = { angle = 361, growth = 100, base = 16 }, shieldDamage = 1 },
-		hitboxes = ReferenceMoves.hitboxes("Novice.DashAttack", {
-			-- Fin de la fenêtre : le coup touche moins fort
-			[2] = { damage = 10, push = { angle = 361, growth = 100, base = 10 }, shieldDamage = 1 },
-		}),
+		-- Fin de la fenêtre : le coup touche moins fort
+		hitboxes = ReferenceMoves.fading(
+			"Novice.DashAttack",
+			12,
+			{ damage = 10, push = { angle = 361, growth = 100, base = 10 }, shieldDamage = 1 }
+		),
 		animation = MoveAnimations.DashAttack,
 	},
 	-- Frappe lourde : le smash avant. Préparation lente, deux grands pas, et les poings s'abattent à 9,3 studs : le coup du Novice qui tue le plus tôt
@@ -127,10 +129,11 @@ local Moves: Types.MoveSet = {
 		active = 15,
 		recovery = 27,
 		hit = { damage = 16, push = { angle = 60, growth = 100, base = 25 } },
-		hitboxes = ReferenceMoves.hitboxes("Novice.SmashDown", {
-			[4] = { damage = 14, push = { angle = 60, growth = 100, base = 25 } },
-			[5] = { damage = 14, push = { angle = 60, growth = 100, base = 25 } },
-		}),
+		hitboxes = ReferenceMoves.fading(
+			"Novice.SmashDown",
+			19,
+			{ damage = 14, push = { angle = 60, growth = 100, base = 25 } }
+		),
 		animation = MoveAnimations.SmashDown,
 	},
 	-- Toupie : touche tout autour du corps presque tout un saut (34 images), fort les huit premières, plus faible ensuite. Le coup aérien
@@ -146,7 +149,7 @@ local Moves: Types.MoveSet = {
 		landingWindow = { from = 3, to = 36 },
 		hit = { damage = 14, push = { angle = 361, growth = 100, base = 15 } },
 		hitboxes = ReferenceMoves.fading(
-			"AirNeutral",
+			"Novice.AirNeutral",
 			11,
 			{ damage = 11, push = { angle = 361, growth = 100, base = 0 } }
 		),
@@ -164,7 +167,7 @@ local Moves: Types.MoveSet = {
 		landingWindow = { from = 11, to = 26 },
 		hit = { damage = 16, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = ReferenceMoves.fading(
-			"AirForward",
+			"Novice.AirForward",
 			15,
 			{ damage = 10, push = { angle = 361, growth = 100, base = 0 } }
 		),
@@ -183,7 +186,7 @@ local Moves: Types.MoveSet = {
 		landingWindow = { from = 10, to = 19 },
 		hit = { damage = 16, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = ReferenceMoves.fading(
-			"AirBack",
+			"Novice.AirBack",
 			14,
 			{ damage = 10, push = { angle = 361, growth = 100, base = 0 } }
 		),
@@ -201,7 +204,11 @@ local Moves: Types.MoveSet = {
 		landingLag = 40,
 		landingWindow = { from = 2, to = 11 },
 		hit = { damage = 12, push = { angle = 80, growth = 120, base = 0 } },
-		hitboxes = ReferenceMoves.fading("AirUp", 5, { damage = 9, push = { angle = 70, growth = 120, base = 0 } }),
+		hitboxes = ReferenceMoves.fading(
+			"Novice.AirUp",
+			5,
+			{ damage = 9, push = { angle = 70, growth = 120, base = 0 } }
+		),
 		animation = MoveAnimations.AirUp,
 	},
 	-- Talon plongeant : il martèle devant lui et sous ses pieds, huit coups de 3 points, un toutes les trois images. Chacun pousse la
@@ -216,7 +223,7 @@ local Moves: Types.MoveSet = {
 		landingLag = 35,
 		landingWindow = { from = 10, to = 32 },
 		hit = { damage = 3, push = { angle = -70, growth = 100, base = 0, fixed = 30 } },
-		hitboxes = ReferenceMoves.hitboxes("AirDown"),
+		hitboxes = ReferenceMoves.hitboxes("Novice.AirDown"),
 		animation = MoveAnimations.AirDown,
 	},
 
@@ -354,7 +361,7 @@ local Moves: Types.MoveSet = {
 		active = 1,
 		recovery = 9,
 		holdDistance = 2,
-		hitboxes = ReferenceMoves.hitboxes("Grab"),
+		hitboxes = ReferenceMoves.hitboxes("Novice.Grab"),
 		animation = GrabAnimations.Grab,
 		-- Petit coup du maintien : genou dans le ventre, 1,5 point, toutes les 15 ticks au plus
 		pummel = {
@@ -409,9 +416,9 @@ local Moves: Types.MoveSet = {
 		startup = 4,
 		active = 6,
 		recovery = 28,
-		motion = ReferenceMoves.motion("LedgeAttack"),
+		motion = ReferenceMoves.motion("Novice.LedgeAttack"),
 		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 100 } },
-		hitboxes = ReferenceMoves.hitboxes("LedgeAttack"),
+		hitboxes = ReferenceMoves.hitboxes("Novice.LedgeAttack"),
 		animation = MoveAnimations.LedgeAttack,
 	},
 	-- Attaque de relevé (issue #103) : allongé, il frappe derrière lui puis devant, comme dans la référence. Intangible au début
@@ -425,7 +432,7 @@ local Moves: Types.MoveSet = {
 		active = 7,
 		recovery = 23,
 		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, shieldDamage = 1 },
-		hitboxes = ReferenceMoves.hitboxes("GetUpAttack"),
+		hitboxes = ReferenceMoves.hitboxes("Novice.GetUpAttack"),
 		animation = GroundAnimations.GetUpAttack,
 	},
 }

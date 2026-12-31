@@ -6,6 +6,7 @@ return function(T, Loader)
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 	local Moves = loader:require("src/shared/Combat/Moves")
 
@@ -176,7 +177,8 @@ return function(T, Loader)
 									HELD_ROOT
 								)
 								else Body.place(posed(move, tick), Body.ROOT)
-							local gap = Body.cover(frames, move.hitboxes[index], slot)
+							local zone = Hitboxes.place(move.hitboxes[index], 0, 0, 1, 0, tick)
+							local gap = Body.cover(frames, zone, slot)
 							-- Son corps tourne : aux bords de chaque fenêtre, il passe devant ou derrière lui
 							local limit = if swung
 								then 1.75

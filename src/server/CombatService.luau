@@ -479,7 +479,8 @@ local function hurtboxOf(combatant: Combatant, now: number, ago: number?): Types
 	if moment and attack then
 		facing = attack.facing
 	end
-	return Hurtbox.of(combatant.character, Downed.postureOf(down, now), facing, moment)
+	local posture = Hurtbox.posture(Downed.postureOf(down, now), not isGrounded(combatant))
+	return Hurtbox.of(combatant.character, posture, facing, moment)
 end
 
 -- Cette méthode permet de donner l'élan que le serveur accorde à une attaque lorsqu'elle part (`now`, ticks) : la place qu'annonce son
@@ -1886,7 +1887,8 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	elseif attack.charge then
 		label ..= string.format(" (charge %d ticks, dégâts %.1f)", attack.charge, hit.damage)
 	end
-	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing)
+	local own = elapsed + 1 - (attack.charge or 0)
+	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing, 0, own)
 	local effect = { predictedBy = player, shape = shape }
 	local side = Explosion.side(attackerX, targetX, attack.facing)
 	local _, hitlag, undo = applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect)
@@ -2007,7 +2009,7 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 		else
 			local struck = false
 			for _, rect in if model == contact then rects else {} do
-				struck = struck or Projectile.overlaps(reach, rect)
+				struck = struck or Hitboxes.meets(reach, rect)
 			end
 			applyStrike(
 				attacker,

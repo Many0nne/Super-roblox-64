@@ -267,7 +267,8 @@ function CombatController.seenHurtbox(model: Model): Types.Hurtbox
 	local seen = announcedDown(model, now)
 	local character = CharacterRegistry.of(model)
 	local facing = if model:GetPivot().LookVector.X < 0 then -1 else 1
-	return Hurtbox.of(character, Downed.posture(seen.kind, seen.prone), facing, seenMoment(model, character, now))
+	local posture = Hurtbox.posture(Downed.posture(seen.kind, seen.prone), seemsAirborne(model, character))
+	return Hurtbox.of(character, posture, facing, seenMoment(model, character, now))
 end
 
 -- Cette méthode permet de lire si un autre combattant mis à terre est intangible, et s'il est allongé, vus par ce client, lorsqu'on
@@ -396,8 +397,8 @@ local function printTargetProbe(
 	local zones = {}
 	for _, entry in shapes do
 		local s = entry.shape
-		local halfWidth = if s.shape == "circle" then s.radius else s.halfWidth
-		local halfHeight = if s.shape == "circle" then s.radius else s.halfHeight
+		local halfWidth = if s.shape == "box" then s.halfWidth else s.radius
+		local halfHeight = if s.shape == "box" then s.halfHeight else s.radius
 		table.insert(
 			zones,
 			string.format(

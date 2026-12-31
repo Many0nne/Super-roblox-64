@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -94,15 +95,15 @@ function Projectile.nearestAge(objects: { { p: State, slot: string } }, slot: st
 	return best
 end
 
--- Cette méthode permet de savoir si un objet finit au contact d'un combattant (boîte `rect`) lorsqu'il est en jeu :
+-- Cette méthode permet de savoir si un objet finit au contact d'un combattant (boîte `rect`, penchée ou non) lorsqu'il est en jeu :
 -- seulement un objet de contact, jamais une fois fini.
-function Projectile.touches(p: State, rect: Rect): boolean
-	return p.ended == nil and p.def.contact == true and overlaps(Projectile.rect(p), rect)
+function Projectile.touches(p: State, rect: Types.HurtRect): boolean
+	return p.ended == nil and p.def.contact == true and Hitboxes.meets(Projectile.rect(p), rect)
 end
 
--- Cette méthode permet de savoir si un objet finit au contact d'un combattant lorsqu'un de ses rectangles, corps ou membre lancé
--- (Hitboxes.hurtRects), est sur son trajet.
-function Projectile.meets(p: State, rects: { Rect }): boolean
+-- Cette méthode permet de savoir si un objet finit au contact d'un combattant lorsqu'une de ses boîtes (Hitboxes.hurtRects) est sur son
+-- trajet.
+function Projectile.meets(p: State, rects: { Types.HurtRect }): boolean
 	for _, rect in rects do
 		if Projectile.touches(p, rect) then
 			return true

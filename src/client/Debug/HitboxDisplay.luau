@@ -1,5 +1,5 @@
--- Affichage des zones de combat (Studio seulement) : la boîte dans laquelle chaque combattant peut être touché (celle de sa
--- posture, issue #109, ou de son corps et du membre qu'il lance pendant un coup, issue #133), et
+-- Affichage des zones de combat (Studio seulement) : les boîtes où chaque combattant peut être touché, posées sur les parties de son
+-- corps (issue #164), et
 -- les zones actives du coup du joueur local (saisie comprise, à la portée en vigueur), dessinées devant le plan de
 -- combat. La boîte est bleue pendant l'invulnérabilité, et pour le joueur local pendant l'intangibilité d'une esquive ou
 -- d'une riposte ; jaune pendant la fenêtre de son contre. La touche H l'allume ou l'éteint ;
@@ -69,16 +69,29 @@ function HitboxDisplay.start()
 	local usedBoxes, usedDiscs = 0, 0
 	local z = GameConfig.PLANE_Z + Z_OFFSET
 
-	-- Cette méthode permet de dessiner un rectangle du plan de combat lorsqu'une boîte est à afficher.
-	local function drawBox(x: number, y: number, halfWidth: number, halfHeight: number, color: Color3)
+	-- Cette méthode permet de donner où dessiner un point du plan de combat, et à quelle échelle, pour qu'il se superpose au corps à l'écran :
+	-- les zones sont dessinées plus près de la caméra, la perspective les écarterait.
+	local function onScreen(x: number, y: number): (number, number, number)
+		local camera = Workspace.CurrentCamera
+		local eye = if camera then camera.CFrame.Position else nil
+		if not eye or eye.Z <= z then
+			return x, y, 1
+		end
+		local scale = (eye.Z - z) / (eye.Z - GameConfig.PLANE_Z)
+		return eye.X + (x - eye.X) * scale, eye.Y + (y - eye.Y) * scale, scale
+	end
+
+	-- Cette méthode permet de dessiner un rectangle du plan de combat lorsqu'une boîte est à afficher ; `angle` : son inclinaison (radians).
+	local function drawBox(x: number, y: number, halfWidth: number, halfHeight: number, color: Color3, angle: number?)
 		usedBoxes += 1
 		local part = boxes[usedBoxes]
 		if not part then
 			part = createPart(Enum.PartType.Block, folder)
 			boxes[usedBoxes] = part
 		end
-		part.Size = Vector3.new(halfWidth * 2, halfHeight * 2, THICKNESS)
-		part.CFrame = CFrame.new(x, y, z)
+		local shownX, shownY, scale = onScreen(x, y)
+		part.Size = Vector3.new(halfWidth * 2 * scale, halfHeight * 2 * scale, THICKNESS)
+		part.CFrame = CFrame.new(shownX, shownY, z) * CFrame.Angles(0, 0, angle or 0)
 		part.Color = color
 		part.Transparency = TRANSPARENCY
 	end
@@ -91,9 +104,10 @@ function HitboxDisplay.start()
 			part = createPart(Enum.PartType.Cylinder, folder)
 			discs[usedDiscs] = part
 		end
-		part.Size = Vector3.new(THICKNESS, radius * 2, radius * 2)
+		local shownX, shownY, scale = onScreen(x, y)
+		part.Size = Vector3.new(THICKNESS, radius * 2 * scale, radius * 2 * scale)
 		-- L'axe du cylindre (X) est tourné vers la caméra
-		part.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(90), 0)
+		part.CFrame = CFrame.new(shownX, shownY, z) * CFrame.Angles(0, math.rad(90), 0)
 		part.Color = color
 		part.Transparency = TRANSPARENCY
 	end
@@ -127,12 +141,14 @@ function HitboxDisplay.start()
 						and Fighter.isCountering(localState, CharacterRegistry.of(model))
 					local color = if shielded then SHIELDED_COLOR elseif countering then COUNTER_COLOR else HURT_COLOR
 					for _, rect in Hitboxes.hurtRects(root.Position.X, root.Position.Y - rootHeight, hurtbox) do
+						local tilt = rect.tilt
 						drawBox(
 							(rect.left + rect.right) / 2,
 							(rect.bottom + rect.top) / 2,
-							(rect.right - rect.left) / 2,
-							(rect.top - rect.bottom) / 2,
-							color
+							if tilt then tilt.halfWidth else (rect.right - rect.left) / 2,
+							if tilt then tilt.halfHeight else (rect.top - rect.bottom) / 2,
+							color,
+							if tilt then math.atan2(tilt.sin, tilt.cos) else 0
 						)
 					end
 				end
@@ -142,6 +158,8 @@ function HitboxDisplay.start()
 					local shape: Hitboxes.Shape = entry.shape
 					if shape.shape == "circle" then
 						drawDisc(shape.x, shape.y, shape.radius, HIT_COLOR)
+					elseif shape.shape == "cube" then
+						drawBox(shape.x, shape.y, shape.radius, shape.radius, HIT_COLOR)
 					else
 						drawBox(shape.x, shape.y, shape.halfWidth, shape.halfHeight, HIT_COLOR)
 					end

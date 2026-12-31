@@ -266,7 +266,7 @@ return function(T, Loader)
 					{
 						{ -0.6, true, 1, "percuté, pieds derrière le centre" },
 						{ -0.6, false, -1, "fusée finie contre un mur, B à côté" },
-						{ -4.3, true, -1, "annoncé percuté, mais trop loin d'elle" },
+						{ -6, true, -1, "annoncé percuté, mais trop loin d'elle" },
 					}
 				do
 					local server = newServer()
