@@ -357,8 +357,9 @@ l'accessoire** : `reeled` ajoute un second morceau de fil entre la main et la so
   (bloc levé, bloc écrasé), donc un mème validé par l'utilisateur.
 - **Attaque de relevé et Grand lancer en miroir** : la piste dit quelles images se lisent retournées (`MIRRORED`, puis `mirrored` dans `Tracks.json`).
 - **Smash avant** (`SmashForward`, « All in ») : grande fente, pied droit planté, la pile à bout de bras ; il finit à genoux sur place, ses jetons devant lui.
-- **Contrôle de couverture** : 60 % de la zone pour les autres coups ; pour ceux-ci, dont la zone change pendant la frappe et descend sous le sol,
-  le dessin doit toucher le centre de la zone à 0,55 stud près, comme le Novice.
+- **Zones de frappe** : le jeu les pose lui-même sur l'accessoire dessiné (`docs/combat.md`, « Zones posées sur les membres »). Un dessin retouché ou un
+  accessoire déplacé change donc la portée du coup : relancer `tools/reference/fit_hitboxes.py`. Le contrôle de couverture (60 %) ne vaut plus que
+  pour les zones fixes.
 - **Aériens :** ils finissent sur le premier dessin de `Fall`, comme les sauts.
 - **Coup de tête :** `HeadBig` est la même tête, 1,36 fois plus grande, qui remplace `Head` pour ce seul dessin.
 - **« 29 » se lit dans les deux sens :** le personnage est son propre miroir, un chiffre s'y lirait à l'envers. Les chiffres sont

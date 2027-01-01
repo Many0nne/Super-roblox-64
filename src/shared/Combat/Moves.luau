@@ -404,9 +404,9 @@ end
 
 -- Cette méthode permet de noter les incohérences d'une zone (forme, taille, fenêtre) lorsqu'un kit est contrôlé.
 local function validateHitbox(problems: { string }, name: string, move: Move, hitbox: Hitbox)
-	if hitbox.shape == "circle" then
+	if hitbox.shape == "circle" or hitbox.shape == "cube" then
 		if not hitbox.radius or hitbox.radius <= 0 then
-			table.insert(problems, name .. " : cercle sans rayon")
+			table.insert(problems, name .. " : cube ou cercle sans rayon")
 		end
 	elseif hitbox.shape == "box" then
 		if not hitbox.halfWidth or not hitbox.halfHeight or hitbox.halfWidth <= 0 or hitbox.halfHeight <= 0 then
@@ -416,6 +416,9 @@ local function validateHitbox(problems: { string }, name: string, move: Move, hi
 		table.insert(problems, name .. " : forme inconnue " .. tostring(hitbox.shape))
 	end
 	local from, to = Moves.window(move, hitbox)
+	if hitbox.limb and (not hitbox.path or #hitbox.path ~= to - from + 1) then
+		table.insert(problems, name .. " : zone sur un membre sans place à chaque tick (LimbZones.settle)")
+	end
 	if Moves.THROWS[move.id] then
 		-- Le corps de la cible frappe avant qu'elle parte
 		if from > to or from < 1 or to > move.startup or not hitbox.hit then

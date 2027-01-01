@@ -2029,7 +2029,7 @@ function Fighter.activeShapes(
 		local hitbox = Defense.grabHitbox(move.hitboxes[index], rangeScale)
 		table.insert(shapes, {
 			index = index,
-			shape = Hitboxes.place(hitbox, body.x, body.y, body.facing, margin),
+			shape = Hitboxes.place(hitbox, body.x, body.y, body.facing, margin, state.moveTick),
 		})
 	end
 	return shapes
@@ -2086,10 +2086,10 @@ function Fighter.detectGrab(
 	local best, bestIndex, bestDistance = nil, nil, math.huge
 	for _, target in targets do
 		if target.grabbable ~= false then
-			local rect = Hitboxes.hurtRect(target.x, target.y, target.hurtbox)
+			local rects = Hitboxes.grabRects(target.x, target.y, target.hurtbox)
 			for _, entry in shapes do
 				local distance = math.abs(target.x - state.body.x)
-				if Hitboxes.overlaps(entry.shape, rect) and distance < bestDistance then
+				if Hitboxes.struck(entry.shape, rects) and distance < bestDistance then
 					best, bestIndex, bestDistance = target.id, entry.index, distance
 					break
 				end
@@ -2325,7 +2325,8 @@ function Fighter.hurtbox(state: State, character: Character): Types.Hurtbox
 			flags = { air = not state.body.grounded, prone = state.prone },
 		}
 		else nil
-	return Hurtbox.of(character, Downed.posture(state.downKind, state.prone), state.body.facing, moment)
+	local posture = Hurtbox.posture(Downed.posture(state.downKind, state.prone), not state.body.grounded)
+	return Hurtbox.of(character, posture, state.body.facing, moment)
 end
 
 -- Cette méthode permet de savoir si le petit coup du maintien porte à ce tick lorsque le client suit sa simulation

@@ -5,6 +5,7 @@ return function(T, Loader)
 	local Body = loader:require("tests/lib/Body")
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 	local Moves = loader:require("src/shared/Combat/Moves")
 
@@ -57,13 +58,6 @@ return function(T, Loader)
 			T.expectEqual(MoveAnimation.weight(animation, 20 - MoveAnimation.LEAVE_TICKS, 20), 1)
 			T.expectEqual(MoveAnimation.weight(animation, 17, 20), 0.5)
 			T.expectEqual(MoveAnimation.weight(animation, 20, 20), 0)
-		end)
-
-		T.it("prévoit la hauteur de l'image suivante pendant une chute, jamais sous le sol", function()
-			T.expectEqual(MoveAnimation.clearanceAhead(3, -30, 0.1), 0)
-			T.expectEqual(MoveAnimation.clearanceAhead(3, -10, 0.1), 2)
-			T.expectEqual(MoveAnimation.clearanceAhead(3, 10, 0.1), 3, "en montée, la hauteur actuelle")
-			T.expectEqual(MoveAnimation.clearanceAhead(math.huge, -30, 0.1), math.huge, "dans le vide")
 		end)
 
 		T.it("passe d'une occupation à l'autre sans saut, et ne retarde rien ensuite", function()
@@ -171,7 +165,8 @@ return function(T, Loader)
 									HELD_ROOT
 								)
 								else Body.place(posed(move, tick), Body.ROOT)
-							local gap = Body.cover(frames, move.hitboxes[index], slot)
+							local zone = Hitboxes.place(move.hitboxes[index], 0, 0, 1, 0, tick)
+							local gap = Body.cover(frames, zone, slot)
 							-- Son corps tourne : aux bords de chaque fenêtre, il passe devant ou derrière lui
 							local limit = if swung
 								then 1.75

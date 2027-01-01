@@ -131,17 +131,18 @@ function EffectEvents.contact(
 	if not shape then
 		return if side > 0 then hurtbox.left else hurtbox.right, hurtbox.height * EffectsConfig.STRIKE_DEFAULT_HEIGHT
 	end
-	-- Le membre qu'il lance, si la zone n'atteint que lui
+	-- La première partie du corps que la zone atteint
 	local rects = Hitboxes.hurtRects(x, y, hurtbox)
 	local rect = Hitboxes.struck(shape, rects) or rects[1]
-	local halfWidth = if shape.shape == "circle" then shape.radius else shape.halfWidth
-	local halfHeight = if shape.shape == "circle" then shape.radius else shape.halfHeight
+	local bounds = Hitboxes.bounds(shape)
 	-- Bornes ramenées dans la boîte : la portée tolérée par le serveur peut laisser un écart entre les deux
-	local left = math.clamp(shape.x - halfWidth, rect.left, rect.right)
-	local right = math.clamp(shape.x + halfWidth, rect.left, rect.right)
-	local bottom = math.clamp(shape.y - halfHeight, rect.bottom, rect.top)
-	local top = math.clamp(shape.y + halfHeight, rect.bottom, rect.top)
-	return (left + right) / 2 - x, (bottom + top) / 2 - y
+	local left = math.clamp(bounds.left, rect.left, rect.right)
+	local right = math.clamp(bounds.right, rect.left, rect.right)
+	local bottom = math.clamp(bounds.bottom, rect.bottom, rect.top)
+	local top = math.clamp(bounds.top, rect.bottom, rect.top)
+	-- Penchée, elle n'occupe pas tout le rectangle qui la contient
+	local dx, dy = Hitboxes.nearest(rect, (left + right) / 2, (bottom + top) / 2)
+	return dx - x, dy - y
 end
 
 -- Cette méthode permet de placer l'effet d'une perte de vie lorsque le combattant est sorti hors champ : le point du

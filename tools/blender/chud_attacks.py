@@ -10,7 +10,8 @@ from chud_rig import FALLING, FEET, STANCE, but, engine_setting, fist, grip, han
 
 
 # Cette méthode permet de lire le kit du Chud : durées et zones de frappe de chaque coup, sans copie à tenir à jour. Zone : forme, avance, hauteur, côtés, et ticks où elle touche (à partir de 1).
-# Les coups au sol et aériens ont leurs zones dans GroundMoves.json, en unités de la référence (Shared.Characters.ReferenceMoves).
+# Les coups au sol et aériens ont leurs zones dans GroundMoves.json (Shared.Characters.ReferenceMoves) : le jeu les pose lui-même sur ce dessin (issue
+# #164), il n'y a donc rien à y juger ici. Seules les zones fixes (projection arrière, spéciaux, riposte) en ont une place.
 def game_moves():
     characters = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "shared", "Characters")
     source = os.path.join(characters, "Chud", "Moves.luau")
@@ -33,9 +34,9 @@ def game_moves():
             zones.append({"shape": shape, "from": startup + 1, "to": startup + active, **values})
         followed = re.search(r'ReferenceMoves\.(?:hitboxes|fading)\(\s*"([\w.]+)"', block)
         if followed:
-            zones = [{"shape": "circle", "from": zone["from"], "to": zone["to"], **{key: zone[key] * unit for key in ("x", "y", "radius")}, "body": zone.get("body", False)} for zone in reference[followed[1]]["zones"]]
+            zones = [{"shape": "circle", "from": zone["from"], "to": zone["to"], **{key: zone[key] * unit for key in ("x", "y", "radius")}, "body": False} for zone in reference[followed[1]]["zones"] if "x" in zone]
         # Un coup qui frappe sans zone lue : ses contrôles passeraient à vide
-        assert zones or not re.search(r"^\t\thit = ", block, re.M) or name.startswith("Throw"), f"{name} : aucune zone lue dans le kit"
+        assert zones or followed or not re.search(r"^\t\thit = ", block, re.M) or name.startswith("Throw"), f"{name} : aucune zone lue dans le kit"
         moves[name] = {"startup": startup, "active": active, "recovery": number("recovery"), "air": "\t\tair = true" in block, "zones": zones, "reference": followed is not None}
     return moves
 

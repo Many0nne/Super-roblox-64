@@ -200,13 +200,24 @@ local PIECES = {
 	{ "RightAnkle", "RightKnee", 0, -SHIN, 0, -0.102, 0.5, 0.15, 0.5 },
 }
 
--- Cette méthode permet de parcourir les pièces du corps vues de profil lorsqu'on mesure ce qu'elles couvrent : `visit` reçoit
--- l'articulation qui porte chacune (`Root` : le bassin) et le rectangle qui la contient, corps tourné vers +X, pieds à l'origine.
-function BodyPose.eachPiece(joints: { [string]: CFrame }, visit: (string, StageTypes.Rect) -> ())
+-- Cette méthode permet de parcourir les pièces du corps placées lorsqu'on y pose des boîtes : `visit` reçoit l'articulation qui porte
+-- chacune (`Root` : le bassin), le repère du milieu de la pièce, ses demi-tailles et le repère de l'articulation. Pieds à l'origine, corps
+-- tourné vers -Z.
+function BodyPose.eachFrame(joints: { [string]: CFrame }, visit: (string, CFrame, number, number, number, CFrame) -> ())
 	-- Repère de chaque articulation, tournée : la pièce qu'elle porte s'y accroche
 	local frames: { [string]: CFrame } = { Root = CFrame.new(0, HIP_HEIGHT, 0) * (joints.Root or CFrame.new()) }
-	-- Cette méthode permet de donner l'étendue d'une boîte lorsqu'elle est placée ; le rig regarde vers -Z.
-	local function add(name: string, at: CFrame, x: number, y: number, z: number)
+	visit("Root", frames.Root * CFrame.new(0, 0.2, 0), 1, 0.2, 0.5, frames.Root)
+	for _, piece in PIECES :: { any } do
+		local frame = frames[piece[2]] * CFrame.new(piece[3], piece[4], 0) * (joints[piece[1]] or CFrame.new())
+		frames[piece[1]] = frame
+		visit(piece[1], frame * CFrame.new(piece[5], piece[6], 0), piece[7], piece[8], piece[9], frame)
+	end
+end
+
+-- Cette méthode permet de parcourir les pièces du corps vues de profil lorsqu'on mesure ce qu'elles couvrent : `visit` reçoit
+-- l'articulation qui porte chacune et le rectangle droit qui la contient, corps tourné vers +X, pieds à l'origine.
+function BodyPose.eachPiece(joints: { [string]: CFrame }, visit: (string, StageTypes.Rect) -> ())
+	BodyPose.eachFrame(joints, function(name, at, x, y, z)
 		local right, up, look = at.RightVector, at.UpVector, at.LookVector
 		local height = math.abs(right.Y) * x + math.abs(up.Y) * y + math.abs(look.Y) * z
 		local width = math.abs(right.Z) * x + math.abs(up.Z) * y + math.abs(look.Z) * z
@@ -217,13 +228,7 @@ function BodyPose.eachPiece(joints: { [string]: CFrame }, visit: (string, StageT
 			bottom = center.Y - height,
 			top = center.Y + height,
 		})
-	end
-	add("Root", frames.Root * CFrame.new(0, 0.2, 0), 1, 0.2, 0.5)
-	for _, piece in PIECES :: { any } do
-		local frame = frames[piece[2]] * CFrame.new(piece[3], piece[4], 0) * (joints[piece[1]] or CFrame.new())
-		frames[piece[1]] = frame
-		add(piece[1], frame * CFrame.new(piece[5], piece[6], 0), piece[7], piece[8], piece[9])
-	end
+	end)
 end
 
 -- Cette méthode permet de donner la hauteur du point le plus bas de tout le corps, torse, bras et jambes compris (0 : la semelle

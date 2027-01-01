@@ -19,6 +19,7 @@ revient et n'a pas de document.
 | Format d'un coup, kit, éjection, états de combat, vies, réseau, animations des coups et poses provisoires, outils de test et mesures | `docs/combat.md` |
 | Bots d'entraînement : bouton et panneau, comportements, bot qui se bat et ses niveaux, combattant simulé par le serveur | `docs/bots.md` |
 | Effets visuels : poussière, éclats des coups, traînée, perte de vie ; réseau et réglages | `docs/effects.md` |
+| Interface : direction artistique, formes et polices, HUD de combat et ses mouvements | `docs/interface.md` |
 | Modèles 3D des personnages : style, contraintes, fabrication par script Blender ; personnages dessinés (Chud) : affichage en jeu, retouche, publication | `docs/characters.md` |
 
 ## Rôles
@@ -137,7 +138,10 @@ lune run tests/run.luau     # tests unitaires seuls
 - Tests (`tests/specs/*.spec.luau`) : chaque spec retourne `function(T, Loader)` ;
   `Loader.new({ Players = mock }):require("src/...")` charge un module de `src/` en simulant `game:GetService`. Ajouter
   un test pour toute correction de bug de physique.
-- Git LFS pour les binaires d'assets (`.gitattributes`) : déclarer un nouveau format avant son premier commit.
+- Binaires d'assets en Git ordinaire (attribut `binary` dans `.gitattributes`), jamais en Git LFS (quota gratuit du compte
+  presque atteint) : déclarer un nouveau format avant son premier commit, 100 Mo max par fichier. Chaque version reste dans
+  l'historique : ne commiter un gros `.fbx` ou `.blend` qu'une fois validé, pas à chaque essai. Branche d'avant la sortie
+  de LFS : après avoir intégré `main`, `check.sh` liste les pointeurs LFS restants et la commande qui les remplace.
 
 ## Roblox Studio MCP
 

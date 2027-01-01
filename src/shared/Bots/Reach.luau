@@ -3,13 +3,23 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatTypes = require(ReplicatedStorage.Shared.Combat.Types)
+local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
-local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 
--- Zone d'un coup : rectangle qui la contient depuis les pieds au départ du coup (x vers le regard, avance du corps comprise), et tick
--- où elle s'ouvre
-type Zone = { at: number, left: number, right: number, bottom: number, top: number }
+-- Zone d'un coup à un tick : placée depuis les pieds au départ du coup, tourné vers +X, avance du corps comprise ; `reach` : le plus loin
+-- qu'elle touche depuis son centre
+type Zone = { at: number, shape: Hitboxes.Shape, reach: number }
+
+-- Cible visée : ses boîtes depuis ses pieds, le rectangle droit qui les contient toutes, et où seront ses pieds dans tant de ticks
+export type Target = {
+	rects: { CombatTypes.HurtRect },
+	left: number,
+	right: number,
+	bottom: number,
+	top: number,
+	at: (number) -> (number, number),
+}
 
 -- Coup vu par un bot : ses zones, le plus loin qu'il touche devant et derrière, son dernier tick actif et l'avance du corps
 export type Strike = { zones: { Zone }, front: number, back: number, last: number, advance: number }
@@ -20,6 +30,10 @@ export type Body = { x: number, y: number, vx: number, vy: number }
 local Reach = {}
 
 local DT = MovementConfig.TICK_DURATION
+-- Déplacement (studs) d'une zone au-delà duquel un bot la regarde de nouveau
+local SWEEP_STEP = 0.75
+-- Distance du centre d'un carré à son coin, pour un demi-côté de 1 (arrondie au-dessus)
+local CORNER = 1.4143
 
 local cache: { [CombatTypes.Move]: Strike } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -32,19 +46,23 @@ function Reach.of(move: CombatTypes.Move): Strike
 	local strike: Strike = { zones = {}, front = 0, back = 0, last = move.startup + move.active, advance = 0 }
 	strike.advance = Moves.advance(move, Moves.duration(move))
 	for _, hitbox in move.hitboxes do
-		local at = Moves.window(move, hitbox)
-		local halfWidth = hitbox.halfWidth or hitbox.radius or 0
-		local halfHeight = hitbox.halfHeight or hitbox.radius or 0
-		local x = hitbox.x + Moves.advance(move, at)
-		table.insert(strike.zones, {
-			at = at,
-			left = x - halfWidth,
-			right = x + halfWidth,
-			bottom = hitbox.y - halfHeight,
-			top = hitbox.y + halfHeight,
-		})
-		strike.front = math.max(strike.front, x + halfWidth)
-		strike.back = math.max(strike.back, halfWidth - x)
+		local from, to = Moves.window(move, hitbox)
+		local lastX, lastY = math.huge, math.huge
+		for tick = from, if hitbox.path then to else from do
+			-- Une zone qui suit son membre est relue chaque fois qu'elle s'est assez déplacée : elle balaie
+			local x, y = Hitboxes.center(hitbox, tick)
+			if math.abs(x - lastX) + math.abs(y - lastY) < SWEEP_STEP then
+				continue
+			end
+			lastX, lastY = x, y
+			local shape = Hitboxes.place(hitbox, Moves.advance(move, tick), 0, 1, 0, tick)
+			local bounds = Hitboxes.bounds(shape)
+			-- Un cube se tourne comme ce qu'il touche : il va jusqu'à son coin
+			local reach = math.max(bounds.right - bounds.left, bounds.top - bounds.bottom) / 2 * CORNER
+			table.insert(strike.zones, { at = tick, shape = shape, reach = reach })
+			strike.front = math.max(strike.front, bounds.right)
+			strike.back = math.max(strike.back, -bounds.left)
+		end
 	end
 	cache[move] = strike
 	return strike
@@ -61,23 +79,38 @@ function Reach.ahead(body: Body, ticks: number, gravity: number, maxFall: number
 	return body.x + body.vx * seconds, body.y + vy * seconds
 end
 
--- Cette méthode permet de savoir si un coup toucherait lorsqu'un bot l'envisage. `mine` : où il sera au tick donné ; `box` : le
--- rectangle de la cible à ce tick, dans le plan.
-function Reach.hits(
-	strike: Strike,
-	facing: number,
-	mine: (number) -> (number, number),
-	box: (number) -> StageTypes.Rect
-): boolean
+-- Cette méthode permet de placer une cible une seule fois lorsqu'un bot compare plusieurs coups contre elle ; `at` : où seront ses pieds.
+function Reach.target(hurtbox: CombatTypes.Hurtbox, at: (number) -> (number, number)): Target
+	local rects = Hitboxes.hurtRects(0, 0, hurtbox)
+	local target: Target =
+		{ rects = rects, left = math.huge, right = -math.huge, bottom = math.huge, top = -math.huge, at = at }
+	for _, rect in rects do
+		target.left, target.right = math.min(target.left, rect.left), math.max(target.right, rect.right)
+		target.bottom, target.top = math.min(target.bottom, rect.bottom), math.max(target.top, rect.top)
+	end
+	return target
+end
+
+-- Cette méthode permet de savoir si un coup toucherait lorsqu'un bot l'envisage. `mine` : où il sera au tick donné. Même règle que pour un
+-- coup porté (Hitboxes.struck), vue depuis les pieds de la cible ; une zone trop loin de tout son corps est écartée sans regarder ses boîtes.
+function Reach.hits(strike: Strike, facing: number, mine: (number) -> (number, number), target: Target): boolean
 	for _, zone in strike.zones do
 		local x, y = mine(zone.at)
-		local target = box(zone.at)
-		local left = if facing > 0 then x + zone.left else x - zone.right
-		local right = if facing > 0 then x + zone.right else x - zone.left
-		if left < target.right and right > target.left then
-			if y + zone.bottom < target.top and y + zone.top > target.bottom then
-				return true
-			end
+		local targetX, targetY = target.at(zone.at)
+		local shape, reach = zone.shape, zone.reach
+		x, y = x + facing * shape.x - targetX, y + shape.y - targetY
+		if
+			x + reach < target.left
+			or x - reach > target.right
+			or y + reach < target.bottom
+			or y - reach > target.top
+		then
+			continue
+		end
+		local placed = table.clone(shape)
+		placed.x, placed.y = x, y
+		if Hitboxes.struck(placed, target.rects) then
+			return true
 		end
 	end
 	return false

@@ -81,7 +81,8 @@ avance chacun tout droit depuis, comme on anticipe.
 1. Au-dessus du vide : direction vers le stage, saut en l'air une fois sous le bord, puis spécial haut, puis rebord. Au rebord : remontée,
    roulade ou attaque. À terre : relevé, roulade vers le centre, ou attaque si quelqu'un est tout près.
 2. Une attaque vue venir, ou un adversaire trop proche : bouclier, parfois ; le Chud s'y sert aussi de son contre.
-3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, à la place prévue de sa cible. Il préfère ce qui
+3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, aux boîtes de sa cible à sa place prévue (mêmes formes et
+   même règle que pour un coup porté, membres compris). Il préfère ce qui
    fait mal, évite ses quatre derniers coups, garde ses smashes pour une cible à 70 % et plus.
 4. Sinon il s'approche, saute, tire, attend ou recule, sans jamais marcher vers le vide.
 
@@ -111,6 +112,9 @@ Studio, 2026-12-30, un client, combattants tous en mouvement :
 | Serveur, trois bots qui se battent (moyen) | 0,43 à 0,48 ms par image (pire image 2,5 ms), sur 16,7 ms |
 | Téléphone simulé (Galaxy A06), trois bots difficiles | 60,0 images/s, 95e centile 18,3 ms, pire image 22 ms |
 | Le même sans bot | 60,0 images/s, 95e centile 18,0 ms |
+
+Décision d'un bot qui se bat (`Brain.think`, sous `Lune`, 15 s de combat, trois relevés) : 0,04 à 0,06 ms par tick en moyenne à deux bots, 0,08 à 0,09 à quatre, pire tick de 0,4 à 1,6. La cible n'est placée
+qu'une fois par décision, et un coup trop loin de tout son corps est écarté sans regarder ses dix boîtes (`Reach.target`, `Reach.hits`) : sans cela, environ 5 fois plus.
 
 C'est le poste de développement qui calcule : **non mesuré sur un vrai téléphone**. Contre un joueur presque immobile, trois bots moyens prennent
 les trois vies en 40 s ; un seul (facile puis difficile en route), en 50 s.

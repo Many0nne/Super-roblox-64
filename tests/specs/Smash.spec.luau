@@ -59,7 +59,12 @@ return function(T, Loader)
 	-- chaque tick le coup, sa place et ce qu'il touche d'une cible collée.
 	local function trace(character, slot: string, tap: { [string]: any }, held: boolean)
 		local state = Fighter.step(Fighter.newState(0, 0, 1, character, STAGE), input(), character, STAGE)
-		local target = { id = "cible", x = 2, y = 0, hurtbox = Hitboxes.hurtbox(character.hurtboxes) }
+		-- Des cibles devant et derrière : chaque smash en touche au moins une
+		local targets = {}
+		for _, x in { -2, 1, 2, 4 } do
+			local box = Hitboxes.hurtbox(character.hurtboxes)
+			table.insert(targets, { id = "cible " .. x, x = x, y = 0, hurtbox = box })
+		end
 		local rows, strikes = {}, {}
 		for tick = 1, Moves.duration(character.moves[slot]) + 20 do
 			local keys = input({ attack = held or tick == 1, attackPressed = tick == 1 })
@@ -67,8 +72,8 @@ return function(T, Loader)
 				keys[key] = value
 			end
 			state = Fighter.step(state, keys, character, STAGE)
-			for _, strike in Fighter.detectHits(state, character, { target }) do
-				table.insert(strikes, { tick = tick, damage = strike.hit.damage })
+			for _, strike in Fighter.detectHits(state, character, targets) do
+				table.insert(strikes, { tick = tick, id = strike.id, damage = strike.hit.damage })
 				state = Fighter.registerHit(state, strike.id, 0, strike.group)
 			end
 			table.insert(
@@ -105,6 +110,7 @@ return function(T, Loader)
 					T.expect(#tappedStrikes > 0, label .. " : il touche")
 					for index, strike in tappedStrikes do
 						T.expectEqual(heldStrikes[index].tick, strike.tick, label .. " : même tick")
+						T.expectEqual(heldStrikes[index].id, strike.id, label .. " : même cible")
 						T.expectEqual(heldStrikes[index].damage, strike.damage, label .. " : mêmes dégâts")
 					end
 					T.expectEqual(tappedStrikes[1].damage, move.hit.damage, label .. " : ceux du kit")

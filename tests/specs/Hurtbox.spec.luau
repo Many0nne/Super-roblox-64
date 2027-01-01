@@ -1,5 +1,5 @@
--- Vérifie la boîte touchée selon la posture (issue #109) : ses dimensions, son inversion avec le regard, la posture que donnent la
--- simulation et le serveur, ce qui touche encore un combattant couché, et l'éclat posé sur lui.
+-- Vérifie les boîtes touchées selon la posture (issues #109, #164) : posées sur le corps affiché, inversées avec le regard, la posture que donnent
+-- la simulation et le serveur, ce qui touche encore un combattant couché, et l'éclat posé sur lui.
 return function(T, Loader)
 	local loader = Loader.new()
 	local blow = loader:require("tests/lib/Blow")(loader)
@@ -11,27 +11,22 @@ return function(T, Loader)
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local Moves = loader:require("src/shared/Combat/Moves")
-	local ReferenceScale = loader:require("src/shared/ReferenceScale")
 	local Stages = loader:require("src/shared/Stages")
 
-	local NOVICE, STAGE = Characters.Novice, Stages.Main
+	local NOVICE, CHUD, STAGE = Characters.Novice, Characters.Chud, Stages.Main
 	local Postures, Slots, Kinds = Hitboxes.Postures, Moves.Slots, DownConfig.Kinds
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
 
-	-- Relevé de la référence, en unités à l'écran : devant, derrière, haut (docs/combat.md, « Boîte touchée »)
-	local UNITS = {
-		Standing = { 95, 95, 412 },
-		Prone = { 268, 168, 225 },
-		Supine = { 151, 264, 233 },
-	}
-	local LYING_TOP = ReferenceScale.length(233)
+	-- Haut d'un corps couché, bras et jambes compris (studs)
+	local LYING_TOP = 3.3
 
-	-- Cette méthode permet de vérifier qu'une boîte est celle d'une posture, du côté où regarde le combattant.
-	local function expectBox(box, posture: string, facing: number, label: string?)
-		local front, back, height = table.unpack(UNITS[posture])
-		T.expectNear(box.left, -ReferenceScale.length(if facing > 0 then back else front), 1e-6, label)
-		T.expectNear(box.right, ReferenceScale.length(if facing > 0 then front else back), 1e-6, label)
-		T.expectNear(box.height, ReferenceScale.length(height), 1e-6, label)
+	-- Cette méthode permet de vérifier que des boîtes sont celles d'une posture, du côté où regarde le combattant (le Novice par défaut).
+	local function expectBox(box, posture: string, facing: number, label: string?, character)
+		local wanted = Hitboxes.hurtbox((character or NOVICE).hurtboxes, posture, facing)
+		T.expectNear(box.left, wanted.left, 1e-6, label)
+		T.expectNear(box.right, wanted.right, 1e-6, label)
+		T.expectNear(box.height, wanted.height, 1e-6, label)
+		T.expectEqual(#box.limbs, #wanted.limbs, label)
 	end
 
 	-- Cette méthode permet d'écraser un combattant tourné vers `facing`, frappé de face ou de dos (`push` : sens de la poussée), à
@@ -50,12 +45,13 @@ return function(T, Loader)
 	end
 
 	-- Cette méthode permet de savoir si un coup touche une cible au sol, à un moment de sa fenêtre active (`at` : écart des pieds).
-	local function lands(slot: string, at: number, box): boolean
-		local state = Fighter.newState(0, 0, 1, NOVICE, STAGE)
+	local function lands(slot: string, at: number, box, character): boolean
+		local kit = character or NOVICE
+		local state = Fighter.newState(0, 0, 1, kit, STAGE)
 		state.moveId = slot
-		for tick = 1, Moves.duration(NOVICE.moves[slot]) do
+		for tick = 1, Moves.duration(kit.moves[slot]) do
 			state.moveTick = tick
-			if #Fighter.detectHits(state, NOVICE, { { id = "cible", x = at, y = 0, hurtbox = box } }) > 0 then
+			if #Fighter.detectHits(state, kit, { { id = "cible", x = at, y = 0, hurtbox = box } }) > 0 then
 				return true
 			end
 		end
@@ -63,34 +59,67 @@ return function(T, Loader)
 	end
 
 	T.describe("Boîte touchée : règle", function()
-		T.it("donne à chaque personnage une boîte par posture", function()
-			for id, character in Characters do
-				for _, posture in Postures do
-					local box = character.hurtboxes[posture]
-					T.expect(box ~= nil, id .. " : boîte manquante, " .. posture)
-					T.expect(box.front > 0 and box.back > 0 and box.height > 0, id .. " : boîte vide, " .. posture)
+		T.it(
+			"donne à chaque personnage dix boîtes par posture : tronc et tête, deux par bras, deux par jambe",
+			function()
+				for id, character in Characters do
+					for _, posture in Postures do
+						local box = character.hurtboxes[posture]
+						T.expect(box ~= nil, id .. " : boîtes manquantes, " .. posture)
+						T.expectEqual(#box.core, 2, id .. " " .. posture)
+						T.expectEqual(#box.limbs, 8, id .. " " .. posture)
+					end
 				end
 			end
-		end)
+		)
 
-		T.it("a les dimensions de la référence pour le Novice et le Chud", function()
-			for _, id in { "Novice", "Chud" } do
-				local boxes = Characters[id].hurtboxes
-				expectBox(Hitboxes.hurtbox(boxes, Postures.Standing, 1), Postures.Standing, 1, id)
-				expectBox(Hitboxes.hurtbox(boxes, Postures.Prone, 1), Postures.Prone, 1, id)
-				expectBox(Hitboxes.hurtbox(boxes, Postures.Supine, 1), Postures.Supine, 1, id)
+		T.it("se touche au bras de garde, pas dans le vide à côté", function()
+			local rects = Hitboxes.hurtRects(0, 0, Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Standing, 1))
+			-- Cette méthode permet de savoir si un point du plan est touchable.
+			local function touched(x: number, y: number): boolean
+				local point = { shape = "cube", x = x, y = y, radius = 0.01, halfWidth = 0, halfHeight = 0 }
+				return Hitboxes.struck(point, rects) ~= nil
 			end
+			T.expect(touched(0, 2.5) and touched(0.6, 4.5), "tronc et tête")
+			local reach = 0
+			for step = 0, 60 do
+				for height = 0, 50 do
+					if touched(step / 20, height / 10) then
+						reach = math.max(reach, step / 20)
+					end
+				end
+			end
+			-- Le bras affiché va jusqu'à 2,4 studs devant lui : l'ancienne boîte s'arrêtait à 1,1
+			T.expectNear(reach, 2.4, 0.1, "bras de garde")
+			T.expect(not touched(2.2, 4.6) and not touched(2.2, 0.5), "rien au-dessus ni au-dessous du bras")
 		end)
 
-		T.it("s'inverse avec le regard", function()
-			local boxes = NOVICE.hurtboxes
-			expectBox(Hitboxes.hurtbox(boxes, Postures.Prone, -1), Postures.Prone, -1)
-			expectBox(Hitboxes.hurtbox(boxes, Postures.Supine, -1), Postures.Supine, -1)
-			expectBox(Hitboxes.hurtbox(boxes, Postures.Standing, -1), Postures.Standing, 1)
-			local rect = Hitboxes.hurtRect(10, 4, Hitboxes.hurtbox(boxes, Postures.Prone, -1))
-			T.expectNear(rect.left, 10 - ReferenceScale.length(268))
-			T.expectNear(rect.right, 10 + ReferenceScale.length(168))
-			T.expectNear(rect.top, 4 + ReferenceScale.length(225))
+		T.it("s'inverse avec le regard, inclinaison comprise", function()
+			for _, posture in Postures do
+				local right = Hitboxes.hurtbox(NOVICE.hurtboxes, posture, 1)
+				local left = Hitboxes.hurtbox(NOVICE.hurtboxes, posture, -1)
+				T.expectNear(left.left, -right.right)
+				for index, limb in right.limbs do
+					local other = left.limbs[index]
+					T.expectNear(other.left, -limb.right)
+					T.expectNear(other.top, limb.top)
+					if limb.tilt then
+						T.expectNear(other.tilt.sin, -limb.tilt.sin)
+						T.expectNear(other.tilt.halfWidth, limb.tilt.halfWidth)
+					end
+				end
+			end
+			local box = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, -1)
+			local rect = Hitboxes.hurtRect(10, 4, box)
+			T.expectNear(rect.left, 10 + box.left)
+			T.expectNear(rect.top, 4 + box.height)
+		end)
+
+		T.it("ne se saisit que par le tronc et la tête", function()
+			local box = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Standing, 1)
+			T.expectEqual(#Hitboxes.grabRects(0, 0, box), 2)
+			T.expectEqual(#Hitboxes.hurtRects(0, 0, box), 10)
+			T.expectEqual(#Hitboxes.grabRects(0, 0, { left = -1, right = 1, height = 4 }), 1, "un rectangle simple")
 		end)
 
 		T.it("reste debout pour une posture que le personnage n'a pas", function()
@@ -125,11 +154,12 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("reste debout en culbute et redevient debout dès la sortie, encore intangible", function()
+		T.it("est en l'air en culbute et redevient debout dès la sortie, encore intangible", function()
 			local state = Fighter.newState(0, 0, 1, NOVICE, STAGE)
 			state = Fighter.applyHit(Fighter.step(state, NEUTRAL, NOVICE, STAGE), blow(-30, 45, 28, 6))
 			while state.name ~= Fighter.States.Crash do
-				expectBox(Fighter.hurtbox(state, NOVICE), Postures.Standing, 1, state.name)
+				local posture = if state.body.grounded then Postures.Standing else Postures.Airborne
+				expectBox(Fighter.hurtbox(state, NOVICE), posture, 1, state.name)
 				state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
 			end
 			for _ = 1, DownConfig.CRASH_TICKS do
@@ -143,7 +173,8 @@ return function(T, Loader)
 				local out = Fighter.step(state, held, NOVICE, STAGE)
 				if keys.attack then
 					-- L'attaque de relevé a la boîte de son geste (issue #133)
-					T.expect(Fighter.hurtbox(out, NOVICE).height > LYING_TOP, "plus couché")
+					local lying = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Supine)
+					T.expect(Fighter.hurtbox(out, NOVICE).left ~= lying.left, "plus la posture couchée")
 				else
 					expectBox(Fighter.hurtbox(out, NOVICE), Postures.Standing, 1, out.name)
 				end
@@ -151,37 +182,41 @@ return function(T, Loader)
 			end
 			expectBox(
 				Fighter.hurtbox(Fighter.applyHit(state, blow(5, 5, 10)), NOVICE),
-				Postures.Standing,
+				Postures.Airborne,
 				-1,
 				"frappé"
 			)
 		end)
 
 		T.it("couché, laisse passer les coups hauts et prend les coups bas plus loin", function()
-			local standing = Hitboxes.hurtbox(NOVICE.hurtboxes)
-			T.expect(lands(Slots.TiltUp, 2, standing), "Montant, debout")
-			T.expect(lands(Slots.TiltDown, 5.2, standing), "Balayage, debout")
-			T.expect(not lands(Slots.TiltDown, 5.6, standing), "Balayage trop loin, debout")
+			local standing = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1)
+			-- La courbe du Chud, tenue au-dessus de lui ; les poings du Coup de bélier, eux, redescendent assez bas, comme là-bas
+			T.expect(lands(Slots.SmashUp, 2, standing, CHUD), "We're so back, debout")
+			T.expect(lands(Slots.TiltDown, 5, standing), "Balayage, debout")
+			T.expect(not lands(Slots.TiltDown, 5.3, standing), "Balayage trop loin, debout")
 			for _, posture in { Postures.Prone, Postures.Supine } do
 				for _, facing in { 1, -1 } do
 					local box = Hitboxes.hurtbox(NOVICE.hurtboxes, posture, facing)
 					for at = -4, 4, 0.5 do
-						T.expect(not lands(Slots.TiltUp, at, box), "Montant sur une cible couchée à " .. at)
+						T.expect(
+							not lands(Slots.SmashUp, at, box, CHUD),
+							"We're so back sur une cible couchée à " .. at
+						)
 					end
-					T.expect(lands(Slots.TiltDown, 5.6, box), "Balayage sur une cible couchée")
+					T.expect(lands(Slots.TiltDown, 5.3, box), "Balayage sur une cible couchée")
 				end
 			end
 			-- Le corps s'étend devant la cible sur le ventre, derrière elle sur le dos
 			local toward = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, -1)
 			local away = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, 1)
 			T.expect(
-				lands(Slots.TiltDown, 6.8, toward) and not lands(Slots.TiltDown, 6.8, away),
+				lands(Slots.TiltDown, 6.4, toward) and not lands(Slots.TiltDown, 6.4, away),
 				"ventre, tête en avant"
 			)
 			toward = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Supine, -1)
 			away = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Supine, 1)
 			T.expect(
-				lands(Slots.TiltDown, 6.8, away) and not lands(Slots.TiltDown, 6.8, toward),
+				lands(Slots.TiltDown, 6.4, away) and not lands(Slots.TiltDown, 6.4, toward),
 				"dos, tête en arrière"
 			)
 		end)
@@ -227,19 +262,19 @@ return function(T, Loader)
 
 		T.it("juge avec la posture qu'il a acceptée, pas celle qu'on lui annonce", function()
 			local server, _, b = knocked(45)
-			expectBox(boxOf(server), Postures.Standing, 1, "culbute")
+			expectBox(boxOf(server), Postures.Airborne, 1, "culbute", CHUD)
 			b.send("down", Kinds.Crash, true)
 			server.run(5)
-			expectBox(boxOf(server), Postures.Standing, 1, "annonce qui attend : encore debout")
+			expectBox(boxOf(server), Postures.Airborne, 1, "annonce qui attend : pas encore couché", CHUD)
 			b.y = 0
 			server.run(1)
 			-- Frappé depuis la gauche, il regarde à gauche ; ce que montre son client n'y change rien
-			expectBox(boxOf(server), Postures.Prone, -1, "acceptée : sur le ventre")
+			expectBox(boxOf(server), Postures.Prone, -1, "acceptée : sur le ventre", CHUD)
 			b.facing = -1
-			expectBox(boxOf(server), Postures.Prone, -1, "regard montré opposé")
+			expectBox(boxOf(server), Postures.Prone, -1, "regard montré opposé", CHUD)
 			-- Une sortie refusée, ou un ventre changé en dos, n'y change rien
 			b.send("down", Kinds.Tech, false)
-			expectBox(boxOf(server), Postures.Prone, -1, "annonce refusée")
+			expectBox(boxOf(server), Postures.Prone, -1, "annonce refusée", CHUD)
 
 			local calm = newServer()
 			calm.join("A", "Novice", 0)
@@ -262,11 +297,11 @@ return function(T, Loader)
 		T.it("redevient debout quand le relevé est accepté", function()
 			local server, _, b = knocked(0)
 			b.send("down", Kinds.Crash, false)
-			expectBox(boxOf(server), Postures.Supine, -1)
+			expectBox(boxOf(server), Postures.Supine, -1, nil, CHUD)
 			server.run(DownConfig.CRASH_TICKS)
 			b.send("down", Kinds.Stand, false)
 			server.run(DownConfig.ACTIONS.Stand.intangible + 1)
-			expectBox(boxOf(server), Postures.Standing, 1)
+			expectBox(boxOf(server), Postures.Standing, 1, nil, CHUD)
 		end)
 
 		T.it("une explosion au-dessus d'un combattant couché ne le touche pas, au sol si", function()
@@ -336,8 +371,9 @@ return function(T, Loader)
 			server.wait(NOVICE.moves.TiltForward.startup + 1)
 			a.send("hit", b.model, 1)
 			local zone = NOVICE.moves.TiltForward.hitboxes[1]
-			local box = Hitboxes.hurtbox(NOVICE.hurtboxes, Postures.Prone, -1)
-			local dx, dy = EffectEvents.contact(Hitboxes.place(zone, 0, 0, 1), 4, 0, box, 1)
+			local box = Hitboxes.hurtbox(CHUD.hurtboxes, Postures.Prone, -1)
+			local tick = NOVICE.moves.TiltForward.startup + 2
+			local dx, dy = EffectEvents.contact(Hitboxes.place(zone, 0, 0, 1, 0, tick), 4, 0, box, 1)
 			T.expectNear(server.strike.dx, dx)
 			T.expectNear(server.strike.dy, dy)
 			T.expect(server.strike.dy < LYING_TOP)

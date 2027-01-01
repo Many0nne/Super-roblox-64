@@ -92,10 +92,7 @@ local GROUND_TRACKS: { [string]: { first: string, second: string? } } = {
 
 -- Mis à terre (issue #103), provisoire : aucun dessin à lui. Allongé : l'image couchée de sa culbute, posée au sol ; en roulant :
 -- la roulade ; relevé et rattrapage : la réception d'un coup aérien
-local LYING = {
-	[false] = { track = States.Tumble, frame = 5, drop = 0.95 },
-	[true] = { track = States.Tumble, frame = 17, drop = 1.5 },
-}
+local LYING = MoveTrack.LYING
 local DOWN_TRACKS = {
 	[States.GetUp] = States.AttackLand,
 	[States.DownRoll] = States.Roll,

@@ -11,6 +11,13 @@ local MoveTrack = {}
 local ALIASES = { DodgeRoll = "Roll", SpecialDown = "CounterStance" }
 local RIPOSTE_TRACK = "CounterHit"
 
+-- Dessin d'un corps allongé, sur le ventre (vrai) ou sur le dos : une image de sa culbute, descendue de `drop` studs pour toucher le sol. Lu
+-- par l'affichage (Shared.Drawn.Choice) et par ses boîtes touchées (Shared.Combat.BodyBoxes)
+MoveTrack.LYING = table.freeze({
+	[false] = { track = "Tumble", frame = 5, drop = 0.95 },
+	[true] = { track = "Tumble", frame = 17, drop = 1.5 },
+})
+
 -- Cette méthode permet de trouver la suite d'images (de, à) d'une piste qui contient une image donnée ; nil sinon.
 function MoveTrack.spanAt(spans: { { number } }?, frame: number): { number }?
 	for _, span in spans or {} :: { { number } } do

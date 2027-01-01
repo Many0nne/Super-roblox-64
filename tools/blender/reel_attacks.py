@@ -90,7 +90,7 @@ if "impacts" in WANTED:
         zones = [zone for zone in move["zones"] if zone["from"] <= first]
         shares = [covered(sprite, zone) for zone in zones]
         print("COUVERTURE", name, [(round(share, 2), over) for share, over in shares])
-        cells.append((cell(sprite, zones, ground=not move["air"]), f"{name} {round(shares[0][0] * 100)} %"))
+        cells.append((cell(sprite, zones, ground=not move["air"]), f"{name} {round(shares[0][0] * 100)} %" if shares else name))
         dark.append((cell(sprite, black=True, ground=not move["air"]), ""))
     rows = []
     for start in range(0, len(cells), 5):

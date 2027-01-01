@@ -5,6 +5,7 @@ return function(T, Loader)
 	local Characters = loader:require("src/shared/Characters")
 	local Choice = loader:require("src/shared/Drawn/Choice")
 	local Downed = loader:require("src/shared/Combat/Downed")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local Moves = loader:require("src/shared/Combat/Moves")
 	local Drawings = loader:require("src/shared/Drawings")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
@@ -53,8 +54,8 @@ return function(T, Loader)
 			local move = CHUD.moves.GetUpAttack
 			local memory = Choice.newMemory()
 			for tick, mirrored in { [20] = true, [21] = true, [25] = false, [26] = false } do
-				local index = if tick <= 21 then 1 else 3
-				T.expectEqual(move.hitboxes[index].x < 0, mirrored, "la zone est de ce côté au tick " .. tick)
+				local x = Hitboxes.center(move.hitboxes[if tick <= 21 then 1 else 2], tick)
+				T.expectEqual(x < 0, mirrored, "la zone est de ce côté au tick " .. tick)
 				local shown =
 					Choice.next(memory, view(States.Attack, { moveId = move.id, moveTick = tick }), SET, CHUD.movement)
 				expectShown(shown, "GetUpAttack", tick)

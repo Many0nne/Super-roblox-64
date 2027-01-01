@@ -248,25 +248,18 @@ return function(T, Loader)
 			local swing = { move = move, tick = 9, facing = 1, x = 0, y = 0, struck = {} }
 			local rects = { Hitboxes.hurtRect(10, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) }
 			local moved = Clash.touching(swing, 1, rects)
-			local shape = Hitboxes.place(move.hitboxes[1], moved.x, 0, 1)
+			local shape = Hitboxes.place(move.hitboxes[1], moved.x, 0, 1, 1e-6, moved.tick)
 			T.expect(Hitboxes.struck(shape, rects) ~= nil, "au contact")
 			T.expect(moved.x < 10 and moved.x > 5, "pas plus loin qu'il ne faut : " .. moved.x)
 			T.expectEqual(Clash.touching(moved, 1, rects), moved, "déjà au contact : inchangé")
 			-- La cible plongeait vers lui et s'est redressée : il la touchait bien de là, l'avancer croiserait à tort son attaque
 			local dived = { { left = 1, right = 9, bottom = 0, top = 4 } }
 			T.expectEqual(Clash.touching(swing, 1, rects, dived), swing, "bien placé pour ce qu'il a vu")
-			-- Deux Ruées qui se rejoignent, vues chacune trop loin : le premier coup porté les croise
-			local server, a, b = duel(nil, 30)
-			runUp(server, a, 10, RUN)
-			for _ = 1, 10 do
-				b.x -= RUN
-				server.run(1)
-			end
-			local gap = b.x - a.x
-			a.send("start", "DashAttack", 1)
-			b.send("start", "DashAttack", -1)
-			a.x, b.x = a.x + gap / 2 - 5, b.x - gap / 2 + 5
-			server.wait(8)
+			-- Deux Directs vus trop loin l'un de l'autre : le premier coup porté les croise, poing contre poing
+			local server, a, b = duel(nil, 14)
+			a.send("start", "GroundNeutral", 1)
+			b.send("start", "GroundNeutral", -1)
+			server.wait(1)
 			a.send("hit", b.model, 1, 1)
 			T.expectEqual(b.launches, 0)
 			T.expectEqual(a.rebounds + b.rebounds, 2)
@@ -339,9 +332,9 @@ return function(T, Loader)
 				b.send("start", "DashAttack", -1, if claimed then seen - 8 else nil)
 				a.send("start", "AirForward", 1, a.x)
 				server.run(9)
-				-- Vue 1 stud plus près seulement, elle a couru 8 studs et avancé de 6 : elle est à 7 studs du coup aérien, pas à 21
+				-- Vue 1 stud plus près seulement, elle a couru 8 studs et avancé de 6 : elle est à 9 studs du coup aérien, pas à 23
 				b.x = seen - 1
-				a.x = seen - 8 - Moves.advance(DASH, 10) - 7
+				a.x = seen - 8 - Moves.advance(DASH, 10) - 9
 				a.send("hit", b.model, 1, 1)
 				T.expectEqual(b.launches, landed, if claimed then "place annoncée" else "sans elle")
 			end

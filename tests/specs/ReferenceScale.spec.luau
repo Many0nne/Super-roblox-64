@@ -77,7 +77,8 @@ return function(T, Loader)
 					if motion then
 						doubled(slot .. " : avance", motion[3].vx, other.motion[3].vx)
 					end
-					doubled(slot .. " : zone", character.moves[slot].hitboxes[1].y, other.hitboxes[1].y)
+					-- Posée sur notre geste, une zone n'en suit pas l'échelle ; sa taille, si
+					T.expectNear(other.hitboxes[1].y, character.moves[slot].hitboxes[1].y, 1e-6, slot .. " : place")
 					doubled(slot .. " : rayon", character.moves[slot].hitboxes[1].radius, other.hitboxes[1].radius)
 				end
 			end

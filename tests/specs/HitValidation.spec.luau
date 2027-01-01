@@ -10,7 +10,8 @@ return function(T, Loader)
 
 	local NOVICE = Characters.Novice
 	local MOVES = NOVICE.moves
-	local HURTBOX = Hitboxes.hurtbox(NOVICE.hurtboxes)
+	-- Un rectangle simple : ces tests jugent les marges du serveur, pas le corps
+	local HURTBOX = { left = -1.1, right = 1.1, height = 4.8 }
 	local Reasons = HitValidation.Reasons
 
 	T.describe("HitValidation", function()

@@ -249,10 +249,11 @@ ratio de l'écran, elle garantit la largeur montrée, pas la hauteur. C'est voul
   par les côtés (issue #150).
 - **Combattant hors de l'image :** montré dans une bulle au bord de l'écran, comme dans la référence (issue #121) : voir « Bulle d'un
   combattant hors de l'image ».
-- **Panneaux de vies (issue #87) :** taille fixe en points, ils couvrent 9 % d'un écran de 1080 de haut mais 34 % d'un petit
-  téléphone (Galaxy A06, marge de sécurité comprise). Le cadre descend pour que les pieds du plus bas passent au-dessus, et s'élargit un peu si la place
-  manque. Sans effet à partir de 536 de haut dans les situations du tableau ; sur le petit téléphone, « un en hauteur » passe de 29,1 à
-  33,9 studs. De même, le centre abaissé ne descend jamais jusqu'à couper la tête du plus haut.
+- **HUD (issue #87) :** il couvre 9 % d'un écran de 1080 de haut et 20 % d'un petit téléphone (Galaxy A06, marge de sécurité comprise ; 34 % avant
+  l'issue #161), tailles dans `docs/interface.md`. Le cadre descend pour que les pieds du plus bas passent au-dessus, et s'élargit un peu si la place
+  manque. Sans effet dans les situations du tableau : sur le petit téléphone, « un en hauteur » revient à 29,1 studs (33,9 avec l'ancien HUD), et
+  « quatre joueurs au départ » passe de 45,6 à 37,3. De
+  même, le centre abaissé ne descend jamais jusqu'à couper la tête du plus haut.
 
 ### Bulle d'un combattant hors de l'image
 

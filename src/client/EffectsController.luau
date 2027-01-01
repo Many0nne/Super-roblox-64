@@ -211,7 +211,7 @@ local function predictStrike(
 	local target = CharacterRegistry.of(model)
 	local body = state.body
 	local side = if x > body.x then 1 elseif x < body.x then -1 else body.facing
-	local shape = Hitboxes.place(move.hitboxes[strike.hitbox], body.x, body.y, body.facing)
+	local shape = Hitboxes.place(move.hitboxes[strike.hitbox], body.x, body.y, body.facing, 0, state.moveTick)
 	local dx, dy = EffectEvents.contact(shape, x, y, CombatController.seenHurtbox(model), side)
 	local percent = Knockback.percentAfter(percentOf(model), strike.hit)
 	local grounded = Ledge.isGrounded(stage, x, y, target.movement)

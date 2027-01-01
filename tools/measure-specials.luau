@@ -465,7 +465,7 @@ if bomb then
 	local reach = 0
 	for step = 0, 200 do
 		local x = step * 0.05
-		local candidates = { { id = "poseur", rect = Hitboxes.hurtRect(x, 0, Hitboxes.hurtbox(character.hurtboxes)) } }
+		local candidates = { { id = "poseur", rects = Hitboxes.hurtRects(x, 0, Hitboxes.hurtbox(character.hurtboxes)) } }
 		local bx, by = bomb.x, bomb.halfHeight
 		if #Explosion.targets(bomb.explosion, bx, by, candidates, "poseur") > 0 then
 			reach = x - bx

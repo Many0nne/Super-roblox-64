@@ -9,7 +9,8 @@ return function(T, Loader)
 	-- `holder` : attributs d'un teneur placé devant lui, à sa distance de maintien, tourné vers +X.
 	local function scene(missing: { [string]: boolean }?, hook: CFrame?, holder: { [string]: any }?)
 		local clock = 100
-		local step, draw
+		local step
+		local draws = {}
 		local parts = {}
 		local holding
 		local signal = { Connect = function() end }
@@ -25,8 +26,11 @@ return function(T, Loader)
 						step = callback
 					end,
 				},
-				BindToRenderStep = function(_, _, _, callback)
-					draw = callback
+				BindToRenderStep = function(_, _, priority, callback)
+					table.insert(draws, { priority = priority, callback = callback })
+					table.sort(draws, function(a, b)
+						return a.priority < b.priority
+					end)
 				end,
 				IsStudio = function()
 					return false
@@ -51,12 +55,17 @@ return function(T, Loader)
 
 		local attributes, joints, listeners = {}, {}, {}
 		local function joint(name: string)
-			local instance = { Name = name, Transform = CFrame.new() }
+			local instance = { Name = name, C0 = CFrame.new(), Transform = CFrame.new(), applied = CFrame.new() }
 			function instance.IsA(_, class: string)
-				return class == "AnimationConstraint"
+				return class == "Motor6D"
 			end
 			joints[name] = instance
 			return instance
+		end
+		-- Cette méthode permet de lire ce que montre une articulation : son `C0`, suivi aussitôt, puis le `Transform` du dernier pas de
+		-- simulation. Écrit entre deux, celui-ci ne se voit pas encore.
+		local function shownAt(name: string): CFrame
+			return joints[name].C0 * joints[name].applied
 		end
 		local present = {}
 		for _, name in CombatConfig.JOINTS do
@@ -98,9 +107,10 @@ return function(T, Loader)
 					},
 					bone = {
 						Name = "Root",
+						C0 = CFrame.new(),
 						Transform = CFrame.new(),
 						IsA = function(_, class: string)
-							return class == "AnimationConstraint"
+							return class == "Motor6D"
 						end,
 					},
 					GetAttribute = function(_, name: string)
@@ -125,15 +135,25 @@ return function(T, Loader)
 		loader:require("src/client/PoseController").start(loader:require("src/shared/Stages").Main)
 
 		local self = { attributes = attributes, kit = kit }
-		-- Cette méthode permet de faire passer des images à 60 par seconde lorsqu'un test avance ; l'Animator remet chaque
-		-- articulation au repos avant chacune, comme en jeu.
+		-- Cette méthode permet de faire passer le pas de simulation d'une image lorsqu'un test regarde ce qu'il laisse : l'Animator y
+		-- remet chaque articulation au repos (ou à `under`), comme en jeu. `throttled` : ralenti par le moteur, il n'écrit rien.
+		function self.simulate(under: CFrame?, throttled: boolean?)
+			for _, each in joints do
+				each.Transform = if throttled then each.Transform else under or CFrame.new()
+			end
+			step(TICK)
+			for _, each in joints do
+				each.applied = each.Transform
+			end
+		end
+		-- Cette méthode permet de faire passer des images à 60 par seconde lorsqu'un test avance. Lu ensuite, le corps est celui de la
+		-- dernière image dessinée.
 		function self.advance(ticks: number)
 			for _ = 1, ticks do
-				for _, each in joints do
-					each.Transform = CFrame.new()
+				self.simulate()
+				for _, each in draws do
+					each.callback(TICK)
 				end
-				draw(TICK)
-				step(TICK)
 				clock += TICK
 			end
 		end
@@ -162,7 +182,7 @@ return function(T, Loader)
 			local animation = MoveAnimation.pick(kit[slot].animation, { air = airborne == true })
 			local worst = 0
 			for name, wanted in BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs) do
-				local shown = joints[name].Transform
+				local shown = shownAt(name)
 				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (shown:Inverse() * wanted):GetComponents()
 				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
 			end
@@ -173,7 +193,7 @@ return function(T, Loader)
 			local animation = MoveAnimation.pick(novice.animations[state], flags or {})
 			local worst = 0
 			for name, wanted in BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs) do
-				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (joints[name].Transform:Inverse() * wanted):GetComponents()
+				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (shownAt(name):Inverse() * wanted):GetComponents()
 				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
 			end
 			return worst
@@ -185,7 +205,7 @@ return function(T, Loader)
 		end
 		-- Cette méthode permet de lire le mouvement du bassin affiché lorsqu'un test le compare.
 		function self.pelvis(): CFrame
-			return joints.Root.Transform
+			return shownAt("Root")
 		end
 		-- Cette méthode permet de déplacer le corps affiché de `dx`, `dy` studs par tick lorsqu'un test le fait partir, vitesse
 		-- montrée comprise. `still` : décalé pendant une pause, il n'en montre pas.
@@ -211,15 +231,14 @@ return function(T, Loader)
 			end
 		end
 		-- Cette méthode permet de porter le corps affiché à une hauteur lorsqu'un test rejoue ce que montre le réseau. Retourne la
-		-- hauteur de son point le plus bas à l'image dessinée : la nouvelle place, avec les articulations de l'image d'avant.
+		-- hauteur de son point le plus bas à l'image dessinée.
 		function self.glide(height: number, vy: number): number
 			local root = parts.HumanoidRootPart
 			local ground = loader:require("src/shared/Stages").Main.platforms[1].rect
 			root.Position = Vector3.new(root.Position.X, ground.top + 3 + height, 0)
 			root.AssemblyLinearVelocity = Vector3.new(0, vy, 0)
-			local low = height + BodyPose.lowestBody(self.pose())
 			self.advance(1)
-			return low
+			return height + BodyPose.lowestBody(self.pose())
 		end
 		-- Cette méthode permet de tourner le modèle lorsqu'un test le fait se retourner.
 		function self.face(side: number)
@@ -232,23 +251,23 @@ return function(T, Loader)
 		-- Cette méthode permet de retenir l'image affichée lorsqu'un test la compare à la suivante (`jump`, en degrés).
 		function self.pose(): { [string]: CFrame }
 			local shown = {}
-			for name, each in joints do
-				shown[name] = each.Transform
+			for name in joints do
+				shown[name] = shownAt(name)
 			end
 			return shown
 		end
 		function self.jump(before: { [string]: CFrame }): number
 			local worst = 0
-			for name, each in joints do
-				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (before[name]:Inverse() * each.Transform):GetComponents()
+			for name in joints do
+				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (before[name]:Inverse() * shownAt(name)):GetComponents()
 				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
 			end
 			return worst
 		end
 		function self.rest(): number
 			local worst = 0
-			for _, each in joints do
-				local _, _, _, xx, _, _, _, yy, _, _, _, zz = each.Transform:GetComponents()
+			for name in joints do
+				local _, _, _, xx, _, _, _, yy, _, _, _, zz = shownAt(name):GetComponents()
 				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
 			end
 			return worst
@@ -266,6 +285,38 @@ return function(T, Loader)
 			s.advance(30)
 			T.expect(s.rest() < 0.5, "retour au repos : " .. s.rest())
 		end)
+
+		T.it("montre le coup dès l'image de son annonce, et le garde quand l'Animator repasse (issue #163)", function()
+			local s = scene()
+			s.advance(5)
+			s.attributes.CombatMove = "1:TiltForward"
+			s.advance(15)
+			local shown = s.pose()
+			T.expect(s.gap("TiltForward", 15) < 0.5, "image dessinée : " .. s.gap("TiltForward", 15))
+			-- Plusieurs pas de simulation avant l'image suivante (fenêtre en arrière-plan)
+			for step = 1, 3 do
+				s.simulate(CFrame.Angles(0.5, 0, 0))
+				T.expect(s.jump(shown) < 0.1, string.format("pas %d : pose de l'Animator visible", step))
+			end
+		end)
+
+		T.it(
+			"rend le corps à ce que l'Animator a écrit pendant le coup, pas à sa propre image (issue #163)",
+			function()
+				for _, throttled in { false, true } do
+					local s = scene()
+					s.advance(5)
+					s.attributes.CombatMove = "1:TiltForward"
+					s.advance(20)
+					s.attributes.CombatMove = ""
+					for _ = 1, 30 do
+						s.advance(1)
+						s.simulate(nil, throttled)
+					end
+					T.expect(s.rest() < 0.5, "repos retrouvé : " .. s.rest())
+				end
+			end
+		)
 
 		T.it("fige le coup à chaque impact annoncé, un par coup d'un coup multiple (issue #78)", function()
 			local s = scene()
