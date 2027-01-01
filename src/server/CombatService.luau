@@ -548,13 +548,14 @@ local function placeOf(combatant: Combatant, attack: Attack?): number
 end
 
 -- Cette méthode permet de lister les autres places et boîtes que l'attaquant a pu voir d'une cible lorsque le serveur juge un coup
--- porté : un coup vu juste sur un corps qui plongeait n'est pas refusé parce qu'il s'est redressé depuis.
-local function otherPlaces(target: Combatant, now: number): { HitValidation.Place }
+-- porté : un coup vu juste sur un corps qui plongeait n'est pas refusé parce qu'il s'est redressé depuis. `grabbing` : c'est une
+-- saisie, qui passe au travers de la bulle et ne prend que le corps.
+local function otherPlaces(target: Combatant, now: number, grabbing: boolean?): { HitValidation.Place }
 	local places: { HitValidation.Place } = {}
 	local _, attack = attackOf(target.id)
 	local x, y = target.position()
 	-- Sa bulle dépasse de son corps : un coup l'atteint de plus loin
-	local bubble = bubbleOf(target)
+	local bubble = if grabbing then nil else bubbleOf(target)
 	if bubble then
 		table.insert(places, { x = x, hurtbox = Shield.boxOf(bubble, x, y) })
 	end
@@ -2387,7 +2388,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 		targetY,
 		hurtboxOf(target, now),
 		tuning.grab.rangeScale,
-		otherPlaces(target, now)
+		otherPlaces(target, now, true)
 	)
 	if not ok then
 		refuse(reason or "?")

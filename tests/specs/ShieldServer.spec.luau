@@ -54,6 +54,30 @@ return function(T, Loader)
 			T.expectEqual(frozen, 9 + 26)
 		end)
 
+		T.it("ne laisse pas saisir de plus loin une cible derrière sa bulle", function()
+			-- Cette méthode permet de donner l'écart le plus grand où le serveur accepte une saisie, bouclier levé ou non.
+			local function reach(shielding: boolean): number
+				local far = 0
+				for gap = 3, 14, 0.25 do
+					local server, a, b = duel(gap)
+					if shielding then
+						b.send("shield", "up")
+					end
+					a.send("start", "Grab", 1, a.x)
+					server.run(a.combatant.character.moves.Grab.startup + 1)
+					a.send("grab", b.model, 1)
+					if b.grabbed then
+						far = gap
+					end
+				end
+				return far
+			end
+			local open, guarded = reach(false), reach(true)
+			T.expect(open > 3, "saisie à découvert : " .. open)
+			T.expect(guarded > 3, "saisie derrière le bouclier : " .. guarded)
+			T.expect(guarded <= open + 0.5, string.format("%.2f derrière la bulle, %.2f sans", guarded, open))
+		end)
+
 		T.it("refuse ce qu'un client modifié tente pendant son figement, et l'accepte ensuite", function()
 			local server, a, b = duel()
 			b.send("shield", "up")
