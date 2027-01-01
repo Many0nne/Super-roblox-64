@@ -5,6 +5,7 @@
 -- principes : StateAnimations.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
 local MoveAnimation = require(ReplicatedStorage.Shared.Combat.MoveAnimation)
 local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -248,116 +249,128 @@ local function handspring(turn: number): Types.MoveAnimation
 	}
 end
 
--- Attaque de relevé, préparée au ras du sol, tout le poids à l'opposé de la première frappe. Sur le dos : renversé sur les épaules,
--- genoux contre la poitrine, prêts à se détendre
-local COILED_BACK: Pose = {
-	px = -0.55,
-	py = -1.4,
-	hip = -66,
-	lean = -76,
-	look = -30,
-	la = -44,
-	lz = 34,
-	lel = 52,
-	ra = -36,
-	rz = 34,
-	rel = 60,
-	lt = 148,
-	lk = 140,
-	lp = 40,
-	lo = 6,
-	rt = 138,
-	rk = 134,
-	rp = 40,
-	ro = 6,
-}
--- Sur le ventre : tassé en arrière sur ses talons, poitrine au sol, mains loin devant
-local COILED_PRONE: Pose = {
+-- Attaque de relevé : deux coups de tête (issue #170), sans se retourner. Il se ramasse accroupi, se jette en arrière la tête la première, pieds
+-- plantés, se ramasse encore, puis bondit tête en avant et retombe en garde. Place de ses pieds pour la première frappe
+local BUTT_LEFT, BUTT_RIGHT = -0.5, -0.95
+-- Accroupi, menton rentré, les bras serrés : d'où partent les deux coups
+local HUDDLED: Pose = {
 	px = -0.75,
-	py = -1.2,
-	hip = 62,
-	lean = 88,
-	look = 14,
-	la = 86,
-	lz = 12,
-	lel = 10,
-	ra = 74,
+	py = -1.1,
+	hip = 40,
+	lean = 62,
+	look = -40,
+	la = 30,
+	lz = -4,
+	lel = 80,
+	ra = 22,
+	rz = -4,
+	rel = 84,
+	lf = BUTT_LEFT,
+	rf = BUTT_RIGHT,
+}
+-- Pelote assise sur ses talons, buste droit : l'image de passage d'un côté à l'autre, sans se redresser
+local CROUCHED: Pose = with(HUDDLED, { px = -1.15, py = -1.12, hip = -4, lean = 0, look = 6, la = 44, ra = 36 })
+-- Derrière : tout le corps en planche depuis les talons, le visage vers le ciel
+local BUTT_BACK: Pose = {
+	px = -2.25,
+	py = -0.66,
+	hip = -56,
+	lean = -62,
+	look = 74,
+	la = 64,
+	lz = 24,
+	lel = 30,
+	ra = 52,
+	rz = 24,
+	rel = 34,
+	lf = BUTT_LEFT,
+	lp = 16,
+	rf = BUTT_RIGHT,
+	rp = 16,
+}
+-- Devant : il a quitté le sol, couché sur sa trajectoire, la tête en bélier, les bras plaqués le long du corps
+local BUTT_FRONT: Pose = {
+	px = 1.4,
+	py = 0.3,
+	hip = 52,
+	lean = 82,
+	look = -58,
+	la = -74,
+	lz = 14,
+	lel = 14,
+	ra = -66,
 	rz = 14,
 	rel = 18,
-	lt = 84,
-	lk = 146,
-	lp = -40,
-	lo = 8,
-	rt = 70,
-	rk = 140,
-	rp = -46,
-	ro = 8,
+	lf = 0.35,
+	lh = 0.75,
+	lp = -50,
+	rf = -0.1,
+	rh = 0.85,
+	rp = -60,
 }
--- Il passe les jambes sous lui entre ses mains, juste avant de les détendre
-local TUCKED: Pose = {
-	px = -0.45,
-	py = -1.3,
-	hip = -24,
-	lean = -16,
-	look = -10,
-	la = 6,
-	lz = 18,
-	lel = 24,
-	ra = 0,
-	rz = 18,
-	rel = 26,
-	lt = 122,
-	lk = 138,
-	lp = 0,
-	rt = 112,
-	rk = 134,
-	rp = 0,
-}
--- La frappe : en appui sur les mains, dos au sol, les deux jambes tendues à hauteur de hanche. `spin` dit de quel côté
-local SCISSOR: Pose = {
-	px = 1.8,
-	py = 0.2,
-	hip = -76,
-	lean = -104,
-	look = -60,
-	la = -6,
-	lz = 14,
-	ra = 4,
-	rz = 14,
-	llx = 0.4,
-	rlx = 0.45,
-	lt = 112,
-	lk = 3,
-	lp = 84,
-	lo = 6,
-	rt = 106,
-	rk = 3,
-	rp = 90,
-	ro = 6,
+-- Les deux frappes et le retour, pieds placés par rapport au sol
+local BUTTS: Types.MoveAnimation = {
+	legs = "ground",
+	keys = {
+		{ at = 16, pose = HUDDLED },
+		{ at = 19, pose = with(CROUCHED, { hip = 12, lean = 26, look = -10 }), ease = "in" },
+		{ at = 20, pose = BUTT_BACK },
+		{ at = 21, pose = with(BUTT_BACK, { px = -1.75, py = -0.5, hip = -40, lean = -46, look = 60 }) },
+		-- Encore renversé une image, pour que le coup se lise, puis ramassé au ras du sol : le ressort du bond
+		{ at = 22, pose = with(CROUCHED, { px = -1.5, py = -0.9, hip = -24, lean = -26, look = 34 }) },
+		{ at = 23, pose = with(HUDDLED, { px = -0.5, py = -1.16, hip = 20, lean = 26, look = -20 }) },
+		{
+			at = 24,
+			pose = with(HUDDLED, {
+				px = 0.5,
+				py = -0.3,
+				hip = 44,
+				lean = 60,
+				look = -50,
+				lf = -0.1,
+				lh = 0.3,
+				lp = -40,
+				rf = -0.5,
+				rh = 0.3,
+				rp = -50,
+			}),
+		},
+		{ at = 25, pose = BUTT_FRONT },
+		{ at = 26, pose = with(BUTT_FRONT, { px = 1.1, py = 0.34, hip = 44, lean = 72, look = -50 }) },
+		-- Il retombe plié sur ses jambes, encore emporté
+		{
+			at = 31,
+			pose = with(
+				HUDDLED,
+				{ px = 0.35, py = -0.95, hip = 36, lean = 58, look = -30, lf = 0.6, rf = -0.65, rp = -20 }
+			),
+			ease = "in",
+		},
+		{
+			at = 36,
+			pose = with(
+				HUDDLED,
+				{ px = 0.1, py = -0.85, hip = 26, lean = 46, look = -12, lf = 0.6, rf = -0.65, rp = -20 }
+			),
+		},
+		{
+			at = 43,
+			pose = with(Stances.GUARD, { py = -0.18, lean = 5, look = 2, la = 52, lel = 60, ra = -24, rel = 56 }),
+		},
+		{ at = 49, pose = Stances.GUARD },
+	},
 }
 
--- Cette méthode permet de décrire l'attaque de relevé lorsque l'on sait d'où il part : `prepared`, ses poses jusqu'à la frappe, déjà
--- tournées vers l'arrière ; la suite est commune : derrière, puis devant (ordre de la référence, issue #128).
-local function sweep(prepared: { Types.PoseKey }): Types.MoveAnimation
+-- Cette méthode permet de décrire l'attaque de relevé lorsque l'on sait d'où il part : `prepared`, ses poses au sol ; la suite est commune :
+-- derrière, puis devant (ordre de la référence, issue #128).
+local function headbutts(prepared: { Types.PoseKey }): Types.MoveAnimation
 	local keys = table.clone(prepared)
-	for _, key in
-		{
-			{ at = 20, pose = with(SCISSOR, { spin = 180 }) },
-			{ at = 21, pose = with(SCISSOR, { px = 1.85, spin = 186 }) },
-			{
-				at = 23,
-				pose = with(SCISSOR, { px = 1.2, llx = 0, rlx = 0, lt = 134, lk = 70, rt = 126, rk = 76, spin = 270 }),
-			},
-			{ at = 25, pose = with(SCISSOR, { spin = 360 }) },
-			{ at = 29, pose = with(SCISSOR, { px = 1.85, spin = 364 }), ease = "out" },
-			-- Les pieds passent sous lui sans toucher, puis se posent
-			{ at = 33, pose = with(RISING, { spin = 366, rise = 0.3 }) },
-			{ at = 36, pose = with(RISING, { spin = 362 }) },
-			{ at = 43, pose = with(TALL, { spin = 360 }) },
-			{ at = 49, pose = with(STANDING, { spin = 360 }) },
-		} :: { Types.PoseKey }
-	do
-		table.insert(keys, key)
+	for tick = BUTTS.keys[1].at, BUTTS.keys[#BUTTS.keys].at do
+		local planted = MoveAnimation.sample(BUTTS, tick)
+		local pose = BodyPose.freed(planted)
+		-- Ses pieds disent de combien il quitte le sol
+		pose.rise = math.max(BodyPose.lowestBody(BodyPose.solve(planted, "ground")), 0)
+		table.insert(keys, { at = tick, pose = pose, ease = "linear" })
 	end
 	return { legs = "air", enter = 2, contact = "laid", keys = keys }
 end
@@ -447,18 +460,47 @@ local states: { [string]: Types.MoveAnimation } = {
 return {
 	states = states,
 	GetUpAttack = sided(
-		sweep({
+		-- Sur le dos : il s'assoit, ramène ses pieds sous lui et bascule dessus
+		headbutts({
 			{ at = 1, pose = BACK },
-			{ at = 8, pose = with(COILED_BACK, { lean = -68, hip = -56, lt = 128, rt = 116, spin = 20 }) },
-			{ at = 15, pose = with(COILED_BACK, { spin = 110 }) },
-			{ at = 19, pose = with(COILED_BACK, { py = -0.9, lean = -92, lt = 156, rt = 146, spin = 176 }) },
+			{ at = 8, pose = with(SEATED, { px = -0.6 }) },
+			{
+				at = 14,
+				pose = with(RISING, {
+					px = -0.75,
+					py = -1.1,
+					hip = 24,
+					lean = 50,
+					look = -24,
+					lt = 92,
+					lk = 118,
+					rt = 70,
+					rk = 118,
+					rp = -30,
+				}),
+			},
 		}),
-		sweep({
+		-- Sur le ventre : il pousse sur ses mains et passe ses pieds sous lui
+		headbutts({
 			{ at = 1, pose = PRONE },
-			{ at = 8, pose = with(COILED_PRONE, { px = -0.3, hip = 76, lt = 50, lk = 110, rt = 30, rk = 96 }) },
-			{ at = 13, pose = with(COILED_PRONE, { spin = 50 }) },
-			{ at = 16, pose = with(TUCKED, { spin = 120 }) },
-			{ at = 19, pose = with(COILED_BACK, { py = -0.9, lean = -92, lt = 156, rt = 146, spin = 176 }) },
+			{ at = 9, pose = with(KNEELING, { px = -0.5 }) },
+			{
+				at = 14,
+				pose = with(RISING, {
+					px = -0.75,
+					py = -1.1,
+					hip = 46,
+					lean = 70,
+					look = -24,
+					la = 30,
+					ra = 24,
+					lt = 84,
+					lk = 116,
+					rt = 64,
+					rk = 118,
+					rp = -36,
+				}),
+			},
 		})
 	),
 }

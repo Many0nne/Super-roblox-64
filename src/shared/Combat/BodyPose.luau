@@ -76,6 +76,28 @@ local function solveLeg(forward: number, up: number, stretch: number): (number, 
 	return math.deg(direction + atHip), math.deg(atHip + atAnkle)
 end
 
+-- Cette méthode permet de donner l'angle de la cuisse et le pli du genou d'une jambe posée (`prefix` : l ou r) lorsque le bassin est placé.
+local function groundedLeg(pose: Types.BodyPose, pelvis: CFrame, prefix: string): (number, number)
+	local hip = pelvis * Vector3.new(if prefix == "l" then -HIP_X else HIP_X, 0, 0)
+	return solveLeg(
+		(pose[prefix .. "f"] or 0) - (pose.px or 0) + hip.Z,
+		(pose[prefix .. "h"] or 0) + ankleHeight(pose[prefix .. "p"] or 0) - HIP_HEIGHT - (pose.py or 0) - hip.Y,
+		pose[prefix .. "lx"] or 0
+	)
+end
+
+-- Cette méthode permet de décrire en jambes libres une pose aux pieds posés lorsqu'un geste couché (`legs = "air"`) passe par des appuis :
+-- même corps, mêmes pieds.
+function BodyPose.freed(pose: Types.BodyPose): Types.BodyPose
+	local result = table.clone(pose)
+	local pelvis = angles(-(pose.hip or 0), pose.hipy or 0, pose.hipz or 0)
+	for _, prefix in { "l", "r" } do
+		result[prefix .. "t"], result[prefix .. "k"] = groundedLeg(pose, pelvis, prefix)
+		result[prefix .. "f"], result[prefix .. "h"] = nil, nil
+	end
+	return result
+end
+
 -- Cette méthode permet de convertir une pose de profil en transformations d'articulations (`Transform` des
 -- AnimationConstraint, par nom) lorsqu'une image est rendue. `legs` : BodyPose.Legs.
 function BodyPose.solve(pose: Types.BodyPose, legs: string): { [string]: CFrame }
@@ -106,12 +128,7 @@ function BodyPose.solve(pose: Types.BodyPose, legs: string): { [string]: CFrame 
 		local pitch = v(prefix .. "p")
 		local thighAngle, knee, outward
 		if legs == BodyPose.Legs.Ground then
-			local hip = pelvis * Vector3.new(if side == "Left" then -HIP_X else HIP_X, 0, 0)
-			thighAngle, knee = solveLeg(
-				v(prefix .. "f") - v("px") + hip.Z,
-				v(prefix .. "h") + ankleHeight(pitch) - HIP_HEIGHT - v("py") - hip.Y,
-				v(prefix .. "lx")
-			)
+			thighAngle, knee = groundedLeg(pose, pelvis, prefix)
 			outward = 0
 		else
 			thighAngle, knee = v(prefix .. "t"), v(prefix .. "k")
