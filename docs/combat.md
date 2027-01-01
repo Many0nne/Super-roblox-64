@@ -646,6 +646,9 @@ Pour rapprocher un coup, retoucher son geste ou son dessin, jamais décaler sa z
 - **Écarté, un bras très allongé** : à 1,4 stud au lieu de 0,45, il ne gagnait qu'un point de cibles manquées, et le coude s'ouvre à l'écran dès 0,85.
 - **Écartés, les deux poings en un seul pas** : sans rotation du buste, 22 % de cibles manquées et 8,9 studs.
 - **Ce qui manque encore à la Frappe lourde** : une cible qui n'offre que son corps entre 8 et 9,5 studs. Le poing géant de l'original y va, le nôtre a la taille de sa main.
+- **Un bras allongé de 0,45 et tout droit montre déjà une fente au coude** à l'écran, sur l'image de frappe : 12° de pli la ferment presque (poing à la même place).
+- **Vérifié en jeu** (Studio, 2027-01-01, seul, touches simulées) : Frappe lourde touchée à 0,5 et 9,1 studs, ratée à 10,6. Attaque de relevé, sur le ventre : tête du
+  mannequin relevée à chaque image, à 0,04 stud au plus de sa place calculée aux quatre images de frappe. Non vérifié en jeu : départ sur le dos, deux joueurs, manette.
 
 - **Portée devant qui baisse** : Balayage 5,4 → 5,1, Grand balayage 7,2 → 6,9 (Novice), Écran 3,7 → 3,5, Fil de souris 8,1 → 7,9 (Chud). Rien d'autre ne perd.
 - **Portée devant qui monte d'un stud ou plus** : Coup d'élan, Fauchée, Toupie, Ruade, Percée, Talon plongeant, Attaque de relevé (1,3) ; Chaise à roulettes, All in, Chaise
@@ -975,7 +978,7 @@ un corps couché n'est plus un bloc.
 | Montant | −2,7 à 6,0 | −2,2 à −1,8 | 1,2 à 1,7 | −1,7 à 0,7 * | −1,3 à 2,4 * |
 | Balayage | −1,0 à 5,1 | −2,4 à 7,3 | −3,2 à 6,2 | −3,1 à 6,0 | −2,1 à 7,1 |
 | Ruée | 1,8 à 13,9 | 0,8 à 16,1 | 0,2 à 15,5 | 0,3 à 14,9 | 1,4 à 15,9 |
-| Frappe lourde | 0,2 à 9,5 | −1,0 à 10,2 | −1,9 à 9,1 | −2,4 à 9,2 | −0,9 à 10,2 |
+| Frappe lourde | 0,2 à 9,5 | −1,0 à 10,2 | −1,9 à 9,1 | −2,4 à 9,1 | −0,9 à 10,2 |
 | Coup de bélier | −2,9 à 6,3 | 0,2 à 0,8 | 4,0 à 4,6 | 0,5 à 3,7 * | 1,1 à 3,9 * |
 | Grand balayage | −6,4 à 6,9 | −7,3 à 9,0 | −8,0 à 8,3 | −7,9 à 7,9 | −6,9 à 8,9 |
 | Toupie | −3,9 à 5,4 | −4,6 à 6,0 | −5,8 à 4,7 | −5,8 à 5,0 | −4,8 à 6,0 |

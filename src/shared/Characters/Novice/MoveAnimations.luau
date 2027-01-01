@@ -113,7 +113,8 @@ local HAYMAKER: Pose = {
 	la = -96,
 	lz = 14,
 	lel = 16,
-	ra = 104,
+	ra = 98,
+	rel = 12,
 	rz = -4,
 	rax = 0.45,
 	lf = HAYMAKER_STEP,
@@ -900,9 +901,9 @@ local MoveAnimations: { [string]: Types.MoveAnimation } = {
 			},
 			{ at = 16, pose = HAYMAKER },
 			-- Emporté, le poing plonge, puis le bras revient peu à peu ; le corps reste couché derrière lui
-			{ at = 17, pose = with(HAYMAKER, { py = -0.88, lean = 40, ra = 91 }) },
-			{ at = 18, pose = with(HAYMAKER, { py = -0.9, lean = 43, ra = 78, rax = 0.38 }) },
-			{ at = 20, pose = with(HAYMAKER, { px = 1.38, py = -0.9, lean = 44, ra = 78, rel = 8, rax = 0.15 }) },
+			{ at = 17, pose = with(HAYMAKER, { py = -0.88, lean = 40, ra = 85 }) },
+			{ at = 18, pose = with(HAYMAKER, { py = -0.9, lean = 43, ra = 72, rax = 0.38 }) },
+			{ at = 20, pose = with(HAYMAKER, { px = 1.38, py = -0.9, lean = 44, ra = 72, rel = 14, rax = 0.15 }) },
 			{
 				at = 25,
 				pose = with(HAYMAKER, {

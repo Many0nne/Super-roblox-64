@@ -316,9 +316,9 @@ local BUTTS: Types.MoveAnimation = {
 		{ at = 19, pose = with(CROUCHED, { hip = 12, lean = 26, look = -10 }), ease = "in" },
 		{ at = 20, pose = BUTT_BACK },
 		{ at = 21, pose = with(BUTT_BACK, { px = -1.75, py = -0.5, hip = -40, lean = -46, look = 60 }) },
-		-- Ramassé au ras du sol : le ressort du bond
-		{ at = 22, pose = CROUCHED },
-		{ at = 23, pose = with(HUDDLED, { px = -0.45, py = -1.16, hip = 30, lean = 44, look = -34 }) },
+		-- Encore renversé une image, pour que le coup se lise, puis ramassé au ras du sol : le ressort du bond
+		{ at = 22, pose = with(CROUCHED, { px = -1.5, py = -0.9, hip = -24, lean = -26, look = 34 }) },
+		{ at = 23, pose = with(HUDDLED, { px = -0.5, py = -1.16, hip = 20, lean = 26, look = -20 }) },
 		{
 			at = 24,
 			pose = with(HUDDLED, {
