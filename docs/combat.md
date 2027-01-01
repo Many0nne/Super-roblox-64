@@ -886,7 +886,7 @@ l'affichage (`H`). Le résultat est gardé en mémoire et partagé : ne pas le m
 | `Airborne` : en l'air, culbute et rebord compris | la chute | chute 3 à 6 %, sauts 21 à 34 %, culbute 33 à 39 % |
 | `Prone`, `Supine` : allongé | le corps couché, sur le ventre ou sur le dos | 0 ; le rebond de l'écrasement n'est pas suivi |
 | `Guarding` : bouclier levé | le geste de garde (Novice), le dessin de garde (Chud) | 1 % et 4 % (14 et 27 % avant) |
-| `Blocking` : figé par un coup bloqué | le geste du coup bloqué (Novice), le dessin de garde (Chud) | 7 % et 16 % (le Chud s'écrase quelques images) |
+| `Blocking` : figé par un coup bloqué | le geste du coup bloqué (Novice), le dessin de garde (Chud) | 7 % et 16 % (le Chud s'écrase la première moitié du figement) |
 
 La marche, la course et les sauts ont une phase que le serveur ne connaît pas : la suivre demanderait de croire le client. Leur corps reste proche de la posture (tête à
 0,2 à 0,8 stud, 1,5 au départ de course et au saut arrière). Étourdi, tenu, pendu au rebord ou en culbute, l'écart est plus grand, surtout chez le Chud (39 à 65 %) :
@@ -2567,6 +2567,8 @@ la fin du test), résultat gardé dans `_G` et lu par un appel suivant.
   alors que `PreSimulation` et `PostSimulation` restent à 60 Hz. Compter en ticks. Pour
   juger ce qui est dessiné (un pied dans le sol), lire au dernier `RenderStep` le `CFrame` des **pièces**, pas les `Transform` : ils
   portent encore l'image d'avant.
+- **Latence simulée** : les fenêtres d'essai ne reprennent pas toujours les réglages de la fenêtre d'édition. Écrire `InboundNetworkMinDelayMs` et
+  `OutboundNetworkMinDelayMs` (`settings().Network`) dans chaque client par `execute_luau` (les fenêtres sont dans `list_roblox_studios`), puis lire le ping du rapport.
 - Regarder le rendu, pas seulement les mesures : `PrintWindow` (option 2) photographie les fenêtres « Place1 » des deux clients même
   en arrière-plan ; noter l'heure (`DateTime.now().UnixTimestampMillis`) au début de chaque geste pour retrouver ses images. Mettre
   l'attribut `HitboxDisplay` de `Workspace` à faux pour cacher les boîtes.
@@ -2758,6 +2760,11 @@ sur les membres ; figement, recul, réserve et casse n'ont pas bougé, l'avance 
 | Deux joueurs, 118 ms : Montant, 16 puis 9 points | percé, vu et jugé pareil |
 | Bouclier sur une plateforme | coup sec vers le bas : il descend ; saut sans baisse ; appui bref : 3 ticks levé puis baisse |
 | Deux bots difficiles, 40 s | Talon plongeant et Frappes lourdes bloqués, aucune erreur |
+| Dix boîtes et zones sur les membres (2027-01-01), zones affichées : Novice à 45 et 29 points, Chud plein et à 27 | bulle pleine : tout le corps dedans ; entamée : les jambes dehors, puis la tête |
+| Deux joueurs, 1 puis 123 ms : Montant et Coup de bélier sur un Novice vers 25 points, We're so back et Écran du Chud (1 ms) | percés, vus et jugés pareil |
+| Deux joueurs, 1 puis 124 ms : Frappe lourde, Coup d'élan, Clavier, Talon plongeant et Charbon (cinq passages), Montant de près, casse du Novice et du Chud | bloqués, vus et jugés pareil, sauf un passage de Talon refusé hors de sa fenêtre après un à-coup de la machine |
+
+Dans ces essais, la fenêtre du défenseur, au ralenti, usait son bouclier moins vite que le serveur (jusqu'à 12 points) : il se voyait mieux couvert qu'il ne l'était.
 
 **Non vérifié :** la manette, une vraie connexion, une attaque aérienne qui perce en jeu, la bombe et la projection arrière sur un bouclier (tests seulement).
 
