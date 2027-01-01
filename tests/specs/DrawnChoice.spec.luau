@@ -1,10 +1,9 @@
 -- Vérifie le choix du dessin d'un personnage dessiné (Shared.Drawn.Choice), avec les vraies données du Chud : piste et image
--- de chaque état, images tenues, pièces montrées selon la charge, explosion, et cohérence des données cuites.
+-- de chaque état, images tenues, pièces montrées, explosion, et cohérence des données cuites.
 return function(T, Loader)
 	local loader = Loader.new()
 	local Characters = loader:require("src/shared/Characters")
 	local Choice = loader:require("src/shared/Drawn/Choice")
-	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Downed = loader:require("src/shared/Combat/Downed")
 	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local Moves = loader:require("src/shared/Combat/Moves")
@@ -23,8 +22,6 @@ return function(T, Loader)
 			grounded = true,
 			moveId = nil,
 			moveTick = 1,
-			charge = 0,
-			charging = false,
 			riposting = false,
 			pummelTick = 0,
 			frozen = false,
@@ -134,13 +131,9 @@ return function(T, Loader)
 			expectShown(hold(memory, 1, States.AirJump, { grounded = false }), "AirJump", 1)
 		end)
 
-		T.it("suit le tick du coup, la charge du smash, puis la frappe à cette charge", function()
+		T.it("suit le tick du coup", function()
 			local memory = Choice.newMemory()
-			local charging = { moveId = "SmashForward", charging = true, charge = 40 }
-			expectShown(hold(memory, 1, States.Attack, charging), "SmashForwardCharge", 40)
-			local shown = hold(memory, 1, States.Attack, { moveId = "SmashForward", charge = 40, moveTick = 17 })
-			expectShown(shown, "SmashForward", 17)
-			T.expectEqual(shown.charge, 39)
+			expectShown(hold(memory, 1, States.Attack, { moveId = "SmashForward", moveTick = 17 }), "SmashForward", 17)
 			expectShown(hold(memory, 1, States.Idle), "Idle", 1)
 			expectShown(hold(memory, 1, States.Roll, { moveId = "DodgeRoll", moveTick = 9 }), "Roll", 9)
 			local counter = { moveId = "SpecialDown", moveTick = 7 }
@@ -267,32 +260,10 @@ return function(T, Loader)
 	end)
 
 	T.describe("Pièces montrées", function()
-		-- Cette méthode permet de lister les paliers montrés à une charge, parmi ceux d'un accessoire.
-		local function levels(charge: number?, prefix: string): string
-			local names = {}
-			for _, level in SET.chargeLevels do
-				local shown = { track = "SmashForward", frame = 17, charge = charge }
-				if string.find(level.part, "^" .. prefix) and Choice.isVisible(SET, level.part, shown, false) then
-					table.insert(names, level.part)
-				end
-			end
-			return table.concat(names, " ")
-		end
-
-		T.it("montre les étages atteints par la charge", function()
-			T.expectEqual(levels(0, "Chips"), "ChipsA")
-			T.expectEqual(levels(29, "Chips"), "ChipsA ChipsB")
-			T.expectEqual(levels(CombatConfig.SMASH_CHARGE_MAX_TICKS - 1, "Chips"), "ChipsA ChipsB ChipsC ChipsD")
-			T.expectEqual(levels(29, "Surge"), "Surge")
-			T.expectEqual(levels(30, "Surge"), "SurgeFull")
-			T.expectEqual(levels(nil, "Chips"), "ChipsA ChipsB ChipsC ChipsD", "pendant la charge, le dessin décide")
-		end)
-
 		T.it("ne montre l'hameçon de la proie que si un hameçon la tient", function()
-			local shown = { track = "Held", frame = 1 }
-			T.expectEqual(Choice.isVisible(SET, SET.hookPart, shown, true), true)
-			T.expectEqual(Choice.isVisible(SET, SET.hookPart, shown, false), false)
-			T.expectEqual(Choice.isVisible(SET, "Head", shown, false), true)
+			T.expectEqual(Choice.isVisible(SET, SET.hookPart, true), true)
+			T.expectEqual(Choice.isVisible(SET, SET.hookPart, false), false)
+			T.expectEqual(Choice.isVisible(SET, "Head", false), true)
 		end)
 
 		T.it("enchaîne les dessins de l'explosion, titre compris, puis finit", function()
@@ -322,9 +293,6 @@ return function(T, Loader)
 				for _, number in track.frames do
 					T.expect(SET.poses[number] ~= nil, name .. " : dessin " .. number .. " absent")
 				end
-			end
-			for _, level in SET.chargeLevels do
-				T.expect(owners[level.part], level.part)
 			end
 			T.expect(owners[SET.hookPart], SET.hookPart)
 			T.expect(free[SET.objects.bomb] and free[SET.objects.title.part], "bombe et titre")

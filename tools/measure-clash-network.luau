@@ -54,7 +54,7 @@ local MEETINGS = {
 	},
 }
 
--- Touches de chaque coup, au tick de l'appui, en plus de l'attaque ; attaque relâchée aussitôt : un smash part sans charge
+-- Touches de chaque coup, au tick de l'appui, en plus de l'attaque, relâchée aussitôt
 local KEYS: { [string]: { [string]: any } } = {
 	SmashDown = { tapDown = true, down = true, attack = false },
 	SmashForward = { tapX = 1, attack = false },
@@ -109,8 +109,7 @@ local function swingOf(state): any
 	return if move
 		then {
 			move = move,
-			tick = state.moveTick - state.charge,
-			charge = state.charge,
+			tick = state.moveTick,
 			facing = state.body.facing,
 			x = state.body.x,
 			y = state.body.y,
@@ -221,9 +220,6 @@ local function played(meeting, first, second, pressA: number, pressB: number, de
 			if state.moveId and state.moveSeq ~= own.seq then
 				own.seq = state.moveSeq
 				send(own, tick, "start", state.moveId, state.body.facing, state.body.x)
-				if NOVICE.moves[state.moveId].chargeable then
-					send(own, tick, "charge", state.charge)
-				end
 			elseif own.state.moveId and not state.moveId and own.state.moveTick < 15 then
 				send(own, tick, "end", 0, own.state.moveTick)
 			end

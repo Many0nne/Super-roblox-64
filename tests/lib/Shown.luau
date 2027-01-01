@@ -27,21 +27,16 @@ local function distance(hull: Hull, x: number, y: number): number
 	return if left or right then 0 else best
 end
 
--- Cette méthode permet de lister les contours affichés à un tick d'un coup (sans charge), corps tourné vers +X, pieds à l'origine.
+-- Cette méthode permet de lister les contours affichés à un tick d'un coup, corps tourné vers +X, pieds à l'origine.
 function Shown.hulls(character: any, slot: string, tick: number): { Hull }
 	local move = character.moves[slot]
 	local hulls: { Hull } = {}
 	local set = if character.drawings then Drawings[character.drawings] else nil
 	if set then
-		local name, frame, mirrored = MoveTrack.at(set, slot, tick, 0, false, false)
+		local name, frame, mirrored = MoveTrack.at(set, slot, tick, false)
 		local pose = set.poses[set.tracks[name :: string].frames[frame]]
 		for _, piece in set.pieces do
-			-- Une pièce qui ne se montre qu'après une charge ne compte pas
-			local charged = false
-			for _, level in set.chargeLevels do
-				charged = charged or (level.part == piece.owner and level.fromTick > 0)
-			end
-			local at = if charged then nil else Placement.piece(pose, piece)
+			local at = Placement.piece(pose, piece)
 			if at then
 				local y, z = piece.half[2], piece.half[3] * Placement.stretch(pose, piece)
 				local hull = {}

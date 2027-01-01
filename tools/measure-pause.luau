@@ -50,7 +50,6 @@ InputReader.start()
 local id = process.args[1] or "Novice"
 local character = Characters[id] or error("personnage inconnu : " .. id)
 local KIT, WEIGHT, STAGE = character.moves, character.movement.weight, Stages.Main
-local FULL = CombatConfig.SMASH_CHARGE_MAX_TICKS
 local WORN = CombatConfig.STALING.factors[1]
 local TUNING = CombatConfig.TUNING
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, attack = false }
@@ -99,9 +98,6 @@ for _, slot in Moves.filledSlots(KIT) do
 				ticks
 			)
 		)
-	end
-	if move.chargeable then
-		pauseRow(move.label .. ", charge pleine", Moves.chargedHit(move.hit, FULL))
 	end
 	-- Une ligne par force : les zones plus faibles d'un coup infligent toutes la même chose
 	local seen = {}
@@ -318,12 +314,12 @@ for _, case in
 		{ "Direct", "GroundNeutral", 1, false },
 		{ "Coup d'élan usé", "TiltForward", 1, true },
 		{ "Coup d'élan, cible à terre", "TiltForward", DownConfig.DAMAGE_SCALE, false },
-		{ "Coup de bélier usé, charge pleine", "SmashUp", 1, true },
-		{ "Coup de bélier usé, charge pleine, à terre", "SmashUp", DownConfig.DAMAGE_SCALE, true },
+		{ "Coup de bélier usé", "SmashUp", 1, true },
+		{ "Coup de bélier usé, à terre", "SmashUp", DownConfig.DAMAGE_SCALE, true },
 	} :: { { any } }
 do
 	local move = KIT[case[2]]
-	local hit = if move.chargeable then Moves.chargedHit(move.hit, FULL) else move.hit
+	local hit = move.hit
 	local real = table.clone(if case[4] then Staleness.hit(hit, WORN) else hit)
 	real.damage *= case[3]
 	local predicted, granted = Knockback.hitlag(hit.damage, TUNING), Knockback.hitlag(real.damage, TUNING)

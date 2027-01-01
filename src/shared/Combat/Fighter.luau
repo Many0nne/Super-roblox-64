@@ -33,8 +33,8 @@ type Character = CharacterTypes.Character
 type Stage = StageTypes.Stage
 type Stats = CharacterTypes.MovementStats
 
--- Entrées d'un tick : celles du déplacement, plus `up` (haut tenu), `attack` (attaque tenue : elle charge aussi un
--- smash), `attackPressed` (nouvel appui depuis le tick précédent ; absent, il est déduit du passage de relâché à
+-- Entrées d'un tick : celles du déplacement, plus `up` (haut tenu), `attack` (attaque tenue),
+-- `attackPressed` (nouvel appui depuis le tick précédent ; absent, il est déduit du passage de relâché à
 -- tenu), `shield` (bouclier tenu ; pressé en l'air : esquive aérienne), `grab` et `grabPressed` (touche de saisie,
 -- même règle d'appui), et les impulsions de direction de ce tick : `tapX` (-1 ou 1 : direction de côté fraîchement
 -- pressée), `tapUp`, `tapDown`. `aim` : ces impulsions viennent du stick d'attaque, qui attaque aussi
@@ -67,14 +67,10 @@ export type State = {
 	body: Movement.State,
 	name: string,
 	ticksInState: number,
-	-- Coup en cours (emplacement du kit) et son tick (1 = premier tick, charge comprise) ; `moveSeq` compte les
-	-- coups lancés
+	-- Coup en cours (emplacement du kit) et son tick (1 = premier tick) ; `moveSeq` compte les coups lancés
 	moveId: string?,
 	moveTick: number,
 	moveSeq: number,
-	-- Smash : ticks de charge (ceux déjà faits tant que `charging`, puis la charge retenue), et charge en cours
-	charge: number,
-	charging: boolean,
 	-- Dernière impulsion de direction et ticks écoulés depuis (plafonnés) ; impulsion retenue avec l'appui sur
 	-- attaque à servir (smash au sol), et ticks écoulés depuis cet appui
 	tap: Types.Tap?,
@@ -429,8 +425,6 @@ local INPUT_AGE_CAP = 255
 local function endMove(s: State)
 	s.moveId = nil
 	s.moveTick = 0
-	s.charge = 0
-	s.charging = false
 	s.riposte = nil
 end
 
@@ -449,9 +443,8 @@ local function readTap(input: Input): Types.Tap?
 end
 
 -- Cette méthode permet de mettre en route un coup choisi lorsqu'il part (appui servi, ou Direct changé en smash) :
--- regard, saut en préparation annulé, compteurs remis à zéro ; un smash commence par sa charge si l'attaque est
--- encore tenue, sinon il sort aussitôt. Une attaque aérienne garde la chute rapide déjà lancée, comme dans la référence ;
--- un spécial lancé bas tenu annule celle que ce bas vient de déclencher.
+-- regard, saut en préparation annulé, compteurs remis à zéro. Une attaque aérienne garde la chute rapide déjà lancée,
+-- comme dans la référence ; un spécial lancé bas tenu annule celle que ce bas vient de déclencher.
 local function beginMove(s: State, input: Input, character: Character, slot: string, facing: number)
 	local body = table.clone(s.body)
 	body.facing = facing
@@ -475,9 +468,7 @@ local function beginMove(s: State, input: Input, character: Character, slot: str
 	s.attackTap = nil
 	s.grabBuffer = 0
 	s.specialBuffer = 0
-	s.charge = 0
 	s.riposte = nil
-	s.charging = character.moves[slot].chargeable == true and input.attack == true
 end
 
 -- Cette méthode permet de lancer le spécial demandé lorsqu'un appui sur la touche spéciale est à servir (issue #29) :
@@ -671,8 +662,7 @@ end
 
 -- Cette méthode permet d'avancer d'un tick un combattant qui porte un coup : au sol il ne se déplace plus (il
 -- glisse sur son élan), en l'air il garde son élan et son regard ; l'atterrissage interrompt un coup aérien. Un
--- smash charge tant que l'attaque est tenue, jusqu'au plafond où il part tout seul : le tick où la charge cesse est
--- le premier de la préparation. Un segment de déplacement imposé mène le corps (spécial haut, issue #29 ; au sol,
+-- segment de déplacement imposé mène le corps (spécial haut, issue #29 ; au sol,
 -- poussée de la dash attack, issue #47). Spéciaux : un spécial
 -- utilisable partout suit les règles de l'endroit où il se trouve sans s'interrompre (sauf s'il a une récupération
 -- d'atterrissage) ; fini en l'air, un coup `helpless` laisse le combattant en chute impuissante.
@@ -682,15 +672,9 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 	local move = Fighter.currentMove(s, character) :: Types.Move
 	local before = s.body
 	s.moveTick += 1
-	if s.charging then
-		if input.attack == true and s.charge < CombatConfig.SMASH_CHARGE_MAX_TICKS then
-			s.charge += 1
-		else
-			s.charging = false
-		end
-	end
-	local ownTick = s.moveTick - s.charge
-	local segment = if s.charging then nil else Moves.motionAt(move, ownTick)
+	-- Retenu ici : un coup qui s'arrête remet `moveTick` à zéro
+	local ownTick = s.moveTick
+	local segment = Moves.motionAt(move, ownTick)
 	local vy = if segment then Special.motionVy(slot, segment, specialStats) else nil
 	local airborne = not before.grounded
 	local counterAir = if airborne then takeCounterAir(s, move) else nil
@@ -752,11 +736,11 @@ local function stepMove(s: State, input: Input, character: Character, stage: Sta
 		s.body = turned
 	end
 	local def = move.projectile
-	if def and def.single and not s.charging and ownTick == def.spawnTick then
+	if def and def.single and ownTick == def.spawnTick then
 		s.objectTicks = table.clone(s.objectTicks)
 		s.objectTicks[slot] = Special.projectileDef(slot, def, specialStats).lifetime
 	end
-	if s.moveTick >= Moves.duration(move, s.charge) then
+	if s.moveTick >= Moves.duration(move) then
 		endMove(s)
 		if move.helpless and not s.body.grounded then
 			s.helpless = true
@@ -1227,7 +1211,7 @@ local function canCatch(s: State, input: Input, name: string, character: Charact
 	local move = if s.moveId then character.moves[s.moveId] else nil
 	local moveCatches = move ~= nil
 		and move.grabsLedge == true
-		and Moves.phase(move, s.moveTick, s.charge) == Moves.Phases.Recovery
+		and Moves.phase(move, s.moveTick) == Moves.Phases.Recovery
 	return not body.grounded
 		and body.vy + body.pushY <= 0
 		and not input.down
@@ -1436,8 +1420,6 @@ function Fighter.newState(
 		moveId = nil,
 		moveTick = 0,
 		moveSeq = 0,
-		charge = 0,
-		charging = false,
 		tap = nil,
 		tapAge = INPUT_AGE_CAP,
 		attackTap = nil,
@@ -2043,12 +2025,11 @@ function Fighter.activeShapes(
 	end
 	local rangeScale = if state.moveId == Slots.Grab then (tuning or CombatConfig.TUNING).grab.rangeScale else 1
 	local body = state.body
-	local tick = state.moveTick - state.charge
-	for _, index in Moves.activeHitboxes(move, state.moveTick, state.charge) do
+	for _, index in Moves.activeHitboxes(move, state.moveTick) do
 		local hitbox = Defense.grabHitbox(move.hitboxes[index], rangeScale)
 		table.insert(shapes, {
 			index = index,
-			shape = Hitboxes.place(hitbox, body.x, body.y, body.facing, margin, tick),
+			shape = Hitboxes.place(hitbox, body.x, body.y, body.facing, margin, state.moveTick),
 		})
 	end
 	return shapes
@@ -2079,9 +2060,7 @@ function Fighter.detectHits(state: State, character: Character, targets: { Targe
 				table.insert(strikes, {
 					id = target.id,
 					hitbox = entry.index,
-					hit = if state.riposte
-						then Counter.riposteHit(hit, state.riposte)
-						else Moves.chargedHit(hit, state.charge),
+					hit = if state.riposte then Counter.riposteHit(hit, state.riposte) else hit,
 					group = group,
 				})
 				break
@@ -2341,12 +2320,8 @@ function Fighter.hurtbox(state: State, character: Character): Types.Hurtbox
 		then {
 			move = move,
 			tick = state.moveTick,
-			charge = state.charge,
-			charging = state.charging,
 			riposting = state.riposte ~= nil,
-			look = if Hurtbox.hasTurned(move, state.moveTick - state.charge)
-				then -state.body.facing
-				else state.body.facing,
+			look = if Hurtbox.hasTurned(move, state.moveTick) then -state.body.facing else state.body.facing,
 			flags = { air = not state.body.grounded, prone = state.prone },
 		}
 		else nil
@@ -2376,7 +2351,7 @@ function Fighter.projectileLaunch(
 	local def = move and move.projectile
 	if not slot or not def or (current.moveTick == previous.moveTick and current.moveSeq == previous.moveSeq) then
 		return nil, nil
-	elseif current.moveTick - current.charge ~= def.spawnTick then
+	elseif current.moveTick ~= def.spawnTick then
 		return nil, nil
 	end
 	return slot, Special.projectileDef(slot, def, (tuning or CombatConfig.TUNING).special)

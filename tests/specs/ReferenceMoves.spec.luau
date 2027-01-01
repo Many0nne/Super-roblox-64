@@ -168,7 +168,7 @@ return function(T, Loader)
 				local box = { left = -1.1, right = 1.1, height = 4.8 }
 				-- Cette méthode permet de juger un coup d'après ce que le serveur voit : place au départ, place maintenant, cible.
 				local function judged(slot: string, tick: number, startX: number, seenX: number, targetX: number)
-					return HitValidation.checkHit(moves[slot], 1, tick, 1, seenX, 0, targetX, 0, box, nil, startX)
+					return HitValidation.checkHit(moves[slot], 1, tick, 1, seenX, 0, targetX, 0, box, startX)
 				end
 				local advance = Moves.advance(moves.DashAttack, 10)
 				T.expectNear(advance, 6.18, 0.01)
@@ -183,7 +183,7 @@ return function(T, Loader)
 				-- Immobile : il annonce une Ruée sans bouger, à n'importe quel tick de sa fenêtre
 				for tick = 8, 28 do
 					local index = if tick <= 11 then 1 else 2
-					local hit = HitValidation.checkHit(moves.DashAttack, index, tick, 1, 0, 0, 11, 0, box, nil, 0)
+					local hit = HitValidation.checkHit(moves.DashAttack, index, tick, 1, 0, 0, 11, 0, box, 0)
 					T.expect(not hit, "immobile : tick " .. tick)
 				end
 				-- Trop peu vu pour le temps passé, ou dans l'autre sens
@@ -265,9 +265,9 @@ return function(T, Loader)
 				-- Le serveur l'accepte avec la même marge qu'un autre départ
 				local limit = CombatConfig.SMASH_LATE_TICKS + CombatConfig.START_TOLERANCE_TICKS
 				local moves = NOVICE.moves
-				T.expect((HitValidation.checkStart(moves, "SmashForward", "GroundNeutral", limit - 1, 0, false)))
+				T.expect((HitValidation.checkStart(moves, "SmashForward", "GroundNeutral", limit - 1, false)))
 				T.expect(
-					not HitValidation.checkStart(moves, "SmashForward", "GroundNeutral", limit - 1, 0, true),
+					not HitValidation.checkStart(moves, "SmashForward", "GroundNeutral", limit - 1, true),
 					"a touché"
 				)
 			end

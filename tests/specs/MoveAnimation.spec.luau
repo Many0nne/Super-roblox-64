@@ -5,12 +5,9 @@ return function(T, Loader)
 	local Body = loader:require("tests/lib/Body")
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
-	local CombatConfig = loader:require("src/shared/CombatConfig")
 	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 	local Moves = loader:require("src/shared/Combat/Moves")
-
-	local FULL = CombatConfig.SMASH_CHARGE_MAX_TICKS
 
 	-- Cette méthode permet de comparer deux nombres lorsque le calcul arrondit.
 	local function near(value: number, expected: number, margin: number, label: string)
@@ -31,15 +28,14 @@ return function(T, Loader)
 	end
 
 	-- Cette méthode permet de poser le corps à un tick d'un coup lorsqu'on le mesure.
-	local function posed(move, tick: number, charge: number?, charging: boolean?): { [string]: CFrame }
+	local function posed(move, tick: number): { [string]: CFrame }
 		local animation = move.animation
-		return BodyPose.solve(MoveAnimation.sample(animation, tick, charge, charging), animation.legs)
+		return BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs)
 	end
 
 	T.describe("MoveAnimation : lecture", function()
 		local animation = {
 			legs = "air",
-			charge = { { at = 0, pose = { ra = 0 } }, { at = 60, pose = { ra = -60 } } },
 			keys = {
 				{ at = 4, pose = { ra = -80 } },
 				{ at = 5, pose = { ra = 90 } },
@@ -55,14 +51,6 @@ return function(T, Loader)
 			T.expectEqual(MoveAnimation.sample(animation, 7).la, 20, "une clé absente vaut 0")
 			T.expectEqual(MoveAnimation.sample(animation, 50).ra, 100)
 			T.expectEqual(MoveAnimation.sample(animation, 4.5).ra, 5, "tick fractionnaire d'un combattant distant")
-		end)
-
-		T.it("suit la charge, puis part de la pose où elle s'est arrêtée", function()
-			T.expectEqual(MoveAnimation.sample(animation, 30, 30, true).ra, -30)
-			T.expectEqual(MoveAnimation.sample(animation, 200, 200, true).ra, -60, "bornée à la charge pleine")
-			T.expectEqual(MoveAnimation.sample(animation, 30, 30).ra, -30, "départ du coup sans saut")
-			T.expectEqual(MoveAnimation.sample(animation, 34, 30).ra, -80, "ticks du coup décalés de la charge")
-			T.expectEqual(MoveAnimation.sample(animation, 35, 30).ra, 90)
 		end)
 
 		T.it("rend le corps à l'animation de fond à la fin du coup seulement", function()
@@ -254,29 +242,6 @@ return function(T, Loader)
 							local lowest = Body.lowest(Body.place(posed(move, tick), Body.ROOT))
 							T.expect(lowest >= -0.05, string.format("tick %d : %.2f stud", tick, lowest))
 						end
-						for tick = 0, if animation.charge then FULL else -1 do
-							local lowest = Body.lowest(Body.place(posed(move, tick, tick, true), Body.ROOT))
-							T.expect(lowest >= -0.05, string.format("charge %d : %.2f stud", tick, lowest))
-						end
-					end)
-				end
-
-				if animation.charge then
-					T.it(name .. " : la charge monte sans trembler et sans à-coup au départ du coup", function()
-						local previous = posed(move, 0, 0, true)
-						local moved = 0
-						for tick = 1, FULL do
-							local current = posed(move, tick, tick, true)
-							local step = turn(previous, current)
-							T.expect(step <= 3, string.format("tick %d : %.1f degrés en une image", tick, step))
-							moved += step
-							previous = current
-						end
-						T.expect(moved >= 25, "charge immobile : " .. moved)
-						for _, charge in { 1, 20, FULL } do
-							local jump = turn(posed(move, charge, charge, true), posed(move, charge + 0.01, charge))
-							T.expect(jump < 1, string.format("charge de %d : saut de %.1f degrés", charge, jump))
-						end
 					end)
 				end
 			end
@@ -323,10 +288,6 @@ return function(T, Loader)
 				},
 			}
 			kit.GroundNeutral = jab
-			local smash = table.clone(kit.SmashUp)
-			smash.animation = table.clone(smash.animation)
-			smash.animation.charge = nil
-			kit.SmashUp = smash
 			local problems = table.concat(Moves.validate(kit), " ; ")
 			for _, expected in
 				{
@@ -335,7 +296,6 @@ return function(T, Loader)
 					"arrivée inconnue mou",
 					"pose clé au tick 5 hors de l'ordre",
 					"pose clé au tick 99 hors de l'ordre",
-					"SmashUp : pose de charge attendue",
 				}
 			do
 				T.expect(string.find(problems, expected, 1, true) ~= nil, expected .. " absent de : " .. problems)

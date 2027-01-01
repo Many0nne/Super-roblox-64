@@ -14,9 +14,6 @@ return function(T, Loader)
 	local function swing(server, attacker, target, slot: string)
 		local move = attacker.combatant.character.moves[slot]
 		attacker.send("start", slot, if target.x >= attacker.x then 1 else -1)
-		if move.chargeable then
-			attacker.send("charge", 0)
-		end
 		server.run(server.Moves.strikesFrom(move) - 1)
 	end
 
@@ -109,19 +106,6 @@ return function(T, Loader)
 				end
 				T.expectEqual(land(server, a, b, "SmashForward"), expected, count .. " coups entre les deux")
 			end
-		end)
-
-		T.it("compte la charge avant l'usure et l'arrondi", function()
-			local server, a, b = duel()
-			land(server, a, b, "SmashForward")
-			server.percents.B = 0
-			a.send("start", "SmashForward", 1)
-			server.run(30)
-			a.send("charge", 30)
-			server.run(server.Characters.Novice.moves.SmashForward.startup)
-			a.send("hit", b.model, 1)
-			-- 17 × 1,2 = 20,4 ; × 0,75 = 15,3
-			T.expectEqual(server.percents.B, 16)
 		end)
 
 		T.it("n'use pas un coup dans le vide, bloqué, ou refusé sur une cible intangible", function()
@@ -429,7 +413,6 @@ return function(T, Loader)
 				a.send("start", "SpecialNeutral", 1)
 				server.run(26)
 				b.send("start", "SmashForward", -1)
-				b.send("charge", 0)
 				server.run(30)
 				T.expect(a.cancelled ~= nil, "la fusée disparaît")
 				-- 17 − 10 = 7 : sous les 9 points d'une fusée fraîche, pas sous les 7 d'une fusée usée

@@ -21,11 +21,9 @@ export type View = {
 	-- État nommé (Fighter.States)
 	name: string,
 	grounded: boolean,
-	-- Coup en cours (emplacement du kit), son tick sans la charge (1 : le premier), sa charge et si elle est en cours
+	-- Coup en cours (emplacement du kit) et son tick (1 : le premier)
 	moveId: string?,
 	moveTick: number,
-	charge: number,
-	charging: boolean,
 	-- Le contre a pris : il riposte
 	riposting: boolean,
 	-- Tick du petit coup du maintien en cours (0 : aucun)
@@ -49,9 +47,9 @@ export type View = {
 	late: boolean?,
 }
 
--- Dessin choisi : piste, image (à partir de 1), ticks de charge qui décident des pièces montrées (nil : toutes), studs dont il
+-- Dessin choisi : piste, image (à partir de 1), studs dont il
 -- est descendu (un dessin fait pour le vol, posé au sol), et vrai s'il se montre en miroir (coup qui frappe derrière lui)
-export type Shown = { track: string, frame: number, charge: number?, drop: number?, mirrored: boolean? }
+export type Shown = { track: string, frame: number, drop: number?, mirrored: boolean? }
 
 -- Ce qu'il faut retenir d'un tick à l'autre : état affiché, état d'où il venait, ticks passés dedans, sens du saut, piste du
 -- coup reçu, et dernier dessin du coup en cours
@@ -132,9 +130,7 @@ function Choice.viewOf(state: Fighter.State): View
 		name = state.name,
 		grounded = state.body.grounded,
 		moveId = state.moveId,
-		moveTick = state.moveTick - state.charge,
-		charge = state.charge,
-		charging = state.charging,
+		moveTick = state.moveTick,
 		riposting = state.riposte ~= nil,
 		pummelTick = state.pummelTick,
 		frozen = state.hitlag > 0,
@@ -171,8 +167,8 @@ local function downShown(view: View, set: Types.Set): Shown?
 end
 
 -- Cette méthode permet de borner une image à la longueur de sa piste lorsqu'on la choisit.
-local function at(set: Types.Set, track: string, frame: number, charge: number?): Shown
-	return { track = track, frame = math.clamp(frame, 1, #set.tracks[track].frames), charge = charge }
+local function at(set: Types.Set, track: string, frame: number): Shown
+	return { track = track, frame = math.clamp(frame, 1, #set.tracks[track].frames) }
 end
 
 -- Cette méthode permet de donner où pend la proie d'un personnage dessiné (avance devant ses pieds, hauteur) lorsqu'il montre ce
@@ -199,13 +195,11 @@ local function moveShown(view: View, set: Types.Set): Shown?
 	if not moveId then
 		return nil
 	end
-	local track, frame, mirrored = MoveTrack.at(set, moveId, view.moveTick, view.charge, view.charging, view.riposting)
+	local track, frame, mirrored = MoveTrack.at(set, moveId, view.moveTick, view.riposting)
 	if not track then
 		return nil
-	elseif view.charging then
-		return { track = track, frame = frame }
 	end
-	return { track = track, frame = frame, charge = math.max(view.charge - 1, 0), mirrored = mirrored }
+	return { track = track, frame = frame, mirrored = mirrored }
 end
 
 -- Cette méthode permet de tenir la mémoire à jour lorsque l'état change (origine, sens du saut, force du coup reçu) ou dure
@@ -324,21 +318,10 @@ function Choice.next(memory: Memory, view: View, set: Types.Set, stats: Characte
 	return at(set, track, if tracks[track].loop then ticks % length + 1 else ticks + 1)
 end
 
--- Cette méthode permet de savoir si une pièce du dessin choisi se montre lorsqu'elle dépend de la charge du smash ou de
--- l'hameçon de celui qui le tient (`hooked`).
-function Choice.isVisible(set: Types.Set, owner: string, shown: Shown, hooked: boolean): boolean
-	if owner == set.hookPart and not hooked then
-		return false
-	end
-	local charge = shown.charge
-	if charge then
-		for _, level in set.chargeLevels do
-			if level.part == owner then
-				return charge >= level.fromTick and charge < (level.untilTick or math.huge)
-			end
-		end
-	end
-	return true
+-- Cette méthode permet de savoir si une pièce du dessin choisi se montre lorsqu'elle dépend de l'hameçon de celui qui
+-- le tient (`hooked`).
+function Choice.isVisible(set: Types.Set, owner: string, hooked: boolean): boolean
+	return owner ~= set.hookPart or hooked
 end
 
 -- Cette méthode permet de donner le numéro du dessin choisi lorsqu'on l'affiche.

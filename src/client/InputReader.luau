@@ -241,7 +241,7 @@ function InputReader.read(): Input
 		tapX = math.sign(stickX)
 	end
 
-	-- Stick droit : sorti de la zone morte, il attaque dans sa direction (impulsion dirigée) ; tenu, il charge
+	-- Stick droit : sorti de la zone morte, il attaque dans sa direction (impulsion dirigée)
 	local aimX, aimY = readStick(Enum.KeyCode.Thumbstick2)
 	local aimOut = math.max(math.abs(aimX), math.abs(aimY)) >= InputConfig.AIM_STICK_THRESHOLD
 	local aimHeld = math.max(math.abs(aimX), math.abs(aimY)) >= InputConfig.STICK_DEADZONE
@@ -278,7 +278,7 @@ function InputReader.read(): Input
 		up = anyKeyDown(KEYBOARD_KEYS.up)
 			or anyButtonDown(GAMEPAD_BUTTONS.up)
 			or stickY > InputConfig.STICK_UP_THRESHOLD,
-		attack = anyKeyDown(KEYBOARD_KEYS.attack) or anyButtonDown(GAMEPAD_BUTTONS.attack) or aimHeld,
+		attack = anyKeyDown(KEYBOARD_KEYS.attack) or anyButtonDown(GAMEPAD_BUTTONS.attack),
 		attackPressed = attackPressed,
 		special = anyKeyDown(KEYBOARD_KEYS.special) or anyButtonDown(GAMEPAD_BUTTONS.special),
 		specialPressed = specialPressed,

@@ -34,7 +34,7 @@ Hitboxes.Postures = table.freeze({
 	Supine = "Supine",
 })
 
--- Cette méthode permet de donner le centre d'une zone depuis les pieds, vers le regard, à un tick du coup (charge non comprise) : elle suit
+-- Cette méthode permet de donner le centre d'une zone depuis les pieds, vers le regard, à un tick du coup : elle suit
 -- un membre (`path`), ou reste fixe. Hors de sa fenêtre (tolérance du serveur) ou sans tick, le bout le plus proche.
 function Hitboxes.center(hitbox: Types.Hitbox, tick: number?): (number, number)
 	local path = hitbox.path
@@ -47,7 +47,7 @@ function Hitboxes.center(hitbox: Types.Hitbox, tick: number?): (number, number)
 end
 
 -- Cette méthode permet de placer une zone dans le plan de combat lorsque la position des pieds et le regard de
--- l'attaquant sont connus ; `margin` agrandit la zone de tous les côtés (tolérance du serveur) ; `tick` : celui du coup, sans la charge.
+-- l'attaquant sont connus ; `margin` agrandit la zone de tous les côtés (tolérance du serveur) ; `tick` : celui du coup.
 function Hitboxes.place(
 	hitbox: Types.Hitbox,
 	x: number,

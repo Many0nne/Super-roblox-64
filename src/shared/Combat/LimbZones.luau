@@ -59,8 +59,6 @@ local function follow(character: CharacterTypes.Character, move: Types.Move, hit
 		local body = Hurtbox.bodyAt(character, {
 			move = move,
 			tick = tick,
-			charge = 0,
-			charging = false,
 			riposting = false,
 			flags = { air = move.air },
 		})

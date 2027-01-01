@@ -65,18 +65,6 @@ return function(T, Loader)
 			T.expectEqual(corrections(server), "-1:9 0:6")
 		end)
 
-		T.it("une charge réduite par le serveur donne aussi sa vraie pause à l'attaquant", function()
-			-- Pleine annoncée aussitôt : 23,8 points et 12 ticks chez lui ; le serveur retient 6 ticks de charge, 17,7 points
-			local server, a, b = duel()
-			local move = a.combatant.character.moves.SmashForward
-			a.send("start", "SmashForward", 1)
-			a.send("charge", 60)
-			server.run(server.Moves.strikesFrom(move, 6) - 1)
-			a.send("hit", b.model, 1, number)
-			T.expectEqual(b.launch.hitlag, 10)
-			T.expectEqual(corrections(server), "0:10")
-		end)
-
 		T.it("ne se sert du numéro d'un coup que pour y répondre", function()
 			-- Répété, absent ou d'un autre type, il ne permet ni de toucher deux fois, ni de faire échouer le coup
 			for _, sent in { 1, "un", 0 / 0, {} } :: { any } do
