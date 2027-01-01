@@ -2722,7 +2722,7 @@ sur les membres ; figement, recul, réserve et casse n'ont pas bougé, l'avance 
 | Montant | 10 | 7 → 21 | 0,38 → 1,35 | 29 → 15 | Saisie (46 %), Direct (73 %) | 3 (1,8 s) → 5 (3,3 s) | 31 |
 | Balayage | 11 | 8 → 22 | 0,44 → 1,60 | 14 → 0 | rien | 3 (1,3 s) → 5 (2,5 s) | 28 |
 | Ruée | 12 | 8 → 24 | 0,52 → 1,86 | 24 → 8 | Saisie (8 %) | 3 (1,6 s) → 4 (2,5 s) | 23 |
-| Frappe lourde | 17 | 11 → 32 | 0,93 → 3,50 | 26 → 5 | rien | 2 (1,1 s) → 3 (3,0 s) | 9 |
+| Frappe lourde | 17 | 11 → 32 | 0,93 → 3,50 | 26 → 5 | rien | 2 (1,1 s) → 3 (3,0 s) | 16 |
 | Coup de bélier | 19 | 12 → 35 | 1,12 → 4,29 | 40 → 17 | Saisie (20 %), Direct (33 %) | 2 (1,2 s) → 3 (2,3 s) | 32 |
 | Grand balayage | 16 | 10 → 30 | 0,84 → 3,12 | 31 → 11 | Saisie (22 %) | 2 (1,4 s) → 4 (3,0 s) | 23 |
 | Toupie | 14 | 9 → 27 | 0,66 → 2,45 | selon la chute |  |  | 40 |
@@ -2732,7 +2732,7 @@ sur les membres ; figement, recul, réserve et casse n'ont pas bougé, l'avance 
 | Talon plongeant | 3 | 4 → 9 | 0,07 → 0,20 | selon la chute |  |  | 46 |
 | Gravity coil | 6 | 5 → 14 | 0,18 → 0,58 | 24 → 15 | rien | 5 (2,7 s) → 8 (4,8 s) | 15 |
 | Attaque de remontée | 6 | 5 → 14 | 0,18 → 0,58 | 28 → 19 | Saisie (61 %), Direct (44 %), Coup de bélier (66 %) | 4 (2,8 s) → 8 (5,2 s) | 36 |
-| Attaque de relevé | 6 | 5 → 14 | 0,18 → 0,58 | 19 → 15 | Saisie (52 %), Direct (11 %) | 4 (2,8 s) → 6 (5,4 s) | 11 |
+| Attaque de relevé | 6 | 5 → 14 | 0,18 → 0,58 | 19 → 14 | Saisie (52 %), Direct (11 %) | 4 (2,8 s) → 6 (5,4 s) | 28 |
 
 | Coup (Chud) | Dégâts | Figement | Recul (studs) | Avance | Ce qui punit à temps | Pour casser | Perce sous |
 |---|---|---|---|---|---|---|---|
