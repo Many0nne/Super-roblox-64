@@ -62,10 +62,8 @@ Moves.Categories = table.freeze({
 	Down = "Down",
 })
 
--- Phases d'un coup. `Charge` précède la préparation des coups chargeables (smashes) : sa durée dépend du joueur
--- (de 0 à CombatConfig.SMASH_CHARGE_MAX_TICKS), les trois autres sont fixées par le coup.
+-- Phases d'un coup, fixées par le coup
 Moves.Phases = table.freeze({
-	Charge = "Charge",
 	Startup = "Startup",
 	Active = "Active",
 	Recovery = "Recovery",
@@ -85,8 +83,8 @@ Moves.SMASH_OF_TAP = table.freeze({
 	Down = Slots.SmashDown,
 })
 
--- Emplacements des coups chargeables : les smashes, et eux seuls
-Moves.CHARGEABLE = table.freeze({
+-- Emplacements des smashes
+Moves.SMASHES = table.freeze({
 	[Slots.SmashForward] = true,
 	[Slots.SmashUp] = true,
 	[Slots.SmashDown] = true,
@@ -195,55 +193,46 @@ function Moves.strikes(move: Move): boolean
 	return move.hit ~= nil and #move.hitboxes > 0
 end
 
--- Cette méthode permet de donner la durée totale d'un coup en ticks lorsqu'on déroule ou valide ce coup ;
--- `charge` : ticks de charge de cette fois-ci (0 par défaut), qui précèdent la préparation.
-function Moves.duration(move: Move, charge: number?): number
-	return (charge or 0) + move.startup + move.active + move.recovery
+-- Cette méthode permet de donner la durée totale d'un coup en ticks lorsqu'on déroule ou valide ce coup.
+function Moves.duration(move: Move): number
+	return move.startup + move.active + move.recovery
 end
 
--- Cette méthode permet de savoir dans quelle phase se trouve un coup lorsque son tick est connu (1 = premier
--- tick, charge comprise) ; `charge` : ticks de charge, ceux déjà faits pendant qu'elle dure. Retourne nil avant le
--- début ou après la fin.
-function Moves.phase(move: Move, tick: number, charge: number?): string?
-	local charged = charge or 0
-	if tick < 1 or tick > Moves.duration(move, charged) then
+-- Cette méthode permet de savoir dans quelle phase se trouve un coup lorsque son tick est connu (1 = premier tick).
+-- Retourne nil avant le début ou après la fin.
+function Moves.phase(move: Move, tick: number): string?
+	if tick < 1 or tick > Moves.duration(move) then
 		return nil
-	elseif tick <= charged then
-		return Moves.Phases.Charge
-	end
-	local own = tick - charged
-	if own <= move.startup then
+	elseif tick <= move.startup then
 		return Moves.Phases.Startup
-	elseif own <= move.startup + move.active then
+	elseif tick <= move.startup + move.active then
 		return Moves.Phases.Active
 	end
 	return Moves.Phases.Recovery
 end
 
 -- Cette méthode permet de donner les ticks (premier et dernier) pendant lesquels une zone touche lorsqu'on déroule
--- un coup : ceux de la zone si elle les précise, sinon toute la fenêtre active, décalés de la charge (`charge`
--- ticks, 0 par défaut).
-function Moves.window(move: Move, hitbox: Hitbox, charge: number?): (number, number)
-	local offset = charge or 0
-	return (hitbox.from or (move.startup + 1)) + offset, (hitbox.to or (move.startup + move.active)) + offset
+-- un coup : ceux de la zone si elle les précise, sinon toute la fenêtre active.
+function Moves.window(move: Move, hitbox: Hitbox): (number, number)
+	return hitbox.from or (move.startup + 1), hitbox.to or (move.startup + move.active)
 end
 
--- Cette méthode permet de donner le tick où la première zone d'un coup apparaît (charge comprise) lorsque le serveur lit son
--- usure ; infini s'il n'a pas de zone.
-function Moves.strikesFrom(move: Move, charge: number?): number
+-- Cette méthode permet de donner le tick où la première zone d'un coup apparaît lorsque le serveur lit son usure ;
+-- infini s'il n'a pas de zone.
+function Moves.strikesFrom(move: Move): number
 	local first = math.huge
 	for _, hitbox in move.hitboxes do
-		first = math.min(first, (Moves.window(move, hitbox, charge)))
+		first = math.min(first, (Moves.window(move, hitbox)))
 	end
 	return first
 end
 
--- Cette méthode permet de lister les zones qui touchent à un tick donné du coup (charge comprise, `charge` ticks)
--- lorsqu'on cherche des cibles ; retourne leurs index dans move.hitboxes, dans l'ordre de priorité.
-function Moves.activeHitboxes(move: Move, tick: number, charge: number?): { number }
+-- Cette méthode permet de lister les zones qui touchent à un tick donné du coup lorsqu'on cherche des cibles ;
+-- retourne leurs index dans move.hitboxes, dans l'ordre de priorité.
+function Moves.activeHitboxes(move: Move, tick: number): { number }
 	local indexes = {}
 	for index, hitbox in move.hitboxes do
-		local from, to = Moves.window(move, hitbox, charge)
+		local from, to = Moves.window(move, hitbox)
 		if tick >= from and tick <= to then
 			table.insert(indexes, index)
 		end
@@ -257,26 +246,6 @@ function Moves.hitOf(move: Move, hitbox: Hitbox): Types.Hit
 	return (hitbox.hit or move.hit) :: Types.Hit
 end
 
--- Cette méthode permet de donner le multiplicateur de dégâts d'une charge lorsqu'un smash touche : 1 sans charge,
--- CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE à charge pleine, linéaire entre les deux ; la charge est bornée. Toujours 1 quand la charge
--- est retirée (plafond à 0).
-function Moves.chargeScale(charge: number): number
-	local maximum = CombatConfig.SMASH_CHARGE_MAX_TICKS
-	local ratio = if maximum > 0 then math.clamp(charge, 0, maximum) / maximum else 0
-	return 1 + (CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE - 1) * ratio
-end
-
--- Cette méthode permet de donner ce qu'inflige un coup chargé lorsqu'il touche : seuls les dégâts sont multipliés,
--- l'éjection en découle par la formule (pourcentage plus haut), sans second facteur. Sans charge, le coup tel quel.
-function Moves.chargedHit(hit: Types.Hit, charge: number?): Types.Hit
-	if not charge or charge <= 0 then
-		return hit
-	end
-	local charged = table.clone(hit)
-	charged.damage = hit.damage * Moves.chargeScale(charge)
-	return charged
-end
-
 -- Cette méthode permet de savoir si un coup déjà lancé peut être remplacé par un autre lorsqu'une impulsion de
 -- direction arrive juste après l'attaque : le Direct, tout juste parti et qui n'a rien touché, devient le smash de cette direction ;
 -- le spécial neutre devient le spécial haut ou bas (issue #29 : au clavier, haut est aussi le saut).
@@ -284,7 +253,7 @@ function Moves.canUpgrade(fromSlot: string, toSlot: string): boolean
 	if fromSlot == Slots.SpecialNeutral then
 		return toSlot == Slots.SpecialUp or toSlot == Slots.SpecialDown
 	end
-	return fromSlot == Slots.GroundNeutral and Moves.CHARGEABLE[toSlot] == true
+	return fromSlot == Slots.GroundNeutral and Moves.SMASHES[toSlot] == true
 end
 
 -- Cette méthode permet de donner la récupération (ticks) que coûte un atterrissage au tick `tick` d'un coup
@@ -298,10 +267,10 @@ function Moves.landingLagAt(move: Move, tick: number): number
 end
 
 -- Cette méthode permet de donner le temps minimal (ticks) avant le coup suivant lorsque le serveur valide un
--- enchaînement : la durée du coup (charge comprise, `charge` ticks). Un coup aérien que l'atterrissage écourte est
--- jugé sur sa fin annoncée (HitValidation.landingEnd).
-function Moves.minimumInterval(move: Move, charge: number?): number
-	local duration = Moves.duration(move, charge)
+-- enchaînement : la durée du coup. Un coup aérien que l'atterrissage écourte est jugé sur sa fin annoncée
+-- (HitValidation.landingEnd).
+function Moves.minimumInterval(move: Move): number
+	local duration = Moves.duration(move)
 	if move.anywhere and move.landingLag then
 		-- Spécial arrêté par l'atterrissage (spécial haut sur une plateforme) : sa récupération au sol
 		return math.min(duration, move.landingLag)
@@ -325,7 +294,7 @@ function Moves.isMultiple(move: Move): boolean
 	return false
 end
 
--- Cette méthode permet de trouver le segment de déplacement imposé d'un coup à un tick donné (charge non comprise)
+-- Cette méthode permet de trouver le segment de déplacement imposé d'un coup à un tick donné
 -- lorsque son auteur avance d'un tick ; nil s'il n'y en a pas.
 function Moves.motionAt(move: Move, tick: number): Types.Motion?
 	local motion = move.motion
@@ -340,8 +309,8 @@ function Moves.motionAt(move: Move, tick: number): Types.Motion?
 	return nil
 end
 
--- Cette méthode permet de donner où un coup a mené son auteur depuis son départ (studs, vers son regard) au tick `tick` (charge non
--- comprise) lorsqu'on compare sa place à celle que voit le serveur.
+-- Cette méthode permet de donner où un coup a mené son auteur depuis son départ (studs, vers son regard) au tick `tick`
+-- lorsqu'on compare sa place à celle que voit le serveur.
 function Moves.advance(move: Move, tick: number): number
 	local total = 0
 	for _, segment in move.motion or {} :: { Types.Motion } do
@@ -435,9 +404,9 @@ end
 
 -- Cette méthode permet de noter les incohérences d'une zone (forme, taille, fenêtre) lorsqu'un kit est contrôlé.
 local function validateHitbox(problems: { string }, name: string, move: Move, hitbox: Hitbox)
-	if hitbox.shape == "circle" then
+	if hitbox.shape == "circle" or hitbox.shape == "cube" then
 		if not hitbox.radius or hitbox.radius <= 0 then
-			table.insert(problems, name .. " : cercle sans rayon")
+			table.insert(problems, name .. " : cube ou cercle sans rayon")
 		end
 	elseif hitbox.shape == "box" then
 		if not hitbox.halfWidth or not hitbox.halfHeight or hitbox.halfWidth <= 0 or hitbox.halfHeight <= 0 then
@@ -447,6 +416,9 @@ local function validateHitbox(problems: { string }, name: string, move: Move, hi
 		table.insert(problems, name .. " : forme inconnue " .. tostring(hitbox.shape))
 	end
 	local from, to = Moves.window(move, hitbox)
+	if hitbox.limb and (not hitbox.path or #hitbox.path ~= to - from + 1) then
+		table.insert(problems, name .. " : zone sur un membre sans place à chaque tick (LimbZones.settle)")
+	end
 	if Moves.THROWS[move.id] then
 		-- Le corps de la cible frappe avant qu'elle parte
 		if from > to or from < 1 or to > move.startup or not hitbox.hit then
@@ -522,14 +494,11 @@ local function validateGesture(problems: { string }, name: string, animation: Ty
 end
 
 -- Cette méthode permet de lister les incohérences des gestes d'états d'un personnage lorsqu'on le contrôle : comme ceux d'un
--- coup, sans durée imposée ni charge.
+-- coup, sans durée imposée.
 function Moves.validateGestures(animations: { [string]: Types.MoveAnimation }): { string }
 	local problems = {}
 	for state, animation in animations do
 		validateGesture(problems, state, animation, math.huge)
-		if animation.charge then
-			table.insert(problems, state .. " : un état ne se charge pas")
-		end
 		for index, case in animation.cases or {} :: { Types.GestureCase } do
 			local name = string.format("%s variante %d", state, index)
 			validateGesture(problems, name, case.animation, math.huge)
@@ -547,19 +516,15 @@ function Moves.validateGestures(animations: { [string]: Types.MoveAnimation }): 
 end
 
 -- Cette méthode permet de noter les incohérences du rendu d'un coup lorsqu'un kit est contrôlé : une animation ou une pose
--- provisoire, et de quoi montrer la charge d'un coup chargeable, et de lui seul.
+-- provisoire.
 local function validateRender(problems: { string }, name: string, move: Move)
 	local animation = move.animation
-	local charge = if animation then animation.charge else move.chargePose
-	if (charge ~= nil) ~= (move.chargeable == true) then
-		table.insert(problems, name .. " : pose de charge attendue pour un coup chargeable, et pour lui seul")
-	end
 	if animation then
 		validateGesture(problems, name, animation, Moves.duration(move))
 		for index, case in animation.cases or {} :: { Types.GestureCase } do
 			local caseName = string.format("%s variante %d", name, index)
-			if case.animation.charge or case.animation.cases then
-				table.insert(problems, caseName .. " : ni charge ni variante attendue")
+			if case.animation.cases then
+				table.insert(problems, caseName .. " : variante dans une variante")
 			end
 			validateGesture(problems, caseName, case.animation, Moves.duration(move))
 			for _, need in case.needs do
@@ -571,15 +536,8 @@ local function validateRender(problems: { string }, name: string, move: Move)
 				end
 			end
 		end
-		-- Charge retirée (plafond à 0) : ses poses restent dans le kit, sans servir
-		if animation.charge and CombatConfig.SMASH_CHARGE_MAX_TICKS > 0 then
-			validateKeys(problems, name .. " charge", animation.charge, CombatConfig.SMASH_CHARGE_MAX_TICKS)
-		end
 	elseif move.pose then
 		validatePose(problems, name, move.pose)
-		if move.chargePose then
-			validatePose(problems, name .. " charge", move.chargePose)
-		end
 	else
 		table.insert(problems, name .. " : ni animation ni pose")
 	end
@@ -643,7 +601,7 @@ local function validateCounter(problems: { string }, name: string, slot: string,
 	end
 	local riposte = counter.riposte
 	local riposteName = name .. " riposte"
-	if riposte.id ~= slot or riposte.counter or riposte.projectile or riposte.chargeable or riposte.motion then
+	if riposte.id ~= slot or riposte.counter or riposte.projectile or riposte.motion then
 		table.insert(problems, riposteName .. " : attendue comme un coup simple du même emplacement")
 	end
 	if riposte.air or riposte.anywhere ~= move.anywhere then
@@ -776,9 +734,6 @@ function Moves.validate(moves: Types.MoveSet): { string }
 		end
 		if move.startup < 1 or move.active < 1 or move.recovery < 0 then
 			table.insert(problems, name .. " : durées invalides")
-		end
-		if (move.chargeable == true) ~= (Moves.CHARGEABLE[key] == true) then
-			table.insert(problems, name .. " : chargeable ne correspond pas à l'emplacement (les smashes, eux seuls)")
 		end
 		if move.air and (move.landingLag or 0) < 0 then
 			table.insert(problems, name .. " : récupération d'atterrissage négative")

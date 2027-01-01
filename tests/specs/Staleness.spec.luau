@@ -92,7 +92,7 @@ return function(T, Loader)
 					end
 				end
 			end
-			T.expectEqual(Staleness.damage(19.3, 1), 19.3, "charge frais : pas d'arrondi")
+			T.expectEqual(Staleness.damage(19.3, 1), 19.3, "frais : pas d'arrondi")
 		end)
 	end)
 end

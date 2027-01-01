@@ -95,16 +95,16 @@ function Projectile.nearestAge(objects: { { p: State, slot: string } }, slot: st
 	return best
 end
 
--- Cette méthode permet de savoir si un objet finit au contact d'un combattant (boîte `rect`) lorsqu'il est en jeu :
+-- Cette méthode permet de savoir si un objet finit au contact d'un combattant (boîte `rect`, penchée ou non) lorsqu'il est en jeu :
 -- seulement un objet de contact, jamais une fois fini.
-function Projectile.touches(p: State, rect: Rect): boolean
-	return p.ended == nil and p.def.contact == true and overlaps(Projectile.rect(p), rect)
+function Projectile.touches(p: State, rect: Types.HurtRect): boolean
+	return p.ended == nil and p.def.contact == true and Hitboxes.meets(Projectile.rect(p), rect)
 end
 
--- Cette méthode permet de savoir si un objet finit au contact d'un combattant lorsqu'un de ses rectangles, corps ou membre lancé
--- (Hitboxes.hurtRects), est sur son trajet, ou sa bulle (`bubble`).
-function Projectile.meets(p: State, rects: { Rect }, bubble: Hitboxes.Shape?): boolean
-	if bubble and p.def.contact and not p.ended and Hitboxes.overlaps(bubble, Projectile.rect(p)) then
+-- Cette méthode permet de savoir si un objet finit au contact d'un combattant lorsqu'une de ses boîtes (Hitboxes.hurtRects) est sur son
+-- trajet, ou sa bulle (`bubble`).
+function Projectile.meets(p: State, rects: { Types.HurtRect }, bubble: Hitboxes.Shape?): boolean
+	if bubble and p.def.contact and not p.ended and Hitboxes.overlaps(bubble, Projectile.rect(p) :: any) then
 		return true
 	end
 	for _, rect in rects do

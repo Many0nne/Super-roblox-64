@@ -1,6 +1,5 @@
 -- Mesure le kit d'un personnage en rejouant la simulation de combat (Shared.Combat) sur le stage du jeu : durées
--- de chaque coup, dégâts, éjection d'une cible au repos sur le sol à 0, 50, 100 et 150 %, smashes à charge nulle,
--- moyenne et pleine, puis prises et esquives
+-- de chaque coup, dégâts, éjection d'une cible au repos sur le sol à 0, 50, 100 et 150 %, puis prises et esquives
 -- au réglage en place (portée de saisie, maintien, projections, roulade, esquive aérienne sur place et dirigée). Usage, depuis la
 -- racine du dépôt :
 --   lune run tools/measure-combat.luau [id] [groupe=lettre ...] [x=nombre]
@@ -16,7 +15,6 @@ local Loader = require("../tests/lib/Loader")
 local loader = Loader.new()
 local Characters = loader:require("src/shared/Characters")
 local Defense = loader:require("src/shared/Combat/Defense")
-local CombatConfig = loader:require("src/shared/CombatConfig")
 local CombatPresets = loader:require("src/shared/CombatPresets")
 local EjectionConfig = loader:require("src/shared/EjectionConfig")
 local EjectionMeter = loader:require("src/shared/Combat/EjectionMeter")
@@ -166,71 +164,13 @@ local function killCell(threshold: number?): string
 end
 
 print("")
-print("Pourcentage (avant le coup) à partir duquel la cible sort des limites (smashes : sans charge) :")
+print("Pourcentage (avant le coup) à partir duquel la cible sort des limites :")
 print("")
 print(string.format("| Coup | Cible en x = %g |", targetX))
 print("|---|---|")
 for _, slot in strikeSlots do
 	local move = character.moves[slot]
 	print(string.format("| %s | %s |", move.label, killCell(killPercent(move.hit))))
-end
-
--- Smashes chargés -----------------------------------------------------------------------------------------------
-
-local MAX_CHARGE = CombatConfig.SMASH_CHARGE_MAX_TICKS
-local CHARGES = { 0, MAX_CHARGE / 2, MAX_CHARGE }
-
-print("")
-print(
-	string.format(
-		"Smashes selon la charge (0, %d et %d ticks ; pleine en %.2f s, dégâts × %.2f au bout) : dégâts, sortie des limites",
-		MAX_CHARGE / 2,
-		MAX_CHARGE,
-		MAX_CHARGE * DT,
-		CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE
-	)
-)
-print("")
-print("| Coup | Charge (ticks) | Dégâts | Sortie des limites (cible inerte au centre) | Durée totale |")
-print("|---|---|---|---|---|")
-local chargeGains = {}
-for _, slot in strikeSlots do
-	local move = character.moves[slot]
-	if move.chargeable then
-		local thresholds = {}
-		for _, charge in CHARGES do
-			local hit = Moves.chargedHit(move.hit, charge)
-			local threshold = killPercent(hit)
-			table.insert(thresholds, threshold)
-			print(
-				string.format(
-					"| %s | %d | %.1f | %s | %d ticks (%.2f s) |",
-					move.label,
-					charge,
-					hit.damage,
-					killCell(threshold),
-					Moves.duration(move, charge),
-					Moves.duration(move, charge) * DT
-				)
-			)
-		end
-		table.insert(chargeGains, { label = move.label, thresholds = thresholds })
-	end
-end
-
--- Ce que la charge fait gagner : points de pourcentage de moins pour sortir la cible
-print("")
-print("Points de pourcentage gagnés par la charge (sortie sans charge moins sortie chargée) :")
-print("")
-print(string.format("| Coup | Charge %d | Charge pleine (%d) |", MAX_CHARGE / 2, MAX_CHARGE))
-print("|---|---|---|")
-for _, gain in chargeGains do
-	local plain, half, full = gain.thresholds[1], gain.thresholds[2], gain.thresholds[3]
-	if plain and half and full then
-		print(string.format("| %s | %d | %d |", gain.label, plain - half, plain - full))
-	else
-		print(string.format("| %s | non mesurable (au-delà de 300 %%) | |", gain.label))
-	end
 end
 
 -- Prises et esquives (issue #30) ------------------------------------------------------------------------------
@@ -263,7 +203,8 @@ local grabMove = character.moves.Grab
 if grabMove then
 	local stats = TUNING.grab
 	local box = Defense.grabHitbox(grabMove.hitboxes[1], stats.rangeScale)
-	local reach = box.x + (box.halfWidth or box.radius or 0) + character.hurtboxes.Standing.front
+	-- Cible de face, dans l'axe de son tronc
+	local reach = box.x + (box.halfWidth or box.radius or 0) + character.hurtboxes.Standing.right
 	print("")
 	print("Saisie : portée (pieds du teneur -> centre de la cible la plus loin attrapée) et maintien (cible inerte, ou qui matraque au plus vite) :")
 	print("")

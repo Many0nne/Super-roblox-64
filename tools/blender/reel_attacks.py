@@ -82,7 +82,7 @@ def board(name, cells, columns, size=20):
 
 if "impacts" in WANTED:
     names = list(attacks.STRIKES)
-    poses = [attacks.at_charge(attacks.TRACKS[name][1][1], 0) for name in names] + [anims.at_level(anims.SHOVE, 0)]
+    poses = [attacks.TRACKS[name][1][1] for name in names] + [anims.SHOVE]
     cells, dark = [], []
     for name, sprite in zip([*names, "SmashForward"], FRAME.sprites(poses)):
         move = attacks.MOVES[name]
@@ -90,7 +90,7 @@ if "impacts" in WANTED:
         zones = [zone for zone in move["zones"] if zone["from"] <= first]
         shares = [covered(sprite, zone) for zone in zones]
         print("COUVERTURE", name, [(round(share, 2), over) for share, over in shares])
-        cells.append((cell(sprite, zones, ground=not move["air"]), f"{name} {round(shares[0][0] * 100)} %"))
+        cells.append((cell(sprite, zones, ground=not move["air"]), f"{name} {round(shares[0][0] * 100)} %" if shares else name))
         dark.append((cell(sprite, black=True, ground=not move["air"]), ""))
     rows = []
     for start in range(0, len(cells), 5):
@@ -109,21 +109,17 @@ SCENES = {
 }
 
 
-# Cette méthode permet de décrire un passage image par image : dessin, avance du corps, tick du coup (à partir de 1, charge
-# comprise ; 0 hors du coup) et charge. Au sol il repart du repos, en l'air de la chute ; la ruée arrive en courant.
-def passage(name, ticks):
+# Cette méthode permet de décrire un passage image par image : dessin, avance du corps, tick du coup (à partir de 1 ;
+# 0 hors du coup). Au sol il repart du repos, en l'air de la chute ; la ruée arrive en courant.
+def passage(name):
     air = attacks.MOVES[name]["air"]
     # Cette méthode permet de lire `count` images d'une piste en boucle.
     def looped(track, count):
         clip = anims.clip(track)
         return [clip[i % len(clip)] for i in range(count)]
 
-    if name == "SmashForward":
-        level, charging = anims.at_level, anims.clip("SmashForwardCharge")
-    else:
-        level, charging = attacks.at_charge, anims.clip(attacks.CHARGES[name]) if name in attacks.CHARGES else []
     before, after = (looped("Fall", 18), looped("Fall", 18)) if air else (looped("Run", 18) if name == "DashAttack" else looped("Idle", 26), looped("Idle", 34))
-    main = charging[:ticks] + [level(pose, ticks) for pose in anims.clip(name)]
+    main = anims.clip(name)
     frames = [(pose, 0) for pose in before] + [(pose, i + 1) for i, pose in enumerate(main)] + [(pose, 0) for pose in after]
     # Élan de la ruée : la course jusqu'à la fin de la frappe, puis le freinage des actions du jeu
     x, speed, places = 0.0, STATS["runSpeed"] if name == "DashAttack" else 0.0, []
@@ -132,29 +128,25 @@ def passage(name, ticks):
         x += speed / 60
         if i >= len(before) + attacks.MOVES[name]["startup"] + attacks.MOVES[name]["active"]:
             speed = max(speed - STATS["actionDeceleration"] / 60, 0)
-    first = len(before) + ticks + attacks.MOVES[name]["startup"]
+    first = len(before) + attacks.MOVES[name]["startup"]
     return [(pose, place - places[first], tick) for (pose, tick), place in zip(frames, places)]
 
 
-# Cette méthode permet de monter la vidéo d'un coup, chaque passage deux fois ; un smash passe sans charge, puis à pleine charge.
+# Cette méthode permet de monter la vidéo d'un coup, deux passages de suite.
 def film(name):
     move, (height, dummies) = attacks.MOVES[name], SCENES[name]
-    charges = (0, attacks.CHARGE_MAX) if name in SMASHES else (0,)
     frames = []
-    for ticks in charges:
-        text = name + (" - pleine charge" if ticks else " - sans charge" if len(charges) > 1 else "")
-        for pose, x, tick in passage(name, ticks) * 2:
-            zones = [zone for zone in move["zones"] if zone["from"] <= tick - ticks <= zone["to"]]
-            struck = []
-            for dx, dy in dummies:
-                # Touché : une zone active recouvre la boîte touchée du mannequin
-                hit = any(abs(dx - x - z["x"]) <= HURT_HALF + z.get("radius", z.get("halfWidth")) and height + z["y"] + z.get("radius", z.get("halfHeight")) >= dy and height + z["y"] - z.get("radius", z.get("halfHeight")) <= dy + HURT_H for z in zones)
-                struck.append((dx, dy, hit))
-            frames.append({"actors": [(pose, round(x, 4), height, 1)], "dummies": struck, "zones": [(zone, round(x, 4), height, 1) for zone in zones], "text": text})
+    for pose, x, tick in passage(name) * 2:
+        zones = [zone for zone in move["zones"] if zone["from"] <= tick <= zone["to"]]
+        struck = []
+        for dx, dy in dummies:
+            # Touché : une zone active recouvre la boîte touchée du mannequin
+            hit = any(abs(dx - x - z["x"]) <= HURT_HALF + z.get("radius", z.get("halfWidth")) and height + z["y"] + z.get("radius", z.get("halfHeight")) >= dy and height + z["y"] - z.get("radius", z.get("halfHeight")) <= dy + HURT_H for z in zones)
+            struck.append((dx, dy, hit))
+        frames.append({"actors": [(pose, round(x, 4), height, 1)], "dummies": struck, "zones": [(zone, round(x, 4), height, 1) for zone in zones], "text": name})
     record(os.path.join(OUT, name.lower() + ".mp4"), frames)
 
 
-SMASHES = ("SmashForward", *attacks.CHARGES)
 ORDER = [*attacks.STRIKES, "SmashForward"]
 for name in WANTED:
     if name.startswith("video:"):
@@ -173,23 +165,18 @@ for name in WANTED:
         # Un dessin par changement de pose : couleur, zone de frappe pendant la fenêtre active, et silhouette dessous
         starts, length = anims.keys(name)
         move = attacks.MOVES.get(name)
-        # Smash : sans charge, puis à pleine charge
-        passes = (0, attacks.CHARGE_MAX) if name in SMASHES else (0,)
-        level = anims.at_level if name == "SmashForward" else attacks.at_charge
         cells, dark = [], []
-        for ticks in passes:
-            poses = [level(pose, ticks) if move else pose for _, pose in starts]
-            for (start, _), end, sprite in zip(starts, [at for at, _ in starts[1:]] + [length], FRAME.sprites(poses)):
-                if states.is_mirrored(name, start):
-                    # En miroir autour de ses pieds
-                    shift = round((FRAME.width - 2 * FRAME.root_x) * SCALE)
-                    sprite = np.roll(sprite[:, ::-1], -shift, axis=1)
-                zones = [zone for zone in (move["zones"] if move else ()) if start < zone["to"] and end >= zone["from"]]
-                if zones:
-                    print("COUVERTURE", name, f"charge {ticks}", f"{start}-{end - 1}", [(round(share, 2), {k: float(v) for k, v in over.items()}) for share, over in (covered(sprite, zone) for zone in zones)])
-                air = move and move["air"] or name in states.OFF_GROUND
-                cells.append((cell(sprite, zones, ground=not air), f"{start}-{end - 1}" + (" pleine charge" if ticks else "")))
-                dark.append((cell(sprite, black=True, ground=not air), ""))
+        for (start, _), end, sprite in zip(starts, [at for at, _ in starts[1:]] + [length], FRAME.sprites([pose for _, pose in starts])):
+            if states.is_mirrored(name, start):
+                # En miroir autour de ses pieds
+                shift = round((FRAME.width - 2 * FRAME.root_x) * SCALE)
+                sprite = np.roll(sprite[:, ::-1], -shift, axis=1)
+            zones = [zone for zone in (move["zones"] if move else ()) if start < zone["to"] and end >= zone["from"]]
+            if zones:
+                print("COUVERTURE", name, f"{start}-{end - 1}", [(round(share, 2), {k: float(v) for k, v in over.items()}) for share, over in (covered(sprite, zone) for zone in zones)])
+            air = move and move["air"] or name in states.OFF_GROUND
+            cells.append((cell(sprite, zones, ground=not air), f"{start}-{end - 1}"))
+            dark.append((cell(sprite, black=True, ground=not air), ""))
         columns = min(len(cells), 6)
         rows = []
         for start in range(0, len(cells), columns):

@@ -186,7 +186,8 @@ return function(T, Loader)
 			T.expect(reaches(1, 0) and reaches(4.9, 0), "de près")
 			T.expect(reaches(2, 3), "un attaquant en l'air")
 			T.expect(not reaches(6, 0), "tireur trop loin")
-			T.expect(not reaches(-2, 0), "dans son dos")
+			-- Tourné vers lui, un corps tend son bras de garde à 2,4 studs
+			T.expect(not reaches(-3, 0), "dans son dos")
 		end)
 
 		T.it("est intangible jusqu'à la fin de la fenêtre active de la riposte, puis se punit", function()
@@ -402,7 +403,7 @@ return function(T, Loader)
 			local slot, suffix = string.match("12:" .. text, "^%d+:([^:]+):?(.*)$")
 			T.expectEqual(slot, SLOT)
 			T.expectEqual(Counter.parseSuffix(suffix), 8)
-			T.expectEqual(Counter.parseSuffix("Charge"), nil)
+			T.expectEqual(Counter.parseSuffix("Autre"), nil)
 			T.expectEqual(Counter.parseSuffix(nil), nil)
 			local function status(ending: string?, ticks: number): string
 				local countering, intangible = Counter.remoteStatus(CHUD.moves, SLOT, ending, ticks)

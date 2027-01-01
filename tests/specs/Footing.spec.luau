@@ -5,6 +5,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local Characters = loader:require("src/shared/Characters")
 	local Footing = loader:require("tests/lib/Footing")
+	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local Moves = loader:require("src/shared/Combat/Moves")
 	local Shown = loader:require("tests/lib/Shown")
 
@@ -122,7 +123,8 @@ return function(T, Loader)
 					end
 					for index, zone in move.hitboxes do
 						for tick = zone.from, zone.to do
-							local gap = Shown.gap(Shown.hulls(character, slot, tick), zone.x, zone.y)
+							local x, y = Hitboxes.center(zone, tick)
+							local gap = Shown.gap(Shown.hulls(character, slot, tick), x, y)
 							T.expect(
 								gap <= 0.55,
 								string.format("%s, zone %d, tick %d : à %.2f stud", slot, index, tick, gap)

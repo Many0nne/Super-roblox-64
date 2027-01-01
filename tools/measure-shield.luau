@@ -61,7 +61,6 @@ end
 local function launch(state, slot: string)
 	state = table.clone(state)
 	state.moveId, state.moveTick, state.moveSeq, state.struck = slot, 0, state.moveSeq + 1, {}
-	state.charge, state.charging = 0, false
 	return state
 end
 
@@ -136,31 +135,34 @@ local function blockOf(hit): (number, number, number)
 	return state.body.x, block.stun, before - block.shield
 end
 
--- Cette fonction permet de donner la réserve la plus haute à laquelle un coup perce, à la meilleure distance, l'attaquant devant ou
--- derrière, au sol ou, pour un coup aérien, jusqu'à 6 studs de haut ; 0 : jamais.
+-- Cette fonction permet de donner la réserve la plus haute à laquelle un coup perce, jugé comme le serveur le juge (`Shield.isPierced`), à
+-- la meilleure distance, l'attaquant devant ou derrière, au sol ou, pour un coup aérien, jusqu'à 6 studs de haut ; 0 : jamais.
 local function pierceAt(slot: string): number
 	local move = character.moves[slot]
 	local best = 0
 	for _, height in if move.air then { 0, 1, 2, 3, 4, 5, 6 } else { 0 } do
 		for tick = 1, Moves.duration(move) do
-			if #Moves.activeHitboxes(move, tick) == 0 then
-				continue
-			end
-			local state = launch(fighter(0, 1, false), slot)
-			state.body.y, state.moveTick = height, tick
-			for x = -8, 14, 0.5 do
-				for _, facing in { 1, -1 } do
-					local box = Hitboxes.hurtbox(character.hurtboxes, "Guarding", facing)
-					while best < STATS.max do
-						local bubble = Shield.bubble(x, 0, facing, best + 1, STATS)
-						local shapes = {}
-						for _, entry in Fighter.activeShapes(state, character) do
-							table.insert(shapes, entry.shape)
+			for _, zone in Moves.activeHitboxes(move, tick) do
+				local blow = {
+					move = move,
+					hitbox = zone,
+					tick = tick,
+					clock = tick,
+					x = Moves.advance(move, tick),
+					y = height,
+					facing = 1,
+					onGround = not move.air,
+				}
+				for x = -8, 14, 0.5 do
+					for _, facing in { 1, -1 } do
+						local box = Hitboxes.hurtbox(character.hurtboxes, Hitboxes.Postures.Guarding, facing)
+						local rects = Hitboxes.hurtRects(x, 0, box)
+						while
+							best < STATS.max
+							and Shield.isPierced(blow, rects, Shield.bubble(x, 0, facing, best + 1, STATS))
+						do
+							best += 1
 						end
-						if not Shield.pierces(shapes, Hitboxes.hurtRects(x, 0, box), bubble) then
-							break
-						end
-						best += 1
 					end
 				end
 			end

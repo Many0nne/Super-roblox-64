@@ -25,9 +25,6 @@ export type Pose = { [string]: { number } }
 -- lui) ; `hooks` : images (de, à) où sa proie pend ailleurs qu'à `hook`, et où (avance, hauteur, avant miroir)
 export type Track = { loop: boolean, frames: { number }, mirrored: { { number } }?, hooks: { { number } }? }
 
--- Pièce qui ne se montre qu'entre deux charges d'un smash (ticks, fin exclue ; sans fin : jusqu'au bout)
-export type ChargeLevel = { part: string, fromTick: number, untilTick: number? }
-
 -- Effets dessinés : objet en vol, explosion (un dessin après l'autre, durées en images), titre au-dessus de son centre
 export type Objects = {
 	bomb: string,
@@ -44,7 +41,6 @@ export type Set = {
 	tracks: { [string]: Track },
 	-- Piste d'entrée d'un état selon l'état d'origine (`*` : n'importe lequel)
 	leads: { [string]: { [string]: string } },
-	chargeLevels: { ChargeLevel },
 	objects: Objects,
 	-- Point où il tient sa proie, dans son repère (avance, hauteur)
 	hook: { number },

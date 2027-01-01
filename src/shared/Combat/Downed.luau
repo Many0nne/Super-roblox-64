@@ -136,20 +136,11 @@ end
 
 -- Cette méthode permet de donner la hauteur à laquelle poser un corps que le serveur dit au sol lorsqu'un autre client le dessine :
 -- le moteur l'interpole, il arrive en retard, puis passe sous le bloc avant d'y revenir. Négative sous le dessus du bloc. `landed` :
--- son geste au sol se joue, il repose sur ses pieds où qu'ils soient ; sinon il finit de tomber, `step` secondes d'avance.
-function Downed.shownHeight(
-	stage: StageTypes.Stage,
-	x: number,
-	y: number,
-	halfWidth: number,
-	vy: number,
-	step: number,
-	landed: boolean
-): number
+-- son geste au sol se joue, il repose sur ses pieds où qu'ils soient ; sinon il finit de tomber.
+function Downed.shownHeight(stage: StageTypes.Stage, x: number, y: number, halfWidth: number, landed: boolean): number
 	local reach = DownConfig.SINK_MAX
-	local height = StageGeometry.heightAbove(stage, x, y + reach, halfWidth) - reach
-	local ahead = math.max(height + math.min(vy, 0) * step, -reach)
-	return if landed then math.min(ahead, 0) else ahead
+	local height = math.max(StageGeometry.heightAbove(stage, x, y + reach, halfWidth) - reach, -reach)
+	return if landed then math.min(height, 0) else height
 end
 
 -- Cette méthode permet de prévoir dans combien de ticks un corps touchera le sol lorsqu'il tombe : `height` au-dessus du bloc,

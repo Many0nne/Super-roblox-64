@@ -22,7 +22,7 @@ local InputConfig = {
 	},
 
 	-- Manette : le stick gauche dose marche et course, la croix fait courir ; le stick droit attaque dans sa
-	-- direction (smash au sol, tenu il charge ; coup aérien dirigé en l'air), sans déplacer le personnage
+	-- direction (smash au sol ; coup aérien dirigé en l'air), sans déplacer le personnage
 	GAMEPAD = {
 		left = { Enum.KeyCode.DPadLeft },
 		right = { Enum.KeyCode.DPadRight },
@@ -54,7 +54,7 @@ local InputConfig = {
 	-- ticks au plus depuis qu'un axe a quitté la zone morte. Valeurs de la référence : 53 sur 80, moins de 4 images
 	STICK_NUDGE_THRESHOLD = 53 / 80,
 	STICK_NUDGE_TICKS = 3,
-	-- Stick droit : sorti de la zone morte au-delà de ce seuil, il attaque ; tenu au-delà de la zone morte, il charge
+	-- Stick droit : sorti de la zone morte au-delà de ce seuil, il attaque
 	AIM_STICK_THRESHOLD = 0.6,
 }
 

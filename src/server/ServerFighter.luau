@@ -343,13 +343,12 @@ local function describe(self: ServerFighter): CombatService.Combatant
 		swing = function()
 			local state = self.state
 			local move = Fighter.currentMove(state, self.character)
-			if not move or not Moves.strikes(move) or state.riposte or state.charging then
+			if not move or not Moves.strikes(move) or state.riposte then
 				return nil
 			end
 			return {
 				move = move,
-				tick = state.moveTick - state.charge,
-				charge = state.charge,
+				tick = state.moveTick,
 				facing = state.body.facing,
 				x = state.body.x,
 				y = state.body.y,

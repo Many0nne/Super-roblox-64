@@ -26,9 +26,6 @@ return function(T, Loader)
 	local function strike(server, attacker, target, slot: string, dx: number?, dy: number?)
 		local move = attacker.combatant.character.moves[slot]
 		attacker.send("start", slot, if target.x >= attacker.x then 1 else -1, attacker.x)
-		if move.chargeable then
-			attacker.send("charge", 0)
-		end
 		server.run(move.startup + 1)
 		attacker.send("hit", target.model, 1, 1, dx, dy, move.startup + 1)
 	end

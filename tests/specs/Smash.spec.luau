@@ -1,13 +1,11 @@
--- Vérifie la dash attack et les smashes (issue #28) : phase de charge et son plafond, facteur de charge appliqué une
--- seule fois (aux dégâts), entrées (impulsion + attaque dans les deux ordres, course, touche de marche), et ce que le
--- serveur accepte d'une charge annoncée (Shared.Combat.HitValidation).
+-- Vérifie la dash attack et les smashes (issue #28) : un smash part dès l'appui, touche tenue ou non (issue #143),
+-- entrées (impulsion + attaque dans les deux ordres, course, touche de marche), et ce que le serveur en accepte.
 return function(T, Loader)
 	local loader = Loader.new()
 	local blow = loader:require("tests/lib/Blow")(loader)
 	local Characters = loader:require("src/shared/Characters")
 	local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
-	local Ejection = loader:require("src/shared/Combat/Ejection")
 	local Fighter = loader:require("src/shared/Combat/Fighter")
 	local HitValidation = loader:require("src/shared/Combat/HitValidation")
 	local Knockback = loader:require("src/shared/Combat/Knockback")
@@ -19,10 +17,7 @@ return function(T, Loader)
 	local MOVES = NOVICE.moves
 	local STAGE = Stages.Main
 	local Slots = Moves.Slots
-	local Phases = Moves.Phases
 	local Reasons = HitValidation.Reasons
-	local MAX = CombatConfig.SMASH_CHARGE_MAX_TICKS
-	local SCALE = CombatConfig.SMASH_CHARGE_MAX_DAMAGE_SCALE
 	local WINDOW = CombatConfig.SMASH_INPUT_WINDOW_TICKS
 	local LATE = CombatConfig.SMASH_LATE_TICKS
 
@@ -53,64 +48,98 @@ return function(T, Loader)
 		return run(Fighter.newState(0, 0, facing or 1, NOVICE, STAGE), NEUTRAL, 1)
 	end
 
-	-- Cette méthode permet de lancer un smash avant (impulsion de côté et attaque au même tick, attaque tenue)
-	-- lorsqu'un test a besoin d'un smash en charge.
-	local function smashStarted()
-		return Fighter.step(standing(), input({ moveX = 1, run = true, tapX = 1, attack = true }), NOVICE, STAGE)
+	-- Entrées qui lancent chaque smash
+	local TAPS = {
+		{ Slots.SmashForward, { tapX = 1, moveX = 1 } },
+		{ Slots.SmashUp, { tapUp = true } },
+		{ Slots.SmashDown, { tapDown = true } },
+	}
+
+	-- Cette méthode permet de dérouler un smash jusqu'après sa fin, attaque tenue (`held`) ou seulement tapée, et de noter à
+	-- chaque tick le coup, sa place et ce qu'il touche d'une cible collée.
+	local function trace(character, slot: string, tap: { [string]: any }, held: boolean)
+		local state = Fighter.step(Fighter.newState(0, 0, 1, character, STAGE), input(), character, STAGE)
+		-- Des cibles devant et derrière : chaque smash en touche au moins une
+		local targets = {}
+		for _, x in { -2, 1, 2, 4 } do
+			local box = Hitboxes.hurtbox(character.hurtboxes)
+			table.insert(targets, { id = "cible " .. x, x = x, y = 0, hurtbox = box })
+		end
+		local rows, strikes = {}, {}
+		for tick = 1, Moves.duration(character.moves[slot]) + 20 do
+			local keys = input({ attack = held or tick == 1, attackPressed = tick == 1 })
+			for key, value in if tick == 1 then tap else {} do
+				keys[key] = value
+			end
+			state = Fighter.step(state, keys, character, STAGE)
+			for _, strike in Fighter.detectHits(state, character, targets) do
+				table.insert(strikes, { tick = tick, id = strike.id, damage = strike.hit.damage })
+				state = Fighter.registerHit(state, strike.id, 0, strike.group)
+			end
+			table.insert(
+				rows,
+				string.format(
+					"%d %s %d %d %.3f %.3f",
+					tick,
+					tostring(state.moveId),
+					state.moveTick,
+					state.moveSeq,
+					state.body.x,
+					state.body.y
+				)
+			)
+		end
+		return table.concat(rows, "\n"), strikes, state
 	end
 
-	T.describe("Smash : phase de charge", function()
-		T.it("place la charge avant la préparation et décale toute la suite", function()
-			local move = MOVES.SmashForward
-			local charge = 20
-			for tick = 1, charge do
-				T.expectEqual(Moves.phase(move, tick, charge), Phases.Charge, "tick " .. tick)
-			end
-			T.expectEqual(Moves.phase(move, charge + 1, charge), Phases.Startup)
-			T.expectEqual(Moves.phase(move, charge + move.startup + 1, charge), Phases.Active)
-			T.expectEqual(Moves.phase(move, charge + move.startup + move.active + 1, charge), Phases.Recovery)
-			T.expectEqual(Moves.duration(move, charge), charge + Moves.duration(move))
-			T.expectEqual(Moves.phase(move, Moves.duration(move, charge) + 1, charge), nil)
-			T.expectEqual(Moves.phase(move, 0, charge), nil)
-			local from, to = Moves.window(move, move.hitboxes[1], charge)
-			local plainFrom, plainTo = Moves.window(move, move.hitboxes[1])
-			T.expectEqual(from, plainFrom + charge)
-			T.expectEqual(to, plainTo + charge)
-			T.expectEqual(#Moves.activeHitboxes(move, plainFrom, charge), 0, "rien ne touche pendant la charge")
-			T.expect(#Moves.activeHitboxes(move, from, charge) > 0, "la fenêtre décalée touche")
-		end)
-
-		T.it("multiplie les dégâts de 1 à 1,4 sur 60 ticks, plafonné, et rien d'autre", function()
-			T.expectEqual(Moves.chargeScale(0), 1)
-			T.expectNear(Moves.chargeScale(MAX / 2), 1 + (SCALE - 1) / 2, 1e-9)
-			T.expectNear(Moves.chargeScale(MAX), SCALE, 1e-9)
-			T.expectNear(Moves.chargeScale(MAX * 3), SCALE, 1e-9, "plafond")
-			T.expectEqual(Moves.chargeScale(-10), 1)
-			local hit = MOVES.SmashForward.hit
-			T.expect(Moves.chargedHit(hit, 0) == hit, "sans charge, le coup tel quel")
-			local charged = Moves.chargedHit(hit, MAX)
-			T.expectNear(charged.damage, hit.damage * SCALE, 1e-9)
-			for key, value in hit do
-				if key ~= "damage" then
-					T.expectEqual(charged[key], value, key .. " inchangé")
+	T.describe("Smash : il part à l'appui", function()
+		T.it("part et frappe aux mêmes ticks, avec les mêmes effets, attaque tenue ou tapée", function()
+			for id, character in Characters do
+				for _, case in TAPS do
+					local slot, tap = case[1], case[2]
+					local label = id .. " " .. slot
+					local move = character.moves[slot]
+					local tapped, tappedStrikes = trace(character, slot, tap, false)
+					local held, heldStrikes = trace(character, slot, tap, true)
+					T.expectEqual(held, tapped, label)
+					T.expect(
+						string.find(tapped, "1 " .. slot .. " 1 1", 1, true) == 1,
+						label .. " : parti au tick de l'appui"
+					)
+					T.expectEqual(#heldStrikes, #tappedStrikes, label)
+					T.expect(#tappedStrikes > 0, label .. " : il touche")
+					for index, strike in tappedStrikes do
+						T.expectEqual(heldStrikes[index].tick, strike.tick, label .. " : même tick")
+						T.expectEqual(heldStrikes[index].id, strike.id, label .. " : même cible")
+						T.expectEqual(heldStrikes[index].damage, strike.damage, label .. " : mêmes dégâts")
+					end
+					T.expectEqual(tappedStrikes[1].damage, move.hit.damage, label .. " : ceux du kit")
+					T.expect(tappedStrikes[1].tick > move.startup, label .. " : après sa préparation")
 				end
 			end
-			T.expectEqual(hit.damage, 17, "le kit n'est pas modifié")
 		end)
 
-		T.it("n'applique le facteur qu'une fois : l'éjection découle des dégâts multipliés", function()
-			local hit = MOVES.SmashForward.hit
-			local charged = Moves.chargedHit(hit, MAX)
-			-- Force recalculée à la main avec les seuls dégâts multipliés : 17 × 1,4 = 23,8 points, 73,8 % après le coup
-			local expected = (73.8 * 0.1 + 73.8 * 23.8 * 0.05) * 1.4 + 18 + 30
-			local force = Ejection.force(charged, Knockback.percentAfter(50, charged), 100)
-			T.expectNear(force, expected, 1e-6)
-			local plain = Ejection.force(hit, Knockback.percentAfter(50, hit), 100)
-			T.expect(force > plain, "la charge éjecte plus fort")
-			T.expect(force < plain * SCALE, "pas d'éjection × 1,4 en plus")
+		T.it("ne relance pas un second smash et ne bloque rien quand l'attaque reste tenue", function()
+			for _, case in TAPS do
+				local slot, tap = case[1], case[2]
+				local _, _, state = trace(NOVICE, slot, tap, true)
+				T.expectEqual(state.moveId, nil, slot .. " : fini")
+				T.expectEqual(state.moveSeq, 1, slot .. " : un seul")
+				local jumped = Fighter.step(state, input({ attack = true, jump = true }), NOVICE, STAGE)
+				T.expectEqual(jumped.name, Fighter.States.JumpSquat, slot .. " : il saute, attaque tenue")
+				local again = Fighter.step(state, input({ attack = true, attackPressed = true }), NOVICE, STAGE)
+				T.expectEqual(again.moveId, Slots.GroundNeutral, slot .. " : un nouvel appui frappe")
+			end
 		end)
 
-		T.it("fait sortir une cible bien plus tôt à charge pleine", function()
+		T.it("est abandonné quand un coup est reçu", function()
+			local state = Fighter.step(standing(), input({ tapX = 1, moveX = 1, attack = true }), NOVICE, STAGE)
+			T.expectEqual(state.moveId, Slots.SmashForward)
+			state = Fighter.applyHit(run(state, HOLD, 5), blow(10, 10, 20, 3))
+			T.expectEqual(state.moveId, nil)
+		end)
+
+		T.it("fait sortir une cible aux pourcentages de ses dégâts, sans bonus", function()
 			-- Cette méthode permet de dire si une cible inerte au centre du sol sort des limites lorsqu'elle reçoit
 			-- ce coup à ce pourcentage (avant le coup), comme tools/measure-combat.luau.
 			local function knockedOut(hit, percent: number): boolean
@@ -142,79 +171,10 @@ return function(T, Loader)
 				end
 				return low
 			end
-			-- Seuils de la règle choisie par l'utilisateur le 2026-12-30 (issue #112), sans charge et à charge pleine ; Grand balayage :
-			-- valeurs de l'issue #144
-			local REFERENCE = { SmashForward = { 27, 8 }, SmashUp = { 73, 41 }, SmashDown = { 52, 28 } }
-			for slot, expected in REFERENCE do
-				local hit = MOVES[slot].hit
-				T.expectEqual(threshold(hit), expected[1], slot .. " sans charge")
-				T.expectEqual(threshold(Moves.chargedHit(hit, MAX)), expected[2], slot .. " à charge pleine")
+			-- Seuils de la règle choisie par l'utilisateur le 2026-12-30 (issue #112) ; Grand balayage : valeurs de l'issue #144
+			for slot, expected in { SmashForward = 27, SmashUp = 73, SmashDown = 52 } do
+				T.expectEqual(threshold(MOVES[slot].hit), expected, slot)
 			end
-		end)
-
-		T.it("charge tant que l'attaque est tenue, sans rien toucher, puis part au relâchement", function()
-			local state = smashStarted()
-			T.expectEqual(state.moveId, Slots.SmashForward)
-			T.expect(state.charging, "en charge")
-			T.expectEqual(state.charge, 1)
-			state = run(state, HOLD, 19)
-			T.expectEqual(state.charge, 20)
-			T.expectEqual(state.name, Fighter.States.Attack)
-			T.expectEqual(Moves.phase(MOVES.SmashForward, state.moveTick, state.charge), Phases.Charge)
-			T.expectEqual(#Fighter.activeShapes(state, NOVICE), 0, "aucune zone pendant la charge")
-			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-			T.expect(not state.charging, "relâché")
-			T.expectEqual(state.charge, 20, "charge retenue")
-			T.expectEqual(state.moveTick, 21, "premier tick de la préparation")
-			T.expectEqual(Moves.phase(MOVES.SmashForward, state.moveTick, state.charge), Phases.Startup)
-			state = run(state, NEUTRAL, Moves.duration(MOVES.SmashForward) - 2)
-			T.expectEqual(state.moveId, Slots.SmashForward, "encore là au dernier tick")
-			state = Fighter.step(state, NEUTRAL, NOVICE, STAGE)
-			T.expectEqual(state.moveId, nil, "terminé après charge + durée")
-		end)
-
-		T.it("part tout seul à charge pleine, attaque toujours tenue", function()
-			local state = run(smashStarted(), HOLD, MAX - 1)
-			T.expectEqual(state.charge, MAX)
-			T.expect(state.charging, "60 ticks de charge")
-			state = Fighter.step(state, HOLD, NOVICE, STAGE)
-			T.expect(not state.charging, "parti au plafond")
-			T.expectEqual(state.charge, MAX, "pas une image de plus")
-			state = run(state, HOLD, 200)
-			T.expectEqual(state.moveId, nil, "le coup se termine même attaque tenue")
-		end)
-
-		T.it("sort aussitôt, sans charge, si l'attaque n'est plus tenue au départ", function()
-			local state = Fighter.step(
-				standing(),
-				input({ moveX = 1, run = true, tapX = 1, attackPressed = true }),
-				NOVICE,
-				STAGE
-			)
-			T.expectEqual(state.moveId, Slots.SmashForward)
-			T.expect(not state.charging)
-			T.expectEqual(state.charge, 0)
-			T.expectEqual(Moves.phase(MOVES.SmashForward, state.moveTick, state.charge), Phases.Startup)
-		end)
-
-		T.it("porte les dégâts de sa charge dans le coup détecté", function()
-			local state = run(smashStarted(), HOLD, MAX)
-			local move = MOVES.SmashForward
-			state = run(state, NEUTRAL, move.startup)
-			T.expectEqual(Moves.phase(move, state.moveTick, state.charge), Phases.Active)
-			local strikes = Fighter.detectHits(state, NOVICE, {
-				{ id = "cible", x = state.body.x + 3, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes) },
-			})
-			T.expectEqual(#strikes, 1)
-			T.expectNear(strikes[1].hit.damage, move.hit.damage * SCALE, 1e-9)
-		end)
-
-		T.it("abandonne la charge quand un coup est reçu", function()
-			local state = run(smashStarted(), HOLD, 10)
-			state = Fighter.applyHit(state, blow(10, 10, 20, 3))
-			T.expectEqual(state.moveId, nil)
-			T.expect(not state.charging)
-			T.expectEqual(state.charge, 0)
 		end)
 	end)
 
@@ -257,7 +217,6 @@ return function(T, Loader)
 			T.expectEqual(state.moveId, Slots.SmashForward, "attaque puis impulsion")
 			T.expectEqual(state.body.facing, -1)
 			T.expectEqual(state.moveSeq, 2, "un nouveau coup, annoncé comme tel")
-			T.expect(state.charging, "l'attaque tenue charge le smash")
 
 			state = Fighter.step(standing(), HOLD, NOVICE, STAGE)
 			state = run(state, HOLD, LATE)
@@ -334,169 +293,41 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("Smash : contrôle des données", function()
-		T.it("exige que les smashes, et eux seuls, soient chargeables avec une pose de charge", function()
-			local broken = table.clone(MOVES)
-			local tilt = table.clone(MOVES.TiltForward)
-			tilt.chargeable = true
-			tilt.animation = nil
-			tilt.pose = {}
-			tilt.chargePose = {}
-			broken.TiltForward = tilt
-			local smash = table.clone(MOVES.SmashUp)
-			smash.animation = nil
-			smash.pose = {}
-			broken.SmashUp = smash
-			local plain = table.clone(MOVES.SmashDown)
-			plain.chargeable = nil
-			plain.animation = nil
-			plain.pose = {}
-			broken.SmashDown = plain
-			local problems = table.concat(Moves.validate(broken), "\n")
-			T.expect(string.find(problems, "TiltForward : chargeable", 1, true) ~= nil, problems)
-			T.expect(string.find(problems, "SmashUp : pose de charge", 1, true) ~= nil, problems)
-			T.expect(string.find(problems, "SmashDown : chargeable", 1, true) ~= nil, problems)
-		end)
-	end)
-
 	T.describe("Smash : validation du serveur", function()
-		T.it("retient la charge annoncée quand la durée mesurée la rend possible", function()
-			local move = MOVES.SmashForward
-			local ok, charge, reason = HitValidation.checkCharge(move, 40, 38, false)
-			T.expect(ok)
-			T.expectEqual(charge, 40)
-			T.expectEqual(reason, nil)
-			ok, charge = HitValidation.checkCharge(move, 0, 0, false)
-			T.expect(ok, "smash non chargé")
-			T.expectEqual(charge, 0)
-		end)
-
-		T.it("ramène une charge pleine annoncée aussitôt à ce que le serveur a mesuré", function()
-			local ok, charge, reason = HitValidation.checkCharge(MOVES.SmashForward, MAX, 0, false)
-			T.expect(ok)
-			T.expectEqual(charge, CombatConfig.CHARGE_TOLERANCE_TICKS)
-			T.expectEqual(reason, Reasons.ChargeReduced)
-		end)
-
-		T.it("plafonne une charge plus longue que le plafond", function()
-			local _, charge = HitValidation.checkCharge(MOVES.SmashUp, 500, 500, false)
-			T.expectEqual(charge, MAX)
-			_, charge = HitValidation.checkCharge(MOVES.SmashUp, 1e9, 1e9, false)
-			T.expectEqual(charge, MAX)
-		end)
-
-		T.it("refuse une charge invalide, en double, ou sur un coup non chargeable", function()
-			for _, announced in { -1, "60", 0 / 0, true } do
-				local ok, _, reason = HitValidation.checkCharge(MOVES.SmashDown, announced, 10, false)
-				T.expect(not ok, tostring(announced))
-				T.expectEqual(reason, Reasons.ChargeInvalid)
-			end
-			local ok, _, reason = HitValidation.checkCharge(MOVES.SmashDown, 10, 10, true)
-			T.expect(not ok)
-			T.expectEqual(reason, Reasons.ChargeAlready)
-			ok, _, reason = HitValidation.checkCharge(MOVES.TiltForward, 10, 10, false)
-			T.expect(not ok)
-			T.expectEqual(reason, Reasons.NotChargeable)
-			ok, _, reason = HitValidation.checkCharge(nil, 10, 10, false)
-			T.expect(not ok)
-			T.expectEqual(reason, Reasons.NoMove)
-		end)
-
-		T.it("ne laisse toucher un smash qu'une fois sa charge annoncée, fenêtre décalée d'autant", function()
-			local move = MOVES.SmashForward
-			local hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes)
-			local from = Moves.window(move, move.hitboxes[1])
-			local tolerance = CombatConfig.WINDOW_TOLERANCE_TICKS
-			local ok, reason = HitValidation.checkHit(move, 1, from, 1, 0, 0, 3, 0, hurtbox, nil)
-			T.expect(not ok)
-			T.expectEqual(reason, Reasons.ChargePending)
-			T.expect(HitValidation.checkHit(move, 1, from, 1, 0, 0, 3, 0, hurtbox, 0), "sans charge")
-			T.expect(
-				HitValidation.checkHit(move, 1, from + 40, 1, 0, 0, 3, 0, hurtbox, 40),
-				"après 40 ticks de charge"
-			)
-			ok, reason = HitValidation.checkHit(move, 1, from + 40 - tolerance - 1, 1, 0, 0, 3, 0, hurtbox, 40)
-			T.expect(not ok, "trop tôt pour une charge de 40")
-			T.expectEqual(reason, Reasons.OutOfWindow)
-		end)
-
-		T.it("compte la charge dans l'enchaînement, et laisse un smash remplacer un Direct en préparation", function()
+		T.it("attend la fin d'un smash, et le laisse remplacer un Direct en préparation", function()
 			local tolerance = CombatConfig.START_TOLERANCE_TICKS
-			local total = Moves.duration(MOVES.SmashForward, MAX)
-			local ok, reason =
-				HitValidation.checkStart(MOVES, "GroundNeutral", "SmashForward", total - tolerance - 1, MAX)
-			T.expect(not ok, "smash chargé pas fini")
+			local total = Moves.duration(MOVES.SmashForward)
+			local ok, reason = HitValidation.checkStart(MOVES, "GroundNeutral", "SmashForward", total - tolerance - 1)
+			T.expect(not ok, "smash pas fini")
 			T.expectEqual(reason, Reasons.TooEarly)
-			T.expect(HitValidation.checkStart(MOVES, "GroundNeutral", "SmashForward", total - tolerance, MAX))
+			T.expect(HitValidation.checkStart(MOVES, "GroundNeutral", "SmashForward", total - tolerance))
 
-			T.expect(
-				HitValidation.checkStart(MOVES, "SmashUp", "GroundNeutral", 2, nil, false),
-				"Direct changé en smash"
-			)
-			ok = HitValidation.checkStart(MOVES, "SmashUp", "GroundNeutral", 2, nil, true)
+			T.expect(HitValidation.checkStart(MOVES, "SmashUp", "GroundNeutral", 2, false), "Direct changé en smash")
+			ok = HitValidation.checkStart(MOVES, "SmashUp", "GroundNeutral", 2, true)
 			T.expect(not ok, "pas un Direct qui a déjà touché")
-			ok = HitValidation.checkStart(MOVES, "TiltUp", "GroundNeutral", 2, nil, false)
+			ok = HitValidation.checkStart(MOVES, "TiltUp", "GroundNeutral", 2, false)
 			T.expect(not ok, "seulement vers un smash")
 		end)
-	end)
 
-	T.describe("Smash : charge retirée par son seul réglage", function()
-		T.it("garde des kits valides, des durées et des dégâts de base, touche tenue ou non", function()
-			local bare = Loader.new()
-			bare:require("src/shared/CombatConfig").SMASH_CHARGE_MAX_TICKS = 0
-			local BareMoves, BareFighter =
-				bare:require("src/shared/Combat/Moves"), bare:require("src/shared/Combat/Fighter")
-			T.expectEqual(BareMoves.chargeScale(0), 1)
-			for id, character in bare:require("src/shared/Characters") do
-				T.expectEqual(table.concat(BareMoves.validate(character.moves), " ; "), "", id)
-				for slot, tap in
-					{
-						SmashForward = { tapX = 1, moveX = 1 },
-						SmashUp = { tapUp = true },
-						SmashDown = { tapDown = true },
-					}
-				do
-					local move = character.moves[slot]
-					local state = BareFighter.newState(0, 0, 1, character, STAGE)
-					state = BareFighter.step(state, { moveX = 0 }, character, STAGE)
-					local held = { moveX = 0, run = false, jump = false, down = false, attack = true }
-					local press = table.clone(held)
-					press.attackPressed = true
-					for key, value in tap do
-						press[key] = value
-					end
-					state = BareFighter.step(state, press, character, STAGE)
-					local ticks, damage = 1, nil
-					while state.moveId == slot do
-						T.expect(not state.charging and state.charge == 0, slot .. " : aucune charge")
-						local box = character.hurtboxes.Standing
-						local target = {
-							id = "B",
-							x = 2,
-							y = 0,
-							hurtbox = { left = -box.back, right = box.front, height = box.height },
-						}
-						for _, strike in BareFighter.detectHits(state, character, { target }) do
-							damage = damage or strike.hit.damage
-						end
-						state = BareFighter.step(state, held, character, STAGE)
-						ticks += 1
-					end
-					T.expectEqual(ticks, BareMoves.duration(move), id .. " " .. slot)
-					T.expectEqual(damage, move.hit.damage, id .. " " .. slot)
+		T.it("est jouée dès son départ : annonce simple, frappe au premier tick actif, dégâts du kit", function()
+			local newServer = Loader.new():require("tests/lib/CombatServer")(Loader)
+			for _, id in { "Novice", "Chud" } do
+				for _, case in TAPS do
+					local slot = case[1]
+					local server = newServer()
+					local a, b = server.join("A", id, 0), server.join("B", "Novice", 2)
+					local move = server.Characters[id].moves[slot]
+					a.send("start", slot, 1)
+					T.expectEqual(a.model.attributes.CombatMove, "1:" .. slot, id .. " : sans suffixe")
+					-- Un message que le serveur ne connaît plus ne change rien
+					a.send("charge", 60)
+					T.expectEqual(a.model.attributes.CombatMove, "1:" .. slot)
+					server.run(server.Moves.strikesFrom(move) - 1)
+					a.send("hit", b.model, 1)
+					T.expectEqual(b.launches, 1, id .. " " .. slot)
+					T.expectEqual(server.percents.B, move.hit.damage, id .. " " .. slot)
 				end
 			end
-		end)
-
-		T.it("est jouée telle quelle par le serveur", function()
-			local server = Loader.new():require("tests/lib/CombatServer")(Loader)()
-			server.CombatConfig.SMASH_CHARGE_MAX_TICKS = 0
-			local a, b = server.join("A", "Novice", 0), server.join("B", "Novice", 4)
-			a.send("start", "SmashForward", 1)
-			a.send("charge", 60)
-			server.run(server.Characters.Novice.moves.SmashForward.startup)
-			a.send("hit", b.model, 1)
-			T.expectEqual(server.percents.B, 17)
 		end)
 	end)
 end

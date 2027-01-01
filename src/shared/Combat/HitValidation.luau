@@ -1,6 +1,5 @@
 -- Validation par le serveur de ce qu'annonce un client, en fonctions pures : le coup existe et peut s'enchaîner,
--- la charge d'un smash a pu durer ce qu'il annonce, le coup porté tombe dans la fenêtre active de sa zone, la cible
--- est à portée plausible, le bouclier levé a de quoi l'être, la saisie attrape à portée et dans sa fenêtre (marges
+-- le coup porté tombe dans la fenêtre active de sa zone, la cible est à portée plausible, le bouclier levé a de quoi l'être, la saisie attrape à portée et dans sa fenêtre (marges
 -- plus serrées qu'un coup), le petit coup du maintien et l'esquive aérienne respectent leur cadence, la cible d'un
 -- coup n'est pas intangible (roulade, esquive aérienne). Le déplacement restant
 -- simulé par les clients (issue #7), ces contrôles sont larges : ils écartent l'impossible, pas le douteux.
@@ -34,11 +33,6 @@ HitValidation.Reasons = table.freeze({
 	ShieldEmpty = "réserve du bouclier vide",
 	ShieldStunned = "étourdi",
 	ShieldBusy = "coup en cours",
-	NotChargeable = "coup non chargeable",
-	ChargeInvalid = "charge invalide",
-	ChargeAlready = "charge déjà annoncée",
-	ChargePending = "charge pas encore annoncée",
-	ChargeReduced = "charge ramenée à ce que le serveur a mesuré",
 	NotGrab = "pas une saisie",
 	NotGrabbable = "cible déjà tenue ou qui tient",
 	Intangible = "cible intangible",
@@ -111,13 +105,13 @@ end
 
 -- Cette méthode permet de donner le tick auquel un coup laisse son auteur libre lorsqu'on juge ce qu'il fait ensuite :
 -- sa fin annoncée (`announcedEnd`, coup aérien écourté), sinon sa durée minimale.
-local function freeAfter(move: Types.Move, charge: number?, announcedEnd: number?): number
-	return announcedEnd or Moves.minimumInterval(move, charge)
+local function freeAfter(move: Types.Move, announcedEnd: number?): number
+	return announcedEnd or Moves.minimumInterval(move)
 end
 
 -- Cette méthode permet de décider si un coup annoncé peut commencer lorsque le serveur reçoit "start" : il doit
--- exister dans le kit, et le coup précédent (son emplacement, les ticks écoulés depuis son départ, sa charge
--- retenue, `previousEnd` : sa fin annoncée s'il a été écourté, `landingEnd`) doit avoir pu se terminer. Exception :
+-- exister dans le kit, et le coup précédent (son emplacement, les ticks écoulés depuis son départ,
+-- `previousEnd` : sa fin annoncée s'il a été écourté, `landingEnd`) doit avoir pu se terminer. Exception :
 -- un Direct tout juste parti et qui n'a rien touché (`previousStruck` faux) peut être remplacé par un smash
 -- (attaque pressée juste avant l'impulsion de direction). Retourne vrai, ou faux et le motif.
 function HitValidation.checkStart(
@@ -125,7 +119,6 @@ function HitValidation.checkStart(
 	moveId: unknown,
 	previousId: string?,
 	elapsedTicks: number,
-	previousCharge: number?,
 	previousStruck: boolean?,
 	previousEnd: number?
 ): (boolean, string?)
@@ -142,40 +135,10 @@ function HitValidation.checkStart(
 	then
 		return true, nil
 	end
-	if previous and elapsedTicks < freeAfter(previous, previousCharge, previousEnd) - tolerance then
+	if previous and elapsedTicks < freeAfter(previous, previousEnd) - tolerance then
 		return false, Reasons.TooEarly
 	end
 	return true, nil
-end
-
--- Cette méthode permet de fixer la charge d'un smash lorsque le serveur reçoit "charge" : le coup doit être
--- chargeable et sa charge pas encore annoncée (`alreadyAnnounced`). Le serveur ne croit pas le client sur parole :
--- il retient la plus petite de la charge annoncée, de celle qu'il a mesurée lui-même (`measuredTicks`, ticks écoulés
--- de "start" à "charge") augmentée de CHARGE_TOLERANCE_TICKS, et du plafond. Une charge pleine annoncée aussitôt
--- est donc ramenée à presque rien, une charge plus longue que le plafond au plafond. Retourne vrai et la charge
--- retenue (avec le motif si elle a été réduite), ou faux, 0 et le motif.
-function HitValidation.checkCharge(
-	move: Types.Move?,
-	announced: unknown,
-	measuredTicks: number,
-	alreadyAnnounced: boolean
-): (boolean, number, string?)
-	if not move then
-		return false, 0, Reasons.NoMove
-	elseif not move.chargeable then
-		return false, 0, Reasons.NotChargeable
-	elseif alreadyAnnounced then
-		return false, 0, Reasons.ChargeAlready
-	elseif typeof(announced) ~= "number" or announced ~= announced or announced < 0 then
-		return false, 0, Reasons.ChargeInvalid
-	end
-	local maximum = CombatConfig.SMASH_CHARGE_MAX_TICKS
-	local claimed = math.min(math.floor(announced), maximum)
-	local plausible = math.max(math.floor(measuredTicks + CombatConfig.CHARGE_TOLERANCE_TICKS), 0)
-	if claimed > plausible then
-		return true, plausible, Reasons.ChargeReduced
-	end
-	return true, claimed, nil
 end
 
 -- Cette méthode permet de donner l'élan qu'un combattant avait déjà pris à l'appui sans que le serveur l'ait vu (studs, vers son
@@ -190,8 +153,7 @@ function HitValidation.runLead(claimed: unknown, startX: number?, facing: number
 end
 
 -- Cette méthode permet de donner la part du chemin d'un attaquant que le serveur n'a pas encore vue lorsqu'il le place : l'élan d'avant
--- l'appui (`lead`, runLead) et l'avance du coup. `startX`, où il le voyait au départ du coup, `x`, où il le voit au tick `tick`
--- (charge non comprise). Rien s'il a déjà tout vu, s'il ne l'a pas vu bouger, ou s'il devrait en avoir vu davantage malgré
+-- l'appui (`lead`, runLead) et l'avance du coup. `startX`, où il le voyait au départ du coup, `x`, où il le voit au tick `tick`. Rien s'il a déjà tout vu, s'il ne l'a pas vu bouger, ou s'il devrait en avoir vu davantage malgré
 -- MOTION_LAG_TICKS de retard : il n'avance pas vraiment.
 function HitValidation.unseenAdvance(
 	move: Types.Move,
@@ -224,9 +186,8 @@ export type Late = { lead: number?, others: { Place }? }
 -- ticks écoulés depuis le départ du coup, arrêts sur image accordés déduits ; `attackerX`, `attackerY`, `targetX`,
 -- `targetY` : pieds vus par le serveur ; `facing` : regard annoncé par l'attaquant au départ du coup. La zone est
 -- placée de ce côté, agrandie de la marge de portée, et aussi jusqu'où l'élan et l'avance pas encore vus ont mené l'attaquant
--- (`startX`, `late.lead` : unseenAdvance) ; `late` : voir Late. `charge` : charge retenue d'un smash, qui décale sa fenêtre ;
--- nil pour un smash dont la charge n'est pas encore annoncée, qui ne peut rien toucher. `margin` : marge de portée
--- (RANGE_TOLERANCE par défaut). Retourne vrai, ou faux et le motif.
+-- (`startX`, `late.lead` : unseenAdvance) ; `late` : voir Late. `margin` : marge de portée (RANGE_TOLERANCE par
+-- défaut). Retourne vrai, ou faux et le motif.
 function HitValidation.checkHit(
 	move: Types.Move?,
 	hitboxIndex: unknown,
@@ -237,7 +198,6 @@ function HitValidation.checkHit(
 	targetX: number,
 	targetY: number,
 	hurtbox: Types.Hurtbox,
-	charge: number?,
 	startX: number?,
 	late: Late?,
 	margin: number?
@@ -249,10 +209,7 @@ function HitValidation.checkHit(
 	if not hitbox then
 		return false, Reasons.UnknownHitbox
 	end
-	if move.chargeable and charge == nil then
-		return false, Reasons.ChargePending
-	end
-	local from, to = Moves.window(move, hitbox, charge)
+	local from, to = Moves.window(move, hitbox)
 	local tolerance = CombatConfig.WINDOW_TOLERANCE_TICKS
 	if elapsedTicks < from - tolerance or elapsedTicks > to + tolerance then
 		return false, Reasons.OutOfWindow
@@ -264,14 +221,18 @@ function HitValidation.checkHit(
 			table.insert(rects, rect)
 		end
 	end
+	-- Une zone suit son membre : l'horloge du serveur et celle du client diffèrent, toute place de la zone dans la tolérance compte
+	local first = math.max(math.ceil(elapsedTicks - tolerance), from)
+	local last = math.min(math.floor(elapsedTicks + tolerance), to)
 	-- De là où il voit l'attaquant à là où la suite de son chemin l'a mené
-	local unseen =
-		HitValidation.unseenAdvance(move, elapsedTicks - (charge or 0), facing, startX, attackerX, late and late.lead)
+	local unseen = HitValidation.unseenAdvance(move, elapsedTicks, facing, startX, attackerX, late and late.lead)
 	for _, share in { 0, 0.5, 1 } do
 		local x = attackerX + facing * unseen * share
-		local shape = Hitboxes.place(hitbox, x, attackerY, facing, margin or CombatConfig.RANGE_TOLERANCE)
-		if Hitboxes.struck(shape, rects) then
-			return true, nil
+		for tick = first, if hitbox.path then math.max(last, first) else first do
+			local shape = Hitboxes.place(hitbox, x, attackerY, facing, margin or CombatConfig.RANGE_TOLERANCE, tick)
+			if Hitboxes.struck(shape, rects) then
+				return true, nil
+			end
 		end
 	end
 	return false, Reasons.OutOfRange
@@ -279,7 +240,7 @@ end
 
 -- Cette méthode permet de décider si un bouclier annoncé peut être levé lorsque le serveur reçoit "shield" levé.
 -- `guard` : réserve vue par le serveur, déjà avancée à l'heure `now` (ticks) ; `previousId` et `elapsedTicks` :
--- dernier coup annoncé, ticks écoulés depuis son départ, sa charge retenue et sa fin annoncée (`landingEnd`). Refusé
+-- dernier coup annoncé, ticks écoulés depuis son départ et sa fin annoncée (`landingEnd`). Refusé
 -- pendant l'étourdissement d'une casse ou d'une éjection reçue, réserve vide, ou coup pas encore terminé (à
 -- START_TOLERANCE_TICKS près). Retourne vrai, ou faux et le motif.
 function HitValidation.checkShield(
@@ -288,7 +249,6 @@ function HitValidation.checkShield(
 	moves: Types.MoveSet,
 	previousId: string?,
 	elapsedTicks: number,
-	previousCharge: number?,
 	previousEnd: number?
 ): (boolean, string?)
 	local tolerance = CombatConfig.START_TOLERANCE_TICKS
@@ -302,7 +262,7 @@ function HitValidation.checkShield(
 		return false, Reasons.ShieldEmpty
 	end
 	local previous = if previousId then moves[previousId] else nil
-	if previous and elapsedTicks < freeAfter(previous, previousCharge, previousEnd) - tolerance then
+	if previous and elapsedTicks < freeAfter(previous, previousEnd) - tolerance then
 		return false, Reasons.ShieldBusy
 	end
 	return true, nil
@@ -335,7 +295,6 @@ function HitValidation.counterEarliest(
 	slot: string,
 	previousId: string?,
 	previousAt: number,
-	previousCharge: number?,
 	previousEnd: number?
 ): number
 	local free = math.max(guard.stunnedUntil, guard.brokenUntil)
@@ -343,7 +302,7 @@ function HitValidation.counterEarliest(
 	if not previous or Moves.canUpgrade(previousId :: string, slot) then
 		return free
 	end
-	return math.max(free, previousAt + freeAfter(previous, previousCharge, previousEnd))
+	return math.max(free, previousAt + freeAfter(previous, previousEnd))
 end
 
 -- Cette méthode permet de décider si une saisie annoncée est plausible lorsque le serveur reçoit "grab" : le coup
@@ -379,14 +338,18 @@ function HitValidation.checkGrab(
 	if elapsedTicks < from - tolerance or elapsedTicks > to + tolerance then
 		return false, Reasons.OutOfWindow
 	end
-	local rects = { Hitboxes.hurtRect(targetX, targetY, hurtbox) }
+	local rects = Hitboxes.grabRects(targetX, targetY, hurtbox)
 	for _, place in others or {} :: { Place } do
-		table.insert(rects, Hitboxes.hurtRect(place.x, targetY, place.hurtbox))
+		for _, rect in Hitboxes.grabRects(place.x, targetY, place.hurtbox) do
+			table.insert(rects, rect)
+		end
 	end
 	local placed = Defense.grabHitbox(hitbox, rangeScale)
-	local shape = Hitboxes.place(placed, attackerX, attackerY, facing, DefenseConfig.GRAB_RANGE_TOLERANCE)
-	if Hitboxes.struck(shape, rects) then
-		return true, nil
+	for tick = from, if hitbox.path then to else from do
+		local shape = Hitboxes.place(placed, attackerX, attackerY, facing, DefenseConfig.GRAB_RANGE_TOLERANCE, tick)
+		if Hitboxes.struck(shape, rects) then
+			return true, nil
+		end
 	end
 	return false, Reasons.OutOfRange
 end
@@ -418,7 +381,7 @@ end
 
 -- Cette méthode permet de décider si une esquive aérienne annoncée peut partir lorsque le serveur reçoit
 -- "airdodge" : pas pendant l'éjection d'un coup reçu (`stunnedUntil`), pas avant la fin possible du dernier coup
--- (`previousId`, `elapsedTicks`, `previousCharge`, `previousEnd`, à START_TOLERANCE_TICKS près), pas plus tôt que
+-- (`previousId`, `elapsedTicks`, `previousEnd`, à START_TOLERANCE_TICKS près), pas plus tôt que
 -- l'écart minimal après la précédente (`lastAirDodge`, heure en ticks). Retourne vrai, ou faux et le motif.
 function HitValidation.checkAirDodge(
 	now: number,
@@ -428,7 +391,6 @@ function HitValidation.checkAirDodge(
 	moves: Types.MoveSet,
 	previousId: string?,
 	elapsedTicks: number,
-	previousCharge: number?,
 	previousEnd: number?
 ): (boolean, string?)
 	local tolerance = CombatConfig.START_TOLERANCE_TICKS
@@ -436,7 +398,7 @@ function HitValidation.checkAirDodge(
 		return false, Reasons.ShieldStunned
 	end
 	local previous = if previousId then moves[previousId] else nil
-	if previous and elapsedTicks < freeAfter(previous, previousCharge, previousEnd) - tolerance then
+	if previous and elapsedTicks < freeAfter(previous, previousEnd) - tolerance then
 		return false, Reasons.TooEarly
 	end
 	if now - lastAirDodge < HitValidation.airDodgeInterval(stats) - tolerance then

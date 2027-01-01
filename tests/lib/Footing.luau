@@ -58,7 +58,7 @@ end
 local function drawnFeet(set: any, move: any, tick: number): { [string]: Foot }
 	local name, frame, mirrored = "Idle", 1, false
 	if tick >= 1 and tick < Moves.duration(move) then
-		name, frame, mirrored = MoveTrack.at(set, move.id, tick, 0, false, false)
+		name, frame, mirrored = MoveTrack.at(set, move.id, tick, false)
 	end
 	local pose = set.poses[set.tracks[name].frames[frame]]
 	local feet = {}

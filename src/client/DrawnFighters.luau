@@ -253,7 +253,7 @@ end
 local function place(entry: Shown, bank: DrawnMeshes.Bank, hooked: boolean)
 	local drawing = entry.drawing
 	local number = Choice.poseOf(entry.set, drawing)
-	local key = string.format("%d:%d:%s", number, drawing.charge or -1, tostring(hooked))
+	local key = string.format("%d:%s", number, tostring(hooked))
 	if key == entry.key then
 		return
 	end
@@ -262,7 +262,7 @@ local function place(entry: Shown, bank: DrawnMeshes.Bank, hooked: boolean)
 	for index, template in bank.body do
 		local piece = template.piece
 		local at = Placement.piece(pose, piece)
-		if at and Choice.isVisible(entry.set, piece.owner, drawing, hooked) then
+		if at and Choice.isVisible(entry.set, piece.owner, hooked) then
 			entry.placed[index] = at
 			local size = template.part.Size
 			local wanted = Vector3.new(size.X, size.Y, size.Z * Placement.stretch(pose, piece))

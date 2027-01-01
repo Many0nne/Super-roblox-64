@@ -5,17 +5,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local DownConfig = require(ReplicatedStorage.Shared.DownConfig)
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Knockback = require(ReplicatedStorage.Shared.Combat.Knockback)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
 local MovementConfig = require(ReplicatedStorage.Shared.MovementConfig)
 local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 type Stats = Types.ShieldStats
-type Rect = StageTypes.Rect
+type HurtRect = Types.HurtRect
 
 -- Réserve d'un combattant vue par le serveur. Heures en ticks (horloge du serveur × TICK_RATE) : `at` dernière mise à jour ; `held` :
 -- ticks d'usure depuis la levée ; `rest` : ticks de recharge déjà faits vers le prochain point ; `frozenUntil` : fin du figement
@@ -132,12 +134,22 @@ function Shield.boxOf(bubble: Hitboxes.Shape, x: number, y: number): Types.Hurtb
 	return { left = bounds.left - x, right = bounds.right - x, bottom = bounds.bottom - y, height = bounds.top - y }
 end
 
+-- Cette méthode permet de savoir si une zone touche la bulle lorsqu'un coup vise un bouclier levé. La zone d'un membre y est une boule de son
+-- rayon, pas un cube : là-bas, seules les boîtes du corps se testent en cube.
+local function reaches(shape: Hitboxes.Shape, bubble: Hitboxes.Shape): boolean
+	if shape.shape == Hitboxes.BOX then
+		return Hitboxes.overlaps(bubble, Hitboxes.bounds(shape))
+	end
+	local reach = shape.radius + bubble.radius
+	return (shape.x - bubble.x) ^ 2 + (shape.y - bubble.y) ^ 2 <= reach * reach
+end
+
 -- Cette méthode permet de dire ce que deviennent des zones actives lorsqu'elles visent un combattant : si l'une d'elles touche sa bulle,
 -- tout le coup est bloqué ; sinon il touche s'il atteint ce qui en dépasse (`rects`). Sans bulle, le corps seul compte.
 -- Retourne le résultat et le rang de la zone, ou nil. `margin` agrandit la bulle.
 function Shield.judge(
 	shapes: { Hitboxes.Shape },
-	rects: { Rect },
+	rects: { HurtRect },
 	bubble: Hitboxes.Shape?,
 	margin: number?
 ): (string?, number?)
@@ -145,7 +157,7 @@ function Shield.judge(
 		local grown = table.clone(bubble)
 		grown.radius += margin or 0
 		for index, shape in shapes do
-			if Hitboxes.crosses(shape, grown) then
+			if reaches(shape, grown) then
 				return Outcomes.Blocked, index
 			end
 		end
@@ -160,8 +172,55 @@ end
 
 -- Cette méthode permet de savoir si un coup perce un bouclier levé lorsque le serveur le juge : il atteint ce qui dépasse sans qu'aucune
 -- zone ne touche la bulle, un peu agrandie. Le doute profite au bouclier.
-function Shield.pierces(shapes: { Hitboxes.Shape }, rects: { Rect }, bubble: Hitboxes.Shape): boolean
+function Shield.pierces(shapes: { Hitboxes.Shape }, rects: { HurtRect }, bubble: Hitboxes.Shape): boolean
 	return Shield.judge(shapes, rects, bubble, ShieldConfig.PIERCE_MARGIN) == Outcomes.Struck
+end
+
+-- Coup porté que le serveur juge contre un bouclier : où son auteur se voyait à ce tick (pieds), son regard, la zone annoncée, le tick
+-- annoncé (1 : le premier) et celui de l'horloge du serveur ; `onGround` : il frappait au sol
+export type Blow = {
+	move: Types.Move,
+	hitbox: number,
+	tick: unknown,
+	clock: number,
+	x: number,
+	y: number,
+	facing: number,
+	onGround: boolean,
+}
+
+-- Cette méthode permet de savoir si un coup annoncé perce un bouclier levé lorsque le serveur le juge. Ses zones suivent un membre : elles sont
+-- placées au tick annoncé, ramené à la tolérance d'un coup porté autour de l'horloge du serveur. Au sol, son auteur ne va qu'où son coup
+-- le mène : si une de ses zones avait touché la bulle à un tick d'avant, il aurait été bloqué là, il l'est donc.
+function Shield.isPierced(blow: Blow, rects: { HurtRect }, bubble: Hitboxes.Shape): boolean
+	local move, hitbox = blow.move, blow.move.hitboxes[blow.hitbox]
+	local group = Moves.groupOf(hitbox)
+	local from, to = Moves.window(move, hitbox)
+	local tolerance = CombatConfig.WINDOW_TOLERANCE_TICKS
+	local claimed = blow.tick
+	local seen = if type(claimed) == "number" and claimed == claimed then claimed else blow.clock
+	seen = math.clamp(seen, blow.clock - tolerance, blow.clock + tolerance)
+	local tick = math.floor(math.clamp(seen, from, to))
+	-- Cette méthode permet de placer les zones du même groupe à un tick du coup.
+	local function zonesAt(at: number): { Hitboxes.Shape }
+		local shapes = {}
+		local x = blow.x - blow.facing * (Moves.advance(move, tick) - Moves.advance(move, at))
+		for _, index in Moves.activeHitboxes(move, at) do
+			if Moves.groupOf(move.hitboxes[index]) == group then
+				table.insert(shapes, Hitboxes.place(move.hitboxes[index], x, blow.y, blow.facing, 0, at))
+			end
+		end
+		return shapes
+	end
+	if not Shield.pierces(zonesAt(tick), rects, bubble) then
+		return false
+	end
+	for before = if blow.onGround then 1 else tick, tick - 1 do
+		if Shield.judge(zonesAt(before), {}, bubble, ShieldConfig.PIERCE_MARGIN) then
+			return false
+		end
+	end
+	return true
 end
 
 -- Cette méthode permet de ramener la place annoncée d'un attaquant par rapport à sa cible (`claimed`) près de ce que voit le serveur

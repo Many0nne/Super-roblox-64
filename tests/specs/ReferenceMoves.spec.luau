@@ -1,5 +1,5 @@
 -- Vérifie les coups au sol, les smashes et les prises tirés de la référence (issue #128) : durées, dégâts, avance du corps et portée de chaque coup, tels
--- que le relevé les donne (docs/combat.md, « Zones tirées de la référence »), et ce qui en dépend dans les règles.
+-- que le relevé les donne (docs/combat.md, « Zones posées sur les membres »), et ce qui en dépend dans les règles.
 return function(T, Loader)
 	local loader = Loader.new()
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
@@ -18,32 +18,32 @@ return function(T, Loader)
 	local STAGE = Stages.Main
 	local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, up = false, attack = false }
 
-	-- Préparation, fenêtre, fin ; dégâts ; première et dernière portée debout depuis l'appui (studs) ; avance finale du corps. Chacun a les
+	-- Préparation, fenêtre, fin ; dégâts ; première et dernière portée sur une cible debout (le Novice), de face, depuis l'appui (studs) ; avance finale du corps. Chacun a les
 	-- siennes (issue #144) : docs/combat.md, « Chacun son modèle »
 	local EXPECTED = {
 		Novice = {
-			GroundNeutral = { 1, 2, 14, 2, 1.1, 7.0, 0 },
-			TiltForward = { 8, 7, 14, 13, -0.6, 5.75, 0 },
-			TiltUp = { 4, 12, 25, 10, -2.95, 5.7, 0 },
-			TiltDown = { 7, 8, 15, 11, -1.3, 5.4, 0 },
-			DashAttack = { 7, 21, 12, 12, 2.1, 13.9, 11.7 },
-			LedgeAttack = { 4, 6, 28, 6, 0.4, 7.45, 4.5 },
-			GetUpAttack = { 19, 7, 23, 6, -6.75, 6.2, 0 },
-			SmashForward = { 15, 5, 33, 17, 0.35, 9.35, 0 },
-			SmashUp = { 6, 9, 44, 19, -3.85, 6.0, 0 },
-			SmashDown = { 7, 15, 27, 16, -6.4, 7.3, 0 },
+			GroundNeutral = { 1, 2, 14, 2, 1.1, 6.85, 0 },
+			TiltForward = { 8, 7, 14, 13, -1.25, 6.75, 0 },
+			TiltUp = { 4, 12, 25, 10, -2.75, 6.0, 0 },
+			TiltDown = { 7, 8, 15, 11, -1.05, 5.1, 0 },
+			DashAttack = { 7, 21, 12, 12, 1.75, 13.9, 11.7 },
+			LedgeAttack = { 4, 6, 28, 6, 0.05, 8.05, 4.5 },
+			GetUpAttack = { 19, 7, 23, 6, -6.15, 7.85, 0 },
+			SmashForward = { 15, 5, 33, 17, 1.3, 9.75, 0 },
+			SmashUp = { 6, 9, 44, 19, -2.95, 6.3, 0 },
+			SmashDown = { 7, 15, 27, 16, -6.45, 6.9, 0 },
 		},
 		Chud = {
-			GroundNeutral = { 5, 4, 14, 5, -0.8, 6.7, 0 },
-			TiltForward = { 14, 6, 19, 18, -3.6, 7.25, 0 },
-			TiltUp = { 4, 15, 15, 7, -3.8, 3.8, 0 },
-			TiltDown = { 11, 8, 20, 12, 0.5, 8.15, 0 },
-			DashAttack = { 4, 15, 38, 12, 0.3, 16.6, 15.1 },
-			LedgeAttack = { 4, 6, 28, 6, -1.45, 4.5, 0 },
-			GetUpAttack = { 19, 7, 23, 6, -6.75, 6.2, 0 },
-			SmashForward = { 11, 4, 26, 18, -0.2, 6.9, 0 },
-			SmashUp = { 15, 3, 41, 21, -2.8, 2.8, 0 },
-			SmashDown = { 8, 15, 26, 16, -6.8, 8.3, 0 },
+			GroundNeutral = { 5, 4, 14, 5, -1.2, 6.95, 0 },
+			TiltForward = { 14, 6, 19, 18, -2.25, 7.35, 0 },
+			TiltUp = { 4, 15, 15, 7, -2.2, 3.55, 0 },
+			TiltDown = { 11, 8, 20, 12, -0.4, 7.95, 0 },
+			DashAttack = { 4, 15, 38, 12, -0.15, 17.75, 15.1 },
+			LedgeAttack = { 4, 6, 28, 6, -2.15, 6.75, 0 },
+			GetUpAttack = { 19, 7, 23, 6, -6.5, 7.4, 0 },
+			SmashForward = { 11, 4, 26, 18, -0.35, 8.25, 0 },
+			SmashUp = { 15, 3, 41, 21, -1.6, 3.25, 0 },
+			SmashDown = { 8, 15, 26, 16, -6.8, 8.35, 0 },
 		},
 	}
 
@@ -59,7 +59,7 @@ return function(T, Loader)
 			x = state.body.x
 			for step = -180, 360 do
 				local at = step / 20
-				local target = { id = "B", x = at, y = 0, hurtbox = Hitboxes.hurtbox(character.hurtboxes) }
+				local target = { id = "B", x = at, y = 0, hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1) }
 				if #Fighter.detectHits(state, character, { target }) > 0 then
 					near, far = math.min(near, at), math.max(far, at)
 				end
@@ -103,9 +103,18 @@ return function(T, Loader)
 						T.expectEqual(move.hit.push.base, expected[5], id .. " " .. slot)
 					end
 				end
-				local zone = moves.Grab.hitboxes[1]
-				local front = Hitboxes.hurtbox(character.hurtboxes).right
-				T.expectNear(zone.x + zone.radius + front, 5.35, 0.05, id .. " : portée de la saisie")
+				-- Cible de face, par le tronc et la tête : le bras de garde ne se saisit pas
+				local far = 0
+				local state = Fighter.newState(0, 0, 1, character, STAGE)
+				state.moveId, state.moveTick = "Grab", moves.Grab.startup + 1
+				local hurtbox = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1)
+				for step = 0, 200 do
+					local target = { id = "B", x = step / 20, y = 0, hurtbox = hurtbox }
+					if Fighter.detectGrab(state, character, { target }) then
+						far = step / 20
+					end
+				end
+				T.expectNear(far, 5.25, 0.2, id .. " : portée de la saisie")
 			end
 		end)
 
@@ -156,10 +165,10 @@ return function(T, Loader)
 			"n'ajoute à la place vue d'un attaquant que l'avance pas encore vue, et rien s'il ne bouge pas",
 			function()
 				local moves = NOVICE.moves
-				local box = Hitboxes.hurtbox(NOVICE.hurtboxes)
+				local box = { left = -1.1, right = 1.1, height = 4.8 }
 				-- Cette méthode permet de juger un coup d'après ce que le serveur voit : place au départ, place maintenant, cible.
 				local function judged(slot: string, tick: number, startX: number, seenX: number, targetX: number)
-					return HitValidation.checkHit(moves[slot], 1, tick, 1, seenX, 0, targetX, 0, box, nil, startX)
+					return HitValidation.checkHit(moves[slot], 1, tick, 1, seenX, 0, targetX, 0, box, startX)
 				end
 				local advance = Moves.advance(moves.DashAttack, 10)
 				T.expectNear(advance, 6.18, 0.01)
@@ -174,7 +183,7 @@ return function(T, Loader)
 				-- Immobile : il annonce une Ruée sans bouger, à n'importe quel tick de sa fenêtre
 				for tick = 8, 28 do
 					local index = if tick <= 11 then 1 else 2
-					local hit = HitValidation.checkHit(moves.DashAttack, index, tick, 1, 0, 0, 11, 0, box, nil, 0)
+					local hit = HitValidation.checkHit(moves.DashAttack, index, tick, 1, 0, 0, 11, 0, box, 0)
 					T.expect(not hit, "immobile : tick " .. tick)
 				end
 				-- Trop peu vu pour le temps passé, ou dans l'autre sens
@@ -232,7 +241,7 @@ return function(T, Loader)
 				T.expectEqual(ledge.attackIntangible, ledge.attackClimbTicks + NOVICE.moves.LedgeAttack.startup + 2)
 				local down = DownConfig.ACTIONS.Attack
 				T.expectEqual(down.ticks, Moves.duration(NOVICE.moves.GetUpAttack))
-				T.expectEqual(down.intangible, NOVICE.moves.GetUpAttack.hitboxes[3].from - 1)
+				T.expectEqual(down.intangible, NOVICE.moves.GetUpAttack.hitboxes[2].from - 1)
 			end
 		)
 
@@ -256,9 +265,9 @@ return function(T, Loader)
 				-- Le serveur l'accepte avec la même marge qu'un autre départ
 				local limit = CombatConfig.SMASH_LATE_TICKS + CombatConfig.START_TOLERANCE_TICKS
 				local moves = NOVICE.moves
-				T.expect((HitValidation.checkStart(moves, "SmashForward", "GroundNeutral", limit - 1, 0, false)))
+				T.expect((HitValidation.checkStart(moves, "SmashForward", "GroundNeutral", limit - 1, false)))
 				T.expect(
-					not HitValidation.checkStart(moves, "SmashForward", "GroundNeutral", limit - 1, 0, true),
+					not HitValidation.checkStart(moves, "SmashForward", "GroundNeutral", limit - 1, true),
 					"a touché"
 				)
 			end

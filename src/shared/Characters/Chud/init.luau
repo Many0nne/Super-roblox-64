@@ -4,11 +4,11 @@
 -- docs/combat.md, « Kit du Chud ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BodyBoxes = require(ReplicatedStorage.Shared.Combat.BodyBoxes)
+local LimbZones = require(ReplicatedStorage.Shared.Combat.LimbZones)
+local Drawings = require(ReplicatedStorage.Shared.Drawings)
 local Novice = require(ReplicatedStorage.Shared.Characters.Novice)
-local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
 local Types = require(ReplicatedStorage.Shared.Characters.Types)
-
-local length = ReferenceScale.length
 
 local moves = require(ReplicatedStorage.Shared.Characters.Chud.Moves)
 
@@ -16,20 +16,8 @@ local moves = require(ReplicatedStorage.Shared.Characters.Chud.Moves)
 local poses = table.clone(Novice.poses)
 poses.Helpless = moves.SpecialUp.pose
 
--- En garde, il est bien plus bas que le Novice, la tête en avant : tronc, visage, puis chaque jambe, tirés de son dessin et rognés pour
--- sortir de la bulle sous les mêmes réserves (visage 30 points, jambes 41 et 32). Seul le tronc se saisit : sa portée ne change pas
-local hurtboxes = table.clone(Novice.hurtboxes)
-hurtboxes.Guarding = {
-	front = length(113),
-	back = length(86),
-	bottom = length(89),
-	height = length(311),
-	limbs = {
-		{ front = length(194), back = length(-86), bottom = length(89), top = length(311) },
-		{ front = length(8), back = length(71), bottom = 0, top = length(118) },
-		{ front = length(46), back = length(-8), bottom = length(6), top = length(98) },
-	},
-}
+-- Corps au repos, tirés de ses dessins
+local stances = BodyBoxes.drawn(Drawings.Chud)
 
 local Chud: Types.Character = {
 	id = "Chud",
@@ -44,10 +32,11 @@ local Chud: Types.Character = {
 	-- Le rig, caché, joue toujours ces pistes : elles disent aux autres joueurs comment il se déplace (Shared.Drawn.Remote)
 	animationSet = "Novice",
 	drawings = "Chud",
-	-- Dessin au repos : 5,22 studs de haut, 2,4 de large, nez compris
-	hurtboxes = hurtboxes,
+	stances = stances,
+	hurtboxes = BodyBoxes.hurtboxes(stances),
 	moves = moves,
 	poses = poses,
 }
 
-return Chud
+-- Zones de frappe posées sur ses membres et ses accessoires
+return LimbZones.settle(Chud)

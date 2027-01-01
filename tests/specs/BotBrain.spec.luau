@@ -66,7 +66,6 @@ return function(T, Loader)
 				T.expect((bot.stats.moves[slot] or 0) >= 1, slot)
 			end
 			T.expectEqual(bot.state.body.facing, -1)
-			T.expectEqual(bot.state.charge, 0)
 		end)
 
 		T.it("se protège : bouclier levé de près, baissé de loin, jamais cassé tout seul", function()
@@ -213,17 +212,13 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("varie ses attaques et ne charge jamais un smash", function()
+		T.it("varie ses attaques", function()
 			local arena = Arena.new(5)
 			local bots = {}
 			for _ = 1, 2 do
 				table.insert(bots, Arena.join(arena, "Novice", "Fight", LEVELS.Hard))
 			end
-			run(arena, 10800, function()
-				for _, bot in bots do
-					T.expect(not bot.state.charging, "charge")
-				end
-			end)
+			run(arena, 10800)
 			for _, bot in bots do
 				local kinds, total, most = 0, 0, 0
 				for slot, count in bot.stats.moves do
@@ -258,7 +253,7 @@ return function(T, Loader)
 		T.it("classe les niveaux : chacun domine le précédent", function()
 			for _, pair in { { "Easy", "Medium" }, { "Medium", "Hard" } } do
 				local dealt = { 0, 0 }
-				for seed = 1, 5 do
+				for seed = 1, 8 do
 					local arena = Arena.new(seed)
 					for _, level in pair do
 						Arena.join(arena, "Novice", "Fight", LEVELS[level])
@@ -338,15 +333,49 @@ return function(T, Loader)
 			longer.hitboxes = table.clone(move.hitboxes)
 			for index, hitbox in longer.hitboxes do
 				longer.hitboxes[index] = table.clone(hitbox)
-				longer.hitboxes[index].x += 3
+				longer.hitboxes[index].path = {}
+				for at, point in hitbox.path do
+					longer.hitboxes[index].path[at] = { point[1] + 3, point[2] }
+				end
 			end
 			T.expectNear(Reach.of(longer).front, Reach.of(move).front + 3, 1e-6)
+		end)
+
+		T.it("voit toucher exactement ce que la règle des coups fait toucher, de près comme de loin", function()
+			local Characters = loader:require("src/shared/Characters")
+			local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
+			local found = { [true] = 0, [false] = 0 }
+			for _, posture in { "Standing", "Airborne", "Prone" } do
+				local hurtbox = Hitboxes.hurtbox(Characters.Chud.hurtboxes, posture, -1)
+				for slot, move in Characters.Novice.moves do
+					local strike = Reach.of(move)
+					for x = -12, 12, 0.75 do
+						local y = (x * 1.7) % 6 - 3
+						local want = false
+						for _, zone in strike.zones do
+							local placed = table.clone(zone.shape)
+							placed.x, placed.y = 2 - placed.x, 1 + placed.y
+							want = want
+								or Hitboxes.struck(placed, Hitboxes.hurtRects(x + zone.at / 50, y, hurtbox)) ~= nil
+						end
+						local target = Reach.target(hurtbox, function(ticks)
+							return x + ticks / 50, y
+						end)
+						local seen = Reach.hits(strike, -1, function()
+							return 2, 1
+						end, target)
+						T.expectEqual(seen, want, string.format("%s, %s à %.2f", slot, posture, x))
+						found[want] += 1
+					end
+				end
+			end
+			T.expect(found[true] > 100 and found[false] > 100, "des deux")
 		end)
 
 		T.it("touche avec chacun de ses coups au sol, quel que soit son personnage (#144)", function()
 			for _, id in { "Novice", "Chud" } do
 				local launched, landed = {}, {}
-				for seed = 1, 2 do
+				for seed = 1, 3 do
 					local arena = Arena.new(seed)
 					local bot = Arena.join(arena, id, "Fight", LEVELS.Hard)
 					local target = Arena.join(arena, "Novice", nil, nil, 5, 0)

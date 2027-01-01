@@ -215,20 +215,10 @@ if "demitour" in WANTED:
 if "smash" in WANTED:
     idle = listed("Idle", "i", label=False)
     shots = idle[:24]
-    # Charge complète : une étiquette par dessin, puis la frappe avec toute la pile
-    begins = {frame: index for index, (frame, _) in enumerate(anims.keys("SmashForwardCharge")[0])}
-    index = 0
-    for t, pose in enumerate(anims.clip("SmashForwardCharge")):
-        index = begins.get(t, index)
-        level = sum(1 for tick, _ in anims.LEVELS if t >= tick)
-        shots.append((f"c{index}", pose, 0, f"charge {t} palier {level}" if t in begins else None))
     full = [(key, pose, scroll, label) for key, pose, scroll, label in listed("SmashForward", "s")]
     shots += full + idle[:30]
-    # Sans charge : un seul étage
-    shots += [("q" + key, anims.at_level(pose, 0), scroll, f"sans charge {label}" if label and int(label.split("-")[0]) in [at for at, _ in anims.keys("SmashForward")[0]] else None) for key, pose, scroll, label in full]
-    shots += idle[:30]
     film("smash", shots, frame=8.0, ahead=1.35, high=3.05, black=True, videos=[
         ("", lambda o: o, 1, 2),
-        ("_ralenti", lambda o: o[24 : 24 + anims.CHARGE_MAX + anims.SMASH_FRAMES], 4, 1),
+        ("_ralenti", lambda o: o[24 : 24 + anims.SMASH_FRAMES], 4, 1),
     ])
 print("RENDU", OUT, WANTED)

@@ -123,6 +123,24 @@ local function cancelGravity(root: BasePart)
 	force.Parent = root
 end
 
+-- Cette méthode permet de donner des Motor6D à un corps lorsqu'il vient d'être chargé, à la place des AnimationConstraint que Roblox y
+-- met : seuls leurs `C0` bougent les pièces avant le dessin de l'image (Client.PosedJoints). L'Animator les anime de la même façon.
+local function useMotors(character: Model)
+	for _, joint in character:GetDescendants() do
+		local from = if joint:IsA("AnimationConstraint") then joint.Attachment0 else nil
+		local to = if joint:IsA("AnimationConstraint") then joint.Attachment1 else nil
+		if from and to then
+			local motor = Instance.new("Motor6D")
+			motor.Name = joint.Name
+			motor.C0, motor.C1 = from.CFrame, to.CFrame
+			motor.Part0, motor.Part1 = from.Parent :: BasePart, to.Parent :: BasePart
+			local parent = joint.Parent
+			joint:Destroy()
+			motor.Parent = parent
+		end
+	end
+end
+
 -- Cette méthode permet de retirer le personnage à la physique de Roblox lorsqu'il vient d'être chargé : machine à
 -- états du Humanoid coupée, pièces qui ne butent sur rien, gravité annulée. C'est la simulation du client qui le place.
 function RigBuilder.prepare(character: Model, humanoid: Humanoid, root: BasePart)
@@ -130,6 +148,7 @@ function RigBuilder.prepare(character: Model, humanoid: Humanoid, root: BasePart
 		warn("Rig R15 attendu : régler le type d'avatar de l'expérience sur R15 (Paramètres du jeu > Avatar)")
 	end
 	humanoid.EvaluateStateMachine = false
+	useMotors(character)
 	for _, descendant in character:GetDescendants() do
 		setCollisionGroup(descendant)
 	end

@@ -18,11 +18,25 @@ local SHIELD_POSE = {
 -- Les valeurs mesurées (hauteurs, durées) sont dans docs/movement.md ; `lune run tools/measure-movement.luau` les recalcule.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BodyBoxes = require(ReplicatedStorage.Shared.Combat.BodyBoxes)
+local LimbZones = require(ReplicatedStorage.Shared.Combat.LimbZones)
 local ReferenceScale = require(ReplicatedStorage.Shared.ReferenceScale)
+local Stances = require(ReplicatedStorage.Shared.Characters.Novice.Stances)
+local StateAnimations = require(ReplicatedStorage.Shared.Characters.Novice.StateAnimations)
 local Types = require(ReplicatedStorage.Shared.Characters.Types)
 
 local acceleration, animated, speed = ReferenceScale.acceleration, ReferenceScale.animated, ReferenceScale.speed
-local length = ReferenceScale.length
+
+-- Corps au repos, d'où viennent ses boîtes touchées : la garde, la chute, couché sur le ventre et sur le dos, derrière son bouclier,
+-- et tassé par un coup bloqué
+local stances: { [string]: Types.Stance } = {
+	Standing = BodyBoxes.posed(Stances.GUARD, "ground"),
+	Airborne = BodyBoxes.posed(Stances.FALL, "air"),
+	Prone = BodyBoxes.gesture(StateAnimations.Downed, { prone = true }),
+	Supine = BodyBoxes.gesture(StateAnimations.Downed, {}),
+	Guarding = BodyBoxes.gesture(StateAnimations.Shield, {}),
+	Blocking = BodyBoxes.gesture(StateAnimations.ShieldStun, {}),
+}
 
 local Novice: Types.Character = {
 	id = "Novice",
@@ -103,28 +117,11 @@ local Novice: Types.Character = {
 	-- Animations originales des déplacements (docs/animations.md)
 	animationSet = "Novice",
 
-	-- Boîtes touchées par les coups, relevées sur la référence (docs/combat.md, « Boîte touchée ») : debout, tronc et tête ;
-	-- couché sur le ventre ou sur le dos, le corps entier, tête devant ou derrière. Unités relevées à l'écran : la taille du
-	-- modèle y est déjà (`length`, pas `animated`). En garde : tronc et tête, puis chaque jambe. Rognées pour que leur coin le plus loin du
-	-- centre de la bulle soit à la distance relevée : elles en dépassent donc sous les mêmes réserves (41 et 35 points, 30 pour la tête)
-	hurtboxes = {
-		Standing = { front = length(95), back = length(95), height = length(412) },
-		Prone = { front = length(268), back = length(168), height = length(225) },
-		Supine = { front = length(151), back = length(264), height = length(233) },
-		Guarding = {
-			front = length(113),
-			back = length(55),
-			bottom = length(89),
-			height = length(406),
-			limbs = {
-				{ front = length(21), back = length(71), bottom = 0, top = length(159) },
-				{ front = length(105), back = length(-13), bottom = length(6), top = length(161) },
-			},
-		},
-	},
+	stances = stances,
+	hurtboxes = BodyBoxes.hurtboxes(stances),
 	moves = require(ReplicatedStorage.Shared.Characters.Novice.Moves),
 	-- Gestes des états de combat (docs/combat.md, « Gestes des états »)
-	animations = require(ReplicatedStorage.Shared.Characters.Novice.StateAnimations),
+	animations = StateAnimations,
 	-- Poses provisoires des mêmes états : le Chud en part, le Novice ne les montre plus que pour un état sans geste.
 	-- Éjecté en l'air, étourdi au sol, bouclier levé (et
 	-- figé par un coup bloqué), étourdi après une casse du bouclier
@@ -265,4 +262,5 @@ local Novice: Types.Character = {
 	},
 }
 
-return Novice
+-- Zones de frappe posées sur ses membres et ses accessoires
+return LimbZones.settle(Novice)

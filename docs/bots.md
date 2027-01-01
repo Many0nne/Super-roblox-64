@@ -82,14 +82,15 @@ avance chacun tout droit depuis, comme on anticipe.
    roulade ou attaque. À terre : relevé, roulade vers le centre, ou attaque si quelqu'un est tout près.
 2. Une attaque vue venir, ou un adversaire trop proche : bouclier, parfois, jamais sous 20 points de réserve (un smash le casserait, et une
    casse coûte jusqu'à 10 s) ; le Chud s'y sert aussi de son contre. Sonné par une casse, il appuie pour en sortir.
-3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, à la place prévue de sa cible. Il préfère ce qui
+3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, aux boîtes de sa cible à sa place prévue (mêmes formes et
+   même règle que pour un coup porté, membres compris). Il préfère ce qui
    fait mal, évite ses quatre derniers coups, garde ses smashes pour une cible à 70 % et plus, ou sonnée.
 4. Sinon il s'approche, saute, tire, attend ou recule, sans jamais marcher vers le vide.
 
 Portées, durées et avances viennent du kit (`Reach.of`) : un coup modifié ou un personnage de plus ne demande rien ici.
 
 **Volontairement absents**, des règles qui vont disparaître (2026-12-30) : esquive aérienne, petit coup et matraquage pendant une prise, saut
-depuis le rebord, charge des smashes. **Pas encore faits** : saisir (le serveur ne sait saisir que pour un joueur) et poser la bombe du Novice.
+depuis le rebord. **Pas encore faits** : saisir (le serveur ne sait saisir que pour un joueur) et poser la bombe du Novice.
 
 Tous ces réglages, niveaux compris, sont dans `BotConfig` (`LEVELS`, `FIGHT`, `FOOTING`).
 
@@ -113,6 +114,9 @@ Studio, 2026-12-30, un client, combattants tous en mouvement :
 | Serveur, trois bots qui se battent (moyen) | 0,43 à 0,48 ms par image (pire image 2,5 ms), sur 16,7 ms |
 | Téléphone simulé (Galaxy A06), trois bots difficiles | 60,0 images/s, 95e centile 18,3 ms, pire image 22 ms |
 | Le même sans bot | 60,0 images/s, 95e centile 18,0 ms |
+
+Décision d'un bot qui se bat (`Brain.think`, sous `Lune`, 15 s de combat, trois relevés) : 0,04 à 0,06 ms par tick en moyenne à deux bots, 0,08 à 0,09 à quatre, pire tick de 0,4 à 1,6. La cible n'est placée
+qu'une fois par décision, et un coup trop loin de tout son corps est écarté sans regarder ses dix boîtes (`Reach.target`, `Reach.hits`) : sans cela, environ 5 fois plus.
 
 C'est le poste de développement qui calcule : **non mesuré sur un vrai téléphone**. Contre un joueur presque immobile, trois bots moyens prennent
 les trois vies en 40 s ; un seul (facile puis difficile en route), en 50 s.

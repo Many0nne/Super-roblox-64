@@ -174,8 +174,9 @@ t-shirt change d'un joueur à l'autre : torse et bras (manches longues), mains n
 
 Relevé en jeu (inchangé avec le skin, 2026-12-07) : torse de 2 × 1,6 × 1 studs, 5,2 studs de haut sans les cheveux,
 `HipHeight` de 2 (le centre du
-`HumanoidRootPart` est à 3 studs au-dessus des pieds). Les articulations sont des `AnimationConstraint` (15), pas des
-`Motor6D` ; l'`Animator` les anime comme des `Motor6D`. Le script `Animate` de Roblox est remplacé par un script vide :
+`HumanoidRootPart` est à 3 studs au-dessus des pieds). Roblox y met 15 `AnimationConstraint` ; le serveur les
+remplace par des `Motor6D` (`RigBuilder.prepare`, issue #163), que l'`Animator` anime de la même façon : la raison est dans
+`docs/combat.md`, « Le corps et sa zone à la même image ». Le script `Animate` de Roblox est remplacé par un script vide :
 les animations sont jouées par `Client.AnimationController` à partir des états ci-dessus (`docs/animations.md`).
 
 Cette voie a été préférée à un rig construit par code ou à `CreateHumanoidModelFromDescription` : le personnage reste

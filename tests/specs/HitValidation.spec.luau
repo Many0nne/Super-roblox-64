@@ -10,7 +10,8 @@ return function(T, Loader)
 
 	local NOVICE = Characters.Novice
 	local MOVES = NOVICE.moves
-	local HURTBOX = Hitboxes.hurtbox(NOVICE.hurtboxes)
+	-- Un rectangle simple : ces tests jugent les marges du serveur, pas le corps
+	local HURTBOX = { left = -1.1, right = 1.1, height = 4.8 }
 	local Reasons = HitValidation.Reasons
 
 	T.describe("HitValidation", function()
@@ -44,7 +45,7 @@ return function(T, Loader)
 				-- Cette méthode permet de juger un coup lancé `elapsed` ticks après le départ du Talon plongeant, fini à `at`.
 				local function after(elapsed: number, at: number?, lag: number)
 					local free = if at then HitValidation.landingEnd(move, at, lag, false, tuning) else nil
-					return (HitValidation.checkStart(MOVES, "GroundNeutral", "AirDown", elapsed, nil, false, free))
+					return (HitValidation.checkStart(MOVES, "GroundNeutral", "AirDown", elapsed, false, free))
 				end
 				local lag = move.landingLag
 				T.expect(after(14, 14, 0), "atterrissage ordinaire ou bouclier : aussitôt")

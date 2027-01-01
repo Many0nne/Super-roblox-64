@@ -36,12 +36,6 @@ local CombatConfig = {
 	-- élargit si les smashes sont ratés, qu'on resserre s'ils sortent par accident en se mettant à courir.
 	SMASH_INPUT_WINDOW_TICKS = 4,
 	SMASH_LATE_TICKS = 2,
-	-- Charge d'un smash, tenue par l'attaque : pleine en 60 ticks (1 s), dégâts × 1,4 au bout (linéaire entre les
-	-- deux), et le coup part tout seul quand elle est pleine. Valeurs du genre, validées par l'utilisateur le
-	-- 2026-12-06. Le facteur ne touche que les dégâts : l'éjection en découle (Shared.Combat.Ejection).
-	SMASH_CHARGE_MAX_TICKS = 60,
-	SMASH_CHARGE_MAX_DAMAGE_SCALE = 1.4,
-
 	-- Poids auquel l'éjection de la référence s'applique telle quelle ; ses autres valeurs sont dans Shared.EjectionConfig
 	WEIGHT_REFERENCE = 100,
 	-- Attaques qui se croisent (issue #97), valeurs de la référence (Shared.ReferenceScale) : une attaque est annulée
@@ -113,8 +107,8 @@ local CombatConfig = {
 	SPECIAL_BUFFER_TICKS = 6,
 	SPECIAL_LATE_TICKS = 2,
 
-	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "charge" (fin de la
-	-- charge d'un smash, ticks chargés), "end" (coup interrompu, récupération d'atterrissage due), "recovered" (le bord a écourté cette récupération), "hit" (cible, zone), "shield" (bouclier levé,
+	-- Réseau. RemoteEvent de ReplicatedStorage : le client annonce "start" (coup, regard), "end" (coup interrompu,
+	-- récupération d'atterrissage due), "recovered" (le bord a écourté cette récupération), "hit" (cible, zone), "shield" (bouclier levé,
 	-- baissé ou cassé), "grab" (cible attrapée, zone), "pummel" (petit coup du maintien), "mash" (appui de
 	-- matraquage du combattant tenu) et "airdodge" (esquive aérienne, direction) ; le serveur envoie "launch"
 	-- (éjection à appliquer) ou "block" (coup bloqué) au client de la cible, "hold" (saisie confirmée, durée du
@@ -126,7 +120,6 @@ local CombatConfig = {
 	-- combattants touchés)
 	REMOTE = "Combat",
 	ACTION_START = "start",
-	ACTION_CHARGE = "charge",
 	ACTION_END = "end",
 	ACTION_RECOVERED = "recovered",
 	ACTION_HIT = "hit",
@@ -137,7 +130,7 @@ local CombatConfig = {
 	ACTION_AIR_DODGE = "airdodge",
 	ACTION_LAUNCH = "launch",
 	-- Issue #105 : le serveur envoie "pause" à l'attaquant pour chaque coup porté (numéro donné par le
-	-- client avec "hit", ticks) : lui seul connaît l'usure, la charge retenue et la moitié encaissée à terre
+	-- client avec "hit", ticks) : lui seul connaît l'usure et la moitié encaissée à terre
 	ACTION_PAUSE = "pause",
 	ACTION_BLOCK = "block",
 	ACTION_HOLD = "hold",
@@ -187,20 +180,14 @@ local CombatConfig = {
 	-- Hauteur (studs) au-dessus du sol à partir de laquelle un client montre un autre combattant en l'air
 	AIRBORNE_HEIGHT = 0.25,
 	START_TOLERANCE_TICKS = 6,
-	-- Charge d'un smash : le serveur la mesure lui-même (de "start" à "charge") et retient la plus petite de la
-	-- charge annoncée et de la sienne augmentée de cette marge (ticks), pour absorber l'irrégularité du réseau
-	CHARGE_TOLERANCE_TICKS = 6,
-
 	-- Attributs du modèle d'un combattant, écrits par le serveur (répliqués) : personnage joué (clé de
-	-- Shared.Characters), coup en cours ("numéro:emplacement", vide sinon ; "numéro:emplacement:Charge" pendant la
-	-- charge d'un smash, réécrit sans suffixe quand le coup part ; "numéro:emplacement:Riposte:ticks" quand un contre a
-	-- pris, avec son arrêt sur image) et étourdissement en cours ("numéro:ticks:regard", Shared.Combat.StruckLook), pour
+	-- Shared.Characters), coup en cours ("numéro:emplacement", vide sinon ; "numéro:emplacement:Riposte:ticks" quand un
+	-- contre a pris, avec son arrêt sur image) et étourdissement en cours ("numéro:ticks:regard", Shared.Combat.StruckLook), pour
 	-- que chaque client joue les poses des autres combattants
 	CHARACTER_ATTRIBUTE = "CharacterId",
 	-- Écrit par le serveur aussi : identifiant du combattant, nom de son entrée dans l'état de la partie
 	COMBATANT_ATTRIBUTE = "CombatantId",
 	MOVE_ATTRIBUTE = "CombatMove",
-	MOVE_CHARGE_SUFFIX = "Charge",
 	STUN_ATTRIBUTE = "CombatStun",
 	-- Arrêt sur image d'un coup porté ou reçu, vu par le serveur (« numéro:ticks ») : les autres clients figent aussi le
 	-- dessin d'un personnage dessiné (Shared.Drawn.Remote)

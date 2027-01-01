@@ -26,7 +26,8 @@ export type Push = {
 
 -- Zone qui touche. `x`, `y` : centre par rapport aux pieds de l'attaquant, x vers l'avant (son regard), y vers le haut.
 export type Hitbox = {
-	-- "circle" (rayon `radius`) ou "box" (demi-largeur `halfWidth`, demi-hauteur `halfHeight`)
+	-- "cube" (demi-côté `radius` : la zone de la référence), "circle" (rayon `radius`) ou "box" (demi-largeur `halfWidth`, demi-hauteur
+	-- `halfHeight`)
 	shape: string,
 	x: number,
 	y: number,
@@ -36,6 +37,12 @@ export type Hitbox = {
 	-- Ticks du coup (1 = premier tick) pendant lesquels elle touche ; par défaut toute la fenêtre active du coup
 	from: number?,
 	to: number?,
+	-- Zone posée sur un membre (issue #164) : lequel (`Arm`, `Leg` : le plus tendu des deux ; `RightArm`..., `Head`, `Trunk`, `Prop` :
+	-- l'accessoire d'un dessin), et où (0 la racine, 1 le coude ou le genou, 2 la main ou le pied, par défaut ; accessoire : 0 la prise, 1 le
+	-- bout). `path` : son centre à chaque tick, de `from` à `to`, tiré du geste (Shared.Combat.LimbZones) ; `x`, `y` : le premier
+	limb: string?,
+	at: number?,
+	path: { { number } }?,
 	-- Remplace `hit` du coup pour cette zone (zone plus forte ou plus faible que les autres)
 	hit: Hit?,
 	-- Coups multiples (issue #29) : une cible est touchée une fois par groupe (1 par défaut). Des zones de groupes
@@ -133,7 +140,7 @@ export type Pose = { [string]: { number } }
 -- Shared.Combat.BodyPose, qui en tire les articulations.
 export type BodyPose = { [string]: number }
 
--- Pose clé d'un geste : atteinte au tick `at` (1 = premier tick du coup, charge non comprise). `ease` règle l'arrivée
+-- Pose clé d'un geste : atteinte au tick `at` (1 = premier tick du coup). `ease` règle l'arrivée
 -- sur elle depuis la précédente (Shared.Combat.MoveAnimation.EASES, "smooth" par défaut).
 export type PoseKey = {
 	at: number,
@@ -146,8 +153,6 @@ export type MoveAnimation = {
 	-- Jambes de toutes ses poses : "ground" (pieds placés par rapport au sol) ou "air" (angles libres)
 	legs: string,
 	keys: { PoseKey },
-	-- Coup chargeable : poses clés de la charge, `at` en ticks de charge ; le geste part de celle où elle s'arrête
-	charge: { PoseKey }?,
 	-- Ticks pour quitter ce que le corps faisait avant, et derniers ticks où il rend la main à l'animation de fond
 	-- (Shared.Combat.MoveAnimation.ENTER_TICKS et LEAVE_TICKS par défaut). Geste d'un état : ticks que met le corps à le quitter
 	-- quand rien ne le remplace (INTERRUPT_TICKS au moins)
@@ -242,11 +247,6 @@ export type Move = {
 	-- Saisie : distance (studs) entre les pieds du teneur et ceux de la cible tenue, et le petit coup du maintien
 	holdDistance: number?,
 	pummel: Pummel?,
-	-- Vrai : coup chargeable (smash). Une phase de charge, tenue par l'attaque, précède la préparation ; elle
-	-- multiplie les dégâts (CombatConfig.SMASH_CHARGE_*). Les ticks des zones (`from`, `to`) se comptent sans elle.
-	chargeable: boolean?,
-	-- Pose tenue pendant la charge (coup chargeable sans `animation` seulement)
-	chargePose: Pose?,
 	-- Spéciaux (issue #29). `anywhere` : utilisable au sol comme en l'air ; en l'air il garde l'élan et dérive, au
 	-- sol il glisse sur l'élan ; passer de l'un à l'autre ne l'interrompt pas, sauf `landingLag` donné (il s'arrête
 	-- alors à l'atterrissage, avec cette récupération)
@@ -286,30 +286,30 @@ export type Nudge = { x: number, y: number, age: number }
 -- Kit d'un personnage : un coup par emplacement
 export type MoveSet = { [string]: Move }
 
--- Boîte dans laquelle un personnage peut être touché dans une posture : étendue (studs) devant ses pieds et derrière eux, selon
--- son regard, et hauteur
-export type PostureBox = {
-	front: number,
-	back: number,
-	height: number,
-	-- Bas du corps, s'il n'est pas aux pieds ; et ce qui se touche en plus de lui, sans pouvoir être saisi (jambes d'un corps en garde)
-	bottom: number?,
-	limbs: { { front: number, back: number, bottom: number, top: number } }?,
+-- Rectangle où un combattant se touche. `left`, `right`, `bottom`, `top` : ce qui le contient, droit ; `tilt` : son inclinaison autour de son
+-- milieu, s'il est penché comme le membre qu'il couvre (axe de sa largeur, demi-tailles)
+export type HurtRect = {
+	left: number,
+	right: number,
+	bottom: number,
+	top: number,
+	tilt: { cos: number, sin: number, halfWidth: number, halfHeight: number }?,
 }
 
--- Boîtes d'un personnage, par posture (Shared.Combat.Hitboxes.Postures)
-export type PostureBoxes = { [string]: PostureBox }
-
--- Boîte dans laquelle un combattant peut être touché maintenant, posture, regard et coup en cours compris (Shared.Combat.Hurtbox) :
--- bords gauche et droit par rapport à x, hauteur depuis les pieds. `bottom` : son bas s'il n'est pas aux pieds ; `limbs` : les membres
--- qui frappent pendant un coup, ou les jambes d'un corps en garde, un rectangle chacun. Une saisie ne prend que le corps, sans eux
+-- Là où un combattant peut être touché maintenant, posture, regard et coup en cours compris (Shared.Combat.Hurtbox) : `core`, son tronc et
+-- sa tête, les seuls qu'une saisie prend ; `limbs`, ses bras et ses jambes. `left`, `right`, `bottom`, `height` : ce qui contient `core`,
+-- depuis ses pieds ; sans `core`, c'est ce rectangle qui se touche
 export type Hurtbox = {
 	left: number,
 	right: number,
 	height: number,
 	bottom: number?,
-	limbs: { { left: number, right: number, bottom: number, top: number } }?,
+	core: { HurtRect }?,
+	limbs: { HurtRect }?,
 }
+
+-- Boîtes d'un personnage tourné vers +X, par posture (Shared.Combat.Hitboxes.Postures)
+export type PostureBoxes = { [string]: Hurtbox }
 
 -- Éjection calculée pour un coup reçu : vitesse (studs/s) dans le plan, ticks d'étourdissement et d'arrêt sur image
 export type Launch = {

@@ -35,9 +35,6 @@ return function(T, Loader)
 	local function strike(server, attacker, target, slot: string): number
 		local before = server.percents[target.id] or 0
 		attacker.send("start", slot, 1)
-		if NOVICE.moves[slot].chargeable then
-			attacker.send("charge", 0)
-		end
 		server.run(Moves.strikesFrom(NOVICE.moves[slot]) - 1)
 		attacker.send("hit", target.model, 1)
 		return (server.percents[target.id] or 0) - before

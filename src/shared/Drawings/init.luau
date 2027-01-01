@@ -14,7 +14,6 @@ local Drawings: { [string]: Types.Set } = {
 		meshes = require(Folder.Chud.Meshes) :: any,
 		tracks = chud.tracks,
 		leads = chud.leads,
-		chargeLevels = chud.chargeLevels,
 		objects = chud.objects,
 		hook = chud.hook,
 		hookPart = "LineUp",

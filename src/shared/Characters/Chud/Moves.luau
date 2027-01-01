@@ -110,7 +110,6 @@ local Moves: Types.MoveSet = {
 		id = "SmashForward",
 		label = "All in",
 		air = false,
-		chargeable = true,
 		startup = 11,
 		active = 4,
 		recovery = 26,
@@ -124,20 +123,12 @@ local Moves: Types.MoveSet = {
 			LeftKnee = { -40, 0, 0 },
 			RightHip = { -35, 0, 0 },
 		},
-		chargePose = {
-			RightShoulder = { -70, 0, 0 },
-			LeftShoulder = { -55, 0, 0 },
-			Waist = { 18, 30, 0 },
-			LeftHip = { 20, 0, 0 },
-			RightKnee = { -25, 0, 0 },
-		},
 	},
 	-- We're so back : le smash haut. La courbe verte plantée droit vers le ciel, au-dessus de lui seulement. Lent, étroit, le plus fort du kit.
 	SmashUp = {
 		id = "SmashUp",
 		label = "We're so back",
 		air = false,
-		chargeable = true,
 		startup = 15,
 		active = 3,
 		recovery = 41,
@@ -149,22 +140,12 @@ local Moves: Types.MoveSet = {
 			Neck = { 20, 0, 0 },
 			Waist = { 8, 0, 0 },
 		},
-		chargePose = {
-			Waist = { 20, 0, 0 },
-			LeftHip = { 45, 0, 0 },
-			RightHip = { 45, 0, 0 },
-			LeftKnee = { -60, 0, 0 },
-			RightKnee = { -60, 0, 0 },
-			LeftShoulder = { -20, 0, 0 },
-			RightShoulder = { -20, 0, 0 },
-		},
 	},
 	-- It's over : le smash bas. La courbe rouge écrasée loin devant (9 à 13), puis derrière (21 à 23) ; la cible part du côté où elle se trouve.
 	SmashDown = {
 		id = "SmashDown",
 		label = "It's over",
 		air = false,
-		chargeable = true,
 		startup = 8,
 		active = 15,
 		recovery = 26,
@@ -179,14 +160,6 @@ local Moves: Types.MoveSet = {
 			LeftShoulder = { -50, 0, 30 },
 			RightShoulder = { -50, 0, -30 },
 		},
-		chargePose = {
-			Root = { 0, 0, 0, 0, -0.8, 0 },
-			LeftHip = { 70, 0, 0 },
-			LeftKnee = { -100, 0, 0 },
-			RightHip = { 20, 0, 40 },
-			LeftShoulder = { 30, 0, 0 },
-			RightShoulder = { 30, 0, 0 },
-		},
 	},
 	-- Chaise tournante : il tourne assis en tailleur, touche tout autour presque tout un saut, plus faible après huit images.
 	AirNeutral = {
@@ -200,7 +173,7 @@ local Moves: Types.MoveSet = {
 		landingWindow = { from = 3, to = 36 },
 		hit = { damage = 14, push = { angle = 361, growth = 100, base = 15 } },
 		hitboxes = ReferenceMoves.fading(
-			"AirNeutral",
+			"Chud.AirNeutral",
 			11,
 			{ damage = 11, push = { angle = 361, growth = 100, base = 0 } }
 		),
@@ -223,7 +196,7 @@ local Moves: Types.MoveSet = {
 		landingWindow = { from = 11, to = 26 },
 		hit = { damage = 16, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = ReferenceMoves.fading(
-			"AirForward",
+			"Chud.AirForward",
 			15,
 			{ damage = 10, push = { angle = 361, growth = 100, base = 0 } }
 		),
@@ -248,7 +221,7 @@ local Moves: Types.MoveSet = {
 		landingWindow = { from = 10, to = 19 },
 		hit = { damage = 16, push = { angle = 361, growth = 100, base = 10 } },
 		hitboxes = ReferenceMoves.fading(
-			"AirBack",
+			"Chud.AirBack",
 			14,
 			{ damage = 10, push = { angle = 361, growth = 100, base = 0 } }
 		),
@@ -271,7 +244,11 @@ local Moves: Types.MoveSet = {
 		landingLag = 40,
 		landingWindow = { from = 2, to = 11 },
 		hit = { damage = 12, push = { angle = 80, growth = 120, base = 0 } },
-		hitboxes = ReferenceMoves.fading("AirUp", 5, { damage = 9, push = { angle = 70, growth = 120, base = 0 } }),
+		hitboxes = ReferenceMoves.fading(
+			"Chud.AirUp",
+			5,
+			{ damage = 9, push = { angle = 70, growth = 120, base = 0 } }
+		),
 		pose = {
 			RightShoulder = { 170, 0, 0 },
 			LeftShoulder = { 170, 0, 0 },
@@ -291,7 +268,7 @@ local Moves: Types.MoveSet = {
 		landingLag = 35,
 		landingWindow = { from = 10, to = 32 },
 		hit = { damage = 3, push = { angle = -70, growth = 100, base = 0, fixed = 30 } },
-		hitboxes = ReferenceMoves.hitboxes("AirDown"),
+		hitboxes = ReferenceMoves.hitboxes("Chud.AirDown"),
 		pose = {
 			RightHip = { 20, 0, 0 },
 			LeftHip = { 20, 0, 0 },
@@ -457,7 +434,7 @@ local Moves: Types.MoveSet = {
 		active = 1,
 		recovery = 9,
 		holdDistance = 2,
-		hitboxes = ReferenceMoves.hitboxes("Grab"),
+		hitboxes = ReferenceMoves.hitboxes("Chud.Grab"),
 		pose = {
 			RightShoulder = { 90, 0, 0 },
 			LeftShoulder = { 90, 0, 0 },
@@ -524,7 +501,7 @@ local Moves: Types.MoveSet = {
 		active = 6,
 		recovery = 28,
 		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 100 } },
-		hitboxes = ReferenceMoves.hitboxes("LedgeAttack"),
+		hitboxes = ReferenceMoves.hitboxes("Chud.LedgeAttack"),
 		pose = {
 			Root = { 0, 0, 0, 0, -0.6, 0 },
 			Waist = { -20, 0, 0 },
@@ -547,7 +524,7 @@ local Moves: Types.MoveSet = {
 		active = 7,
 		recovery = 23,
 		hit = { damage = 6, push = { angle = 361, growth = 100, base = 0, fixed = 90 }, shieldDamage = 1 },
-		hitboxes = ReferenceMoves.hitboxes("GetUpAttack"),
+		hitboxes = ReferenceMoves.hitboxes("Chud.GetUpAttack"),
 		pose = {
 			Root = { 0, 0, 0, 0, -0.6, 0 },
 			Waist = { -20, 0, 0 },

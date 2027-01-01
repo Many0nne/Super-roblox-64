@@ -169,12 +169,6 @@ def nearest(kind, forward, height):
     return float(np.hypot(Y0 + columns * STEP - forward, Z0 + rows * STEP - height).min())
 
 
-# Cette méthode permet de lister les pièces visibles après `ticks` de charge : celles d'un autre palier sont retirées.
-def charged(ticks):
-    hidden = {prop for prop, (start, until) in attacks.CHARGED.items() if not start <= ticks < until}
-    return [part for part in model.JOINTS if part not in hidden]
-
-
 # Cette méthode permet de séparer un dessin en volumes d'un seul tenant lorsqu'on juge si la masse tient au corps : surface
 # de chacun (studs carrés), du plus grand au plus petit.
 def volumes(kind):
@@ -218,9 +212,9 @@ AIRBORNE = (*JUMPS, "Fall", "FastFall", *(name for name in attacks.STRIKES if at
 EXTRAS = [part for part in model.JOINTS if part not in model.BODY and part != "Tear"]
 
 # Contour : chaque dessin de chaque piste, des deux côtés, corps seul puis avec les jetons ; planéité au passage
-holes, tilt, crossed, moved, ink = {}, 0.0, 0, 0.0, {}
-# Point le plus bas de chaque piste au sol, et silhouettes, piste par piste, à pleine charge ; `quick` : les mêmes sans charge, pour les smashes à courbe
-quick_ink, lowest = {}, {}
+holes, tilt, moved, ink = {}, 0.0, 0.0, {}
+# Point le plus bas de chaque piste au sol, et silhouettes, piste par piste
+lowest = {}
 for name in anims.TRACKS:
     show(name)
     seen = []
@@ -243,22 +237,13 @@ for name in anims.TRACKS:
                     continue
                 lowest[name] = min(lowest.get(name, 9.0), float((CORNERS[part] @ np.array(bone.matrix @ bone.bone.matrix_local.inverted() @ objects[part].matrix_basis).T)[:, 2].min()))
         props = any(rig.pose.bones[prop].scale.x > 0.5 for prop in EXTRAS)
-        if any(rig.pose.bones[prop].scale.x > 0.5 for prop in model.CHIPS):
-            for pair in (("ChipsA", "ChipsC"), ("ChipsB", "ChipsD")):
-                a, b = (raster([prop], 1) == 2 for prop in pair)
-                crossed = max(crossed, int((a & b).sum()))
         for side in (1, -1):
             under = raster((*model.BODY, "Tear"), side, layers=True)
             count = 0 if any(pose.get(new + "_on") for new in model.REPLACED) else open_outline(under[1])
             full = under[1]
             if props:
-                full = raster([part for part in (charged(anims.CHARGE_MAX) if name in attacks.CHARGES else EXTRAS) if part in EXTRAS], side, under)
+                full = raster(EXTRAS, side, under)
                 count += open_outline(full)
-                if name in attacks.CHARGES:
-                    bare = raster([part for part in charged(0) if part in EXTRAS], side, under)
-                    count += open_outline(bare)
-                    if side > 0:
-                        quick_ink[name, index] = bare > 0
             if side > 0:
                 ink[name, index] = full > 0
             if count:
@@ -267,7 +252,7 @@ for name in anims.TRACKS:
 ground = min(lowest.values())
 
 # Rythme : rien ne bouge pendant une tenue, et la silhouette change nettement d'un dessin au suivant (part des pixels qui
-# diffèrent dans la réunion des deux silhouettes). Le smash enchaîne sur la charge et rend la main au repos.
+# diffèrent dans la réunion des deux silhouettes). Le smash rend la main au repos.
 for name in anims.TRACKS:
     show(name)
     for index, (start, _) in enumerate(anims.keys(name)[0]):
@@ -332,14 +317,9 @@ returns = {}
 for origin, lead in anims.LEADS["Idle"].items():
     path = [(origin, len(anims.TRACKS[origin]) - 1), *((lead, i) for i in range(len(anims.TRACKS[lead]))), ("Idle", 0)]
     returns[lead] = [[change(a, b) for a, b in zip(path, path[1:])], change(path[0], path[-1])]
-changes["charge -> SmashForward"] = change(("SmashForwardCharge", len(anims.TRACKS["SmashForwardCharge"]) - 1), ("SmashForward", 0))
 # Coups : chaque dessin change nettement, jusqu'au retour au repos ; ceux en l'air finissent sur la chute, sans saut
 for name in attacks.STRIKES:
     last = len(anims.TRACKS[name]) - 1
-    if name in attacks.CHARGES:
-        plain = {**ink, **quick_ink}
-        changes[name + " sans charge"] = [change((name, i), (name, i + 1), plain) for i in range(last)]
-        changes["charge -> " + name] = change((attacks.CHARGES[name], len(anims.TRACKS[attacks.CHARGES[name]]) - 1), (name, 0))
     if not attacks.MOVES[name]["air"]:
         changes[name + " -> Idle"] = change((name, last), ("Idle", 0))
 changes["SmashForward -> Idle"] = change(("SmashForward", len(anims.TRACKS["SmashForward"]) - 1), ("Idle", 0))
@@ -376,62 +356,19 @@ def footing(name, speed, actual):
 for name, speed in anims.GROUND_SPEEDS.items():
     footing(name, speed, STATS[name.lower() + "Speed"])
 
-# Smash : étendue de la silhouette et zone couverte, pose par pose, à pleine charge et sans charge
+# Smash : étendue de la silhouette et zone couverte, pose par pose
 show("SmashForward")
 rows = []
-full, quick = list(model.JOINTS), [p for p in model.JOINTS if p not in ("ChipsB", "ChipsC", "ChipsD")]
 for frame, _ in anims.keys("SmashForward")[0]:
     scene.frame_set(frame)
-    row = {"frame": frame, "body": reach_of(raster(model.BODY, 1))}
-    for label, names in (("full", full), ("quick", quick)):
-        kind = raster(names, 1)
-        row[label] = {"extent": reach_of(kind), "zones": [covered(kind, h[:3]) for h in HITS], "away": [round(nearest(kind > 0, h[0], h[1]), 2) for h in HITS], "volumes": volumes(kind)}
-    rows.append(row)
+    kind = raster(model.JOINTS, 1)
+    rows.append({"frame": frame, "body": reach_of(raster(model.BODY, 1)), "extent": reach_of(kind), "zones": [covered(kind, h[:3]) for h in HITS], "away": [round(nearest(kind > 0, h[0], h[1]), 2) for h in HITS], "volumes": volumes(kind)})
 impact = next(r for r in rows if r["frame"] == anims.STARTUP)
 wind = min((r for r in rows if r["frame"] < anims.STARTUP), key=lambda r: r["body"][0])
 # Dernier dessin de la frappe, puis l'effondrement ; dessin montré pendant chaque zone (elles reculent pendant la frappe)
 collapse = anims.keys("SmashForward")[0][-1][0]
-struck = [[max((r for r in rows if r["frame"] <= tick - 1), key=lambda r: r["frame"])[label]["away"][index] for tick in (h[3], h[4]) for label in ("full", "quick")] for index, h in enumerate(HITS)]
+struck = [[max((r for r in rows if r["frame"] <= tick - 1), key=lambda r: r["frame"])["away"][index] for tick in (h[3], h[4])] for index, h in enumerate(HITS)]
 tracks["SmashForward"].update(rows=rows)
-
-# Cette méthode permet de mesurer une charge, palier par palier : surface de l'accessoire, cadence, et trajet du milieu de la
-# tête d'un dessin au suivant, qui monte avec la charge sans devenir un tremblement, y compris d'un palier à l'autre. Pieds
-# plantés, accessoire tenu. Rend les valeurs et les écarts aux limites.
-def charge_report(name, steps):
-    show(name)
-    begins = [sum(ticks for ticks, _ in anims.EFFORT[:i]) for i in range(len(anims.EFFORT) + 1)]
-    levels, feet, loose, skull = [], [], 0, []
-    for at in begins[:-1]:
-        scene.frame_set(at)
-        skull.append(rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted() @ Vector((0, model.NECK[0] + 0.4, model.NECK[1] + 1.4)))
-    moves = [(a - b).length for a, b in zip(skull, skull[1:])]
-    of = [step for _, step in anims.EFFORT]
-    for step, tick in enumerate(steps):
-        inside = [i for i, level in enumerate(of) if level == step]
-        travel = [moves[i] for i in inside[:-1]]
-        scene.frame_set(tick)
-        levels.append({"from": tick, "area": round(float((raster(EXTRAS, 1) > 0).sum()) * STEP**2, 2), "ticksPerDrawing": round(sum(begins[i + 1] - begins[i] for i in inside) / len(inside), 1), "headTravel": round(sum(travel) / len(travel), 2)})
-    between = [(moves[i], of[i + 1]) for i in range(len(moves)) if of[i] != of[i + 1]]
-    drawn = [frame for frame, _ in anims.keys(name)[0]]
-    for frame in drawn:
-        scene.frame_set(frame)
-        feet.append([list(row) for part in ("LeftFoot", "RightFoot") for row in rig.pose.bones[part].matrix])
-        # Un éclat de deux cases n'est pas une pièce détachée
-        loose = max(loose, sum(1 for size in volumes(raster(model.JOINTS, 1)) if size > 2 * STEP**2) - 1)
-    planted = float(np.abs(np.array(feet) - np.array(feet[0])).max())
-    tracks[name].update(levels=levels, travelBetweenLevels=[round(m, 2) for m, _ in between], bodyDrawings=len(of), feetMove=round(planted, 5), loose=loose)
-    return {
-        "60 images, un changement de dessin à chaque palier": tracks[name]["frames"] == anims.CHARGE_MAX and set(steps) <= set(drawn),
-        "1,2 stud de tête au plus entre deux dessins, 4 images au moins par dessin": max(moves) <= 1.2 and levels[-1]["ticksPerDrawing"] >= 4,
-        "pas d'à-coup d'un palier à l'autre": all(move <= levels[step]["headTravel"] * 1.1 for move, step in between),
-        "cadence et amplitude croissantes": all(b["ticksPerDrawing"] < a["ticksPerDrawing"] and b["headTravel"] > a["headTravel"] * 1.2 for a, b in zip(levels, levels[1:])),
-        "pieds plantés, accessoire tenu": planted < 1e-4 and loose == 0,
-        "20 % de surface en plus à chaque palier": len(levels) >= 3 and all(b["area"] >= a["area"] * 1.2 for a, b in zip(levels, levels[1:])),
-    }
-
-
-charge_checks = {"SmashForwardCharge": charge_report("SmashForwardCharge", [tick for tick, _ in anims.LEVELS])}
-charge_checks |= {name: charge_report(name, attacks.STEPS[:-1]) for name in attacks.CHARGES.values()}
 
 
 # Coups : l'impact apparaît au premier tick actif, reste figé après la fenêtre active, et couvre la zone de frappe. Une zone est
@@ -446,17 +383,15 @@ for name in attacks.STRIKES:
     for number, zone in enumerate(move["zones"]):
         area = (zone["x"], zone["y"], zone["radius"]) if zone["shape"] == "circle" else (zone["x"], zone["y"], zone["halfWidth"], zone["halfHeight"])
         first, last = int(zone["from"]) - 1, int(zone["to"]) - 1
-        shares, away = {}, []
-        for ticks in (0, anims.CHARGE_MAX) if name in attacks.CHARGES else (0,):
-            kinds = []
-            for frame in [f for f in starts if first < f <= last] + [max(f for f in starts if f <= first)]:
-                scene.frame_set(frame)
-                kinds.append(raster(charged(ticks), 1) > 0)
-                if states.is_mirrored(name, frame):
-                    # Lu en miroir dans le jeu : c'est la zone qu'on retourne
-                    area = (abs(area[0]), *area[1:])
-                away.append(nearest(kinds[-1], area[0], area[1]))
-            shares[ticks] = {"least": min(covered(kind, area) for kind in kinds), "swept": covered(np.any(kinds, axis=0), area)}
+        away, kinds = [], []
+        for frame in [f for f in starts if first < f <= last] + [max(f for f in starts if f <= first)]:
+            scene.frame_set(frame)
+            kinds.append(raster(model.JOINTS, 1) > 0)
+            if states.is_mirrored(name, frame):
+                # Lu en miroir dans le jeu : c'est la zone qu'on retourne
+                area = (abs(area[0]), *area[1:])
+            away.append(nearest(kinds[-1], area[0], area[1]))
+        shares = {"least": min(covered(kind, area) for kind in kinds), "swept": covered(np.any(kinds, axis=0), area)}
         entry["zones"].append({"ticks": [first + 1, last + 1], "body": zone.get("body", False), "early": number > 0 and last < move["startup"] + move["active"] - 1, "shares": shares, "away": round(max(away), 2)})
     strikes[name] = entry
 
@@ -468,7 +403,7 @@ def covers(name):
     if attacks.MOVES[name]["reference"] and name != "AirNeutral":
         return all(zone["away"] <= 0.55 for zone in strikes[name]["zones"])
     key = "swept" if name == "AirNeutral" else "least"
-    return all(share[key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"] for share in zone["shares"].values())
+    return all(zone["shares"][key] >= 0.60 for zone in strikes[name]["zones"] if not zone["early"])
 
 
 # Rotations : la tête tourne de 60 degrés au plus d'un dessin au suivant, toujours dans le même sens
@@ -502,12 +437,11 @@ closest = sorted(alike.items(), key=lambda item: item[1])[:5]
 
 joints = {name: list(model.JOINTS[name][2]) for name in model.BODY}
 CHECKS = {
-    **{f"{name} : {label}": passed for name, checks in charge_checks.items() for label, passed in checks.items()},
     **{f"{name} : durées du kit": tracks[name]["frames"] == sum(attacks.MOVES[name][key] for key in ("startup", "active", "recovery")) for name in attacks.STRIKES},
     **{f"{name} : impact au premier tick actif": strikes[name]["impactFrom"] == strikes[name]["startup"] for name in attacks.STRIKES},
     **{f"{name} : impact figé 8 à 15 images après la fenêtre active": min(8, attacks.MOVES[name]["recovery"] - 4) <= strikes[name]["heldAfterActive"] <= 15 for name in attacks.STRIKES if name != "AirNeutral"},
     **{f"{name} : zone de frappe couverte": covers(name) for name in attacks.STRIKES},
-    **{f"{name} : 25 % de silhouette changée à chaque dessin": min(c for key, value in changes.items() if name in key.replace(" sans charge", "").split(" -> ") for c in (value if isinstance(value, list) else [value])) >= 0.25 for name in attacks.STRIKES},
+    **{f"{name} : 25 % de silhouette changée à chaque dessin": min(c for key, value in changes.items() if name in key.split(" -> ") for c in (value if isinstance(value, list) else [value])) >= 0.25 for name in attacks.STRIKES},
     "coups en l'air : finis sur le premier dessin de la chute": all(anims.TRACKS[name][-1][1] == anims.FALLING[0] for name in attacks.STRIKES if attacks.MOVES[name]["air"]),
     **{f"{name} : durée du kit": tracks[name]["frames"] == states.kit_length(name) for name in states.FROM_KIT},
     **{f"{name} : durée du moteur": tracks[name]["frames"] == anims.engine_setting(*setting) for name, setting in states.FROM_ENGINE.items()},
@@ -528,7 +462,7 @@ CHECKS = {
     "nombre de dessins par piste": set(anims.DRAWINGS) == set(anims.TRACKS) and all(least <= tracks[name]["drawings"] <= most for name, (least, most) in anims.DRAWINGS.items()),
     "repos : boucle de 1,2 à 1,6 s": anims.IDLE_LENGTH[0] <= tracks["Idle"]["frames"] <= anims.IDLE_LENGTH[1],
     "rien ne bouge pendant une tenue": moved < 1e-6,
-    "coup : 25 % de silhouette changée au moins à chaque dessin": min(*changes["SmashForward"], changes["charge -> SmashForward"], changes["SmashForward -> Idle"]) >= 0.25,
+    "coup : 25 % de silhouette changée au moins à chaque dessin": min(*changes["SmashForward"], changes["SmashForward -> Idle"]) >= 0.25,
     "autres pistes : 10 % au moins": all(c >= 0.10 for name in anims.TRACKS for c in changes[name]),
     "états courts : durée lue dans les stats du jeu": all(tracks[name]["frames"] == STATS[stat] for name, stat in anims.STATE_TICKS.items()),
     "en l'air : silhouettes distinctes (40 % au moins)": min(airborne.values()) >= 0.40,
@@ -539,20 +473,19 @@ CHECKS = {
     # Retour au repos : chaque dessin de la transition mène au suivant, sans saut plus grand que celui qu'on évite
     "réception et freinage : retour au repos progressif": all(max(path) < direct for path, direct in returns.values()),
     "larme : seulement dans l'effondrement et les états prévus": [i for i, (_, pose) in enumerate(anims.TRACKS["SmashForward"]) if pose.get("Tear_on")] == [len(anims.TRACKS["SmashForward"]) - 1] and not anims.RIG.tear and not any(pose.get("Tear_on") for name in anims.TRACKS if name != "SmashForward" and name not in states.TEARS for _, pose in anims.TRACKS[name]),
-    "impact : plus grande extension de la piste": all(impact[k]["extent"][1] >= max(r[k]["extent"][1] for r in rows) for k in ("full", "quick")),
-    "impact : silhouette jusqu'à 4,7 studs devant": min(impact[k]["extent"][1] for k in ("full", "quick")) >= 4.7,
+    "impact : plus grande extension de la piste": impact["extent"][1] >= max(r["extent"][1] for r in rows),
+    "impact : silhouette jusqu'à 4,7 studs devant": impact["extent"][1] >= 4.7,
     "armement : corps 0,9 stud plus en arrière qu'à l'impact": impact["body"][0] - wind["body"][0] >= 0.9,
-    # Même règle que les coups tirés de la référence (`covers`), à pleine charge et sans
-    "SmashForward : zone de frappe couverte": max(max(one) for one in struck) <= 0.55,
+    # Même règle que les coups tirés de la référence (`covers`)
+    "SmashForward : zone de frappe couverte": max((max(one) for one in struck), default=0) <= 0.55,
     # La masse poussée est d'un seul tenant avec le corps ; trois jetons détachés au plus
-    "masse d'un seul volume avec le corps": len(impact["quick"]["volumes"]) <= 4 and all(v < 0.5 for v in impact["quick"]["volumes"][1:]),
+    "masse d'un seul volume avec le corps": len(impact["volumes"]) <= 4 and all(v < 0.5 for v in impact["volumes"][1:]),
     "pied posé : revient au même point d'une pose à l'autre": all(tracks[name]["slipBetweenPoses"] <= 0.02 for name in anims.GROUND_SPEEDS),
     "pied posé : 0,42 stud de recul au plus pendant une tenue": all(tracks[name]["slipWhileHeld"] <= 0.42 for name in anims.GROUND_SPEEDS),
     "pieds au-dessus du sol": all(tracks[name]["lowestFoot"] >= -0.01 for name in anims.GROUND_SPEEDS) and ground >= -0.03,
     "jambes à portée": not any(t["overReach"] for t in tracks.values()),
-    "jetons d'un même plan sans recouvrement": crossed <= 3,
 }
-print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "chipsCrossed": crossed, "movedWhileHeld": moved, "lowest": round(ground, 3), "lowestByTrack": {name: round(low, 3) for name, low in lowest.items()}, "changes": changes, "airborne": airborne, "spins": spins, "returns": returns, "strikes": strikes, "closestImpacts": closest, "crouches": crouches, "whirls": whirls, "shieldReach": bubble, "objects": bodiless, "clips": tracks}, ensure_ascii=False))
+print("MESURES " + json.dumps({"head": VERSION, "model": shape, "flatness": tilt, "holes": holes, "movedWhileHeld": moved, "lowest": round(ground, 3), "lowestByTrack": {name: round(low, 3) for name, low in lowest.items()}, "changes": changes, "airborne": airborne, "spins": spins, "returns": returns, "strikes": strikes, "closestImpacts": closest, "crouches": crouches, "whirls": whirls, "shieldReach": bubble, "objects": bodiless, "clips": tracks}, ensure_ascii=False))
 
 if WRITE:
     # Cette méthode permet de donner une position (repère Blender) dans le repère de Roblox lorsqu'on écrit les pivots.
@@ -570,8 +503,7 @@ if WRITE:
         "fistCenterFromWrist": roblox(model.FIST_CENTER),
         "joints": {},
         "props": {
-            "comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses intervalles d'images (première, dernière). chargeLevels : pièce visible à partir de fromTick ticks de charge (et avant untilTick, s'il est donné), pendant la charge et jusqu'à la fin de la frappe. replaces : pièces du corps cachées quand la pièce redessinée se montre. leads : piste jouée à l'entrée d'un état, selon celui d'avant (* : n'importe lequel).",
-            "chargeLevels": [{"fromTick": tick, "part": prop} for tick, prop in anims.LEVELS] + [{"fromTick": start, "untilTick": until, "part": prop} for prop, (start, until) in attacks.CHARGED.items()],
+            "comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses intervalles d'images (première, dernière). replaces : pièces du corps cachées quand la pièce redessinée se montre. leads : piste jouée à l'entrée d'un état, selon celui d'avant (* : n'importe lequel).",
             "visible": {prop: {} for prop in model.PROPS},
         },
         "objects": {

@@ -64,8 +64,6 @@ export type State = {
 	stamps: { [string]: unknown },
 	frozen: number,
 	move: string?,
-	charging: boolean,
-	charge: number,
 	riposting: boolean,
 	moveTick: number,
 	moveNewerThanLedge: boolean,
@@ -130,8 +128,6 @@ function Remote.new(): State
 		stamps = {},
 		frozen = 0,
 		move = nil,
-		charging = false,
-		charge = 0,
 		riposting = false,
 		moveTick = 0,
 		moveNewerThanLedge = false,
@@ -264,17 +260,13 @@ local function readDown(state: State, signals: Signals)
 	end
 end
 
--- Cette méthode permet de lire le coup annoncé lorsqu'il change : un smash relâché garde les ticks de charge vus ici, une
--- riposte attend la fin de son arrêt sur image. Une annonce vide arrête le coup.
+-- Cette méthode permet de lire le coup annoncé lorsqu'il change : une riposte attend la fin de son arrêt sur image. Une annonce vide arrête le coup.
 local function readMove(state: State, signals: Signals)
 	if not changed(state, "move", signals.move) then
 		return
 	end
 	local slot, suffix = string.match(valueOf(signals.move) or "", "^([^:]+):?(.*)$")
-	local released = state.charging and slot == state.move and suffix ~= CombatConfig.MOVE_CHARGE_SUFFIX
 	local lag = Counter.parseSuffix(suffix)
-	state.charge = if released then math.clamp(state.moveTick, 0, CombatConfig.SMASH_CHARGE_MAX_TICKS) else 0
-	state.charging = suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 	state.riposting = lag ~= nil
 	state.move = slot
 	state.moveTick = 1 - (lag or 0)
@@ -431,9 +423,6 @@ local function moveState(
 	local move = if state.riposting then Counter.riposteOf(base) else base
 	if not move then
 		return nil
-	elseif state.charging then
-		local limit = CombatConfig.SMASH_CHARGE_MAX_TICKS + CombatConfig.CHARGE_TOLERANCE_TICKS
-		return if state.moveTick <= limit then States.Attack else nil
 	elseif move.air and touched then
 		-- Posé : le coup est fini. Sa récupération, s'il en doit une, est annoncée à part
 		state.move = nil
@@ -479,7 +468,7 @@ function Remote.step(
 	readHolds(state, signals, tuning.grab)
 	if fresh then
 		-- Premier regard : un coup ou une réaction annoncés avant ne se rejouent pas ; bouclier, rebord et prise durent
-		state.move, state.charging, state.riposting = nil, false, false
+		state.move, state.riposting = nil, false
 		state.stun, state.frozen, state.shieldBreak, state.release, state.rebound = 0, 0, 0, 0, 0
 		state.landing = 0
 		-- Allongé ou en culbute, il l'est encore ; un relevé ne se rejoue pas
@@ -569,8 +558,6 @@ function Remote.step(
 		grounded = signals.grounded,
 		moveId = if acting then state.move else nil,
 		moveTick = math.max(state.moveTick, 1),
-		charge = if state.charging then math.max(state.moveTick, 1) else state.charge,
-		charging = state.charging and acting,
 		riposting = state.riposting and acting,
 		pummelTick = if name == States.Pummel then math.max(state.moveTick, 1) else 0,
 		frozen = state.frozen > 0,

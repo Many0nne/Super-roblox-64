@@ -1,7 +1,6 @@
 -- Lecture des animations de coups (Types.MoveAnimation) : quelle pose montrer à un tick donné d'un coup, avec quel poids sur
 -- l'animation de fond, et comment passer sans saut d'une image à la suivante quand le corps change d'occupation. Fonctions
--- pures : la pose dépend du seul tick du coup, l'arrêt sur image et la charge la figent ou la mènent donc sans rien de
--- plus. Voir docs/combat.md, « Animations des coups ».
+-- pures : la pose dépend du seul tick du coup, l'arrêt sur image la fige donc sans rien de plus. Voir docs/combat.md, « Animations des coups ».
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BodyPose = require(ReplicatedStorage.Shared.Combat.BodyPose)
@@ -47,12 +46,9 @@ MoveAnimation.FLAGS = table.freeze({
 })
 
 -- Cette méthode permet de lire une suite de poses clés à un tick donné lorsqu'on déroule un geste ; avant la première et
--- après la dernière, la pose tient. `first` : pose d'où part le geste au tick 0 (celle de la charge), s'il y en a une.
-local function read(keys: { Types.PoseKey }, tick: number, first: Types.BodyPose?): Types.BodyPose
-	local previousAt, previous = 0, first or keys[1].pose
-	if not first then
-		previousAt = keys[1].at
-	end
+-- après la dernière, la pose tient.
+local function read(keys: { Types.PoseKey }, tick: number): Types.BodyPose
+	local previousAt, previous = keys[1].at, keys[1].pose
 	for _, key in keys do
 		if tick < key.at then
 			if key.at <= previousAt then
@@ -66,21 +62,10 @@ local function read(keys: { Types.PoseKey }, tick: number, first: Types.BodyPose
 	return previous
 end
 
--- Cette méthode permet de donner la pose d'un coup à un tick donné (charge comprise) lorsqu'une image est rendue : pendant
--- la charge, celle de sa durée ; ensuite le geste, qui part de la pose où la charge s'est arrêtée. `charge` : ticks de
--- charge faits. Un tick fractionnaire (combattant distant) tombe entre deux images.
-function MoveAnimation.sample(
-	animation: Types.MoveAnimation,
-	tick: number,
-	charge: number?,
-	charging: boolean?
-): Types.BodyPose
-	local held = charge or 0
-	local chargeKeys = animation.charge
-	if chargeKeys and charging then
-		return read(chargeKeys, tick)
-	end
-	local own = tick - held
+-- Cette méthode permet de donner la pose d'un coup à un tick donné lorsqu'une image est rendue. Un tick fractionnaire
+-- (combattant distant) tombe entre deux images.
+function MoveAnimation.sample(animation: Types.MoveAnimation, tick: number): Types.BodyPose
+	local own = tick
 	local start = animation.loop
 	if start then
 		-- Passé sa dernière pose clé, le geste reprend au tick `loop`
@@ -89,7 +74,7 @@ function MoveAnimation.sample(
 			own = start + (own - start) % (last - start)
 		end
 	end
-	return read(animation.keys, own, if chargeKeys and held > 0 then read(chargeKeys, held) else nil)
+	return read(animation.keys, own)
 end
 
 -- Cette méthode permet de choisir la variante d'un geste lorsque les circonstances sont connues : la première dont toutes les
@@ -116,7 +101,7 @@ function MoveAnimation.tickIn(animation: Types.MoveAnimation, tick: number, dura
 	return tick
 end
 
--- Cette méthode permet de donner le poids de l'animation d'un coup sur celle de fond à un tick donné (charge comprise) : le
+-- Cette méthode permet de donner le poids de l'animation d'un coup sur celle de fond à un tick donné : le
 -- coup tient tout le corps, puis le rend à l'animation de fond pendant ses derniers ticks. `duration` : Moves.duration.
 function MoveAnimation.weight(animation: Types.MoveAnimation, tick: number, duration: number): number
 	local leave = animation.leave or MoveAnimation.LEAVE_TICKS
@@ -125,13 +110,6 @@ end
 
 -- Ce qu'un pied peut dépasser sous le sol sans que cela se voie (studs)
 local SOLE_MARGIN = 0.05
-
--- Cette méthode permet de donner la hauteur au-dessus du sol à laquelle une image sera affichée lorsque le combattant tombe :
--- le moteur dessine des articulations calculées avant que la position avance. `height` : hauteur actuelle ; `vy` : vitesse
--- verticale (studs/s) ; `dt` : temps entre deux images dessinées (secondes).
-function MoveAnimation.clearanceAhead(height: number, vy: number, dt: number): number
-	return math.max(height + math.min(vy, 0) * dt, 0)
-end
 
 -- Cette méthode permet de relever le corps lorsqu'un coup aérien descend sous les pieds (talon tendu) près du sol : le pied
 -- se pose sur le dessus du bloc au lieu d'y entrer. `clearance` : hauteur du combattant au-dessus du sol. Loin du sol, les

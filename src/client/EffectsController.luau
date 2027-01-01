@@ -200,7 +200,7 @@ local function predictStrike(
 	local target = CharacterRegistry.of(model)
 	local body = state.body
 	local side = if x > body.x then 1 elseif x < body.x then -1 else body.facing
-	local shape = Hitboxes.place(move.hitboxes[strike.hitbox], body.x, body.y, body.facing)
+	local shape = Hitboxes.place(move.hitboxes[strike.hitbox], body.x, body.y, body.facing, 0, state.moveTick)
 	-- Arrêté par la bulle : l'éclat se pose sur elle
 	local bubble = if strike.blocked then CombatController.seenBubble(model) else nil
 	local hurtbox = if bubble then Shield.boxOf(bubble, x, y) else CombatController.seenHurtbox(model)

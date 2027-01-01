@@ -13,13 +13,12 @@ local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
 local Clash = {}
 
--- Attaque en cours, vue par le serveur. `tick` : son tick sans la charge (1 : le premier, fractionnaire pour un joueur) ;
+-- Attaque en cours, vue par le serveur. `tick` : son tick (1 : le premier, fractionnaire pour un joueur) ;
 -- `x`, `y` : pieds de son auteur ; `struck` : adversaires déjà touchés ou croisés, par groupe de zones ; `factor` : son usure
 -- (nil : frais).
 export type Swing = {
 	move: Types.Move,
 	tick: number,
-	charge: number,
 	facing: number,
 	x: number,
 	y: number,
@@ -27,7 +26,7 @@ export type Swing = {
 	factor: number?,
 }
 
--- Zone d'attaque placée, et les dégâts qu'elle inflige (charge et usure comprises)
+-- Zone d'attaque placée, et les dégâts qu'elle inflige (usure comprise)
 export type Zone = { shape: Hitboxes.Shape, damage: number }
 
 -- Point où deux attaques se croisent, et les dégâts de chacune à cet endroit
@@ -48,7 +47,8 @@ function Clash.isGrounded(move: Types.Move): boolean
 end
 
 -- Cette méthode permet de lister les zones actives d'une attaque lorsqu'on cherche ce qu'elle croise : pas celles d'un
--- groupe qui a déjà touché ou croisé `opponent`. `margin` les agrandit, `tolerance` (ticks) allonge leurs fenêtres.
+-- groupe qui a déjà touché ou croisé `opponent`. `margin` les agrandit, `tolerance` (ticks) allonge leurs fenêtres, et compte aussi les
+-- places qu'une zone qui suit son membre avait ou aura à ces ticks-là, la plus proche dans le temps d'abord.
 function Clash.zones(swing: Swing, opponent: any, margin: number?, tolerance: number?): { Zone }
 	local zones = {}
 	local extra = tolerance or 0
@@ -58,11 +58,18 @@ function Clash.zones(swing: Swing, opponent: any, margin: number?, tolerance: nu
 		local from, to = Moves.window(move, hitbox)
 		local active = swing.tick >= from - extra and swing.tick < to + 1 + extra
 		if active and not (struck and struck[Moves.groupOf(hitbox)]) then
-			local full = Moves.chargedHit(Moves.hitOf(move, hitbox), swing.charge).damage
-			table.insert(zones, {
-				shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin),
-				damage = Staleness.damage(full, swing.factor or 1),
-			})
+			local full = Moves.hitOf(move, hitbox).damage
+			local damage = Staleness.damage(full, swing.factor or 1)
+			local now, moves = math.floor(swing.tick), hitbox.path ~= nil
+			for gap = 0, if moves then extra else 0 do
+				local ticks: { number } = if gap == 0 then { now } else { now - gap, now + gap }
+				for _, tick in ticks do
+					if not moves or (tick >= from and tick <= to) then
+						local shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, margin, tick)
+						table.insert(zones, { shape = shape, damage = damage })
+					end
+				end
+			end
 		end
 	end
 	return zones
@@ -96,15 +103,12 @@ end
 -- Cette méthode permet de placer un attaquant au contact de sa cible (`rects`) lorsque son coup porté est plausible : la zone
 -- annoncée y touchait, quel que soit le retard avec lequel le serveur voit son corps. `seen` : autres boîtes qu'il a pu voir d'elle ; s'il
 -- en touchait une, il était bien là. Rend l'attaque, avancée ou reculée d'autant.
-function Clash.touching(
-	swing: Swing,
-	hitboxIndex: number,
-	rects: { StageTypes.Rect },
-	seen: { StageTypes.Rect }?
-): Swing
+function Clash.touching(swing: Swing, hitboxIndex: number, rects: { Types.HurtRect }, seen: { Types.HurtRect }?): Swing
 	local hitbox = swing.move.hitboxes[hitboxIndex]
-	local shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing)
-	if Hitboxes.struck(shape, rects) or Hitboxes.struck(shape, seen or {}) then
+	local shape = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, 0, swing.tick)
+	-- Un rien de marge : posée bord à bord par un appel précédent, elle y touche encore
+	local edged = Hitboxes.place(hitbox, swing.x, swing.y, swing.facing, 1e-6, swing.tick)
+	if Hitboxes.struck(edged, rects) or Hitboxes.struck(edged, seen or {}) then
 		return swing
 	end
 	local bounds = Hitboxes.bounds(shape)
@@ -134,7 +138,7 @@ end
 -- zones ; `damage` : dégâts de l'objet, rendus en second.
 function Clash.meetObject(zones: { Zone }, rect: StageTypes.Rect, damage: number): Meeting?
 	for _, zone in zones do
-		if Hitboxes.overlaps(zone.shape, rect) then
+		if Hitboxes.overlaps(zone.shape, rect :: any) then
 			local x, y = Hitboxes.between(Hitboxes.bounds(zone.shape), rect)
 			return { x = x, y = y, first = zone.damage, second = damage }
 		end

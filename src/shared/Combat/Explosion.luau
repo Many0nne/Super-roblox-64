@@ -7,10 +7,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Hitboxes = require(ReplicatedStorage.Shared.Combat.Hitboxes)
 local Projectile = require(ReplicatedStorage.Shared.Combat.Projectile)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
-local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
 
-type Rect = StageTypes.Rect
+type Rect = Types.HurtRect
 
 local Explosion = {}
 
@@ -26,8 +25,7 @@ export type Candidate = {
 -- une boîte lorsqu'on cherche ses cibles : le point de la boîte le plus proche du centre est dans le cercle.
 function Explosion.touches(x: number, y: number, radius: number, rect: Rect, margin: number?): boolean
 	local reach = radius + (margin or 0)
-	local nearestX = math.clamp(x, rect.left, rect.right)
-	local nearestY = math.clamp(y, rect.bottom, rect.top)
+	local nearestX, nearestY = Hitboxes.nearest(rect, x, y)
 	local dx, dy = x - nearestX, y - nearestY
 	return dx * dx + dy * dy <= reach * reach
 end

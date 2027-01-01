@@ -4,7 +4,7 @@
 --   lune run tools/preview-moves.luau <sortie.json> [kit d'avant.luau, ou ""] [coups séparés par des virgules]
 -- Le kit d'avant sert de comparaison : `git show <commit>:src/shared/Characters/Novice/Moves.luau`. Imprime aussi, par
 -- coup, ce que le corps couvre des zones pendant la fenêtre active (docs/combat.md, « Animations des coups »).
--- La sortie porte `moves` (chaque coup seul, sans charge et à pleine charge) et `reel` (un enchaînement joué par la vraie
+-- La sortie porte `moves` (chaque coup seul) et `reel` (un enchaînement joué par la vraie
 -- simulation, avec les pistes de déplacement). Un coup utilisable partout (spécial) sort au sol et en l'air, tourné à droite
 -- et à gauche, avec son accessoire (Shared.Combat.Props) et l'objet qu'il lance.
 local fs = require("@lune/fs")
@@ -28,8 +28,8 @@ local AnimationPlayback = loader:require("src/shared/AnimationPlayback")
 local Body = loader:require("tests/lib/Body")
 local BodyPose = loader:require("src/shared/Combat/BodyPose")
 local Characters = loader:require("src/shared/Characters")
-local CombatConfig = loader:require("src/shared/CombatConfig")
 local Fighter = loader:require("src/shared/Combat/Fighter")
+local Hitboxes = loader:require("src/shared/Combat/Hitboxes")
 local MoveAnimation = loader:require("src/shared/Combat/MoveAnimation")
 local MovementConfig = loader:require("src/shared/MovementConfig")
 local Moves = loader:require("src/shared/Combat/Moves")
@@ -140,7 +140,7 @@ local function addRocket(list: { any }, move: any, tick: number, facing: number)
 	table.insert(list, extra("Cylinder", flame, { 255, 150, 40 }, at * CFrame.new(-length * 0.7, 0, 0)))
 end
 
--- Cette méthode permet de donner le poids d'une pose provisoire à un tick (charge non comprise) lorsqu'on rejoue l'ancien
+-- Cette méthode permet de donner le poids d'une pose provisoire à un tick lorsqu'on rejoue l'ancien
 -- rendu (Client.PoseController, moveWeight).
 local function legacyWeight(move: any, tick: number): number
 	if tick <= move.startup then
@@ -168,15 +168,13 @@ local function newRender()
 end
 
 -- Cette méthode permet de rejouer Client.PoseController pour une image (un tick) lorsqu'on l'exporte. `kit` : celui dont on
--- montre le rendu ; `ticks` : ticks du coup, charge comprise ; `source` : identifie le coup en cours.
+-- montre le rendu ; `tick` : tick du coup ; `source` : identifie le coup en cours.
 local function render(
 	state: any,
 	background: { [string]: any },
 	move: any,
 	source: any,
 	tick: number,
-	charge: number,
-	charging: boolean,
 	statePose: any,
 	airborne: boolean?
 ): { [string]: any }
@@ -185,10 +183,8 @@ local function render(
 	if animation then
 		state.weight, state.pose = 0, nil
 	else
-		if move and charging then
-			target, weight = move.chargePose or move.pose, 1
-		elseif move then
-			target, weight = move.pose, legacyWeight(move, tick - charge)
+		if move then
+			target, weight = move.pose, legacyWeight(move, tick)
 		elseif statePose then
 			target, weight = statePose, 1
 		end
@@ -202,15 +198,15 @@ local function render(
 	end
 	local result = background
 	if animation then
-		local pose = BodyPose.solve(MoveAnimation.sample(animation, tick, charge, charging), animation.legs)
+		local pose = BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs)
 		if animation.contact then
 			-- Corps couché ou en appui sur les mains : posé sur le sol, comme en jeu
 			pose = MoveAnimation.onGround(pose, 0, animation.contact)
 		end
-		local share = MoveAnimation.weight(animation, tick, Moves.duration(move, charge))
+		local share = MoveAnimation.weight(animation, tick, Moves.duration(move))
 		result = {}
 		for joint, transform in pose do
-			result[joint] = (background[joint] or CFrame.new()):Lerp(transform, if charging then 1 else share)
+			result[joint] = (background[joint] or CFrame.new()):Lerp(transform, share)
 		end
 	elseif state.pose and state.weight > 0 then
 		result = overlay(background, state.pose, state.weight)
@@ -229,8 +225,8 @@ for slot in string.gmatch(only or "", "%w+") do
 end
 
 -- Cette méthode permet de choisir les ticks montrés sur la planche d'un coup : fond, armé, dernière image avant la frappe,
--- frappe, fin de fenêtre, fin de tenue, retour, garde ; et le début, le milieu et la fin d'une charge.
-local function keyTicks(move: any, charge: number): { [number]: boolean }
+-- frappe, fin de fenêtre, fin de tenue, retour, garde.
+local function keyTicks(move: any): { [number]: boolean }
 	local own = { 0, math.max(math.floor(move.startup * 0.6), 1), move.startup, move.startup + 1 }
 	local ended = move.startup + move.active
 	local rest = { ended, ended + math.ceil(move.recovery * 0.2), ended + math.ceil(move.recovery * 0.5) }
@@ -242,46 +238,42 @@ local function keyTicks(move: any, charge: number): { [number]: boolean }
 	end
 	local ticks = {}
 	for _, tick in own do
-		ticks[if tick > 0 then tick + charge else 0] = true
-	end
-	if charge > 0 then
-		ticks[1], ticks[charge // 2], ticks[charge] = true, true, true
+		ticks[math.max(tick, 0)] = true
 	end
 	return ticks
 end
 
 -- Cette méthode permet d'exporter un coup seul lorsqu'on le juge : un peu de fond, le coup, puis le fond.
 -- `airborne`, `facing` : coup utilisable partout, montré en l'air ou tourné à gauche (-1).
-local function exportMove(slot: string, charge: number, airborne: boolean?, facing: number?)
+local function exportMove(slot: string, airborne: boolean?, facing: number?)
 	local move, old = NOVICE.moves[slot], oldMoves[slot]
-	local duration = Moves.duration(move, charge)
+	local duration = Moves.duration(move)
 	local clip = if move.air or airborne then "Fall" else "Idle"
 	local root = if facing == -1 then TOWARDS_LEFT else TOWARDS_X
 	local before, after = newRender(), newRender()
 	local frames = {}
-	local keys = keyTicks(move, charge)
+	local keys = keyTicks(move)
 	local worst = { before = { 0, -math.huge }, after = { 0, -math.huge } }
 	local advance = 0
 	local statePose = if slot == "LedgeAttack" then NOVICE.poses.LedgeClimb else nil
 	for index = -LEAD, duration + TAIL do
 		local background = track(clip, (index + LEAD) * DT)
 		local playing = index >= 1 and index < duration
-		local charging = playing and index <= charge
-		local done = if charging then index else charge
 		local pose = if index < 1 then statePose else nil
-		local a = render(before, background, if playing then old else nil, slot, index, done, charging, pose, airborne)
-		local b = render(after, background, if playing then move else nil, slot, index, done, charging, pose, airborne)
+		local a = render(before, background, if playing then old else nil, slot, index, pose, airborne)
+		local b = render(after, background, if playing then move else nil, slot, index, pose, airborne)
 		local framesA, framesB = Body.place(a, root), Body.place(b, root)
 		local zones = {}
 		-- Avance du corps depuis l'appui (studs) : les pièces et les zones restent données depuis ses pieds
-		local segment = if playing and not charging then Moves.motionAt(move, index - done) else nil
+		local segment = if playing then Moves.motionAt(move, index) else nil
 		advance += if segment then (segment.vx or 0) * DT else 0
-		if playing and not charging then
-			for _, number in Moves.activeHitboxes(move, index, charge) do
+		if playing then
+			for _, number in Moves.activeHitboxes(move, index) do
 				local hitbox = move.hitboxes[number]
+				local centerX, centerY = Hitboxes.center(hitbox, index)
 				table.insert(zones, {
-					x = hitbox.x,
-					y = hitbox.y,
+					x = centerX,
+					y = centerY,
 					w = hitbox.radius or hitbox.halfWidth,
 					h = hitbox.radius or hitbox.halfHeight,
 					circle = hitbox.shape == "circle",
@@ -289,7 +281,7 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 				-- Seule la première zone compte : les suivantes, plus proches, sont traversées par le même membre
 				if #zones == 1 then
 					for key, set in { before = framesA, after = framesB } do
-						local gap, missing = Body.cover(set, hitbox, slot)
+						local gap, missing = Body.cover(set, Hitboxes.place(hitbox, 0, 0, 1, 0, index), slot)
 						worst[key][1] = math.max(worst[key][1], gap)
 						worst[key][2] = math.max(worst[key][2], missing)
 					end
@@ -298,15 +290,15 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 		end
 		local partsA: { any }, partsB: { any } = flat(framesA), flat(framesB)
 		if playing then
-			addProp(partsA, framesA, old, index - done)
-			addProp(partsB, framesB, move, index - done)
+			addProp(partsA, framesA, old, index)
+			addProp(partsB, framesB, move, index)
 		end
 		addRocket(partsA, old, index, facing or 1)
 		addRocket(partsB, move, index, facing or 1)
 		table.insert(frames, {
 			tick = index,
 			key = keys[index] == true,
-			phase = if playing then Moves.phase(move, index, charge) or "" else "",
+			phase = if playing then Moves.phase(move, index) or "" else "",
 			zones = zones,
 			before = partsA,
 			after = partsB,
@@ -316,7 +308,6 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 	table.insert(exported.moves, {
 		slot = slot,
 		label = move.label,
-		charge = charge,
 		air = move.air or airborne == true,
 		facing = facing or 1,
 		startup = move.startup,
@@ -326,7 +317,7 @@ local function exportMove(slot: string, charge: number, airborne: boolean?, faci
 		frames = frames,
 		cover = worst,
 	})
-	if charge == 0 and #move.hitboxes > 0 then
+	if #move.hitboxes > 0 then
 		print(
 			string.format(
 				"%-14s %-20s centre de la zone %.2f -> %.2f   manque au bord %.2f -> %.2f",
@@ -347,20 +338,17 @@ for _, slot in Moves.ORDER do
 		if move.anywhere then
 			for _, airborne in { false, true } do
 				for _, facing in { 1, -1 } do
-					exportMove(slot, 0, airborne, facing)
+					exportMove(slot, airborne, facing)
 				end
 			end
 			continue
 		end
-		exportMove(slot, 0)
-		if move.chargeable then
-			exportMove(slot, CombatConfig.SMASH_CHARGE_MAX_TICKS)
-		end
+		exportMove(slot)
 	end
 end
 
 -- Enchaînement : coups et déplacements joués par la vraie simulation sur un sol plat. `press` : attaque pressée au premier
--- tick de l'étape ; `hold` : attaque tenue (charge)
+-- tick de l'étape
 local STAGE = {
 	id = "Plat",
 	platforms = {
@@ -380,8 +368,7 @@ local SCRIPT = {
 	{ "Course puis Ruée", 45, x = 1 },
 	{ "Course puis arrêt", 30 },
 	{ "Frappe lourde", 62, tapX = -1, x = -1, press = true },
-	{ "Frappe lourde chargée", 45, tapX = 1, x = 1, press = true, hold = true },
-	{ "Frappe lourde chargée", 60 },
+	{ "Frappe lourde de l'autre côté", 62, tapX = 1, x = 1, press = true },
 	{ "Coup de bélier", 55, tapUp = true, up = true, press = true },
 	{ "Grand balayage", 56, tapDown = true, down = true, press = true },
 	{ "Saut puis Toupie", 14, x = 1, jump = true },
@@ -437,7 +424,7 @@ local function exportReel()
 				jump = item.jump or false,
 				down = item.down or false,
 				up = item.up or false,
-				attack = press or item.hold or false,
+				attack = press,
 				attackPressed = press,
 				tapX = if first then item.tapX else nil,
 				tapUp = if first then item.tapUp else nil,
@@ -510,8 +497,8 @@ local function exportReel()
 			if move then
 				aerial = move.air
 			end
-			local a = render(before, background, old, state.moveSeq, state.moveTick, state.charge, state.charging, statePose)
-			local b = render(after, background, move, state.moveSeq, state.moveTick, state.charge, state.charging, statePose)
+			local a = render(before, background, old, state.moveSeq, state.moveTick, statePose)
+			local b = render(after, background, move, state.moveSeq, state.moveTick, statePose)
 			-- Comme en jeu : pendant le coup et le fondu qui le suit, pas au-delà
 			if aerial and (move or after.fade.from) then
 				b = MoveAnimation.aboveGround(b, StageGeometry.heightAbove(STAGE, body.x, body.y, 0.5))
@@ -521,12 +508,13 @@ local function exportReel()
 			turn = if turn < goal then math.min(turn + maxDelta, goal) else math.max(turn - maxDelta, goal)
 			local root = CFrame.new(0, 3, 0) * CFrame.Angles(0, -math.pi / 2 - turn * math.pi, 0)
 			local zones = {}
-			if move and not state.charging then
-				for _, number in Moves.activeHitboxes(move, state.moveTick, state.charge) do
+			if move then
+				for _, number in Moves.activeHitboxes(move, state.moveTick) do
 					local hitbox = move.hitboxes[number]
+					local centerX, centerY = Hitboxes.center(hitbox, state.moveTick)
 					table.insert(zones, {
-						x = hitbox.x * body.facing,
-						y = hitbox.y,
+						x = centerX * body.facing,
+						y = centerY,
 						w = hitbox.radius or hitbox.halfWidth,
 						h = hitbox.radius or hitbox.halfHeight,
 						circle = hitbox.shape == "circle",

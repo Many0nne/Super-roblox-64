@@ -91,15 +91,13 @@ local function matchIsPlaying(): boolean
 end
 
 -- Coup ou esquive annoncé par le serveur sur le modèle d'un autre combattant (attribut du coup en cours) : numéro de
--- l'annonce, emplacement ou nom de l'esquive, ce qui le suit (riposte d'un contre), heure locale de sa réception. `charge` : ticks de
--- charge faits par un smash avant de partir ; `look` : son regard affiché quand le coup a commencé ; `stun` : son dernier coup reçu quand il a commencé ; `freeze` : dernier arrêt sur image
+-- l'annonce, emplacement ou nom de l'esquive, ce qui le suit (riposte d'un contre), heure locale de sa réception. `look` : son regard affiché quand le coup a commencé ; `stun` : son dernier coup reçu quand il a commencé ; `freeze` : dernier arrêt sur image
 -- lu, `paused` : temps passé figé (secondes), `pausedTill` : fin de l'arrêt en cours
 type Announced = {
 	stamp: unknown,
 	slot: string?,
 	suffix: string?,
 	at: number,
-	charge: number,
 	look: number,
 	stun: unknown,
 	freeze: unknown,
@@ -117,17 +115,11 @@ local function announcedMove(model: Model, now: number): Announced
 		if typeof(value) == "string" then
 			slot, suffix = string.match(value, "^%d+:([^:]+):?(.*)$")
 		end
-		local charge = 0
-		if seen and seen.suffix == CombatConfig.MOVE_CHARGE_SUFFIX and seen.slot == slot then
-			local ticks = math.floor((now - seen.at) * MovementConfig.TICK_RATE)
-			charge = math.clamp(ticks, 0, CombatConfig.SMASH_CHARGE_MAX_TICKS)
-		end
 		seen = {
 			stamp = value,
 			slot = slot,
 			suffix = suffix,
 			at = now,
-			charge = charge,
 			look = if model:GetPivot().LookVector.X < 0 then -1 else 1,
 			stun = model:GetAttribute(CombatConfig.STUN_ATTRIBUTE),
 			freeze = model:GetAttribute(CombatConfig.FREEZE_ATTRIBUTE),
@@ -246,16 +238,13 @@ local function seenMoment(model: Model, character: CharacterTypes.Character, now
 	end
 	local lag = Counter.parseSuffix(seen.suffix)
 	local riposte = if lag then Counter.riposteOf(base) else nil
-	local charging = seen.suffix == CombatConfig.MOVE_CHARGE_SUFFIX
 	-- Son geste ou son dessin se fige pendant chaque arrêt sur image (issue #78) ; celui d'une riposte est déjà compté par `lag`
-	local paused = if lag or charging then 0 else seen.paused - math.max(seen.pausedTill - now, 0)
+	local paused = if lag then 0 else seen.paused - math.max(seen.pausedTill - now, 0)
 	local ticks = (now - seen.at - paused) * MovementConfig.TICK_RATE - (lag or 0)
 	local down = announcedDown(model, now)
 	return {
 		move = riposte or base,
-		tick = if charging then math.max(ticks, 1) else seen.charge + ticks + 1,
-		charge = if charging then math.max(math.floor(ticks), 0) else seen.charge,
-		charging = charging,
+		tick = ticks + 1,
 		riposting = riposte ~= nil,
 		look = seen.look,
 		flags = { air = seemsAirborne(model, character), prone = down.prone },
@@ -266,19 +255,19 @@ end
 local shieldSeen: { [Model]: Shield.Seen } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Cette méthode permet de placer la bulle d'un autre combattant, vue par ce client, lorsqu'on le vise : là où il l'affiche, à la taille de
--- la réserve annoncée par le serveur, usée depuis. Nil sans bouclier levé.
-function CombatController.seenBubble(model: Model): Hitboxes.Shape?
+-- la réserve annoncée par le serveur, usée depuis. Nil sans bouclier levé. Retourne aussi s'il est figé par un coup bloqué.
+function CombatController.seenBubble(model: Model): (Hitboxes.Shape?, boolean)
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local rootHeight = model:GetAttribute(MovementConfig.ROOT_HEIGHT_ATTRIBUTE)
 	local stats = CombatTuning.current().shield
 	local raw = model:GetAttribute(ShieldConfig.ATTRIBUTE)
-	local seen, kind, reserve = Shield.follow(shieldSeen[model], raw, os.clock(), stats)
+	local seen, kind, reserve, frozen = Shield.follow(shieldSeen[model], raw, os.clock(), stats)
 	shieldSeen[model] = seen
 	if kind ~= ShieldConfig.KIND_UP or not root or not root:IsA("BasePart") or typeof(rootHeight) ~= "number" then
-		return nil
+		return nil, false
 	end
 	local facing = if model:GetPivot().LookVector.X < 0 then -1 else 1
-	return Shield.bubble(root.Position.X, root.Position.Y - rootHeight, facing, reserve, stats)
+	return Shield.bubble(root.Position.X, root.Position.Y - rootHeight, facing, reserve, stats), frozen > 0
 end
 
 -- Cette méthode permet de donner la boîte touchée d'un autre combattant, vue par ce client, lorsqu'on le vise, qu'on place l'éclat
@@ -288,10 +277,10 @@ function CombatController.seenHurtbox(model: Model): Types.Hurtbox
 	local seen = announcedDown(model, now)
 	local character = CharacterRegistry.of(model)
 	local facing = if model:GetPivot().LookVector.X < 0 then -1 else 1
-	if CombatController.seenBubble(model) then
-		return Hurtbox.of(character, Hitboxes.Postures.Guarding, facing, nil)
-	end
-	return Hurtbox.of(character, Downed.posture(seen.kind, seen.prone), facing, seenMoment(model, character, now))
+	local bubble, frozen = CombatController.seenBubble(model)
+	local lying = Downed.posture(seen.kind, seen.prone)
+	local posture = Hurtbox.posture(lying, seemsAirborne(model, character), if bubble then frozen else nil)
+	return Hurtbox.of(character, posture, facing, seenMoment(model, character, now))
 end
 
 -- Cette méthode permet de lire si un autre combattant mis à terre est intangible, et s'il est allongé, vus par ce client, lorsqu'on
@@ -401,7 +390,7 @@ local function collectTargets(own: Model, report: { string }?): { Fighter.Target
 				x = x,
 				y = y,
 				hurtbox = CombatController.seenHurtbox(model),
-				bubble = CombatController.seenBubble(model),
+				bubble = (CombatController.seenBubble(model)),
 				grabbable = not (typeof(grab) == "string" and grab ~= "")
 					and ledgeKind ~= LedgeConfig.Kinds.Hang
 					and not lying,
@@ -422,8 +411,8 @@ local function printTargetProbe(
 	local zones = {}
 	for _, entry in shapes do
 		local s = entry.shape
-		local halfWidth = if s.shape == "circle" then s.radius else s.halfWidth
-		local halfHeight = if s.shape == "circle" then s.radius else s.halfHeight
+		local halfWidth = if s.shape == "box" then s.halfWidth else s.radius
+		local halfHeight = if s.shape == "box" then s.halfHeight else s.radius
 		table.insert(
 			zones,
 			string.format(
@@ -438,10 +427,9 @@ local function printTargetProbe(
 	end
 	print(
 		string.format(
-			"[cibles] %s tick %d charge %d, joueur (%.2f ; %.2f) regard %d, %s ; %s ; %d coup(s) porté(s)",
+			"[cibles] %s tick %d, joueur (%.2f ; %.2f) regard %d, %s ; %s ; %d coup(s) porté(s)",
 			tostring(state.moveId),
 			state.moveTick,
-			state.charge,
 			state.body.x,
 			state.body.y,
 			state.body.facing,
@@ -478,7 +466,6 @@ function CombatController.start(stage: StageTypes.Stage)
 	MovementController.setLedgeBlocker(blockedLedges)
 	-- Dernier coup annoncé, et modèle pour lequel il l'a été (un nouveau personnage repart de zéro)
 	local announcedSeq = 0
-	local announcedChargeSeq = 0
 	local announcedModel: Model? = nil
 	local meter = EjectionMeter.new()
 
@@ -565,7 +552,6 @@ function CombatController.start(stage: StageTypes.Stage)
 		if model ~= announcedModel then
 			announcedModel = model
 			announcedSeq = 0
-			announcedChargeSeq = 0
 			table.clear(launches)
 			table.clear(blocks)
 			table.clear(grabEvents)
@@ -602,7 +588,7 @@ function CombatController.start(stage: StageTypes.Stage)
 		end
 		table.clear(refusals)
 
-		-- Coup usé, chargé moins longtemps pour le serveur, ou sur une cible à terre : il fige moins longtemps que prévu
+		-- Coup usé, ou sur une cible à terre : il fige moins longtemps que prévu
 		for _, entry in granted do
 			local remaining = StrikePause.grant(pause, entry.number, entry.hitlag, tick)
 			if remaining and state.moveId then
@@ -680,7 +666,7 @@ function CombatController.start(stage: StageTypes.Stage)
 			remote:FireServer(CombatConfig.ACTION_START, state.moveId, state.body.facing, state.body.x)
 		elseif previous.moveId and not state.moveId then
 			local move = Fighter.currentMove(previous, character)
-			if move and previous.moveTick + 1 < Moves.duration(move, previous.charge) then
+			if move and previous.moveTick + 1 < Moves.duration(move) then
 				remote:FireServer(CombatConfig.ACTION_END, state.landingLag, previous.moveTick + 1)
 				if probing and move.air and state.body.grounded then
 					print(
@@ -699,14 +685,6 @@ function CombatController.start(stage: StageTypes.Stage)
 		if Fighter.recoveredEarly(previous, state) then
 			remote:FireServer(CombatConfig.ACTION_RECOVERED)
 		end
-		-- Smash : sa charge, une fois, au tick où elle cesse (0 s'il est sorti aussitôt). Le serveur la compare à
-		-- la durée qu'il a mesurée depuis le départ du coup
-		local ongoing = if state.moveId then character.moves[state.moveId] else nil
-		if ongoing and ongoing.chargeable and not state.charging and state.moveSeq ~= announcedChargeSeq then
-			announcedChargeSeq = state.moveSeq
-			remote:FireServer(CombatConfig.ACTION_CHARGE, state.charge)
-		end
-
 		-- Esquive aérienne lancée, appui de matraquage compté (le serveur en décide la portée)
 		if state.airDodgeSeq ~= previous.airDodgeSeq then
 			remote:FireServer(CombatConfig.ACTION_AIR_DODGE, state.airDodgeX ~= 0 or state.airDodgeY ~= 0)
@@ -747,8 +725,15 @@ function CombatController.start(stage: StageTypes.Stage)
 						offsetX, offsetY = state.body.x - target.x, state.body.y - target.y
 					end
 				end
-				local own = state.moveTick - state.charge
-				remote:FireServer(CombatConfig.ACTION_HIT, strike.id, strike.hitbox, strikeCount, offsetX, offsetY, own)
+				remote:FireServer(
+					CombatConfig.ACTION_HIT,
+					strike.id,
+					strike.hitbox,
+					strikeCount,
+					offsetX,
+					offsetY,
+					state.moveTick
+				)
 				for _, listener in strikeListeners do
 					listener(state, character, strike)
 				end

@@ -15,20 +15,19 @@ return function(T, Loader)
 	local NOVICE = Characters.Novice
 
 	-- Préparation, fenêtre, fin ; dégâts forts, puis tick et dégâts de la partie faible ; angle, croissance, base (forte, puis faible) ;
-	-- portée debout au plus près et au plus loin, à la meilleure hauteur (studs). Percée et Talon plongeant portent moins loin devant que la
-	-- référence : le corps reste sur sa trajectoire (issue #144)
+	-- portée debout, de face, au plus près et au plus loin, à la meilleure hauteur (studs), pour le Novice : là où va son membre (issue #164)
 	local EXPECTED = {
-		AirNeutral = { 2, 34, 13, 14, 11, 11, { 361, 100, 15 }, { 361, 100, 0 }, -3.3, 4.3 },
-		AirForward = { 10, 16, 13, 16, 15, 10, { 361, 100, 10 }, { 361, 100, 0 }, -1.6, 7.35 },
-		AirBack = { 9, 10, 20, 16, 14, 10, { 361, 100, 10 }, { 361, 100, 0 }, -6.7, 4.1 },
-		AirUp = { 1, 10, 28, 12, 5, 9, { 80, 120, 0 }, { 70, 120, 0 }, -3.8, 6.0 },
-		AirDown = { 9, 23, 6, 3, nil, nil, { -70, 100, 0 }, nil, -2.9, 6.5 },
+		AirNeutral = { 2, 34, 13, 14, 11, 11, { 361, 100, 15 }, { 361, 100, 0 }, -3.9, 5.45 },
+		AirForward = { 10, 16, 13, 16, 15, 10, { 361, 100, 10 }, { 361, 100, 0 }, -1.75, 8.45 },
+		AirBack = { 9, 10, 20, 16, 14, 10, { 361, 100, 10 }, { 361, 100, 0 }, -7.3, 5.1 },
+		AirUp = { 1, 10, 28, 12, 5, 9, { 80, 120, 0 }, { 70, 120, 0 }, -2.8, 7.3 },
+		AirDown = { 9, 23, 6, 3, nil, nil, { -70, 100, 0 }, nil, -2.85, 7.95 },
 	}
 
 	-- Cette méthode permet de donner les écarts extrêmes où un coup touche une cible debout, l'attaquant de 0 à 7 studs au-dessus d'elle.
 	local function reach(slot: string, character): (number, number)
 		local near, far = math.huge, -math.huge
-		local hurtbox = Hitboxes.hurtbox(character.hurtboxes)
+		local hurtbox = Hitboxes.hurtbox(character.hurtboxes, nil, -1)
 		local state = Fighter.newState(0, 0, 1, character, STAGE)
 		state.moveId = slot
 		for tick = 1, Moves.duration(character.moves[slot]) do
@@ -96,12 +95,15 @@ return function(T, Loader)
 				for tick = 1, Moves.duration(move) - 1 do
 					state.moveTick = tick
 					local index = Moves.activeHitboxes(move, tick)[1]
-					local at = if index then move.hitboxes[index] else { x = 0, y = 0 }
+					local x, y = 0, 0
+					if index then
+						x, y = Hitboxes.center(move.hitboxes[index], tick)
+					end
 					local targets = {}
 					for id, from in { A = 1, B = EXPECTED[slot][5] } do
 						if tick >= from then
 							local box = Hitboxes.hurtbox(NOVICE.hurtboxes)
-							table.insert(targets, { id = id, x = at.x, y = 60 + at.y - 2, hurtbox = box })
+							table.insert(targets, { id = id, x = x, y = 60 + y - 2, hurtbox = box })
 						end
 					end
 					for _, strike in Fighter.detectHits(state, NOVICE, targets) do

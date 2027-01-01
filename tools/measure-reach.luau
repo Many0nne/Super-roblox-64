@@ -21,13 +21,14 @@ for _, argument in process.args do
 	local halfWidth, height = string.match(argument, "^boite=([%d%.]+)x([%d%.]+)$")
 	if halfWidth then
 		local side = tonumber(halfWidth) :: number
-		forced = { Standing = { front = side, back = side, height = tonumber(height) :: number } }
+		forced = { Standing = { left = -side, right = side, height = tonumber(height) :: number } }
 	else
 		character = Characters[argument]
 		assert(character, "personnage inconnu : " .. argument)
 	end
 end
-local boxes = forced or character.hurtboxes
+-- Même cible pour tous les kits : le Novice
+local boxes = forced or Characters.Novice.hurtboxes
 
 -- Sol sans fin : seule la portée compte
 local STAGE = {
@@ -36,7 +37,7 @@ local STAGE = {
 	spawnPoints = { { x = 0, y = 0, facing = 1 } },
 }
 local NEUTRAL = { moveX = 0, run = false, jump = false, down = false, jumpPressed = false, downPressed = false }
-local STEP = 0.05
+local STEP = 0.1
 local SPAN = 40
 -- Coup aérien : meilleure hauteur de l'attaquant entre ces bornes
 local AIR_TOP = 7
@@ -96,15 +97,20 @@ local function ranges(touches: (number) -> boolean): string
 	return if #found == 0 then "**non**" else table.concat(found, " ; ")
 end
 
--- Cette méthode permet d'écrire la ligne d'un coup lorsqu'on sait dire s'il touche un rectangle.
-local function row(label: string, touches: (any) -> boolean)
+-- Cette méthode permet d'écrire la ligne d'un coup lorsqu'on sait dire s'il touche une des boîtes d'une cible.
+local function row(label: string, touches: (any) -> boolean, grabs: boolean?)
 	local cells = {}
 	for _, target in TARGETS do
 		local box = Hitboxes.hurtbox(boxes, target.posture, target.facing)
 		table.insert(
 			cells,
 			ranges(function(x)
-				return touches(Hitboxes.hurtRect(x, 0, box))
+				for _, rect in (if grabs then Hitboxes.grabRects else Hitboxes.hurtRects)(x, 0, box) do
+					if touches(rect) then
+						return true
+					end
+				end
+				return false
 			end)
 		)
 	end
@@ -126,7 +132,7 @@ for _, slot in Moves.filledSlots(character.moves) do
 				end
 			end
 			return false
-		end)
+		end, slot == Moves.Slots.Grab)
 	end
 	local def = move.projectile
 	if def then
@@ -176,7 +182,7 @@ local function farthest(shapes: { any }, slot: string?): number
 			continue
 		end
 		local moment = if move
-			then { move = move, tick = tick, charge = 0, charging = false, riposting = false, flags = {} }
+			then { move = move, tick = tick, riposting = false, flags = {} }
 			else nil
 		local box = Hurtbox.of(character, nil, -1, moment)
 		for index = 0, math.ceil(SPAN / STEP) do

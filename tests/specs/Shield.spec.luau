@@ -185,13 +185,23 @@ return function(T, Loader)
 	end)
 
 	T.describe("Shield : bulle et ce qui en dépasse", function()
-		-- Cette méthode permet de savoir sous quelle réserve un rectangle dépasse de la bulle d'un combattant aux pieds en 0, 0.
+		-- Cette méthode permet de savoir sous quelle réserve une boîte, penchée ou non, dépasse de la bulle d'un combattant aux pieds en 0, 0.
 		local function threshold(rect, facing: number): number
+			local x, y = (rect.left + rect.right) / 2, (rect.bottom + rect.top) / 2
+			local tilt = rect.tilt
+				or {
+					cos = 1,
+					sin = 0,
+					halfWidth = (rect.right - rect.left) / 2,
+					halfHeight = (rect.top - rect.bottom) / 2,
+				}
 			for reserve = STATS.max, 1, -1 do
 				local bubble = Shield.bubble(0, 0, facing, reserve, STATS)
-				for _, x in { rect.left, rect.right } do
-					for _, y in { rect.bottom, rect.top } do
-						if (x - bubble.x) ^ 2 + (y - bubble.y) ^ 2 > bubble.radius ^ 2 then
+				for _, side in { -1, 1 } do
+					for _, up in { -1, 1 } do
+						local u, v = side * tilt.halfWidth, up * tilt.halfHeight
+						local cx, cy = x + u * tilt.cos - v * tilt.sin, y + u * tilt.sin + v * tilt.cos
+						if (cx - bubble.x) ^ 2 + (cy - bubble.y) ^ 2 > bubble.radius ^ 2 then
 							return reserve
 						end
 					end
@@ -212,28 +222,46 @@ return function(T, Loader)
 			T.expectNear(right.y - 1, 2.541, 0.001)
 		end)
 
-		T.it("laisse dépasser les jambes sous 41 puis 35 points, la tête sous 30, des deux côtés", function()
-			for _, id in { "Novice", "Chud" } do
-				for _, facing in { 1, -1 } do
-					local box = Hitboxes.hurtbox(Characters[id].hurtboxes, Hitboxes.Postures.Guarding, facing)
-					local rects = Hitboxes.hurtRects(0, 0, box)
-					-- Le visage du Chud est à part de son tronc : une saisie ne le prend pas
-					local head, legs = 1, 2
-					if id == "Chud" then
-						head, legs = 2, 3
-						T.expect(threshold(rects[1], facing) < 26, "son tronc sort en dernier")
+		T.it(
+			"contient tout le corps en garde quand elle est pleine, puis laisse sortir les jambes, puis la tête",
+			function()
+				-- Réserves (points) sous lesquelles sortent la première jambe, l'autre, puis la tête ; la référence : 41, 35, 30
+				local expected = { Novice = { 48, 41, 25 }, Chud = { 50, 43, 32 } }
+				for id, wanted in expected do
+					for _, facing in { 1, -1 } do
+						local box = Hitboxes.hurtbox(Characters[id].hurtboxes, Hitboxes.Postures.Guarding, facing)
+						local rects = Hitboxes.hurtRects(0, 0, box)
+						T.expectEqual(#rects, 10, "dix boîtes, bras compris")
+						local legs = { threshold(rects[8], facing), threshold(rects[10], facing) }
+						table.sort(legs)
+						local text = string.format(
+							"%s : jambes %d et %d, tête %d",
+							id,
+							legs[2],
+							legs[1],
+							threshold(rects[2], facing)
+						)
+						T.expectNear(legs[2], wanted[1], 1, text)
+						T.expectNear(legs[1], wanted[2], 1, text)
+						T.expectNear(threshold(rects[2], facing), wanted[3], 1, text)
+						for index, rect in rects do
+							T.expect(
+								threshold(rect, facing) <= 51,
+								id .. " : boîte " .. index .. " sort d'une bulle presque pleine"
+							)
+						end
 					end
-					T.expectEqual(#rects, legs + 1)
-					T.expectNear(threshold(rects[head], facing), 30, 1, id .. " : tête")
-					T.expectNear(threshold(rects[legs], facing), 41, 1, id .. " : jambe arrière")
-					T.expectNear(
-						threshold(rects[legs + 1], facing),
-						if id == "Chud" then 32 else 35,
-						1,
-						id .. " : jambe avant"
-					)
 				end
 			end
+		)
+
+		T.it("suit le geste : la garde tenue, puis le corps tassé pendant un figement", function()
+			local state = run(standing(), SHIELD, 20)
+			local guard = Fighter.hurtbox(state, NOVICE)
+			T.expectEqual(guard, Hitboxes.hurtbox(NOVICE.hurtboxes, "Guarding", 1))
+			state = Fighter.applyBlock(state, Shield.block(HEAVY, state.shield, 1, TUNING))
+			T.expectEqual(Fighter.hurtbox(state, NOVICE), Hitboxes.hurtbox(NOVICE.hurtboxes, "Blocking", 1))
+			T.expect(Fighter.hurtbox(state, NOVICE).right < guard.right - 0.3, "rejeté en arrière")
 		end)
 
 		T.it("bloque tout ce qui la touche, même ce qui touche aussi le corps ; sinon le corps seul compte", function()
@@ -261,6 +289,54 @@ return function(T, Loader)
 			T.expectEqual(Shield.judge({ zone(-0.9, 0.05, gap) }, rects, worn), Outcomes.Struck)
 			T.expect(not Shield.pierces({ zone(-0.9, 0.05, gap) }, rects, worn), "au ras de la bulle")
 		end)
+
+		T.it("se touche par une boule, pas un cube : la zone d'un membre ne l'atteint pas par ses coins", function()
+			local bubble = Shield.bubble(0, 0, 1, 55, STATS)
+			local reach = (bubble.radius + 1) / math.sqrt(2)
+			local function cube(offset: number)
+				local x, y = bubble.x - reach - offset, bubble.y + reach + offset
+				return { shape = "cube", x = x, y = y, radius = 1, margin = 0, halfWidth = 0, halfHeight = 0 }
+			end
+			T.expectEqual(Shield.judge({ cube(-0.01) }, {}, bubble), Outcomes.Blocked)
+			T.expectEqual(Shield.judge({ cube(0.01) }, {}, bubble), nil)
+			T.expect(Hitboxes.crosses(cube(0.1), bubble), "un cube y toucherait par le coin")
+		end)
+
+		T.it(
+			"juge un coup au tick où il a touché, et à la tolérance d'un coup porté autour de l'horloge du serveur",
+			function()
+				-- Zone qui monte : elle passe sur la bulle, puis au-dessus de la tête, qui dépasse
+				local path = {}
+				for tick = 1, 20 do
+					path[tick] = { 0, 2.5 + tick * 0.2 }
+				end
+				local hitbox = { shape = "cube", x = 0, y = 2.5, radius = 0.1, from = 11, to = 30, path = path }
+				local move =
+					{ id = "TiltForward", startup = 10, active = 20, recovery = 5, hitboxes = { hitbox }, hit = HEAVY }
+				local bubble = { shape = "circle", x = 0, y = 2.5, radius = 1.5, halfWidth = 0, halfHeight = 0 }
+				local rects = { { left = -1, right = 1, bottom = 0, top = 5 } }
+				local function pierced(tick: unknown, clock: number, onGround: boolean): boolean
+					return Shield.isPierced({
+						move = move,
+						hitbox = 1,
+						tick = tick,
+						clock = clock,
+						x = 0,
+						y = 0,
+						facing = 1,
+						onGround = onGround,
+					}, rects, bubble)
+				end
+				T.expect(not pierced(14, 14, false), "encore sur la bulle")
+				T.expect(pierced(20, 20, false), "au-dessus")
+				T.expect(pierced(20, 14, false), "annonce vue six ticks trop tôt")
+				T.expect(not pierced(30, 5, false), "trop loin de l'horloge : ramené au tick 17, sur la bulle")
+				T.expect(not pierced(nil, 14, false), "sans tick, celui du serveur")
+				T.expect(not pierced(0 / 0, 14, false))
+				-- Au sol, il était déjà passé sur la bulle : bloqué à ce moment-là, quoi qu'annonce le client
+				T.expect(not pierced(20, 20, true), "il avait touché la bulle avant")
+			end
+		)
 
 		T.it("arrête la fusée et l'explosion au ras de la bulle", function()
 			local Explosion = loader:require("src/shared/Combat/Explosion")
@@ -414,7 +490,7 @@ return function(T, Loader)
 			T.expectEqual(state.name, States.Shield)
 			T.expect(Fighter.isShielding(state), "bulle dès le premier tick")
 			T.expect(Fighter.bubble(state) ~= nil)
-			T.expectEqual(#(Fighter.hurtbox(state, NOVICE).limbs or {}), 2, "tronc et tête, puis les jambes")
+			T.expectEqual(Fighter.hurtbox(state, NOVICE), Hitboxes.hurtbox(NOVICE.hurtboxes, "Guarding", 1))
 			-- En courant, il s'arrête en glissant
 			local running = run(standing(), input({ moveX = 1, run = true }), 30)
 			local x = running.body.x

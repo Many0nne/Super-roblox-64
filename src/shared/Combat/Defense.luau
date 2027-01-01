@@ -39,6 +39,14 @@ function Defense.grabHitbox(hitbox: Types.Hitbox, rangeScale: number): Types.Hit
 	end
 	local scaled = table.clone(hitbox)
 	scaled.x = hitbox.x * rangeScale
+	if hitbox.path then
+		-- Portée par le bras, elle va plus loin devant lui, à la même hauteur
+		local path = {}
+		for index, point in hitbox.path do
+			path[index] = { point[1] * rangeScale, point[2] }
+		end
+		scaled.path = path
+	end
 	if hitbox.radius then
 		scaled.radius = hitbox.radius * rangeScale
 	end

@@ -181,6 +181,7 @@ return function(T, Loader)
 			T.expectNear(b.counter.damage, 11.7, 1e-9, "9 × 1,3")
 			T.expectEqual(b.counter.facing, -1, "vers le tireur")
 			server.wait(6 + 5)
+			a.x = -2
 			b.send("hit", a.model, 1)
 			T.expectEqual(a.launches, 0, "hors de portée")
 		end)

@@ -197,23 +197,16 @@ def chair(c):
     c.mass(rounded(0.10, 0.50, 1.10, 0.17, 0.07, 2))
 
 
-# Courbe verte portée pendant la charge, un dessin par palier (origine : la prise, en bas).
-RISES = (
-    ([(0.0, 0.0), (0.42, 0.50), (0.20, 0.72), (0.52, 1.06)], 0.30, (0.84, 0.56)),
-    ([(0.0, 0.0), (0.52, 0.72), (0.16, 0.98), (0.70, 1.66)], 0.38, (1.06, 0.70)),
-    ([(0.0, 0.0), (0.60, 0.84), (0.14, 1.12), (0.80, 1.96), (0.36, 2.22), (0.72, 2.70)], 0.44, (1.26, 0.82)),
-    ([(0.0, 0.0), (0.70, 0.98), (0.12, 1.28), (0.94, 2.26), (0.38, 2.56), (0.88, 3.24)], 0.54, (1.54, 1.00)),
-)
-# À l'impact (origine : la prise), sans charge puis à partir du palier 3
+# Courbe verte hissée pendant l'armé (origine : la prise, en bas).
+RISE = ([(0.0, 0.0), (0.42, 0.50), (0.20, 0.72), (0.52, 1.06)], 0.30, (0.84, 0.56))
+# À l'impact (origine : la prise)
 SURGE = ([(0.0, 0.0), (0.88, 1.86), (-0.72, 1.72), (0.12, 3.36)], 1.34, (3.10, 1.72))
-SURGE_FULL = ([(0.0, 0.0), (0.96, 2.02), (-0.80, 1.86), (0.16, 3.70)], 1.48, (3.50, 1.94))
 
 
-# Courbe rouge portée sur le dos pendant la charge (origine : la prise, au départ de la courbe, qui tombe derrière lui).
-FALLS = tuple(([(-u, -v) for u, v in path], width, head) for path, width, head in RISES)
+# Courbe rouge hissée sur le dos pendant l'armé (origine : la prise, au départ de la courbe, qui tombe derrière lui).
+FALL = ([(-u, -v) for u, v in RISE[0]], RISE[1], RISE[2])
 # À l'impact (origine : la prise) : elle plonge, rebondit et s'écrase au ras du sol, devant ; en miroir, derrière
 CRASH = ([(-0.10, 0.06), (0.42, 0.42), (0.82, -0.78), (1.42, -0.40), (1.98, -0.78)], 0.92, (1.70, 1.00))
-CRASH_FULL = ([(-0.16, 0.14), (0.42, 0.86), (0.90, -0.58), (1.50, -0.12), (2.08, -0.52)], 1.00, (1.96, 1.12))
 
 
 # Cette méthode permet de dessiner une courbe boursière en flèche, cernée de noir.
@@ -387,14 +380,11 @@ DRAWN = {
     "WhipBack": whip_back,
     "WhipSlack": whip_slack,
     "Chair": chair,
-    **{f"Rise{level}": (lambda c, shape=shape: arrow(c, shape, "green")) for level, shape in zip("ABCD", RISES)},
+    "RiseA": lambda c: arrow(c, RISE, "green"),
     "Surge": lambda c: arrow(c, SURGE, "green"),
-    "SurgeFull": lambda c: arrow(c, SURGE_FULL, "green"),
-    **{f"Drop{level}": (lambda c, shape=shape: arrow(c, shape, "red")) for level, shape in zip("ABCD", FALLS)},
+    "DropA": lambda c: arrow(c, FALL, "red"),
     "Crash": lambda c: arrow(c, CRASH, "red"),
-    "CrashFull": lambda c: arrow(c, CRASH_FULL, "red"),
     "CrashBack": lambda c: arrow(c, CRASH, "red", -1),
-    "CrashBackFull": lambda c: arrow(c, CRASH_FULL, "red", -1),
     "Tube": tube_screen,
     "Cake": cake,
     "Coal": coal,

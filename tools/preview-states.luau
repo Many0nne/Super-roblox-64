@@ -74,7 +74,8 @@ local STAGE = {
 -- PoseController. `localName` : combattant que ce client joue.
 local function newClient(names: { string }, localName: string?)
 	local client = { clock = 100, models = {}, props = {}, state = nil }
-	local step, draw
+	local step
+	local draws = {}
 	local loader
 	loader = Loader.new({
 		Players = { LocalPlayer = {} },
@@ -87,8 +88,8 @@ local function newClient(names: { string }, localName: string?)
 					step = callback
 				end,
 			},
-			BindToRenderStep = function(_, name, _, callback)
-				draw = if name == "FighterGroundClearance" then callback else draw
+			BindToRenderStep = function(_, _, _, callback)
+				table.insert(draws, callback)
 			end,
 			IsStudio = function()
 				return false
@@ -108,9 +109,9 @@ local function newClient(names: { string }, localName: string?)
 		local model = { name = name, attributes = {}, joints = {} }
 		local present = {}
 		for _, joint in CombatConfig.JOINTS do
-			local instance = { Name = joint, Transform = CFrame.new() }
+			local instance = { Name = joint, C0 = CFrame.new(), Transform = CFrame.new() }
 			function instance.IsA(_, class: string)
-				return class == "AnimationConstraint"
+				return class == "Motor6D"
 			end
 			model.joints[joint] = instance
 			table.insert(present, instance)
@@ -158,8 +159,10 @@ local function newClient(names: { string }, localName: string?)
 	loader:require("src/client/PoseController").start(STAGE)
 	-- Cette méthode permet de faire passer une image chez ce client lorsque la scène avance d'un tick.
 	function client.frame()
-		draw(DT)
 		step(DT)
+		for _, draw in draws do
+			draw(DT)
+		end
 		client.clock += DT
 	end
 	return client
@@ -311,7 +314,7 @@ local function broadcast(actor: any, previous: any)
 	end
 	-- Coup interrompu avant son terme (Client.CombatController) ; une saisie réussie n'en dit rien
 	local cut = if previous.moveId and not state.moveId then NOVICE.moves[previous.moveId] else nil
-	if cut and not state.holding and previous.moveTick + 1 < Moves.duration(cut, previous.charge) then
+	if cut and not state.holding and previous.moveTick + 1 < Moves.duration(cut) then
 		if state.landingLag > 0 then
 			announce(actor, CombatConfig.LANDING_ATTRIBUTE, tostring(state.landingLag))
 		end
@@ -538,7 +541,7 @@ local function export(scene: any)
 			client.frame()
 			local joints = {}
 			for joint, instance in client.models[name].joints do
-				joints[joint] = instance.Transform
+				joints[joint] = instance.C0 * instance.Transform
 			end
 			shown[name] = { joints = joints, prop = client.props[name] }
 		end

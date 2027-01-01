@@ -183,7 +183,6 @@ write(
     {
         "tracks": tracks,
         "leads": anims.LEADS,
-        "chargeLevels": source["props"]["chargeLevels"],
         "objects": objects,
         # Point où il tient sa proie, dans son repère (avance, hauteur), et rayon de la bulle qui le contient accroupi
         "hook": list(states.PREY),

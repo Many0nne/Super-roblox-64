@@ -1,9 +1,10 @@
--- Vérifie la boîte touchée pendant un coup (issue #133) : elle couvre le corps affiché à chaque image de chaque coup, expose le membre
--- qui frappe, suit le regard, et le serveur la tire du coup qu'il a accepté.
+-- Vérifie les boîtes touchées pendant un coup (issues #133, #164) : elles couvrent le corps affiché à chaque image de chaque coup, sans rien
+-- ajouter là où il n'est pas, suivent le regard, et le serveur les tire du coup qu'il a accepté.
 return function(T, Loader)
 	local loader = Loader.new()
 	local newServer = loader:require("tests/lib/CombatServer")(Loader)
 	local Body = loader:require("tests/lib/Body")
+	local BodyBoxes = loader:require("src/shared/Combat/BodyBoxes")
 	local BodyPose = loader:require("src/shared/Combat/BodyPose")
 	local Characters = loader:require("src/shared/Characters")
 	local CombatConfig = loader:require("src/shared/CombatConfig")
@@ -19,6 +20,7 @@ return function(T, Loader)
 	local Placement = loader:require("src/shared/Drawn/Placement")
 	local MoveTrack = loader:require("src/shared/Drawn/MoveTrack")
 	local Projectile = loader:require("src/shared/Combat/Projectile")
+	local Shown = loader:require("tests/lib/Shown")
 	local Stages = loader:require("src/shared/Stages")
 	local Stances = loader:require("src/shared/Characters/Novice/Stances")
 
@@ -31,7 +33,8 @@ return function(T, Loader)
 
 	-- Jusqu'où la saisie du Novice prend, devant ses pieds
 	local GRAB_ZONE = NOVICE.moves.Grab.hitboxes[1]
-	local GRAB_REACH = GRAB_ZONE.x + (GRAB_ZONE.halfWidth or GRAB_ZONE.radius)
+	local GRAB_REACH = GRAB_ZONE.x + GRAB_ZONE.radius
+	local FRONT = NOVICE.hurtboxes.Standing.right
 
 	-- Cette méthode permet de donner la boîte d'un combattant à un tick d'un coup.
 	local function boxAt(character, slot: string, tick: number, facing: number?)
@@ -39,8 +42,6 @@ return function(T, Loader)
 		return Hurtbox.of(character, nil, facing or 1, {
 			move = move,
 			tick = tick,
-			charge = 0,
-			charging = false,
 			riposting = false,
 			flags = { air = move.air },
 		})
@@ -111,11 +112,11 @@ return function(T, Loader)
 			local set = Drawings.Chud
 			for _, slot in Moves.ORDER do
 				local move = CHUD.moves[slot]
-				if not move or not MoveTrack.at(set, slot, 1, 0, false, false) then
+				if not move or not MoveTrack.at(set, slot, 1, false) then
 					continue
 				end
 				for tick = 1, Moves.duration(move) do
-					local track, frame, mirrored = MoveTrack.at(set, slot, tick, 0, false, false)
+					local track, frame, mirrored = MoveTrack.at(set, slot, tick, false)
 					local pose = set.poses[set.tracks[track].frames[frame]]
 					-- Une projection arrière le retourne une fois la cible lâchée ; le regard donné ici est celui d'avant
 					local turned = Hurtbox.hasTurned(move, tick)
@@ -141,40 +142,79 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("expose le membre qui frappe, des deux côtés, et rien de plus une fois le coup fini", function()
+		T.it("expose les membres, des deux côtés, et reprend la garde une fois le coup fini", function()
 			for _, id in { "Novice", "Chud" } do
 				local character = Characters[id]
+				local standing = character.hurtboxes.Standing
 				local tick = Moves.strikesFrom(character.moves.GroundNeutral)
 				local box = boxAt(character, Slots.GroundNeutral, tick)
 				local mirrored = boxAt(character, Slots.GroundNeutral, tick, -1)
-				local far, back = -math.huge, math.huge
+				local far = -math.huge
 				for index, limb in box.limbs do
 					far = math.max(far, limb.right)
 					T.expectNear(mirrored.limbs[index].left, -limb.right, 1e-6)
 				end
-				for _, limb in mirrored.limbs do
-					back = math.min(back, limb.left)
-				end
 				-- Le Chud n'expose que sa main : la souris, elle, ne se touche pas
-				local least = if id == "Chud" then 1 else 2
-				T.expect(far > character.hurtboxes.Standing.front + least, id .. " : poing exposé, " .. far)
-				T.expectNear(back, -far, 1e-6)
+				T.expect(far > (if id == "Chud" then 2.3 else 4.8), id .. " : poing exposé, " .. far)
+				T.expect(id == "Novice" or far < 2.8, "la souris ne se touche pas : " .. far)
 				local after = boxAt(character, Slots.GroundNeutral, Moves.duration(character.moves.GroundNeutral) + 1)
-				T.expectNear(after.right, character.hurtboxes.Standing.front)
-				T.expect(not after.limbs, id .. " : coup fini")
+				T.expectEqual(after, standing, id .. " : coup fini")
 			end
 			-- La référence : tronc et tête de 0,8 à 4,3 studs devant, poing à 5,1. Le nôtre, pied arrière planté (issue #144), penche plus qu'il
 			-- n'avance
 			local box = boxAt(NOVICE, Slots.GroundNeutral, 3)
-			T.expect(box.left > 0 and box.right > 3 and box.right < 4.5, "le corps quitte ses pieds")
+			T.expect(
+				box.left > -0.2 and box.right > 3 and box.right < 4.5,
+				string.format("%.2f à %.2f", box.left, box.right)
+			)
 		end)
 
-		T.it("trouve un membre à exposer pour chaque coup qui frappe d'un geste", function()
-			for _, slot in Moves.ORDER do
-				local move = NOVICE.moves[slot]
-				if move and move.animation and #move.hitboxes > 0 then
-					local tick = Moves.strikesFrom(move)
-					T.expect(#(boxAt(NOVICE, slot, tick).limbs or {}) > 0, slot .. " : aucun membre exposé")
+		T.it("ne laisse rien à toucher là où le corps n'est pas, en l'air comme au sol", function()
+			-- Chaque boîte est serrée sur ses pièces : ses quatre bords passent à moins de 0,7 stud d'un contour affiché (corps en boule, au pire)
+			for id, character in Characters do
+				for _, slot in Moves.ORDER do
+					local move = character.moves[slot]
+					if
+						not move
+						or move.anywhere
+						or (slot == "ThrowBack")
+						or not (move.animation or character.drawings)
+					then
+						continue
+					end
+					for tick = move.startup + 1, move.startup + move.active do
+						local hulls = Shown.hulls(character, slot, tick)
+						for index, rect in Hitboxes.hurtRects(0, 0, boxAt(character, slot, tick)) do
+							local x, y = (rect.left + rect.right) / 2, (rect.bottom + rect.top) / 2
+							local tilt = rect.tilt
+								or { cos = 1, sin = 0, halfWidth = rect.right - x, halfHeight = rect.top - y }
+							for _, edge in
+								{
+									{ tilt.halfWidth, 0 },
+									{ -tilt.halfWidth, 0 },
+									{ 0, tilt.halfHeight },
+									{ 0, -tilt.halfHeight },
+								}
+							do
+								local gap = Shown.gap(
+									hulls,
+									x + edge[1] * tilt.cos - edge[2] * tilt.sin,
+									y + edge[1] * tilt.sin + edge[2] * tilt.cos
+								)
+								T.expect(
+									gap <= 0.7,
+									string.format(
+										"%s %s tick %d, boîte %d : à %.2f stud du corps",
+										id,
+										slot,
+										tick,
+										index,
+										gap
+									)
+								)
+							end
+						end
+					end
 				end
 			end
 		end)
@@ -216,23 +256,14 @@ return function(T, Loader)
 			T.expect(not Projectile.meets(rocket, rects), "au-dessus du bras, à côté du corps")
 		end)
 
-		T.it("accepte une charge et un tick fractionnaires, pour les deux personnages", function()
+		T.it("accepte un tick fractionnaire, pour les deux personnages", function()
 			for _, character in { NOVICE, CHUD } do
 				for _, slot in { Slots.SmashForward, Slots.SmashUp, Slots.SmashDown } do
 					local move = character.moves[slot]
-					for tick = 0.3, Moves.duration(move, 7.4) + 1, 0.45 do
-						for _, charging in { true, false } do
-							local moment = {
-								move = move,
-								tick = tick,
-								charge = 7.4,
-								charging = charging,
-								riposting = false,
-								flags = {},
-							}
-							local box = Hurtbox.of(character, nil, 1, moment)
-							T.expect(box.right > box.left and box.height > 0, slot)
-						end
+					for tick = 0.3, Moves.duration(move) + 1, 0.45 do
+						local moment = { move = move, tick = tick, riposting = false, flags = {} }
+						local box = Hurtbox.of(character, nil, 1, moment)
+						T.expect(box.right > box.left and box.height > 0, slot)
 					end
 				end
 			end
@@ -257,13 +288,57 @@ return function(T, Loader)
 			end
 		)
 
-		T.it("suit la charge d'un smash", function()
+		T.it("suit le geste d'un smash : armé en arrière, puis abattu devant", function()
 			local move = NOVICE.moves.SmashForward
-			local moment = { move = move, tick = 60, charge = 60, charging = true, riposting = false, flags = {} }
-			local charging = Hurtbox.of(NOVICE, nil, 1, moment)
-			T.expect(charging.left < -1.8, "ramassé en arrière : " .. charging.left)
-			moment.tick, moment.charging = 60 + move.startup + 2, false
-			T.expect(Hurtbox.of(NOVICE, nil, 1, moment).right > 3, "puis abattu devant")
+			local armed = boxAt(NOVICE, Slots.SmashForward, move.startup)
+			local struck = boxAt(NOVICE, Slots.SmashForward, move.startup + 2)
+			T.expect(struck.right > 3, "abattu devant : " .. struck.right)
+			T.expect(struck.right > armed.right, "plus loin qu'à l'armé : " .. armed.right)
+		end)
+	end)
+
+	T.describe("Boîte touchée pendant un coup : corps gardés", function()
+		local SMASHES = { Slots.SmashForward, Slots.SmashUp, Slots.SmashDown }
+
+		-- Cette méthode permet de donner le corps d'un smash du Novice tel qu'il est gardé.
+		local function kept(move, tick: number)
+			return Hurtbox.bodyAt(NOVICE, { move = move, tick = tick, riposting = false, flags = {} })
+		end
+
+		-- Cette méthode permet de recalculer ce corps sans rien garder : le geste au tick demandé.
+		local function fresh(move, tick: number)
+			local animation, rest = move.animation, NOVICE.stances.Standing.joints
+			local entered = math.clamp(tick / (animation.enter or MoveAnimation.ENTER_TICKS), 0, 1)
+			return BodyBoxes.ofJoints(BodyBoxes.jointsAt(animation, tick, false, {
+				from = rest,
+				entered = MoveAnimation.EASES.smooth(entered),
+				rest = rest,
+				left = MoveAnimation.weight(animation, tick, Moves.duration(move)),
+			}))
+		end
+
+		-- Cette méthode permet de vérifier que deux corps ont exactement les mêmes boîtes.
+		local function expectSame(a, b, label: string)
+			for _, part in { "core", "limbs" } do
+				for index, rect in b.hurtbox[part] do
+					local other = a.hurtbox[part][index]
+					for _, side in { "left", "right", "bottom", "top" } do
+						T.expectEqual(other[side], rect[side], label)
+					end
+					T.expectEqual(other.tilt and other.tilt.sin, rect.tilt and rect.tilt.sin, label)
+				end
+			end
+		end
+
+		T.it("garde un corps par tick, le même que s'il était recalculé", function()
+			for _, slot in SMASHES do
+				local move = NOVICE.moves[slot]
+				for tick = 1, Moves.duration(move) do
+					local label = string.format("%s, tick %d", slot, tick)
+					expectSame(kept(move, tick), fresh(move, tick), label)
+					T.expect(kept(move, tick + 0.3) == kept(move, tick), label .. " : gardé une fois")
+				end
+			end
 		end)
 	end)
 
@@ -320,10 +395,15 @@ return function(T, Loader)
 			end
 			local reach = GRAB_REACH + DefenseConfig.GRAB_RANGE_TOLERANCE
 			local diving = boxAt(NOVICE, Slots.TiltForward, dive + 1)
-			local between = (NOVICE.hurtboxes.Standing.front + diving.right) / 2
+			local between = (FRONT + diving.right) / 2
 			T.expect(not grabbed(reach + between, false), "debout, trop loin")
 			T.expect(grabbed(reach + between, true), "il plongeait")
-			T.expect(not grabbed(reach + diving.right + 1, true), "sa jambe ne se saisit pas")
+			-- Le plus loin où son tronc ou sa tête soient passés pendant le coup
+			local far = 0
+			for tick = 1, Moves.duration(NOVICE.moves.TiltForward) do
+				far = math.max(far, boxAt(NOVICE, Slots.TiltForward, tick).right)
+			end
+			T.expect(not grabbed(reach + far + 0.3, true), "sa jambe ne se saisit pas : " .. far)
 		end)
 
 		T.it("garde les boîtes passées d'un attaquant aérien qui vient de se poser", function()
@@ -368,23 +448,24 @@ return function(T, Loader)
 				end
 				error("A n'est pas une cible")
 			end
-			T.expectNear(boxOfA().right, NOVICE.hurtboxes.Standing.front, 1e-6, "il tient")
+			T.expectNear(boxOfA().right, FRONT, 1e-6, "il tient")
 			a.send("start", Slots.ThrowBack, 1)
 			local move = NOVICE.moves.ThrowBack
 			server.wait(math.floor(move.startup / 2))
 			local expected = boxAt(NOVICE, Slots.ThrowBack, math.floor(move.startup / 2) + 1)
 			T.expectNear(boxOfA().left, expected.left, 0.05, "il projette")
-			T.expect(math.abs(expected.left + NOVICE.hurtboxes.Standing.back) > 0.1, "son corps bouge")
+			T.expect(math.abs(expected.left - NOVICE.hurtboxes.Standing.left) > 0.1, "son corps bouge")
 		end)
 
 		T.it("ne refuse pas un coup vu juste sur un corps qui plongeait et s'est redressé depuis", function()
 			local move, HIT = NOVICE.moves.GroundNeutral, 2
 			local standing = Hitboxes.hurtbox(NOVICE.hurtboxes, nil, -1)
 			local diving = boxAt(NOVICE, Slots.SmashForward, 17, -1)
-			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + CombatConfig.RANGE_TOLERANCE + standing.right
+			-- La cible regarde l'attaquant, bras de garde vers lui
+			local reach = move.hitboxes[1].x + move.hitboxes[1].radius + CombatConfig.RANGE_TOLERANCE + 2.45
 			-- Cette méthode permet de juger un Direct sur cette cible, `others` : ce que l'attaquant a pu voir d'elle.
 			local function judge(x: number, others)
-				return (HitValidation.checkHit(move, 1, HIT, 1, 0, 0, x, 0, standing, nil, 0, { others = others }))
+				return (HitValidation.checkHit(move, 1, HIT, 1, 0, 0, x, 0, standing, 0, { others = others }))
 			end
 			T.expect(not judge(reach + 3), "redressé, trop loin")
 			T.expect(judge(reach + 3, { { x = reach + 3, hurtbox = diving } }), "il plongeait : accepté")
