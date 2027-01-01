@@ -410,7 +410,8 @@ contrôlées à la fabrication.
 - **Rebord :** mains 4,6 studs au-dessus des pieds, bord à 0,5 stud devant (`EDGE`, `EDGE_Y`). Avant l'attaque, la montée se joue
   en 20 images au lieu de 30.
 - **Accroupis distincts en noir :** bouclier, boule, réceptions diffèrent d'au moins 50 % deux à deux. Le bouclier tient dans
-  2,82 studs, pour une bulle de 3,3 quand la réserve est pleine ; il en dépasse quand elle est presque vide.
+  la bulle pleine et en dépasse dès qu'elle est entamée, là où il se touche : ses boîtes en sont tirées. Le retoucher
+  change les réserves où il dépasse (`docs/combat.md`, « Bulle et ce qui en dépasse »).
 - **Larme :** effondrement du smash avant, `ShieldBreak`, `HitHeavy`, `Stunned`, nulle part ailleurs.
 
 #### De face : Truth Nuke et Chuddha

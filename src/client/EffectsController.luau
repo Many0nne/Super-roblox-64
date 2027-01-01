@@ -24,13 +24,12 @@ local Ledge = require(Shared.Combat.Ledge)
 local MovementConfig = require(Shared.MovementConfig)
 local Quake = require(Shared.Quake)
 local QuakeConfig = require(Shared.QuakeConfig)
-local ShieldConfig = require(Shared.ShieldConfig)
+local Shield = require(Shared.Combat.Shield)
 local StageTypes = require(Shared.Stages.Types)
 
 local CameraController = require(script.Parent.CameraController)
 local CombatController = require(script.Parent.CombatController)
 local MovementController = require(script.Parent.MovementController)
-local ShieldDisplay = require(script.Parent.ShieldDisplay)
 
 local EffectsController = {}
 
@@ -183,16 +182,6 @@ local function playStrike(model: Model, dx: number, dy: number, angle: number, s
 	end
 end
 
--- Cette méthode permet de lire le pourcentage d'un combattant dans l'état publié de la partie lorsqu'on estime la
--- force d'un coup avant la réponse du serveur ; 0 s'il est inconnu.
-local function percentOf(model: Model): number
-	local id = model:GetAttribute(CombatConfig.COMBATANT_ATTRIBUTE)
-	local match = ReplicatedStorage:FindFirstChild(CombatConfig.MATCH_FOLDER)
-	local entry = if match and typeof(id) == "string" then match:FindFirstChild(id) else nil
-	local percent = if entry then entry:GetAttribute(CombatConfig.PERCENT_ATTRIBUTE) else nil
-	return if typeof(percent) == "number" then percent else 0
-end
-
 -- Cette méthode permet d'afficher l'éclat d'un coup du joueur local au tick même où il touche, sans attendre le
 -- serveur : force et sens sont calculés comme il le fera, d'après ce que ce client sait de la cible. Sauf l'usure (issue #104),
 -- que le serveur seul connaît : l'éclat d'un coup répété est un peu plus fort ici que chez les autres.
@@ -212,14 +201,16 @@ local function predictStrike(
 	local body = state.body
 	local side = if x > body.x then 1 elseif x < body.x then -1 else body.facing
 	local shape = Hitboxes.place(move.hitboxes[strike.hitbox], body.x, body.y, body.facing, 0, state.moveTick)
-	local dx, dy = EffectEvents.contact(shape, x, y, CombatController.seenHurtbox(model), side)
-	local percent = Knockback.percentAfter(percentOf(model), strike.hit)
+	-- Arrêté par la bulle : l'éclat se pose sur elle
+	local bubble = if strike.blocked then CombatController.seenBubble(model) else nil
+	local hurtbox = if bubble then Shield.boxOf(bubble, x, y) else CombatController.seenHurtbox(model)
+	local dx, dy = EffectEvents.contact(shape, x, y, hurtbox, side)
+	local percent = Knockback.percentAfter(MovementController.percentOf(model), strike.hit)
 	local grounded = Ledge.isGrounded(stage, x, y, target.movement)
 	local tuning = CombatTuning.current()
 	local launch = Knockback.launch(strike.hit, percent, target.movement.weight, body.facing, side, tuning, grounded)
 	local now = os.clock()
-	local blocked = ShieldDisplay.remoteStatus(model, now) == ShieldConfig.KIND_UP
-		or CombatController.seemsCountering(model, now)
+	local blocked = strike.blocked or CombatController.seemsCountering(model, now)
 	local angle, strength = EffectEvents.strikeAim(launch.vx, launch.vy, side, blocked)
 	playStrike(model, dx, dy, angle, strength, blocked)
 end
@@ -333,7 +324,8 @@ function EffectsController.start(stage: StageTypes.Stage)
 			motionRemote:FireServer(motion.kind, motion.x, motion.y, motion.direction, motion.strength)
 		end
 		-- Ses propres tremblements, sans attendre le serveur, qui les annonce aux autres
-		if Fighter.downEvent(previous, current) == DownConfig.Kinds.Crash then
+		local landed = current.downKind == DownConfig.Kinds.BreakCrash and previous.downKind ~= current.downKind
+		if landed or Fighter.downEvent(previous, current) == DownConfig.Kinds.Crash then
 			CameraController.quake(QuakeConfig.Forces.Crash)
 		elseif current.shieldBreak > 0 and previous.shieldBreak == 0 then
 			CameraController.quake(QuakeConfig.Forces.ShieldBreak)

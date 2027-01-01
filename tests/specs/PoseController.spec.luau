@@ -503,10 +503,16 @@ return function(T, Loader)
 			s.attributes.CombatShield = "1:up:50"
 			s.advance(12)
 			T.expect(s.stateGap("Shield", 12) < 0.5, "bouclier : " .. s.stateGap("Shield", 12))
-			s.attributes.CombatShield = "2:up:38"
+			s.attributes.CombatShield = "2:up:38:35"
 			s.advance(2)
-			T.expect(s.stateGap("ShieldStun", 2) < 0.5, "repoussé : " .. s.stateGap("ShieldStun", 2))
-			s.advance(30)
+			-- Le geste s'étire sur les 35 ticks du figement, pause comprise
+			T.expect(
+				s.stateGap("ShieldStun", 2 * 20 / 35) < 0.5,
+				"repoussé : " .. s.stateGap("ShieldStun", 2 * 20 / 35)
+			)
+			s.advance(20)
+			T.expect(s.stateGap("ShieldStun", 22 * 20 / 35) < 0.5, "encore tassé")
+			s.advance(20)
 			T.expect(s.stateGap("Shield", 1) < 8, "bouclier encore levé")
 		end)
 

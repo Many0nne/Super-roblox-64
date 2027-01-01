@@ -252,7 +252,7 @@ d'abord été converti avec 399, donc 12 % trop grand.
 | Caméra (déjà à 447, écrite maintenant en unités) | `CameraConfig` | | inchangée |
 | Stage | `docs/stage-camera.md` | | |
 
-**Restent en studs**, parce que réglés pour ce jeu et non relevés : zones et portées des coups, fusée, bombe, gravity coil, bouclier,
+**Restent en studs**, parce que réglés pour ce jeu et non relevés : zones et portées des coups, fusée, bombe, gravity coil,
 prises, esquives, rebord, tolérances du réseau.
 
 ### Réglage du 2026-12-29 (proportions d'une référence, en vigueur)

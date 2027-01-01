@@ -83,6 +83,38 @@ return function(T, Loader)
 			T.expect(not Fighter.isShielding(bot.state), "personne de proche")
 		end)
 
+		T.it("sonné, un bot qui se bat appuie pour en sortir, d'autant plus vite qu'il est fort", function()
+			local lasted = {}
+			for index, level in { LEVELS.Easy, LEVELS.Medium, LEVELS.Hard } do
+				local arena = Arena.new(1)
+				local bot = Arena.join(arena, "Novice", "Fight", level, 0, 0)
+				Arena.join(arena, "Novice", nil, nil, 40, 0)
+				local broken = { vx = 0, stun = 490, hitlag = 0, shield = 30, broken = true }
+				bot.state = Fighter.applyBlock(bot.state, broken)
+				lasted[index] = 0
+				run(arena, 640, function()
+					lasted[index] += if bot.state.name == States.ShieldBreak then 1 else 0
+				end)
+			end
+			local text = table.concat(lasted, " ; ")
+			T.expect(lasted[1] < 450 and lasted[2] < lasted[1] - 30 and lasted[3] < lasted[2] - 30, text)
+			T.expect(lasted[3] > 250, "à un rythme humain : " .. text)
+		end)
+
+		T.it(
+			"ne laisse pas un bot qui se bat casser son bouclier seul, ni bloquer quand un smash le casserait",
+			function()
+				local arena = Arena.new(4)
+				local bot = Arena.join(arena, "Novice", "Fight", LEVELS.Hard, 0, 0)
+				Arena.join(arena, "Novice", "Attack", nil, 5, 0)
+				run(arena, 3600, function()
+					local up = Fighter.isShielding(bot.state) and bot.state.name == States.Shield
+					T.expect(not (up and bot.state.ticksInState > 60), "tenu trop longtemps")
+				end)
+				T.expect((bot.stats.breaks or 0) == 0, "cassé " .. tostring(bot.stats.breaks))
+			end
+		)
+
 		T.it("revient sur le stage après une éjection, sauf immobile", function()
 			for _, behavior in { "Walk", "Jump", "Attack", "Shield" } do
 				local arena = Arena.new(1)
@@ -256,6 +288,7 @@ return function(T, Loader)
 				invulnerable = false,
 				down = false,
 				hanging = false,
+				dizzy = false,
 				percent = 0,
 			}
 			-- Cette méthode permet de lire la direction que tient le bot à un tick, sur place.

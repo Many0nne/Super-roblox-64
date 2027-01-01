@@ -240,7 +240,7 @@ end
 -- Cette méthode permet de donner ce que coûte un coup lorsqu'il rate, et ce qu'il use d'un bouclier lorsqu'il est bloqué.
 function MEASURES.punition()
 	print(
-		"| Coup | Raté en l'air, après sa dernière image de frappe | Raté, posé pendant la frappe | Réserve retirée d'un bouclier plein (50) |"
+		"| Coup | Raté en l'air, après sa dernière image de frappe | Raté, posé pendant la frappe | Réserve retirée d'un bouclier plein (55) |"
 	)
 	print("|---|---|---|---|")
 	for _, slot in AERIALS do
@@ -250,7 +250,7 @@ function MEASURES.punition()
 			local group = Moves.groupOf(hitbox)
 			if not groups[group] then
 				groups[group] = true
-				worn += Moves.hitOf(move, hitbox).damage * CombatConfig.TUNING.shield.damageScale
+				worn += Moves.hitOf(move, hitbox).damage
 			end
 		end
 		print(string.format("| %s | %d | %d | %.1f |", move.label, move.recovery, move.landingLag, worn))

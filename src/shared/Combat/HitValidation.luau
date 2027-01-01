@@ -29,6 +29,7 @@ HitValidation.Reasons = table.freeze({
 	OutOfWindow = "hors de la fenêtre active",
 	OutOfRange = "cible hors de portée",
 	ShieldBroken = "bouclier cassé",
+	ShieldFrozen = "figé derrière son bouclier",
 	ShieldEmpty = "réserve du bouclier vide",
 	ShieldStunned = "étourdi",
 	ShieldBusy = "coup en cours",
@@ -257,7 +258,7 @@ function HitValidation.checkShield(
 	if now < guard.stunnedUntil - tolerance then
 		return false, Reasons.ShieldStunned
 	end
-	if guard.reserve <= 0 and now >= guard.brokenUntil then
+	if guard.reserve <= 0 and not guard.up and now >= guard.brokenUntil then
 		return false, Reasons.ShieldEmpty
 	end
 	local previous = if previousId then moves[previousId] else nil

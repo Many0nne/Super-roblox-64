@@ -167,6 +167,11 @@ Choix techniques qui en découlent :
     qui vient de toucher fait × 0,75 de ses dégâts s'il est répété, et retrouve sa force à mesure que d'autres coups touchent
     (× 0,82, 0,89, 0,96, puis plein). Il éjecte donc moins et use moins le bouclier. Varier ses attaques paie. Rien ne l'affiche.
     Détail dans `docs/combat.md`, « Usure des coups ».
+  - Bouclier (issue #146, décision du 2026-12-30 : « tu essayes de te rapprocher le plus possible du moteur de Smash 64 ») : celui de Super
+    Smash Bros. (Nintendo 64), à la place du réglage « équilibré » du 2026-12-06. Bloquer fige presque trois fois plus longtemps et repousse
+    davantage : on punit par une saisie, plus par un smash. Il se tient deux fois plus longtemps, mais sa bulle rétrécit, et les pieds puis la tête
+    qui en sortent se touchent. Cassé, il projette en l'air, puis laisse sonné : 10 s en tout à 0 %, moins si l'on est abîmé ou si l'on appuie
+    vite. On peut en sauter, rouler, saisir, et descendre d'une plateforme. Détail dans `docs/combat.md`, « Bouclier ».
   - Vie perdue hors limites, retour sur un socle, invulnérable 2 s après l'avoir quitté ; éliminé sans vie ; fin de partie puis relance 5 s après.
   - Pause à l'impact (issue #105, règle de Super Smash Bros. sur Nintendo 64) : l'attaquant et la cible se figent 5 images plus un
     tiers des dégâts infligés (5 pour un Direct, 11 pour un Coup de bélier), sauf sur une projection. Pendant ce temps,

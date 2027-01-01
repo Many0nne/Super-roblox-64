@@ -85,25 +85,7 @@ local HUNCHED: Pose = with(GUARD, {
 	rp = -30,
 })
 
--- Casse : soulevé bras en croix, retombé, puis sonné debout, la tête qui tourne
-local SHATTERED: Pose = {
-	py = 1.15,
-	hip = -14,
-	lean = -34,
-	look = 46,
-	la = 128,
-	lz = 48,
-	lel = 14,
-	ra = 112,
-	rz = 54,
-	rel = 14,
-	lf = 0.55,
-	lh = 0.95,
-	lp = -20,
-	rf = -0.45,
-	rh = 1.2,
-	rp = -60,
-}
+-- Casse : sonné debout, la tête qui tourne
 local DIZZY: Pose = {
 	py = -0.36,
 	hip = 6,
@@ -175,13 +157,16 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 			{ at = 61, pose = SHIELD },
 		},
 	},
+	-- Tassé derrière ses bras tout le figement, étiré sur sa durée ; il ne se remet en garde que sur la fin
 	ShieldStun = {
 		legs = "ground",
 		enter = 1,
+		stretch = true,
 		keys = {
 			{ at = 1, pose = BRACED },
-			{ at = 6, pose = with(BRACED, { px = -0.5 }), ease = "out" },
-			{ at = 14, pose = SHIELD },
+			{ at = 5, pose = with(BRACED, { px = -0.5 }), ease = "out" },
+			{ at = 15, pose = with(BRACED, { px = -0.46, py = -0.56 }) },
+			{ at = 20, pose = SHIELD },
 		},
 	},
 	-- Attaque annulée par une autre (issue #97) : renversé, puis tassé pendant la glisse, puis relevé. Étiré sur la durée du recul
@@ -206,54 +191,45 @@ local DefenseAnimations: { [string]: Types.MoveAnimation } = {
 		keys = {
 			{ at = 1, pose = with(SHIELD, { la = 78, ra = 40, lel = 70, rel = 70 }) },
 			{ at = 4, pose = with(REBOUND, { la = 74, lz = 26, lel = 34, ra = 10, rz = 32, rel = 40, look = 8 }) },
-			{ at = 8, pose = GUARD },
+			{ at = 11, pose = GUARD },
 		},
 	},
+	-- Sonné, une fois retombé et relevé (la culbute, l'écrasement et le relevé sont ceux d'une mise à terre) : la tête tourne
 	ShieldBreak = {
 		legs = "ground",
-		enter = 1,
-		loop = 34,
+		enter = 8,
+		loop = 1,
 		keys = {
 			{
 				at = 1,
-				pose = with(
-					SHIELD,
-					{ py = -0.2, lean = -16, look = 30, la = 120, lz = 40, lel = 30, ra = 104, rz = 46, rel = 30 }
-				),
-			},
-			{ at = 9, pose = SHATTERED, ease = "out" },
-			{ at = 13, pose = with(SHATTERED, { py = 1.05, lean = -38 }) },
-			{ at = 20, pose = with(CROUCH_LAND, { look = -40 }), ease = "in" },
-			{
-				at = 34,
 				pose = with(
 					DIZZY,
 					{ px = -0.26, lean = -10, tilt = 12, hipz = 6, look = 14, lookz = 14, la = -6, ra = 6 }
 				),
 			},
 			{
-				at = 52,
+				at = 19,
 				pose = with(
 					DIZZY,
 					{ px = 0.04, lean = 34, tilt = 0, hipz = 0, look = -62, lookz = 0, la = 40, ra = 28 }
 				),
 			},
 			{
-				at = 70,
+				at = 37,
 				pose = with(
 					DIZZY,
 					{ px = 0.26, lean = 22, tilt = -12, hipz = -6, look = -30, lookz = -14, la = 26, ra = -6 }
 				),
 			},
 			{
-				at = 88,
+				at = 55,
 				pose = with(
 					DIZZY,
 					{ px = -0.04, lean = -4, tilt = 0, hipz = 0, look = -14, lookz = 0, la = -10, ra = -14 }
 				),
 			},
 			{
-				at = 106,
+				at = 73,
 				pose = with(
 					DIZZY,
 					{ px = -0.26, lean = -10, tilt = 12, hipz = 6, look = 14, lookz = 14, la = -6, ra = 6 }

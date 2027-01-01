@@ -43,6 +43,7 @@ local CombatConfig = lib:require("src/shared/CombatConfig")
 local DefenseConfig = lib:require("src/shared/DefenseConfig")
 -- Absents d'une arborescence d'avant l'issue #103
 local DownConfig = if fs.isFile("src/shared/DownConfig.luau") then lib:require("src/shared/DownConfig") else nil
+local Downed = lib:require("src/shared/Combat/Downed")
 local Ejection = lib:require("src/shared/Combat/Ejection")
 local Fighter = lib:require("src/shared/Combat/Fighter")
 local Hitboxes = lib:require("src/shared/Combat/Hitboxes")
@@ -267,6 +268,35 @@ local function announce(actor: any, attribute: string, value: string?)
 	actor.attributes[attribute] = if value then actor.stamp .. ":" .. value else ""
 end
 
+-- Cette méthode permet d'annoncer un bouclier levé, ou qui vient de bloquer, comme le fait le serveur.
+local function announceGuard(actor: any)
+	local state, stats = actor.state, TUNING.shield
+	local reserve = Shield.announcedReserve(state.shield, math.max(state.shieldUp - 1, 0), stats)
+	local frozen = if state.shieldStun > 0 then state.hitlag + state.shieldStun else 0
+	announce(actor, ShieldConfig.ATTRIBUTE, string.format("%s:%.2f:%d", ShieldConfig.KIND_UP, reserve, frozen))
+end
+
+-- Cette méthode permet d'annoncer une casse, comme le fait le serveur : ticks jusqu'à sa fin, et jusqu'à ce qu'il soit sonné.
+local function announceBreak(actor: any)
+	local state, actions = actor.state, DownConfig.ACTIONS
+	local flight = Shield.flightTicks(TUNING.shield, NOVICE.movement, STAGE, state.body.x, state.body.y)
+	local dizzyAt = state.hitlag + flight + actions.BreakCrash.ticks + actions.BreakStand.ticks
+	local value = string.format("%s:%d:%d", ShieldConfig.KIND_BREAK, dizzyAt + state.shieldBreak, dizzyAt)
+	announce(actor, ShieldConfig.ATTRIBUTE, value)
+end
+
+-- Cette méthode permet de faire encaisser un coup bloqué à un combattant, et de l'annoncer.
+local function block(actor: any, blocked: any)
+	actor.state = Fighter.applyBlock(actor.state, blocked, TUNING)
+	announce(actor, CombatConfig.FREEZE_ATTRIBUTE, tostring(blocked.hitlag))
+	if blocked.broken then
+		announceBreak(actor)
+		announce(actor, DownConfig.ATTRIBUTE, DownConfig.Kinds.BreakFly .. ":0")
+	else
+		announceGuard(actor)
+	end
+end
+
 -- Cette méthode permet d'annoncer comme le serveur ce qu'un combattant vient de faire lorsqu'un tick se termine.
 local function broadcast(actor: any, previous: any)
 	local state = actor.state
@@ -295,11 +325,16 @@ local function broadcast(actor: any, previous: any)
 	end
 	local up, was = Fighter.isShielding(state), Fighter.isShielding(previous)
 	if up and not was then
-		announce(actor, ShieldConfig.ATTRIBUTE, ShieldConfig.KIND_UP .. ":" .. state.shield)
-	elseif state.name == "ShieldBreak" and previous.name ~= "ShieldBreak" then
-		announce(actor, ShieldConfig.ATTRIBUTE, ShieldConfig.KIND_BREAK .. ":" .. state.shieldBreak)
-	elseif was and not up then
+		announceGuard(actor)
+	elseif state.shieldBreak > 0 and previous.shieldBreak == 0 then
+		announceBreak(actor)
+	elseif (was and not up and state.shieldBreak == 0) or (previous.shieldBreak > 0 and state.shieldBreak == 0) then
 		announce(actor, ShieldConfig.ATTRIBUTE, nil)
+	end
+	local broken = Downed.isBreak(state.downKind)
+	if state.downKind ~= previous.downKind and (broken or Downed.isBreak(previous.downKind)) then
+		local prone = if state.prone then ":1" else ":0"
+		announce(actor, DownConfig.ATTRIBUTE, if broken then state.downKind .. prone else nil)
 	end
 	if DownConfig then
 		local down, prone = Fighter.downEvent(previous, state)
@@ -413,9 +448,8 @@ local function export(scene: any)
 				announce(actor, CombatConfig.MOVE_ATTRIBUTE, nil)
 				announce(actor, CombatConfig.REBOUND_ATTRIBUTE, rebound.hitlag .. ":" .. rebound.ticks)
 			elseif event and event.block then
-				local block = Shield.block(event.block, actor.state.shield, event.from or 1, TUNING)
-				actor.state = Fighter.applyBlock(actor.state, block)
-				announce(actor, ShieldConfig.ATTRIBUTE, ShieldConfig.KIND_UP .. ":" .. actor.state.shield)
+				local blocked = Shield.block(event.block, actor.state.shield, event.from or 1, TUNING)
+				block(actor, blocked)
 			end
 			if other then
 				local body, state = other.state.body, actor.state
@@ -424,6 +458,7 @@ local function export(scene: any)
 					x = body.x,
 					y = body.y,
 					hurtbox = Fighter.hurtbox(other.state, NOVICE),
+					bubble = Fighter.bubble(other.state, TUNING),
 					grabbable = not other.state.held and other.state.holding == nil,
 				}
 				if not Fighter.isIntangible(other.state, NOVICE, TUNING) and not other.state.held then
@@ -435,10 +470,8 @@ local function export(scene: any)
 							strike.group
 						)
 						local side = if body.x >= state.body.x then 1 else -1
-						if Fighter.isShielding(other.state) then
-							local block = Shield.block(strike.hit, other.state.shield, side, TUNING)
-							other.state = Fighter.applyBlock(other.state, block)
-							announce(other, ShieldConfig.ATTRIBUTE, ShieldConfig.KIND_UP .. ":" .. other.state.shield)
+						if strike.blocked then
+							block(other, Shield.block(strike.hit, other.state.shield, side, TUNING))
 						else
 							hurt(other, strike.hit, state.body.facing, side)
 						end
@@ -569,10 +602,11 @@ local function export(scene: any)
 				end
 			end
 			if Fighter.isShielding(state) then
+				local bubble = Fighter.bubble(state, TUNING)
 				table.insert(bubbles, {
-					x = round(state.body.x - camera.x),
-					y = round(state.body.y - camera.y + NOVICE.movement.bodyHeight * ShieldConfig.BUBBLE_CENTER),
-					r = round(Shield.radius(state.shield, TUNING.shield)),
+					x = round(bubble.x - camera.x),
+					y = round(bubble.y - camera.y),
+					r = round(bubble.radius),
 				})
 			end
 		end

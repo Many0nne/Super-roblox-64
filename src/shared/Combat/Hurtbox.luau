@@ -129,8 +129,13 @@ local function sideOf(character: CharacterTypes.Character, moment: Moment, facin
 end
 
 -- Cette méthode permet de donner la posture d'un combattant hors d'un coup lorsqu'on cherche ses boîtes : couché (`down`, Downed.posture),
--- ou debout, sinon en l'air. Tout ce que le serveur sait sans recevoir de pose ; marche, course, saut et culbute s'y ramènent.
-function Hurtbox.posture(down: string, airborne: boolean): string
+-- ou debout, sinon en l'air ; tant que sa bulle le protège, en garde, ou figé
+-- par un coup bloqué (`guard` : false ou true, nil sans bouclier ; ce que la bulle arrête est dans Shared.Combat.Shield). Tout ce que le
+-- serveur sait sans recevoir de pose ; marche, course, saut et culbute s'y ramènent.
+function Hurtbox.posture(down: string, airborne: boolean, guard: boolean?): string
+	if guard ~= nil then
+		return if guard then Postures.Blocking else Postures.Guarding
+	end
 	return if down == Postures.Standing and airborne then Postures.Airborne else down
 end
 

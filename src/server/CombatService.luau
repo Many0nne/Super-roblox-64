@@ -46,6 +46,7 @@ local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local Special = require(ReplicatedStorage.Shared.Combat.Special)
 local SpecialConfig = require(ReplicatedStorage.Shared.SpecialConfig)
 local Staleness = require(ReplicatedStorage.Shared.Combat.Staleness)
+local StageGeometry = require(ReplicatedStorage.Shared.StageGeometry)
 local StageTypes = require(ReplicatedStorage.Shared.Stages.Types)
 local StruckLook = require(ReplicatedStorage.Shared.Combat.StruckLook)
 local Types = require(ReplicatedStorage.Shared.Combat.Types)
@@ -175,6 +176,8 @@ type Taken = {
 local taken: { [string]: Taken } = {}
 -- Fin du recul (ticks) de chaque combattant dont l'attaque vient d'être annulée (issue #97)
 local rebounds: { [string]: number } = {}
+-- Casses en cours (issue #146) : dernier temps annoncé, et s'il tombe sur le ventre
+local breaks: { [string]: { kind: string?, prone: boolean } } = {}
 -- Rebords (issue #22) : occupant de chaque rebord (Ledge.key), rebord tenu par chaque combattant, accroches depuis
 -- son dernier passage au sol ou dernier coup reçu (vu par le serveur), fenêtre intangible de l'accroche ou de la
 -- façon de le quitter, et heure (ticks) de la dernière attaque de remontée annoncée
@@ -252,8 +255,8 @@ local function nowTicks(): number
 	return os.clock() * MovementConfig.TICK_RATE
 end
 
--- Cette méthode permet de lire la réserve de bouclier d'un combattant tenu par un client, avancée à maintenant,
--- lorsqu'une annonce ou un coup le concerne ; elle repart pleine pour un nouveau personnage.
+-- Cette méthode permet de lire la garde d'un combattant tenu par un client, avancée à maintenant, lorsqu'une annonce, un coup ou une
+-- image le concerne ; elle repart pleine pour un nouveau personnage.
 local function guardOf(combatant: Combatant, tuning: Types.Tuning): Shield.Guard
 	local model = combatant.model()
 	local entry = guards[combatant.id]
@@ -330,6 +333,10 @@ local function isIntangible(combatant: Combatant, now: number): boolean
 	if combatant.intangible then
 		return combatant.intangible()
 	end
+	local entry = guards[combatant.id]
+	if entry and entry.model == combatant.model() and Shield.isShattering(entry.guard, now) then
+		return true
+	end
 	return HitValidation.isIntangible(dodges[combatant.id], now)
 		or HitValidation.isIntangible(ledgeWindows[combatant.id], now)
 		or HitValidation.isIntangible(downWindows[combatant.id], now)
@@ -393,6 +400,11 @@ local function attackOf(id: string): (Player?, Attack?)
 		end
 	end
 	return nil, nil
+end
+
+-- Cette méthode permet de donner l'aller-retour d'un combattant (ticks) lorsqu'on compare deux annonces ; 0 s'il est simulé ici.
+local function pingOf(combatant: Combatant): number
+	return if combatant.ping then combatant.ping() * MovementConfig.TICK_RATE else 0
 end
 
 -- Cette méthode permet de savoir si le serveur voit un combattant posé sur un bloc lorsqu'il juge un croisement.
@@ -467,6 +479,12 @@ local function hurtboxOf(combatant: Combatant, now: number, ago: number?): Types
 	end
 	local model = combatant.model()
 	local down = downOf(combatant)
+	local entry = guards[combatant.id]
+	if not ago and entry and entry.model == model and entry.guard.up then
+		local facing = if model then facingOf(model) else 1
+		local posture = Hurtbox.posture(Hitboxes.Postures.Standing, false, now < entry.guard.frozenUntil)
+		return Hurtbox.of(combatant.character, posture, facing, nil)
+	end
 	local _, attack = attackOf(combatant.id)
 	local moment = momentOf(combatant, attack, ago or 0)
 	-- Couché, du côté où le coup l'a tourné ; pendant son coup, du regard annoncé avec lui
@@ -476,6 +494,27 @@ local function hurtboxOf(combatant: Combatant, now: number, ago: number?): Types
 	end
 	local posture = Hurtbox.posture(Downed.postureOf(down, now), not isGrounded(combatant))
 	return Hurtbox.of(combatant.character, posture, facing, moment)
+end
+
+-- Cette méthode permet de placer la bulle d'un combattant lorsque le serveur juge ce qui le vise : sa réserve à lui, jamais celle
+-- qu'annoncerait le client. Nil sans bouclier levé.
+local function bubbleOf(combatant: Combatant): Hitboxes.Shape?
+	local model = combatant.model()
+	local stats = CombatTuning.current().shield
+	local up, reserve = false, 0
+	if combatant.guard then
+		up, reserve = combatant.guard()
+	else
+		local entry = guards[combatant.id]
+		if entry and entry.model == model then
+			up, reserve = entry.guard.up, entry.guard.reserve
+		end
+	end
+	if not up or not model then
+		return nil
+	end
+	local x, y = combatant.position()
+	return Shield.bubble(x, y, facingOf(model), reserve, stats)
 end
 
 -- Cette méthode permet de donner l'élan que le serveur accorde à une attaque lorsqu'elle part (`now`, ticks) : la place qu'annonce son
@@ -509,14 +548,20 @@ local function placeOf(combatant: Combatant, attack: Attack?): number
 end
 
 -- Cette méthode permet de lister les autres places et boîtes que l'attaquant a pu voir d'une cible lorsque le serveur juge un coup
--- porté : un coup vu juste sur un corps qui plongeait n'est pas refusé parce qu'il s'est redressé depuis.
-local function otherPlaces(target: Combatant, now: number): { HitValidation.Place }
+-- porté : un coup vu juste sur un corps qui plongeait n'est pas refusé parce qu'il s'est redressé depuis. `grabbing` : c'est une
+-- saisie, qui passe au travers de la bulle et ne prend que le corps.
+local function otherPlaces(target: Combatant, now: number, grabbing: boolean?): { HitValidation.Place }
 	local places: { HitValidation.Place } = {}
 	local _, attack = attackOf(target.id)
+	local x, y = target.position()
+	-- Sa bulle dépasse de son corps : un coup l'atteint de plus loin
+	local bubble = if grabbing then nil else bubbleOf(target)
+	if bubble then
+		table.insert(places, { x = x, hurtbox = Shield.boxOf(bubble, x, y) })
+	end
 	if not attack then
 		return places
 	end
-	local x = target.position()
 	local ahead = placeOf(target, attack)
 	if ahead ~= x then
 		table.insert(places, { x = ahead, hurtbox = hurtboxOf(target, now) })
@@ -680,10 +725,10 @@ local function playerOf(model: Model): Player?
 	return nil
 end
 
--- Cette méthode permet d'annoncer sur le modèle d'un combattant l'état de son bouclier lorsqu'il change : levé
--- (avec la réserve), cassé (avec la durée de l'étourdissement), ou baissé (nil). Les autres clients dessinent la
+-- Cette méthode permet d'annoncer sur le modèle d'un combattant l'état de son bouclier lorsqu'il change : levé (réserve, puis ticks de
+-- figement), cassé (ticks jusqu'à la fin, puis jusqu'au moment où il est sonné), ou baissé (nil). Les autres clients dessinent la
 -- bulle et jouent la pose.
-function CombatService.announceShield(model: Model?, kind: string?, value: number?)
+function CombatService.announceShield(model: Model?, kind: string?, value: number?, more: number?)
 	if not model then
 		return
 	end
@@ -693,16 +738,132 @@ function CombatService.announceShield(model: Model?, kind: string?, value: numbe
 	end
 	if kind then
 		stamp += 1
-		model:SetAttribute(ShieldConfig.ATTRIBUTE, string.format("%d:%s:%.2f", stamp, kind, value or 0))
+		model:SetAttribute(
+			ShieldConfig.ATTRIBUTE,
+			string.format("%d:%s:%.2f:%d", stamp, kind, value or 0, math.max(math.ceil(more or 0), 0))
+		)
 	else
 		model:SetAttribute(ShieldConfig.ATTRIBUTE, "")
 	end
 end
 
+-- Cette méthode permet d'annoncer sur le modèle d'un combattant où il en est de sa casse lorsqu'il vole, s'écrase ou se relève
+-- (DownConfig.Kinds, nil : relevé, il est sonné) : les autres clients jouent les mêmes gestes que pour une mise à terre.
+function CombatService.announceBreak(model: Model?, kind: string?, prone: boolean)
+	if not model then
+		return
+	elseif kind then
+		stamp += 1
+		model:SetAttribute(DownConfig.ATTRIBUTE, string.format("%d:%s:%d", stamp, kind, if prone then 1 else 0))
+		if kind == DownConfig.Kinds.BreakCrash then
+			EffectsService.quake(QuakeConfig.Forces.Crash, playerOf(model))
+		end
+	elseif Downed.isBreak((Downed.parse(model:GetAttribute(DownConfig.ATTRIBUTE)))) then
+		-- Seulement la sienne : un coup reçu depuis a pu l'envoyer au sol
+		model:SetAttribute(DownConfig.ATTRIBUTE, "")
+	end
+end
+
+-- Cette méthode permet d'annoncer un bouclier levé lorsqu'il l'est, ou qu'il vient de bloquer : de quoi suivre son usure ailleurs.
+local function announceGuard(model: Model?, guard: Shield.Guard, stats: Types.ShieldStats)
+	local reserve = Shield.announcedReserve(guard.reserve, guard.held, stats)
+	CombatService.announceShield(model, ShieldConfig.KIND_UP, reserve, guard.frozenUntil - guard.at)
+end
+
+-- Cette méthode permet de casser le bouclier d'un joueur lorsque le serveur le décide (`from`, ticks ; `hitlag` : pause du coup) : tout son
+-- déroulé est fixé ici, d'après son pourcentage et le stage. `trusted` : il y croit, donc le tient pour intangible jusqu'à ce
+-- qu'il soit relevé. Retourne les ticks où il sera sonné.
+local function shatterGuard(
+	combatant: Combatant,
+	guard: Shield.Guard,
+	from: number,
+	hitlag: number,
+	trusted: boolean
+): number
+	local stats = CombatTuning.current().shield
+	local x, y = combatant.position()
+	local stage = currentStage
+	local flight = if stage then Shield.flightTicks(stats, combatant.character.movement, stage, x, y) else 0
+	local dizzy = Shield.dizzyTicks(MatchService.percent(combatant.id), stats)
+	Shield.shatter(guard, from, hitlag, flight, dizzy, trusted, stats)
+	-- Un coup en cours, une prise ou une mise à terre ne tiennent plus
+	setDown(combatant, nil)
+	local model = combatant.model()
+	local now = guard.at
+	breaks[combatant.id] = { kind = nil, prone = Downed.isProne(flight) }
+	CombatService.announceShield(model, ShieldConfig.KIND_BREAK, guard.brokenUntil - now, guard.dizzyFrom - now)
+	probe(
+		string.format(
+			"bouclier de %s cassé : vol %d ticks, sonné %d ticks%s",
+			combatant.name,
+			flight,
+			dizzy,
+			if trusted then "" else ", non cru"
+		)
+	)
+	return dizzy
+end
+
+-- Cette méthode permet d'effacer ce qui montre une casse lorsqu'elle finit, ou qu'un coup ou une saisie l'interrompt.
+local function clearBreak(id: string, model: Model?)
+	if breaks[id] then
+		breaks[id] = nil
+		CombatService.announceShield(model, nil)
+		CombatService.announceBreak(model, nil, false)
+	end
+end
+
+-- Cette méthode permet de savoir si un joueur est encore figé derrière son bouclier lorsqu'il annonce une action : un client modifié
+-- n'écourte pas son figement. Tombé du bord, ou ayant sauté avant d'apprendre le coup, il est libre.
+local function isFrozen(combatant: Combatant, guard: Shield.Guard, now: number): boolean
+	if now >= guard.frozenUntil - CombatConfig.START_TOLERANCE_TICKS then
+		return false
+	elseif isGrounded(combatant) then
+		return true
+	end
+	local stage = currentStage
+	local x, y = combatant.position()
+	local reach = DownConfig.SIDE_TOLERANCE
+	-- Un bord tout près : le sol n'est pas à la même hauteur des deux côtés
+	local atEdge = stage ~= nil
+		and StageGeometry.heightAbove(stage, x - reach, y, 0) ~= StageGeometry.heightAbove(stage, x + reach, y, 0)
+	return not guard.crossed and not atEdge
+end
+
+-- Cette méthode permet de suivre les boucliers des joueurs à chaque image serveur : une réserve vidée en le tenant casse, même si son
+-- client ne le dit pas, et chaque temps d'une casse s'annonce à son heure.
+local function updateGuards()
+	local tuning = CombatTuning.current()
+	for id, entry in guards do
+		local combatant = combatants[id]
+		if not combatant or not modelInPlay(combatant) then
+			breaks[id] = nil
+			continue
+		end
+		local guard = guardOf(combatant, tuning)
+		local now = guard.at
+		if guard.up and guard.emptyAt and now >= guard.emptyAt + ShieldConfig.EMPTY_GRACE_TICKS then
+			local dizzy = shatterGuard(combatant, guard, guard.emptyAt, 0, true)
+			combatant.block({ vx = 0, stun = dizzy, hitlag = 0, shield = guard.reserve, broken = true })
+		end
+		local broken = breaks[id]
+		if broken then
+			local kind = Shield.breakKind(guard, now)
+			if now >= guard.brokenUntil then
+				clearBreak(id, entry.model)
+			elseif kind ~= broken.kind then
+				broken.kind = kind
+				CombatService.announceBreak(entry.model, kind, broken.prone)
+			end
+		end
+	end
+end
+
 -- Cette méthode permet de traiter l'annonce d'un bouclier lorsqu'un client le lève, le baisse ou le casse : levé,
 -- il doit avoir de quoi l'être (HitValidation.checkShield) ; un bouclier refusé reste baissé pour le serveur, et
--- les coups qui le visent touchent. Baissé ou cassé, rien à contrôler : c'est au détriment du client.
-local function onShield(player: Player, defender: Combatant, kind: unknown)
+-- les coups qui le visent touchent. Baissé, rien à contrôler : c'est au détriment du client. Cassé, il est sonné dans tous les cas,
+-- mais intangible seulement si le serveur voyait sa réserve finir (BREAK_TOLERANCE points près). `claimed` : sa réserve (Shield.raise).
+local function onShield(player: Player, defender: Combatant, kind: unknown, claimed: unknown)
 	local model = modelInPlay(defender)
 	if not model then
 		return
@@ -737,27 +898,20 @@ local function onShield(player: Player, defender: Combatant, kind: unknown)
 			probe(string.format("bouclier refusé à %s : %s", defender.name, reason or "?"))
 			return
 		end
-		guard.up = true
-		CombatService.announceShield(model, ShieldConfig.KIND_UP, guard.reserve)
+		Shield.raise(guard, claimed)
+		announceGuard(model, guard, tuning.shield)
 	elseif kind == CombatConfig.SHIELD_DOWN then
 		-- Déjà baissé pour le serveur (bouclier refusé, ou cassé par un coup) : rien à annoncer
 		if guard.up then
-			guard.up = false
+			-- Lâché avant d'apprendre le coup qu'il vient de bloquer : le message a croisé le sien
+			local crossing = pingOf(defender) + CombatConfig.START_TOLERANCE_TICKS
+			guard.crossed = now - guard.struckAt <= crossing
+			Shield.lower(guard)
 			CombatService.announceShield(model, nil)
 		end
 	elseif kind == CombatConfig.SHIELD_BREAK and now >= guard.brokenUntil then
-		local stats = tuning.shield
-		guard.up = false
-		guard.reserve = 0
-		guard.brokenUntil = now + stats.breakStun
-		CombatService.announceShield(model, ShieldConfig.KIND_BREAK, stats.breakStun)
-	elseif kind == CombatConfig.SHIELD_BREAK then
-		-- Usé à zéro, il s'est déjà cassé de lui-même pour le serveur, dont l'horloge a pris un peu d'avance sur ce message :
-		-- les autres clients le croient encore levé. Cassé par un coup, c'est déjà annoncé
-		local announced = Shield.parseAnnouncement(model:GetAttribute(ShieldConfig.ATTRIBUTE))
-		if announced ~= ShieldConfig.KIND_BREAK then
-			CombatService.announceShield(model, ShieldConfig.KIND_BREAK, guard.brokenUntil - now)
-		end
+		local trusted = guard.up and guard.reserve <= ShieldConfig.BREAK_TOLERANCE
+		shatterGuard(defender, guard, guard.emptyAt or now, 0, trusted)
 	end
 end
 
@@ -908,6 +1062,14 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	elseif ok and Downed.isBusy(down, nowTicks()) then
 		ok, reason = false, Reasons.Down
 	end
+	if ok and entry then
+		local guard = guardOf(attacker, CombatTuning.current())
+		if nowTicks() < guard.brokenUntil - CombatConfig.START_TOLERANCE_TICKS then
+			ok, reason = false, Reasons.ShieldBroken
+		elseif isFrozen(attacker, guard, nowTicks()) then
+			ok, reason = false, Reasons.ShieldFrozen
+		end
+	end
 	if ok and isRebounding(attacker, nowTicks()) then
 		ok, reason = false, Reasons.Rebounding
 	elseif ok and heldBy[attacker.id] then
@@ -942,7 +1104,7 @@ local function onStart(player: Player, attacker: Combatant, moveId: unknown, fac
 	local tuning = CombatTuning.current()
 	-- Un coup lancé baisse le bouclier : un client ne peut pas attaquer derrière lui
 	if entry and entry.guard.up then
-		guardOf(attacker, tuning).up = false
+		Shield.lower(guardOf(attacker, tuning))
 		CombatService.announceShield(model, nil)
 	end
 	local move = attacker.character.moves[moveId :: string]
@@ -1105,8 +1267,8 @@ local function wearText(damage: number, factor: number): string
 end
 
 -- Cette méthode permet d'appliquer à une cible un coup déjà jugé plausible (coup d'un joueur, explosion, coup du
--- mannequin) lorsque le serveur le résout : contre ouvert (rien n'est encaissé, il riposte), bouclier levé (coup bloqué),
--- sinon dégâts et éjection. `attacker` : celui qui a porté ou lancé le coup ; le contre ne prend pas sur soi-même (sa
+-- mannequin) lorsque le serveur le résout : contre ouvert (rien n'est encaissé, il riposte), bouclier levé (coup bloqué, sauf
+-- `pierces` : il touche ce qui dépasse de la bulle), sinon dégâts et éjection. `attacker` : celui qui a porté ou lancé le coup ; le contre ne prend pas sur soi-même (sa
 -- propre bombe le blesse). `facing` : regard
 -- de l'attaquant (ou du lanceur) ; `side` : côté où part la cible, qui se tourne à l'opposé ; `label` : ce qu'écrit la sonde ; `effect` : son éclat. `hit` : le coup frais (dégâts rendus
 -- compris) ; c'est ici, et ici seulement, que l'usure de son exécution `use` s'y applique, et qu'elle entre dans la file si des
@@ -1121,7 +1283,8 @@ local function applyStrike(
 	facing: number,
 	side: number,
 	label: string,
-	effect: StrikeEffect?
+	effect: StrikeEffect?,
+	pierces: boolean?
 ): (string, number, (() -> boolean)?)
 	local tuning = CombatTuning.current()
 	stopAttack(target.id, model)
@@ -1159,21 +1322,21 @@ local function applyStrike(
 	else
 		shielding, reserve = (guard :: Shield.Guard).up, (guard :: Shield.Guard).reserve
 	end
-	if shielding then
-		local block = Shield.block(hit, reserve, side, tuning)
-		if guard then
-			guard.reserve = block.shield
-			if block.broken then
-				guard.up = false
-				guard.brokenUntil = guard.at + block.hitlag + block.stun
-			end
-		end
-		if block.broken then
-			CombatService.announceShield(model, ShieldConfig.KIND_BREAK, block.stun)
-		else
-			CombatService.announceShield(model, ShieldConfig.KIND_UP, block.shield)
+	if shielding and not pierces then
+		local bubble = bubbleOf(target)
+		local block = Shield.block(hit, reserve, side, tuning, MatchService.percent(target.id))
+		-- Un combattant simulé par le serveur annonce lui-même ce que devient son bouclier
+		if guard and block.broken then
+			shatterGuard(target, guard, guard.at, block.hitlag, true)
+		elseif guard then
+			Shield.freeze(guard, block)
+			announceGuard(model, guard, tuning.shield)
 		end
 		announceFreeze(model, block.hitlag)
+		if bubble then
+			-- L'éclat se pose sur la bulle
+			hurtbox = Shield.boxOf(bubble, target.position())
+		end
 		probe(
 			string.format(
 				"%s bloqué par %s : réserve %.1f -> %.1f%s, %s",
@@ -1206,11 +1369,14 @@ local function applyStrike(
 	local guardBefore = if guard then table.clone(guard) else nil
 	if guard then
 		guard.stunnedUntil = guard.at + launch.hitlag + launch.hitstun
-		-- Touché pendant l'étourdissement d'une casse : il en sort avec la part de réserve rendue
-		if guard.brokenUntil > guard.at then
-			guard.brokenUntil = guard.at
-			guard.reserve = tuning.shield.max * tuning.shield.breakRefill
+		guard.frozenUntil = -math.huge
+		-- Percé : le bouclier tombe. Touché alors qu'il est sonné : il en sort
+		if guard.up then
+			Shield.lower(guard)
+			CombatService.announceShield(model, nil)
 		end
+		Shield.mend(guard, tuning.shield)
+		clearBreak(target.id, model)
 	end
 	MatchService.setPercent(target.id, percent)
 	if attacker ~= target then
@@ -1540,11 +1706,6 @@ local function rememberTaken(
 	end
 end
 
--- Cette méthode permet de donner l'aller-retour d'un combattant (ticks) lorsqu'on compare deux annonces ; 0 s'il est simulé ici.
-local function pingOf(combatant: Combatant): number
-	return if combatant.ping then combatant.ping() * MovementConfig.TICK_RATE else 0
-end
-
 -- Cette méthode permet de juger le croisement d'une attaque dont le départ arrive juste après un coup déjà reçu par son auteur (issue
 -- #135) : le contrôle fait en tête de ce coup, refait comme si le départ avait été là. Croisées, le coup est repris et chacun recule.
 -- S'il a appuyé après avoir été touché, ou si la pause du coup est finie, il reste acquis. Une attaque trop faible pour l'annuler est perdue.
@@ -1722,11 +1883,69 @@ local function countRefused(attacker: Combatant, target: Combatant, attack: Atta
 	announceFreeze(attacker.model(), hitlag)
 end
 
+-- Cette méthode permet de savoir si un coup porté perce le bouclier levé de sa cible lorsque le serveur l'applique : la bulle est la
+-- sienne, seule la place de l'attaquant vient de lui, ramenée près de ce que voit le serveur (Shield.seenOffset). `seen` : cette place
+-- par rapport à la cible, et le tick du coup, tels qu'il les a vus.
+local function strikePierces(
+	attacker: Combatant,
+	attack: Attack,
+	target: Combatant,
+	move: Types.Move,
+	hitboxIndex: number,
+	elapsed: number,
+	seen: { unknown }
+): boolean
+	local bubble = bubbleOf(target)
+	if not bubble then
+		return false
+	end
+	local attackerX, attackerY = attacker.position()
+	local targetX, targetY = target.position()
+	local onGround = Clash.isGrounded(move) and isGrounded(attacker)
+	local slackY = if onGround then ShieldConfig.SEEN_SLACK_GROUND else ShieldConfig.SEEN_SLACK_Y
+	local dx = attackerX - targetX
+	local ahead = placeOf(attacker, attack) - targetX
+	local dy = attackerY - targetY
+	local x = targetX + Shield.seenOffset(seen[1], dx, ahead, ShieldConfig.SEEN_SLACK_X)
+	local y = targetY + Shield.seenOffset(seen[2], dy, dy, slackY)
+	local blow: Shield.Blow = {
+		move = move,
+		hitbox = hitboxIndex,
+		tick = seen[3],
+		clock = elapsed + 1,
+		x = x,
+		y = y,
+		facing = attack.facing,
+		onGround = onGround,
+	}
+	return Shield.isPierced(blow, Hitboxes.hurtRects(targetX, targetY, hurtboxOf(target, nowTicks())), bubble)
+end
+
+-- Cette méthode permet de savoir si une explosion perce le bouclier levé d'un combattant lorsqu'elle le touche : le serveur en connaît le
+-- centre exact.
+local function blastPierces(x: number, y: number, radius: number, target: Combatant): boolean
+	local bubble = bubbleOf(target)
+	if not bubble then
+		return false
+	end
+	local targetX, targetY = target.position()
+	local blast = { shape = "circle", x = x, y = y, radius = radius, halfWidth = 0, halfHeight = 0 }
+	return Shield.pierces({ blast }, Hitboxes.hurtRects(targetX, targetY, hurtboxOf(target, nowTicks())), bubble)
+end
+
 -- Cette méthode permet de traiter un coup porté lorsqu'un client le signale : fenêtre active, portée et état de
 -- la cible sont contrôlés, puis le serveur ajoute les dégâts, calcule l'éjection et la fait appliquer à la cible
 -- (ou le fait bloquer par son bouclier). Une cible n'est touchée qu'une fois par groupe de
--- zones du coup (coups multiples). `number` : numéro que son client donne au coup, seulement renvoyé avec sa pause (issue #105).
-local function onHit(player: Player, attacker: Combatant, targetModel: unknown, hitboxIndex: unknown, number: unknown)
+-- zones du coup (coups multiples). `number` : numéro que son client donne au coup, seulement renvoyé avec sa pause (issue #105) ;
+-- `claimed` : où il se voyait par rapport à sa cible, et à quel tick du coup (issue #146).
+local function onHit(
+	player: Player,
+	attacker: Combatant,
+	targetModel: unknown,
+	hitboxIndex: unknown,
+	number: unknown,
+	claimed: { unknown }
+)
 	local current = attacks[player]
 	-- Un coup aérien fini au sol ne touche plus, même annoncé dans la tolérance de sa fenêtre
 	local attack = if current and not current.freeAt then current else nil
@@ -1836,7 +2055,9 @@ local function onHit(player: Player, attacker: Combatant, targetModel: unknown, 
 	local shape = Hitboxes.place(hitbox, attackerX, attackerY, attack.facing, 0, elapsed + 1)
 	local effect = { predictedBy = player, shape = shape }
 	local side = Explosion.side(attackerX, targetX, attack.facing)
-	local _, hitlag, undo = applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect)
+	local pierces = strikePierces(attacker, attack, target, move, hitboxIndex :: number, elapsed, claimed)
+	local _, hitlag, undo =
+		applyStrike(attacker, target, model, hit, attack.use, attack.facing, side, label, effect, pierces)
 	if swing then
 		-- Ce coup prouve que sa zone était active, même arrivé un peu avant ou après elle sur l'horloge du serveur
 		swing.tick = math.clamp(swing.tick, Moves.window(move, hitbox))
@@ -1965,14 +2186,16 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 				object.facing,
 				Explosion.sideOf(point, x, struck),
 				label,
-				{ quiet = true }
+				{ quiet = true },
+				blastPierces(point.x, point.y, explosion.radius, target)
 			)
 		end
 	end
 	if explosion.hurtsOwner and attackerModel and not attackerModel:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) then
 		local x, y = attacker.position()
 		local rects = Hitboxes.hurtRects(x, y, hurtboxOf(attacker, now))
-		if not isIntangible(attacker, now) and Explosion.reaches(point.x, point.y, explosion.radius, rects) then
+		local reached = Explosion.reaches(point.x, point.y, explosion.radius, rects, nil, bubbleOf(attacker))
+		if not isIntangible(attacker, now) and reached then
 			applyStrike(
 				attacker,
 				attacker,
@@ -1982,7 +2205,8 @@ local function onExplode(attacker: Combatant, slot: unknown, age: unknown, liste
 				object.facing,
 				Explosion.side(point.x, x, object.facing),
 				label,
-				{ quiet = true }
+				{ quiet = true },
+				blastPierces(point.x, point.y, explosion.radius, attacker)
 			)
 		end
 	end
@@ -1990,8 +2214,8 @@ end
 
 -- Cette méthode permet de frapper un combattant avec le coup d'un combattant simulé par le serveur (mannequin) lorsque
 -- sa simulation le voit toucher : la cible doit être en jeu, ni invulnérable ni intangible. `use` : son exécution (newUse),
--- pour l'usure ; `shape` : la zone qui touche, où se pose l'éclat. Retourne l'arrêt sur image à subir si le coup a été appliqué
--- (bloqué compris), nil sinon.
+-- pour l'usure ; `shape` : la zone qui touche, où se pose l'éclat ; `pierces` : il touche ce qui dépasse d'un bouclier levé. Retourne
+-- l'arrêt sur image à subir si le coup a été appliqué (bloqué compris), nil sinon.
 function CombatService.serverHit(
 	attacker: Combatant,
 	targetId: string,
@@ -1999,7 +2223,8 @@ function CombatService.serverHit(
 	use: Staleness.Use,
 	facing: number,
 	label: string,
-	shape: Hitboxes.Shape?
+	shape: Hitboxes.Shape?,
+	pierces: boolean?
 ): number?
 	local target = combatants[targetId]
 	if not target or target == attacker or not modelInPlay(attacker) or not MatchService.isPlaying() then
@@ -2019,7 +2244,8 @@ function CombatService.serverHit(
 	local targetX = target.position()
 	local side = Explosion.side(attackerX, targetX, facing)
 	local swing = swingOf(attacker, 0)
-	local _, hitlag, undo = applyStrike(attacker, target, model, hit, use, facing, side, label, { shape = shape })
+	local effect = { shape = shape }
+	local _, hitlag, undo = applyStrike(attacker, target, model, hit, use, facing, side, label, effect, pierces)
 	rememberTaken(attacker, target, swing, use, hitlag, undo)
 	announceFreeze(attacker.model(), hitlag)
 	return hitlag
@@ -2056,7 +2282,7 @@ function CombatService.serverExplosion(
 		local rects = Hitboxes.hurtRects(x, y, hurtboxOf(target, now))
 		local protected = not model or model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) or isIntangible(target, now)
 		if model and not protected and (target ~= attacker or explosion.hurtsOwner) then
-			if Explosion.reaches(object.x, object.y, explosion.radius, rects) then
+			if Explosion.reaches(object.x, object.y, explosion.radius, rects, nil, bubbleOf(target)) then
 				applyStrike(
 					attacker,
 					target,
@@ -2066,7 +2292,8 @@ function CombatService.serverExplosion(
 					object.facing,
 					Explosion.sideOf(object, x, target.id == contactId),
 					label,
-					{ quiet = true }
+					{ quiet = true },
+					blastPierces(object.x, object.y, explosion.radius, target)
 				)
 			end
 		end
@@ -2075,16 +2302,30 @@ end
 
 -- Cette méthode permet de lister les cibles d'un combattant simulé par le serveur (mannequin) lorsqu'il porte un coup :
 -- les autres combattants en jeu, là où le serveur les voit, sauf les invulnérables et les intangibles.
-function CombatService.targetsFor(
-	id: string
-): { { id: any, x: number, y: number, hurtbox: Types.Hurtbox, grabbable: boolean? } }
+function CombatService.targetsFor(id: string): {
+	{
+		id: any,
+		x: number,
+		y: number,
+		hurtbox: Types.Hurtbox,
+		grabbable: boolean?,
+		bubble: Hitboxes.Shape?,
+	}
+}
 	local targets = {}
 	local now = nowTicks()
 	for otherId, other in combatants do
 		local model = if otherId ~= id then modelInPlay(other) else nil
 		if model and not model:FindFirstChild(CombatConfig.SPAWN_SHIELD_NAME) and not isIntangible(other, now) then
 			local x, y = other.position()
-			table.insert(targets, { id = otherId, x = x, y = y, hurtbox = hurtboxOf(other, now), grabbable = false })
+			table.insert(targets, {
+				id = otherId,
+				x = x,
+				y = y,
+				hurtbox = hurtboxOf(other, now),
+				grabbable = false,
+				bubble = bubbleOf(other),
+			})
 		end
 	end
 	return targets
@@ -2147,7 +2388,7 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 		targetY,
 		hurtboxOf(target, now),
 		tuning.grab.rangeScale,
-		otherPlaces(target, now)
+		otherPlaces(target, now, true)
 	)
 	if not ok then
 		refuse(reason or "?")
@@ -2163,9 +2404,16 @@ local function onGrab(player: Player, attacker: Combatant, targetModel: unknown,
 	attack.struck[target.id] = { [1] = true }
 	-- Saisi, le bouclier tombe
 	local entry = guards[target.id]
-	if entry and entry.guard.up then
-		guardOf(target, tuning).up = false
-		CombatService.announceShield(model, nil)
+	if entry then
+		local guard = guardOf(target, tuning)
+		guard.frozenUntil = -math.huge
+		if guard.up then
+			Shield.lower(guard)
+			CombatService.announceShield(model, nil)
+		end
+		-- Sonné, il l'est encore moins : la prise l'en sort
+		Shield.mend(guard, tuning.shield)
+		clearBreak(target.id, model)
 	end
 	local x, y = Defense.anchor(attackerX, attackerY, attack.facing, move.holdDistance or 0)
 	announceGrab(attackerModel, DefenseConfig.KIND_HOLD)
@@ -2198,6 +2446,13 @@ end
 -- Cette méthode permet de compter un appui de matraquage lorsque le client du combattant tenu l'annonce : il
 -- écourte le maintien, au rythme maximal permis (Defense.mash).
 local function onMash(defender: Combatant)
+	local entry = guards[defender.id]
+	if entry and breaks[defender.id] and not heldBy[defender.id] then
+		-- Sonné après une casse : chaque appui l'écourte (issue #146)
+		local stats = CombatTuning.current().shield
+		Shield.mash(entry.guard, nowTicks(), CombatConfig.START_TOLERANCE_TICKS, stats)
+		return
+	end
 	local holderId = heldBy[defender.id]
 	local hold = if holderId then holds[holderId] else nil
 	if hold and Defense.mash(hold, nowTicks(), CombatTuning.current().grab) then
@@ -2263,7 +2518,11 @@ local function onAirDodge(player: Player, combatant: Combatant, directed: unknow
 		elapsed,
 		if attack then attack.freeAt else nil
 	)
-	if ok and Downed.isBusy(downOf(combatant), now) then
+	if ok and now < guard.brokenUntil - CombatConfig.START_TOLERANCE_TICKS then
+		ok, reason = false, HitValidation.Reasons.ShieldBroken
+	elseif ok and isFrozen(combatant, guard, now) then
+		ok, reason = false, HitValidation.Reasons.ShieldFrozen
+	elseif ok and Downed.isBusy(downOf(combatant), now) then
 		ok, reason = false, HitValidation.Reasons.Down
 	elseif ok and (holds[combatant.id] or heldBy[combatant.id]) then
 		ok, reason = false, HitValidation.Reasons.Holding
@@ -2665,6 +2924,7 @@ function CombatService.reset(id: string, player: Player?)
 		releaseHold(holding, "combattant retiré")
 	end
 	announceHelpless(combatants[id] and combatants[id].model(), false)
+	clearBreak(id, combatants[id] and combatants[id].model())
 	guards[id] = nil
 	dodges[id] = nil
 	counters[id] = nil
@@ -2816,7 +3076,7 @@ function CombatService.start(stage: StageTypes.Stage)
 	local event = Instance.new("RemoteEvent")
 	event.Name = CombatConfig.REMOTE
 	remote = event
-	event.OnServerEvent:Connect(function(player, action, first, second, third, fourth)
+	event.OnServerEvent:Connect(function(player, action, first, second, third, fourth, fifth, sixth)
 		local id = playerIds[player]
 		local attacker = if id then combatants[id] else nil
 		if not attacker then
@@ -2827,9 +3087,9 @@ function CombatService.start(stage: StageTypes.Stage)
 				judgeLateStart(attacker)
 			end
 		elseif action == CombatConfig.ACTION_HIT then
-			onHit(player, attacker, first, second, third)
+			onHit(player, attacker, first, second, third, { fourth, fifth, sixth })
 		elseif action == CombatConfig.ACTION_SHIELD then
-			onShield(player, attacker, first)
+			onShield(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_GRAB then
 			onGrab(player, attacker, first, second)
 		elseif action == CombatConfig.ACTION_MASH then
@@ -2864,6 +3124,7 @@ function CombatService.start(stage: StageTypes.Stage)
 	RunService.Heartbeat:Connect(updateHolds)
 	RunService.Heartbeat:Connect(updateLedges)
 	RunService.Heartbeat:Connect(updateDowns)
+	RunService.Heartbeat:Connect(updateGuards)
 	RunService.Heartbeat:Connect(updateUses)
 	RunService.Heartbeat:Connect(updateTrails)
 	RunService.Heartbeat:Connect(updateClashes)

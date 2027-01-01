@@ -168,6 +168,11 @@ type Rig = {
 	shieldStamp: unknown,
 	shieldKind: string?,
 	shieldStart: number,
+	-- Ticks de figement du dernier coup bloqué ; heure où il s'est retrouvé sonné après une casse, et où elle a commencé, avec sa pause
+	blockTicks: number,
+	dizzyStart: number?,
+	breakAt: number?,
+	breakLag: number,
 	blockStart: number,
 	grabStamp: unknown,
 	grabStart: number,
@@ -273,6 +278,10 @@ local function rigOf(model: Model): Rig
 		shieldStamp = nil,
 		shieldKind = nil,
 		shieldStart = 0,
+		blockTicks = 0,
+		dizzyStart = nil,
+		breakAt = nil,
+		breakLag = 0,
 		blockStart = -math.huge,
 		grabStamp = nil,
 		grabStart = 0,
@@ -596,7 +605,14 @@ local function readDown(model: Model, rig: Rig, now: number)
 		rig.downKind, rig.downProne = Downed.parse(value)
 		rig.downAt = now
 		rig.downFlown = rig.downFlown and rig.downKind ~= DownConfig.Kinds.Tumble
-		rig.downFalling = was == DownConfig.Kinds.Tumble and rig.downKind ~= nil and rig.downKind ~= was
+		rig.downFalling = Downed.isFlying(was) and rig.downKind ~= nil and rig.downKind ~= was
+		if rig.downKind == DownConfig.Kinds.BreakFly then
+			-- Cassé par un coup, il attend la fin de sa pause ; usé jusqu'au bout, il part aussitôt
+			rig.breakAt = now
+			rig.breakLag = math.max(rig.pauseTill - now, 0) * MovementConfig.TICK_RATE
+		elseif not Downed.isBreak(rig.downKind) then
+			rig.breakAt = nil
+		end
 	end
 	if rig.downFalling then
 		local waited = (now - rig.downAt) * MovementConfig.TICK_RATE
@@ -610,6 +626,19 @@ end
 -- train de se relever. Nil s'il ne l'est pas, culbute encore, ou attaque en se relevant.
 local function downMoment(rig: Rig, now: number): Gesture.Moment?
 	local kind = rig.downKind
+	if rig.breakAt and (kind == DownConfig.Kinds.BreakFly or rig.downFalling) then
+		-- Bouclier cassé : il culbute jusqu'à ce que son corps affiché touche le sol, la pause du coup d'abord
+		local ticks = (now - rig.breakAt) * MovementConfig.TICK_RATE - rig.breakLag
+		return {
+			key = Fighter.States.Tumble,
+			tick = math.max(ticks, 0) + 1,
+			duration = nil,
+			flags = { heavy = true, air = true },
+			seq = rig.breakAt,
+			stunned = 0,
+			tumbles = true,
+		}
+	end
 	if not kind or kind == DownConfig.Kinds.Tumble or rig.downFalling then
 		return nil
 	end
@@ -631,13 +660,15 @@ end
 
 -- Cette méthode permet de donner le moment du bouclier d'un combattant distant lorsqu'une image est rendue : cassé, levé, ou
 -- frappé (une nouvelle réserve annoncée pendant qu'il est levé est un coup bloqué). Nil sans bouclier.
-local function shieldMoment(model: Model, rig: Rig, character: CharacterTypes.Character, now: number): Gesture.Moment?
-	local kind = ShieldDisplay.remoteStatus(model, now)
+local function shieldMoment(model: Model, rig: Rig, now: number): Gesture.Moment?
+	local kind, _, more = ShieldDisplay.remoteStatus(model, now)
 	local stamp = model:GetAttribute(ShieldConfig.ATTRIBUTE)
+	local fresh = stamp ~= rig.shieldStamp
 	if stamp ~= rig.shieldStamp or kind ~= rig.shieldKind then
-		if kind == ShieldConfig.KIND_UP and rig.shieldKind == kind then
-			rig.blockStart = now
+		if kind == ShieldConfig.KIND_UP and fresh and more > 0 then
+			rig.blockStart, rig.blockTicks = now, more
 			rig.memory.seq += 1
+			rig.shieldStart = if rig.shieldKind == kind then rig.shieldStart else now
 		elseif kind ~= rig.shieldKind then
 			rig.shieldStart = now
 			if rig.shieldKind == ShieldConfig.KIND_UP and not kind then
@@ -650,14 +681,24 @@ local function shieldMoment(model: Model, rig: Rig, character: CharacterTypes.Ch
 		return nil
 	end
 	local rate = MovementConfig.TICK_RATE
-	local key = if kind == ShieldConfig.KIND_BREAK then Fighter.States.ShieldBreak else Fighter.States.Shield
-	local tick = (now - rig.shieldStart) * rate + 1
-	local struck = if character.animations then character.animations[Fighter.States.ShieldStun] else nil
-	local since = (now - rig.blockStart) * rate + 1
-	if kind == ShieldConfig.KIND_UP and struck and since < struck.keys[#struck.keys].at then
-		key, tick = Fighter.States.ShieldStun, since
+	if kind == ShieldConfig.KIND_BREAK then
+		-- Sonné : compté depuis qu'il est relevé, ses gestes au sol passent avant
+		if more <= 0 then
+			rig.dizzyStart = rig.dizzyStart or now
+		else
+			rig.dizzyStart = nil
+		end
+		local since = (now - (rig.dizzyStart or now)) * rate + 1
+		return { key = Fighter.States.ShieldBreak, tick = since, duration = nil, flags = {}, seq = rig.memory.seq }
 	end
-	return { key = key, tick = tick, duration = nil, flags = {}, seq = rig.memory.seq }
+	rig.dizzyStart = nil
+	if more > 0 then
+		local since = (now - rig.blockStart) * rate + 1
+		local key = Fighter.States.ShieldStun
+		return { key = key, tick = since, duration = rig.blockTicks, flags = {}, seq = rig.memory.seq }
+	end
+	local tick = (now - rig.shieldStart) * rate + 1
+	return { key = Fighter.States.Shield, tick = tick, duration = nil, flags = {}, seq = rig.memory.seq }
 end
 
 -- Cette méthode permet de retenir la récupération d'un combattant distant lorsque le serveur annonce que l'atterrissage a
@@ -809,7 +850,7 @@ local function remotePose(
 	readDown(model, rig, now)
 	local down = if character.animations then downMoment(rig, now) else nil
 	local hurt = if down then nil else hurtMoment(model, rig, character, root, now)
-	local shield = shieldMoment(model, rig, character, now)
+	local shield = shieldMoment(model, rig, now)
 	local rebound = reboundMoment(model, rig, now)
 	if character.animations then
 		readEnds(model, rig, hurt ~= nil or down ~= nil, now)
@@ -1006,7 +1047,7 @@ local function clearanceOf(model: Model, rig: Rig, stage: StageTypes.Stage): num
 	end
 	local halfWidth = CharacterRegistry.of(model).movement.bodyHalfWidth
 	local x, y = root.Position.X, root.Position.Y - rootHeight
-	local down = rig.downKind ~= nil and rig.downKind ~= DownConfig.Kinds.Tumble and rig.contact ~= nil
+	local down = rig.downKind ~= nil and not Downed.isFlying(rig.downKind) and rig.contact ~= nil
 	if down and model ~= Players.LocalPlayer.Character then
 		return Downed.shownHeight(stage, x, y, halfWidth, not rig.downFalling)
 	end

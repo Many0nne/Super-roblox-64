@@ -29,13 +29,19 @@ return function(loader)
 			attacker = Fighter.step(attacker, input, attackerKit, stage, TUNING)
 			target = Fighter.step(target, options.guard and options.guard(tick) or NEUTRAL, targetKit, stage, TUNING)
 			local body = target.body
-			local victim = { id = "cible", x = body.x, y = body.y, hurtbox = Fighter.hurtbox(target, targetKit) }
+			local victim = {
+				id = "cible",
+				x = body.x,
+				y = body.y,
+				hurtbox = Fighter.hurtbox(target, targetKit),
+				bubble = Fighter.bubble(target, TUNING),
+			}
 			for _, strike in Fighter.detectHits(attacker, attackerKit, { victim }) do
 				local hit = strike.hit
-				local blocked = Fighter.isShielding(target)
+				local blocked = strike.blocked
 				local side = if body.x >= attacker.body.x then 1 else -1
 				if blocked then
-					target = Fighter.applyBlock(target, Shield.block(hit, target.shield, side, TUNING))
+					target = Fighter.applyBlock(target, Shield.block(hit, target.shield, side, TUNING, percent))
 				else
 					percent = Knockback.percentAfter(percent, hit)
 					local weight = targetKit.movement.weight

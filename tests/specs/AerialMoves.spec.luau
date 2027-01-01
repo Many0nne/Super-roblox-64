@@ -165,7 +165,7 @@ return function(T, Loader)
 			for _, blow in blows do
 				T.expect(blow.blocked, "bloqué")
 			end
-			T.expect(before - blocked.shield >= #blows * 3 * 1.2 - 1e-6, "3,6 de réserve par coup")
+			T.expectNear(before - blocked.shield, #blows * 3, 1e-6, "3 points par coup, rien pendant le figement")
 		end)
 	end)
 

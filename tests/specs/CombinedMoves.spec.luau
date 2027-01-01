@@ -13,7 +13,6 @@ return function(T, Loader)
 
 	local NOVICE = Characters.Novice
 	local STAGE = Stages.Main
-	local SCALE = CombatConfig.TUNING.shield.damageScale
 	-- Dégâts de la première zone de chaque coup, cible à portée devant
 	local STRIKES = {
 		SmashForward = 17,
@@ -53,7 +52,7 @@ return function(T, Loader)
 
 	-- Cette méthode permet de lire la réserve de bouclier annoncée.
 	local function reserve(fighter): number
-		return tonumber(string.match(fighter.model.attributes.CombatShield, ":up:([%d%.]+)$")) :: number
+		return tonumber(string.match(fighter.model.attributes.CombatShield, ":up:([%d%.]+):")) :: number
 	end
 
 	T.describe("Coups des lots 2 et 3 ensemble : serveur", function()
@@ -93,8 +92,8 @@ return function(T, Loader)
 				b.send("shield", "up")
 				T.expectEqual(strike(server, a, b, slot), 0, slot)
 				T.expectEqual(b.blocks, 1, slot)
-				-- Le maintien use aussi la réserve, d'au plus 0,12 par tick
-				T.expectNear(reserve(b), 50 - damage * SCALE - 1, 1.3, slot)
+				-- Le maintien use aussi la réserve, d'un point tous les 16 ticks
+				T.expectNear(reserve(b), 55 - damage - 1, 1.3, slot)
 			end
 		end)
 

@@ -17,7 +17,6 @@ local Drawings: { [string]: Types.Set } = {
 		objects = chud.objects,
 		hook = chud.hook,
 		hookPart = "LineUp",
-		bubbleRadius = chud.bubbleRadius,
 	},
 }
 

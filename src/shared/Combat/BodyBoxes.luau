@@ -378,14 +378,18 @@ local function typical(set: DrawingTypes.Set, track: string): Body
 	return best
 end
 
--- Cette méthode permet de donner les postures d'un personnage dessiné lorsqu'on l'écrit : au repos, en chute, couché de chaque façon.
+-- Cette méthode permet de donner les postures d'un personnage dessiné lorsqu'on l'écrit : au repos, en chute, couché de chaque façon,
+-- derrière son bouclier. Un coup bloqué l'écrase la première moitié du figement, puis il reprend ce dessin.
 function BodyBoxes.drawn(set: DrawingTypes.Set): { [string]: Stance }
 	local prone, supine = MoveTrack.LYING[true], MoveTrack.LYING[false]
+	local guarding = { body = typical(set, "Shield") }
 	return {
 		Standing = { body = typical(set, "Idle") },
 		Airborne = { body = typical(set, "Fall") },
 		Prone = { body = BodyBoxes.ofDrawing(set, prone.track, prone.frame, false, prone.drop) },
 		Supine = { body = BodyBoxes.ofDrawing(set, supine.track, supine.frame, false, supine.drop) },
+		Guarding = guarding,
+		Blocking = guarding,
 	}
 end
 

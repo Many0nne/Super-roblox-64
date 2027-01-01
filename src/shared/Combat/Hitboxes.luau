@@ -26,12 +26,15 @@ local Hitboxes = {}
 Hitboxes.CUBE, Hitboxes.CIRCLE, Hitboxes.BOX = "cube", "circle", "box"
 
 -- Postures qui changent les boîtes touchées d'un combattant : debout, en l'air (culbute comprise), couché sur le ventre, couché sur le
--- dos. Une posture de plus s'ajoute ici et dans la table des personnages ; Shared.Combat.Hurtbox.posture dit laquelle est en cours
+-- dos, en garde derrière son bouclier, figé par un coup qu'il vient de bloquer (issue #146). Une posture de plus s'ajoute ici et dans la table des personnages ;
+-- Shared.Combat.Hurtbox.posture dit laquelle est en cours
 Hitboxes.Postures = table.freeze({
 	Standing = "Standing",
 	Airborne = "Airborne",
 	Prone = "Prone",
 	Supine = "Supine",
+	Guarding = "Guarding",
+	Blocking = "Blocking",
 })
 
 -- Cette méthode permet de donner le centre d'une zone depuis les pieds, vers le regard, à un tick du coup : elle suit

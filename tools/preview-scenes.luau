@@ -72,17 +72,32 @@ return function(novice: any, _fighter: any): { any }
 			events = { [22] = { A = { rebound = 13, from = -1 } } },
 		},
 		{
+			name = "bouclier_entame",
+			title = "Bouclier entamé : 55, 41, 30 et 15 points",
+			ticks = 80,
+			keys = { 10, 30, 50, 70 },
+			A = {
+				x = 0,
+				facing = 1,
+				input = press({ { 3, 80, { shield = true } } }),
+				set = function(tick: number, state: any)
+					local reserves = { [20] = 41, [40] = 30, [60] = 15 }
+					state.shield = reserves[tick] or state.shield
+				end,
+			},
+		},
+		{
 			name = "casse",
 			title = "Bouclier cassé",
-			ticks = 175,
-			keys = { 6, 10, 14, 20, 30, 45, 70, 110, 160 },
+			ticks = 230,
+			keys = { 6, 20, 34, 48, 66, 76, 100, 122, 150, 190, 220 },
 			A = {
 				x = 0,
 				facing = 1,
 				input = press({ { 3, 12, { shield = true } } }),
 				set = function(tick: number, state: any)
 					if tick == 7 then
-						state.shield = 0.05
+						state.shield, state.shieldUp = 1, 16
 					end
 				end,
 			},

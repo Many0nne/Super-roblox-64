@@ -559,7 +559,7 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"reste au blocage, à la casse du bouclier et au recul d'un croisement, qui ne changent que l'élan",
+			"reste au blocage et au recul d'un croisement, qui ne changent que l'élan ; une casse part tout droit",
 			function()
 				local state = at(0, 0)
 				state.body.vx, state.body.pushX = 9, 12
@@ -570,7 +570,7 @@ return function(T, Loader)
 				block.broken = true
 				local broken = Fighter.applyBlock(state, block)
 				T.expectEqual(broken.body.vx, 0)
-				T.expectEqual(broken.body.pushX, 12)
+				T.expectEqual(broken.body.pushX, 0)
 				local rebound = Fighter.applyRebound(state, NOVICE, "B", { hitlag = 1, ticks = 10, vx = -7 })
 				rebound = Fighter.step(rebound, NEUTRAL, NOVICE, STAGE)
 				T.expectEqual(rebound.body.vx, -7)

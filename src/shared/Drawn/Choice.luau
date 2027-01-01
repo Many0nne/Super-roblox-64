@@ -12,6 +12,7 @@ local LedgeConfig = require(ReplicatedStorage.Shared.LedgeConfig)
 local Rebirth = require(ReplicatedStorage.Shared.Combat.Rebirth)
 local MoveTrack = require(ReplicatedStorage.Shared.Drawn.MoveTrack)
 local Moves = require(ReplicatedStorage.Shared.Combat.Moves)
+local ShieldConfig = require(ReplicatedStorage.Shared.ShieldConfig)
 local Types = require(ReplicatedStorage.Shared.Drawings.Types)
 
 local States = Fighter.States
@@ -281,7 +282,10 @@ function Choice.next(memory: Memory, view: View, set: Types.Set, stats: Characte
 		end
 		return at(set, ground.first, ticks + 1)
 	end
-	if name == States.LedgeClimb and view.ledgeAttack then
+	if name == States.ShieldDrop then
+		-- Sa piste s'étire sur la baisse
+		ticks = math.floor(ticks * #tracks[name].frames / ShieldConfig.STATS.dropLag)
+	elseif name == States.LedgeClimb and view.ledgeAttack then
 		-- Avant l'attaque du rebord, la montée est plus courte : la piste entière y tient
 		ticks = math.floor(ticks * LedgeConfig.LEDGE.climbTicks / LedgeConfig.LEDGE.attackClimbTicks)
 	elseif name == States.Shield and memory.origin == States.ShieldStun then

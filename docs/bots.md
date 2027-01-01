@@ -72,7 +72,7 @@ l'écran, ce que demande un joueur qui n'est pas seul, un quatrième bot (ceux d
 
 `Brain.think` remplit les mêmes entrées qu'un joueur : direction, boutons, impulsions. Il ne touche ni à la simulation ni aux dégâts.
 
-**Ce qu'il voit** (`BotSight`) : la place et le regard des corps, l'attaque annoncée, le bouclier levé, l'invulnérabilité, le corps à terre ou
+**Ce qu'il voit** (`BotSight`) : la place et le regard des corps, l'attaque annoncée, le bouclier levé ou cassé, l'invulnérabilité, le corps à terre ou
 pendu, le pourcentage du HUD. Rien des entrées ni de la simulation d'un joueur. Et il le voit **en retard** de son temps de réaction : il
 avance chacun tout droit depuis, comme on anticipe.
 
@@ -80,10 +80,11 @@ avance chacun tout droit depuis, comme on anticipe.
 
 1. Au-dessus du vide : direction vers le stage, saut en l'air une fois sous le bord, puis spécial haut, puis rebord. Au rebord : remontée,
    roulade ou attaque. À terre : relevé, roulade vers le centre, ou attaque si quelqu'un est tout près.
-2. Une attaque vue venir, ou un adversaire trop proche : bouclier, parfois ; le Chud s'y sert aussi de son contre.
+2. Une attaque vue venir, ou un adversaire trop proche : bouclier, parfois, jamais sous 20 points de réserve (un smash le casserait, et une
+   casse coûte jusqu'à 10 s) ; le Chud s'y sert aussi de son contre. Sonné par une casse, il appuie pour en sortir.
 3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, aux boîtes de sa cible à sa place prévue (mêmes formes et
    même règle que pour un coup porté, membres compris). Il préfère ce qui
-   fait mal, évite ses quatre derniers coups, garde ses smashes pour une cible à 70 % et plus. Un coup qui avance (la Ruée) dont le contact
+   fait mal, évite ses quatre derniers coups, garde ses smashes pour une cible à 70 % et plus, ou sonnée. Un coup qui avance (la Ruée) dont le contact
    est prévu à plus de 13 ticks (`FIGHT.trustTicks`) n'est lancé que sur une cible qui s'éloigne : sinon sa place est à deviner (issue #176).
 4. Sinon il s'approche, saute, tire, attend ou recule, sans jamais marcher vers le vide.
 
@@ -100,6 +101,7 @@ Tous ces réglages, niveaux compris, sont dans `BotConfig` (`LEVELS`, `FIGHT`, `
 | Attente entre deux attaques | 45 à 90 ticks | 16 à 42 | 2 à 14 |
 | Erreur de visée | ± 2,5 studs | ± 1,2 | ± 0,3 |
 | Attaques vues qu'il bloque | 10 % | 40 % | 75 % |
+| Sonné, un appui tous les | 24 ticks | 12 | 8 |
 | Retours sans erreur | 55 % | 85 % | 100 % |
 | Chutes rattrapées | 0 % | 30 % | 75 % |
 

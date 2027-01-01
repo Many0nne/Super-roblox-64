@@ -242,8 +242,8 @@ local function targetOf(memory: Memory, target: Seen, stage: StageTypes.Stage): 
 end
 
 -- Cette méthode permet de donner le poids d'un coup lorsqu'un bot choisit parmi ceux qui toucheraient : il préfère ce qui fait mal,
--- évite ce qu'il vient de faire, et garde ses smashes pour éjecter.
-local function weightOf(memory: Memory, slot: string, move: CombatTypes.Move, percent: number): number
+-- évite ce qu'il vient de faire, et garde ses smashes pour éjecter, ou pour quelqu'un de sonné.
+local function weightOf(memory: Memory, slot: string, move: CombatTypes.Move, sight: Types.Sight): number
 	local weight = 1 + (if move.hit then move.hit.damage else 0) / FIGHT.damageUnit
 	for _, used in memory.recent do
 		if used == slot then
@@ -251,7 +251,8 @@ local function weightOf(memory: Memory, slot: string, move: CombatTypes.Move, pe
 		end
 	end
 	if Moves.SMASHES[slot] then
-		weight *= if percent >= FIGHT.finishPercent then FIGHT.finishWeight else FIGHT.earlyWeight
+		local worth = sight.dizzy or sight.percent >= FIGHT.finishPercent
+		weight *= if worth then FIGHT.finishWeight else FIGHT.earlyWeight
 	end
 	return weight
 end
@@ -328,7 +329,7 @@ local function tryAttack(
 				-- Un coup qui avance et touche tard vise une place qu'il faut deviner : il ne s'y fie que si la cible s'éloigne
 				local guess = strike.advance ~= 0 and contact > FIGHT.trustTicks and target.vx * side <= 0
 				if not guess then
-					weights[slot] = weightOf(memory, slot, move, target.sight.percent)
+					weights[slot] = weightOf(memory, slot, move, target.sight)
 				end
 			end
 		end
@@ -550,6 +551,10 @@ function Brain.think(
 	local gap = if target then math.abs(target.x - body.x) else math.huge
 	if state.rebirthTick then
 		leaveRebirth(memory, state, input, target)
+		return
+	elseif state.name == States.ShieldBreak then
+		-- Sonné : il appuie pour en sortir, à son rythme
+		input.attackPressed = memory.tick % level.mash == 0
 		return
 	elseif Footing.recover(memory.footing, memory.dice, state, input, world, level, gap < FIGHT.crowded) then
 		return

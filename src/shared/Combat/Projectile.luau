@@ -102,8 +102,11 @@ function Projectile.touches(p: State, rect: Types.HurtRect): boolean
 end
 
 -- Cette méthode permet de savoir si un objet finit au contact d'un combattant lorsqu'une de ses boîtes (Hitboxes.hurtRects) est sur son
--- trajet.
-function Projectile.meets(p: State, rects: { Types.HurtRect }): boolean
+-- trajet, ou sa bulle (`bubble`).
+function Projectile.meets(p: State, rects: { Types.HurtRect }, bubble: Hitboxes.Shape?): boolean
+	if bubble and p.def.contact and not p.ended and Hitboxes.overlaps(bubble, Projectile.rect(p) :: any) then
+		return true
+	end
 	for _, rect in rects do
 		if Projectile.touches(p, rect) then
 			return true

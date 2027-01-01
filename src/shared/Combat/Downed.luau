@@ -57,6 +57,9 @@ Downed.STATE_OF = table.freeze({
 	[Kinds.Tech] = States.Tech,
 	[Kinds.TechForward] = States.TechRoll,
 	[Kinds.TechBack] = States.TechRoll,
+	[Kinds.BreakFly] = States.TumbleFall,
+	[Kinds.BreakCrash] = States.Crash,
+	[Kinds.BreakStand] = States.GetUp,
 })
 -- Sortes qui vont dos au regard
 Downed.BACKWARD = table.freeze({ [Kinds.RollBack] = true, [Kinds.TechBack] = true })
@@ -64,6 +67,20 @@ Downed.BACKWARD = table.freeze({ [Kinds.RollBack] = true, [Kinds.TechBack] = tru
 -- Façons de se rattraper, et de quitter le sol une fois allongé
 local TECHS = { [Kinds.Tech] = true, [Kinds.TechForward] = true, [Kinds.TechBack] = true }
 local EXITS = { [Kinds.Stand] = true, [Kinds.RollForward] = true, [Kinds.RollBack] = true, [Kinds.Attack] = true }
+
+-- Temps d'une casse du bouclier (issue #146), avant qu'il soit sonné
+local BREAKS = { [Kinds.BreakFly] = true, [Kinds.BreakCrash] = true, [Kinds.BreakStand] = true }
+
+-- Cette méthode permet de savoir si un combattant est projeté, écrasé ou se relève parce que son bouclier vient de casser : il est
+-- intangible, et rien ne l'en sort.
+function Downed.isBreak(kind: string?): boolean
+	return kind ~= nil and BREAKS[kind] == true
+end
+
+-- Cette méthode permet de savoir si une sorte de situation est un corps en l'air qui culbute jusqu'au sol lorsqu'on choisit son geste.
+function Downed.isFlying(kind: string?): boolean
+	return kind == Kinds.Tumble or kind == Kinds.BreakFly
+end
 
 -- Cette méthode permet de donner l'angle dont un corps qui culbute a tourné, `tick` ticks après l'impact.
 function Downed.rotation(tick: number): number
@@ -92,7 +109,7 @@ end
 -- Cette méthode permet de donner la posture (Hitboxes.Postures) d'un combattant d'après sa situation au sol lorsqu'on cherche sa
 -- boîte touchée : couché pendant l'écrasement et l'allongé, debout dès qu'il en sort (l'intangibilité couvre le passage).
 function Downed.posture(kind: string?, prone: boolean): string
-	if kind ~= Kinds.Crash then
+	if kind ~= Kinds.Crash and kind ~= Kinds.BreakCrash then
 		return Hitboxes.Postures.Standing
 	end
 	return if prone then Hitboxes.Postures.Prone else Hitboxes.Postures.Supine
@@ -196,6 +213,10 @@ function Downed.shown(kind: string, tick: number): (string?, number, number?)
 	end
 	local state = Downed.STATE_OF[kind]
 	local ticks = Downed.timing(kind)
+	if BREAKS[kind] then
+		-- Bouclier cassé : le serveur annonce chaque temps, le geste attend le suivant
+		return state, math.min(tick, ticks), ticks
+	end
 	if not state or tick >= ticks + 1 then
 		return nil, 0, nil
 	end
@@ -251,7 +272,7 @@ function Downed.judge(
 	prone: boolean?
 ): (string, Record?, string?)
 	local tolerance = CombatConfig.START_TOLERANCE_TICKS
-	if type(kind) ~= "string" or (Kinds :: any)[kind] == nil or kind == Kinds.Tumble then
+	if type(kind) ~= "string" or (Kinds :: any)[kind] == nil or kind == Kinds.Tumble or BREAKS[kind] then
 		return Verdicts.Refused, nil, "annonce inconnue"
 	elseif not record then
 		return Verdicts.Refused, nil, "pas mis à terre"

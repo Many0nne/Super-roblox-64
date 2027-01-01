@@ -74,7 +74,6 @@ export type State = {
 	stun: number,
 	hitstun: number,
 	shield: string?,
-	reserve: number,
 	shieldStun: number,
 	shieldDrop: number,
 	shieldBreak: number,
@@ -139,7 +138,6 @@ function Remote.new(): State
 		stun = 0,
 		hitstun = 0,
 		shield = nil,
-		reserve = 0,
 		shieldStun = 0,
 		shieldDrop = 0,
 		shieldBreak = 0,
@@ -251,7 +249,7 @@ local function readDown(state: State, signals: Signals)
 		local was = state.down
 		state.down, state.prone = Downed.parse(signals.down)
 		state.downTick = 0
-		local falls = was == DownConfig.Kinds.Tumble and state.down ~= was and not signals.grounded
+		local falls = Downed.isFlying(was) and state.down ~= was and not signals.grounded
 		state.downWait = if falls then CombatConfig.LANDING_WAIT_TICKS else 0
 	end
 	if state.downWait > 0 then
@@ -294,21 +292,18 @@ local function readRebound(state: State, signals: Signals)
 	end
 end
 
--- Cette méthode permet de lire le bouclier lorsqu'il change. Annoncé levé alors qu'il l'était déjà, il vient de bloquer : la
--- réserve perdue donne les dégâts du coup, donc le figement. Baissé sans rien d'autre, il passe par sa baisse.
+-- Cette méthode permet de lire le bouclier lorsqu'il change. Levé, l'annonce dit combien de ticks il est encore figé par un coup bloqué ;
+-- cassé, combien il en reste en tout, vol et relevé compris. Baissé sans rien d'autre, il passe par sa baisse.
 local function readShield(state: State, signals: Signals, stats: CombatTypes.ShieldStats)
 	if not changed(state, "shield", signals.shield) then
 		return
 	end
-	local kind, value = Shield.parseAnnouncement(signals.shield)
+	local kind, value, _, more = Shield.parseAnnouncement(signals.shield)
 	local wasUp = state.shield == ShieldConfig.KIND_UP
 	state.shieldStun, state.shieldDrop, state.shieldBreak = 0, 0, 0
 	if kind == ShieldConfig.KIND_UP then
-		if wasUp then
-			local damage = math.max(state.reserve - (value or 0), 0) / stats.damageScale
-			state.shieldStun = math.floor(stats.stunBase + stats.stunPerDamage * damage + 0.5)
-		end
-		state.reserve = value or 0
+		-- La pause, elle, s'écoule à part
+		state.shieldStun = math.max(more - state.frozen, 0)
 	elseif kind == ShieldConfig.KIND_BREAK then
 		state.shieldBreak = value or 0
 	elseif wasUp and not state.move and state.stun <= 0 and signals.grounded then
@@ -356,16 +351,13 @@ local function advanceLanding(state: State, grounded: boolean)
 end
 
 -- Cette méthode permet de faire avancer d'un tick les compteurs d'un combattant lorsqu'il n'est pas figé.
-local function advance(state: State, grounded: boolean, stats: CombatTypes.ShieldStats)
+local function advance(state: State, grounded: boolean)
 	advanceLanding(state, grounded)
 	for _, name in { "shieldStun", "shieldDrop", "shieldBreak", "release", "rebound", "landed" } do
 		(state :: any)[name] = math.max((state :: any)[name] - 1, 0)
 	end
 	state.moveTick += 1
 	state.ledgeTicks += 1
-	if state.shield == ShieldConfig.KIND_UP then
-		state.reserve = math.max(state.reserve - stats.holdDrain, 0)
-	end
 end
 
 -- Cette méthode permet de donner l'état de déplacement lorsque rien d'autre ne le retient : celui que montre son Animator,
@@ -462,7 +454,7 @@ function Remote.step(
 	if frozen then
 		state.frozen -= 1
 	else
-		advance(state, signals.grounded, tuning.shield)
+		advance(state, signals.grounded)
 	end
 	-- L'étourdissement annoncé compte l'arrêt sur image : il s'écoule toujours
 	state.stun = math.max(state.stun - 1, 0)
@@ -482,7 +474,7 @@ function Remote.step(
 		-- Allongé ou en culbute, il l'est encore ; un relevé ne se rejoue pas
 		if state.down == DownConfig.Kinds.Crash then
 			state.downTick = DownConfig.CRASH_TICKS + 1
-		elseif state.down ~= DownConfig.Kinds.Tumble then
+		elseif not Downed.isFlying(state.down) then
 			state.down = nil
 		end
 	end
@@ -518,7 +510,7 @@ function Remote.step(
 	end
 
 	local kind = state.down
-	local tumbling = kind == DownConfig.Kinds.Tumble or (kind ~= nil and state.downWait > 0)
+	local tumbling = Downed.isFlying(kind) or (kind ~= nil and state.downWait > 0)
 	local downName, downTick = nil, state.downTick
 	if kind and not tumbling then
 		downName, downTick = Downed.shown(kind, state.downTick)

@@ -27,12 +27,15 @@ local Types = require(ReplicatedStorage.Shared.Characters.Types)
 
 local acceleration, animated, speed = ReferenceScale.acceleration, ReferenceScale.animated, ReferenceScale.speed
 
--- Corps au repos, d'où viennent ses boîtes touchées : la garde, la chute, couché sur le ventre et sur le dos
+-- Corps au repos, d'où viennent ses boîtes touchées : la garde, la chute, couché sur le ventre et sur le dos, derrière son bouclier,
+-- et tassé par un coup bloqué
 local stances: { [string]: Types.Stance } = {
 	Standing = BodyBoxes.posed(Stances.GUARD, "ground"),
 	Airborne = BodyBoxes.posed(Stances.FALL, "air"),
 	Prone = BodyBoxes.gesture(StateAnimations.Downed, { prone = true }),
 	Supine = BodyBoxes.gesture(StateAnimations.Downed, {}),
+	Guarding = BodyBoxes.gesture(StateAnimations.Shield, {}),
+	Blocking = BodyBoxes.gesture(StateAnimations.ShieldStun, {}),
 }
 
 local Novice: Types.Character = {

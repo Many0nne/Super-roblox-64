@@ -24,6 +24,11 @@ local DownConfig = {
 		TechForward = "TechForward",
 		TechBack = "TechBack",
 		Free = "Free",
+		-- Bouclier cassé (issue #146) : projeté en l'air, écrasé, relevé. Sans contrôle, intangible d'un bout à l'autre ; jamais annoncé
+		-- par le client, c'est le serveur qui en tient le déroulé
+		BreakFly = "BreakFly",
+		BreakCrash = "BreakCrash",
+		BreakStand = "BreakStand",
 	}),
 
 	-- Bouclier pressé moins de ce nombre de ticks avant le sol : il se rattrape
@@ -48,6 +53,10 @@ local DownConfig = {
 		Tech = { ticks = 26, intangible = 24 },
 		TechForward = { ticks = 40, intangible = 20, distance = TECH_ROLL, from = 7, to = 30 },
 		TechBack = { ticks = 40, intangible = 20, distance = TECH_ROLL, from = 7, to = 30 },
+		-- Le vol dure ce que dure la chute
+		BreakFly = { ticks = math.huge, intangible = math.huge },
+		BreakCrash = { ticks = 26, intangible = math.huge },
+		BreakStand = { ticks = 30, intangible = math.huge },
 	}),
 
 	-- Rotation d'un corps qui culbute, comptée depuis l'impact : angle atteint au tick `at`, puis un tour en `turn` ticks. Elle

@@ -134,7 +134,13 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 	if rebirth then
 		return rebirth
 	end
-	if state.downKind == DownConfig.Kinds.Tumble then
+	if state.downKind == DownConfig.Kinds.BreakFly then
+		-- Bouclier cassé : la même culbute, sans coup reçu
+		name = States.Tumble
+		tick = state.tumbleTick + 1
+		tumbles = true
+		flags.heavy = true
+	elseif state.downKind == DownConfig.Kinds.Tumble then
 		-- La culbute continue jusqu'au sol, étourdissement fini compris
 		name = if body.grounded then States.Stunned else States.Tumble
 		tick = state.tumbleTick
@@ -163,6 +169,9 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 		end
 	elseif name == States.ShieldDrop then
 		duration = tuning.shield.dropLag
+	elseif name == States.ShieldStun then
+		-- Pause du coup comprise : son geste s'étire sur tout le figement
+		duration = tick + state.hitlag + state.shieldStun
 	elseif name == States.AttackLand or name == States.DodgeLand then
 		duration = tick + state.landingLag
 	elseif name == States.GrabRelease then
@@ -181,7 +190,7 @@ function Gesture.ofState(state: Fighter.State, memory: Memory, tuning: Types.Tun
 		flags = flags,
 		seq = memory.seq,
 		tumbles = tumbles,
-		stunned = memory.total,
+		stunned = if state.downKind == DownConfig.Kinds.BreakFly then 0 else memory.total,
 	}
 end
 

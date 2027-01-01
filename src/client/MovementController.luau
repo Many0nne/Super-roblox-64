@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CharacterRegistry = require(Shared.CharacterRegistry)
 local CharacterTypes = require(Shared.Characters.Types)
+local CombatConfig = require(Shared.CombatConfig)
 local CombatTuning = require(Shared.CombatTuning)
 local Fighter = require(Shared.Combat.Fighter)
 local FixedTimestep = require(Shared.FixedTimestep)
@@ -56,6 +57,16 @@ type Session = {
 local session: Session? = nil
 -- Annonces au serveur (GameConfig.DRIVEN_REMOTE), nil tant qu'il n'est pas arrivé
 local drivenRemote: RemoteEvent? = nil
+
+-- Cette méthode permet de lire le pourcentage d'un combattant dans l'état publié de la partie lorsqu'on estime la
+-- force d'un coup avant la réponse du serveur, ou qu'il casse son bouclier ; 0 s'il est inconnu.
+function MovementController.percentOf(model: Model): number
+	local id = model:GetAttribute(CombatConfig.COMBATANT_ATTRIBUTE)
+	local match = ReplicatedStorage:FindFirstChild(CombatConfig.MATCH_FOLDER)
+	local entry = if match and typeof(id) == "string" then match:FindFirstChild(id) else nil
+	local percent = if entry then entry:GetAttribute(CombatConfig.PERCENT_ATTRIBUTE) else nil
+	return if typeof(percent) == "number" then percent else 0
+end
 
 -- Cette méthode permet de donner le personnage simulé lorsqu'un tick ou une session en a besoin : celui que le serveur
 -- a donné au modèle, ou sa copie aux stats remplacées par un outil de debug.
@@ -229,6 +240,9 @@ function MovementController.start(stage: StageTypes.Stage)
 			local input = InputReader.read() :: Fighter.Input
 			if ledgeBlocker then
 				input.blockedLedges = ledgeBlocker(model)
+			end
+			if previous.shield <= 1 then
+				input.percent = MovementController.percentOf(model)
 			end
 			local evicted = active.evicted and previous.rebirthTick ~= nil
 			local from = if evicted then Fighter.leaveRebirth(previous) else previous

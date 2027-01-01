@@ -132,14 +132,14 @@ local BotConfig = {
 		-- Ticks au-delà desquels il ne se fie plus au contact prévu d'un coup qui avance, sur une cible qui ne s'éloigne pas (issue #176)
 		trustTicks = 13,
 		-- Attaque vue venir : hauteur et marges (studs) où elle le vise, dos toléré ; ticks de bouclier en plus ; avant et après l'arrivée d'un
-		-- objet ; chances de contrer plutôt que bloquer ; réserve sous laquelle il ne bloque plus
+		-- objet ; chances de contrer plutôt que bloquer ; réserve sous laquelle il ne bloque plus : un smash le casserait
 		threatHeight = 6,
 		threatReach = 2.5,
 		threatBehind = 1,
 		guardExtra = 2,
 		shotGuard = table.freeze({ 10, 8 }),
 		counterChance = 0.35,
-		shieldMin = 12,
+		shieldMin = 20,
 		-- Plans : poids de chacun (attendre et reculer × `wander`, se protéger × `guard` du niveau ; sauter de trop près, rarement), durée
 		-- (ticks), et durée d'un bouclier levé d'avance
 		plans = table.freeze({ approach = 4, leap = 1.2, closeLeap = 0.3, guard = 3, shoot = 1.2, wait = 6, back = 3 }),
@@ -168,7 +168,7 @@ local BotConfig = {
 	-- plus) ; `aim` : erreur sur la place de sa cible (studs) ; `guard` : part des attaques vues qu'il bloque ; `comeback` : part des
 	-- sorties du stage où il revient sans se tromper ; `tech` : part des chutes où il se rattrape ; `down` : attente avant de se
 	-- relever ou de quitter le rebord ; `wander` : part de ses choix où il hésite au lieu d'avancer ; `eager` : chance de saisir une
-	-- occasion de frapper, à chaque tick
+	-- occasion de frapper, à chaque tick ; `mash` : ticks entre deux appuis quand il est sonné par la casse de son bouclier
 	LEVELS = table.freeze({
 		Easy = {
 			reaction = 28,
@@ -180,6 +180,7 @@ local BotConfig = {
 			down = 50,
 			wander = 0.45,
 			eager = 0.12,
+			mash = 24,
 		},
 		Medium = {
 			reaction = 18,
@@ -191,6 +192,7 @@ local BotConfig = {
 			down = 22,
 			wander = 0.22,
 			eager = 0.25,
+			mash = 12,
 		},
 		Hard = {
 			reaction = 12,
@@ -202,6 +204,7 @@ local BotConfig = {
 			down = 6,
 			wander = 0.08,
 			eager = 0.5,
+			mash = 8,
 		},
 	}),
 }
