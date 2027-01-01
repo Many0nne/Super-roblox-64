@@ -37,6 +37,17 @@ local CORNER = 1.4143
 
 local cache: { [CombatTypes.Move]: Strike } = setmetatable({}, { __mode = "k" }) :: any
 
+-- Cette méthode permet d'ajouter à un coup la zone qu'il place à un tick, avance du corps comprise, lorsque sa portée est lue.
+local function sweep(strike: Strike, move: CombatTypes.Move, hitbox: CombatTypes.Hitbox, tick: number)
+	local shape = Hitboxes.place(hitbox, Moves.advance(move, tick), 0, 1, 0, tick)
+	local bounds = Hitboxes.bounds(shape)
+	-- Un cube se tourne comme ce qu'il touche : il va jusqu'à son coin
+	local reach = math.max(bounds.right - bounds.left, bounds.top - bounds.bottom) / 2 * CORNER
+	table.insert(strike.zones, { at = tick, shape = shape, reach = reach })
+	strike.front = math.max(strike.front, bounds.right)
+	strike.back = math.max(strike.back, -bounds.left)
+end
+
 -- Cette méthode permet de lire où et quand un coup frappe lorsqu'un bot l'envisage ou le voit venir ; calculé une fois par coup.
 function Reach.of(move: CombatTypes.Move): Strike
 	local known = cache[move]
@@ -45,23 +56,29 @@ function Reach.of(move: CombatTypes.Move): Strike
 	end
 	local strike: Strike = { zones = {}, front = 0, back = 0, last = move.startup + move.active, advance = 0 }
 	strike.advance = Moves.advance(move, Moves.duration(move))
+	local moving = strike.advance ~= 0
 	for _, hitbox in move.hitboxes do
 		local from, to = Moves.window(move, hitbox)
 		local lastX, lastY = math.huge, math.huge
-		for tick = from, if hitbox.path then to else from do
-			-- Une zone qui suit son membre est relue chaque fois qu'elle s'est assez déplacée : elle balaie
+		-- Le plus en avant où la zone a été lue, et où elle est allée sans être relue
+		local read, farthest, farthestTick = -math.huge, -math.huge, from
+		for tick = from, if hitbox.path or moving then to else from do
+			-- Une zone est relue chaque fois qu'elle s'est assez déplacée, portée par son membre ou par le corps qui avance : elle balaie
 			local x, y = Hitboxes.center(hitbox, tick)
+			x += Moves.advance(move, tick)
 			if math.abs(x - lastX) + math.abs(y - lastY) < SWEEP_STEP then
+				if x > farthest then
+					farthest, farthestTick = x, tick
+				end
 				continue
 			end
 			lastX, lastY = x, y
-			local shape = Hitboxes.place(hitbox, Moves.advance(move, tick), 0, 1, 0, tick)
-			local bounds = Hitboxes.bounds(shape)
-			-- Un cube se tourne comme ce qu'il touche : il va jusqu'à son coin
-			local reach = math.max(bounds.right - bounds.left, bounds.top - bounds.bottom) / 2 * CORNER
-			table.insert(strike.zones, { at = tick, shape = shape, reach = reach })
-			strike.front = math.max(strike.front, bounds.right)
-			strike.back = math.max(strike.back, -bounds.left)
+			read = math.max(read, x)
+			sweep(strike, move, hitbox, tick)
+		end
+		-- Une avance qui ralentit finit par petits pas : sa portée se lit au bout
+		if moving and farthest > read then
+			sweep(strike, move, hitbox, farthestTick)
 		end
 	end
 	cache[move] = strike

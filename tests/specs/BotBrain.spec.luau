@@ -344,6 +344,56 @@ return function(T, Loader)
 			T.expect(found[true] > 100 and found[false] > 100, "des deux")
 		end)
 
+		T.it("compte l'avance du corps : porte aussi loin que le coup joué par la simulation (#171)", function()
+			local Characters = loader:require("src/shared/Characters")
+			local Hurtbox = loader:require("src/shared/Combat/Hurtbox")
+			local start = floor.left + 5
+			local input =
+				{ moveX = 0, run = false, jump = false, down = false, jumpPressed = false, downPressed = false }
+			local checked = 0
+			for _, id in { "Novice", "Chud" } do
+				local character = Characters[id]
+				local hurtbox = Hurtbox.of(character, nil, -1)
+				for slot, move in character.moves do
+					local strike = Reach.of(move)
+					if not Moves.strikes(move) or move.air or strike.advance == 0 then
+						continue
+					end
+					-- Le plus loin qu'une cible immobile est touchée quand le coup est vraiment joué
+					local state = Fighter.newState(start, 0, 1, character, Arena.stage)
+					state.moveId, state.moveSeq = slot, 1
+					local far = 0
+					for _ = 1, Moves.duration(move) do
+						state = Fighter.step(state, input, character, Arena.stage)
+						for gap = far, 30, 0.1 do
+							local target = { id = "T", x = start + gap, y = 0, hurtbox = hurtbox }
+							if #Fighter.detectHits(state, character, { target }) > 0 then
+								far = gap
+							end
+						end
+					end
+					-- Le plus loin que le bot le croit, à la tolérance près de sa relecture des zones
+					local believed = 0
+					for gap = 0, 30, 0.1 do
+						local target = Reach.target(hurtbox, function()
+							return start + gap, 0
+						end)
+						if Reach.hits(strike, 1, function()
+							return start, 0
+						end, target) then
+							believed = gap
+						end
+					end
+					T.expect(
+						math.abs(far - believed) <= 0.4,
+						string.format("%s, %s : touche à %.1f studs, le bot le croit à %.1f", id, slot, far, believed)
+					)
+					checked += 1
+				end
+			end
+			T.expect(checked >= 3, "coups qui avancent : " .. checked)
+		end)
+
 		T.it("touche avec chacun de ses coups au sol, quel que soit son personnage (#144)", function()
 			for _, id in { "Novice", "Chud" } do
 				local launched, landed = {}, {}

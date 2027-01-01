@@ -130,10 +130,25 @@ Niveaux entre eux, sans Studio (`tools/measure-bots.luau`, 6 combats de 60 s, de
 Aucun ne s'est jeté dans le vide. Refait avec les kits de l'issue #144 ; un test vérifie que le bot de chaque personnage touche avec chacun de ses huit coups
 au sol.
 
+Attaques en course (issue #171, `tools/measure-dash.luau 60 96`, mêmes graines avant et après) : la portée compte désormais l'avance du
+corps. Ruée du Novice vue à 12,7 studs devant au lieu de 8,5, attaque de remontée à 5,8 au lieu de 5,5 ; la Ruée du Chud garde ses 15,3, mais
+ses places intermédiaires sont lues aussi.
+
+| Novice contre Novice | Ruées lancées | Écart médian au départ | Touchent | Ruées qui touchent |
+|---|---|---|---|---|
+| Moyen, avant puis après | 56 puis 119 | 10,7 puis 14,6 studs | 54 % puis 43 % | 30 puis 51 |
+| Difficile, avant puis après | 89 puis 157 | 12,0 puis 16,8 studs | 57 % puis 34 % | 51 puis 53 |
+
+La part qui touche baisse parce que les Ruées ajoutées sont les lointaines : le contact arrive après plus de 18 ticks, la cible est à deviner
+(erreur d'environ 4,4 studs), et elles touchent 31 % contre 51 à 56 % pour les précoces. Le bot n'y perd pas au combat : un Novice à la
+nouvelle portée contre un Novice à l'ancienne, 1 600 combats d'une minute par niveau, fait 143,7 dégâts par minute contre 142,8 en moyen,
+158,0 contre 158,1 en difficile.
+
 ## Régler, vérifier
 
 - `lune run tools/measure-bots.luau [secondes] [combats]` fait jouer les niveaux entre eux sans Studio (`tests/lib/Arena.luau`), en
   quelques secondes. À relancer quand les kits changent. L'arène n'a ni l'usure, ni les attaques qui se croisent.
+- `lune run tools/measure-dash.luau [secondes] [combats]` relève les attaques en course : écart au départ et part qui touche.
 - Même graine, même partie : un comportement étrange se rejoue.
 - Attribut `BotProbe` de `Workspace` à vrai, côté serveur : temps pris par les bots, toutes les 600 images.
 
@@ -143,6 +158,8 @@ au sol.
   plongeant (12 ticks de préparation). D'où `eager` : une occasion se laisse passer, d'autant plus que le coup est peu tentant.
 - **On ne bloque pas un Direct par réflexe** : il frappe avant n'importe quel temps de réaction. Un bot qui n'aurait que ses réflexes ne se
   protégeait jamais (0 blocage par minute) ; il lève donc aussi son bouclier d'avance quand on est tout près.
+- **Une zone peut bouger sans bouger sur le corps** : un coup qui avance la porte. La relire d'après son seul membre gardait la Ruée du Novice
+  à sa première place (issue #171).
 - **L'annonce d'une attaque reste écrite après sa fin** (`CombatMove`) : seule son arrivée compte, et la première lue peut dater.
 - **Recréer l'état d'un combattant ne dit rien au combat** : posé ailleurs pendant qu'il pend au rebord ou qu'on le tient, il gardait le rebord
   occupé et restait affiché pendu. `ServerFighter` le fait oublier d'abord (`CombatService.reset`).
