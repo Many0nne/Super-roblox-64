@@ -1,5 +1,5 @@
 -- Vérifie ce qu'un client affiche d'un autre combattant (Client.PoseController), d'après les seules annonces du serveur :
--- coup joué à l'heure de son annonce, charge puis coup d'un même geste, attaque de remontée, coup interrompu, corps
+-- coup joué à l'heure de son annonce, attaque de remontée, coup interrompu, corps
 -- incomplet. Le moteur est simulé : une horloge, un modèle articulé et ses attributs.
 return function(T, Loader)
 	local TICK = 1 / 60
@@ -178,10 +178,10 @@ return function(T, Loader)
 			end
 		end
 		-- Cette méthode permet de donner l'écart (degrés) entre l'image affichée et un tick d'un coup du kit.
-		function self.gap(slot: string, tick: number, charge: number?, charging: boolean?, airborne: boolean?): number
+		function self.gap(slot: string, tick: number, airborne: boolean?): number
 			local animation = MoveAnimation.pick(kit[slot].animation, { air = airborne == true })
 			local worst = 0
-			for name, wanted in BodyPose.solve(MoveAnimation.sample(animation, tick, charge, charging), animation.legs) do
+			for name, wanted in BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs) do
 				local shown = shownAt(name)
 				local _, _, _, xx, _, _, _, yy, _, _, _, zz = (shown:Inverse() * wanted):GetComponents()
 				worst = math.max(worst, math.deg(math.acos(math.clamp((xx + yy + zz - 1) / 2, -1, 1))))
@@ -354,17 +354,12 @@ return function(T, Loader)
 			T.expect(s.gap("TiltForward", 17) < 6, "reparti : " .. s.gap("TiltForward", 17))
 		end)
 
-		T.it("enchaîne la charge et le coup sans coupure", function()
+		T.it("joue un smash depuis son annonce", function()
 			local s = scene()
 			s.advance(5)
-			s.attributes.CombatMove = "1:SmashForward:Charge"
-			s.advance(31)
-			T.expect(s.gap("SmashForward", 30, 30, true) < 0.5, "charge : " .. s.gap("SmashForward", 30, 30, true))
-			s.attributes.CombatMove = "2:SmashForward"
-			s.advance(1)
-			T.expect(s.gap("SmashForward", 32, 31) < 0.5, "départ : " .. s.gap("SmashForward", 32, 31))
-			s.advance(15)
-			T.expect(s.gap("SmashForward", 47, 31) < 0.5, "frappe : " .. s.gap("SmashForward", 47, 31))
+			s.attributes.CombatMove = "1:SmashForward"
+			s.advance(17)
+			T.expect(s.gap("SmashForward", 17) < 0.5, "frappe : " .. s.gap("SmashForward", 17))
 		end)
 
 		T.it("joue l'attaque de remontée à l'heure, même annoncée avant la fin de la remontée", function()
@@ -393,7 +388,7 @@ return function(T, Loader)
 				s.place(5)
 				s.attributes.CombatMove = "2:SpecialNeutral"
 				s.advance(10)
-				local aloft = s.gap("SpecialNeutral", 10, nil, nil, true)
+				local aloft = s.gap("SpecialNeutral", 10, true)
 				T.expect(aloft < 0.5, "en l'air : " .. aloft)
 				s.place(0)
 				s.advance(1)

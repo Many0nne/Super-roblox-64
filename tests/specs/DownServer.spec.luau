@@ -10,7 +10,6 @@ return function(T, Loader)
 		local a, b = server.join("A", "Novice", 0), server.join("B", "Chud", 3)
 		server.percents.B = 60
 		a.send("start", "SmashForward", 1)
-		a.send("charge", 0)
 		server.wait(server.Characters.Novice.moves.SmashForward.startup + 1)
 		a.send("hit", b.model, 1)
 		T.expectEqual(b.launches, 1, "la frappe porte")

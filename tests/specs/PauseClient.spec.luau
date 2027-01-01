@@ -150,6 +150,18 @@ return function(T, Loader)
 			end
 			return list
 		end
+		-- Cette méthode permet de donner tout ce que le client a annoncé, un message par ligne.
+		function self.messages(): string
+			local lines = {}
+			for _, message in sent do
+				local words = {}
+				for _, word in message do
+					table.insert(words, if type(word) == "table" then word.Name else tostring(word))
+				end
+				table.insert(lines, table.concat(words, " "))
+			end
+			return table.concat(lines, "\n")
+		end
 		-- Cette méthode permet de recevoir un message du serveur.
 		function self.receive(...)
 			receive(...)
@@ -170,18 +182,39 @@ return function(T, Loader)
 		end
 	end
 
+	T.describe("Smash : ce qu'annonce son client", function()
+		T.it("annonce le départ puis le coup porté, et rien de plus, attaque tenue ou tapée", function()
+			for _, case in { { tapX = 1, moveX = 1 }, { tapUp = true }, { tapDown = true } } do
+				local told = {}
+				for _, held in { false, true } do
+					local c = client(0)
+					c.place(true)
+					local keys = table.clone(case)
+					keys.attack = true
+					c.step(true, keys)
+					for _ = 1, 100 do
+						c.step(false, { attack = held })
+					end
+					table.insert(told, c.messages())
+				end
+				T.expectEqual(told[2], told[1])
+				local actions = {}
+				for line in string.gmatch(told[1], "[^\n]+") do
+					table.insert(actions, string.match(line, "^%a+"))
+				end
+				T.expectEqual(table.concat(actions, " "), "start hit")
+			end
+		end)
+	end)
+
 	T.describe("Boîte touchée : client qui vise", function()
-		T.it("suit un smash relâché après une charge qui n'est pas un nombre entier de ticks", function()
+		T.it("suit un smash annoncé, à des ticks qui ne sont pas des nombres entiers", function()
 			for _, id in { "Chud", "Novice" } do
 				for _, slot in { "SmashForward", "SmashUp", "SmashDown" } do
 					local c = client(0)
 					c.announce("CharacterId", id)
-					c.announce("CombatMove", "1:" .. slot .. ":Charge")
-					c.seen()
-					c.wait(7.4)
-					c.seen()
-					c.announce("CombatMove", "2:" .. slot)
 					local rest, moved = c.seen(), false
+					c.announce("CombatMove", "1:" .. slot)
 					for _ = 1, 90 do
 						c.wait(0.7)
 						local box = c.seen()

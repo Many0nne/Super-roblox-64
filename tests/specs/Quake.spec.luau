@@ -79,9 +79,6 @@ return function(T, Loader)
 				change(move)
 			end
 			a.send("start", slot, 1)
-			if move.chargeable then
-				a.send("charge", 0)
-			end
 			server.wait(move.startup + 1)
 			a.send("hit", b.model, 1)
 			T.expectEqual(b.launches, 1, slot .. " porte")

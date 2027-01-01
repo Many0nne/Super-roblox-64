@@ -97,7 +97,6 @@ print("Renvoi, attaquant Novice inerte au centre du sol (éloignement, vitesse d
 print("")
 print("| Coup reçu | Dégâts reçus | Dégâts rendus | 0 % | 50 % | 100 % | Sortie |")
 print("|---|---|---|---|---|---|---|")
-local full = CombatConfig.SMASH_CHARGE_MAX_TICKS
 local kit = ATTACKER.moves
 for _, received in
 	{
@@ -105,7 +104,7 @@ for _, received in
 		{ name = "Explosion de la fusée", hit = kit.SpecialNeutral.projectile.explosion.hit },
 		{ name = "Coup d'élan", hit = kit.TiltForward.hit },
 		{ name = "Frappe lourde", hit = kit.SmashForward.hit },
-		{ name = "Coup de bélier, charge pleine", hit = Moves.chargedHit(kit.SmashUp.hit, full) },
+		{ name = "Coup de bélier", hit = kit.SmashUp.hit },
 	}
 do
 	local hit = Counter.riposteHit(riposte.hit, Counter.returned(received.hit.damage, counter))

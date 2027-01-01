@@ -198,12 +198,10 @@ export type Blend = {
 function BodyBoxes.jointsAt(
 	animation: Types.MoveAnimation,
 	tick: number,
-	charge: number,
-	charging: boolean,
 	air: boolean,
 	blend: Blend?
 ): { [string]: CFrame }
-	local pose = MoveAnimation.sample(animation, tick, charge, charging)
+	local pose = MoveAnimation.sample(animation, tick)
 	local joints = BodyPose.solve(pose, animation.legs)
 	if blend and (blend.entered < 1 or blend.left < 1) then
 		for name, transform in joints do
@@ -297,10 +295,6 @@ function BodyBoxes.ofDrawing(
 	local pose = set.poses[set.tracks[track].frames[frame]]
 	local groups: { [string]: { Piece } } = {}
 	local props: { Prop } = {}
-	local charged = {}
-	for _, level in set.chargeLevels do
-		charged[level.part] = level.fromTick > 0
-	end
 	-- Le dessin regarde vers -Z ; en miroir, il frappe derrière lui
 	local flip = if mirrored then CFrame.Angles(0, math.pi, 0) else CFrame.new()
 	local placed = CFrame.new(0, -(drop or 0), 0) * flip
@@ -316,7 +310,7 @@ function BodyBoxes.ofDrawing(
 			local pieces = groups[box] or {}
 			groups[box] = pieces
 			table.insert(pieces, { at = frameAt, x = 0, y = half[2], z = half[3], lead = lead })
-		elseif not piece.free and not charged[piece.owner] and not EFFECTS[piece.owner] then
+		elseif not piece.free and not EFFECTS[piece.owner] then
 			table.insert(props, { at = frameAt, y = half[2], z = half[3] * Placement.stretch(pose, piece) })
 		end
 	end
@@ -357,7 +351,7 @@ end
 -- Cette méthode permet de décrire une posture par un geste d'état, à son premier tick, lorsqu'on écrit un personnage ; `flags` en choisit la
 -- variante (MoveAnimation.FLAGS).
 function BodyBoxes.gesture(animation: Types.MoveAnimation, flags: { [string]: boolean }): Stance
-	local joints = BodyBoxes.jointsAt(MoveAnimation.pick(animation, flags), 1, 0, false, false)
+	local joints = BodyBoxes.jointsAt(MoveAnimation.pick(animation, flags), 1, false)
 	return { body = BodyBoxes.ofJoints(joints), joints = joints }
 end
 

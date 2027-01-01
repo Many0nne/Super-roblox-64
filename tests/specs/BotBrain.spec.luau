@@ -66,7 +66,6 @@ return function(T, Loader)
 				T.expect((bot.stats.moves[slot] or 0) >= 1, slot)
 			end
 			T.expectEqual(bot.state.body.facing, -1)
-			T.expectEqual(bot.state.charge, 0)
 		end)
 
 		T.it("se protège : bouclier levé de près, baissé de loin, jamais cassé tout seul", function()
@@ -181,17 +180,13 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("varie ses attaques et ne charge jamais un smash", function()
+		T.it("varie ses attaques", function()
 			local arena = Arena.new(5)
 			local bots = {}
 			for _ = 1, 2 do
 				table.insert(bots, Arena.join(arena, "Novice", "Fight", LEVELS.Hard))
 			end
-			run(arena, 10800, function()
-				for _, bot in bots do
-					T.expect(not bot.state.charging, "charge")
-				end
-			end)
+			run(arena, 10800)
 			for _, bot in bots do
 				local kinds, total, most = 0, 0, 0
 				for slot, count in bot.stats.moves do

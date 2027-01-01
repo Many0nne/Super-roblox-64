@@ -245,7 +245,7 @@ return function(T, Loader)
 
 		T.it("place l'auteur d'un coup plausible au contact de sa cible pour juger le croisement", function()
 			local move = NOVICE.moves.DashAttack
-			local swing = { move = move, tick = 9, charge = 0, facing = 1, x = 0, y = 0, struck = {} }
+			local swing = { move = move, tick = 9, facing = 1, x = 0, y = 0, struck = {} }
 			local rects = { Hitboxes.hurtRect(10, 0, Hitboxes.hurtbox(NOVICE.hurtboxes)) }
 			local moved = Clash.touching(swing, 1, rects)
 			local shape = Hitboxes.place(move.hitboxes[1], moved.x, 0, 1, 1e-6, moved.tick)

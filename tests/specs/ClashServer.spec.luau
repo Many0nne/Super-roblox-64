@@ -12,22 +12,14 @@ return function(T, Loader)
 	end
 
 	-- Cette méthode permet de lancer un coup au sol de chacun pour que leurs fenêtres s'ouvrent ensemble, puis d'attendre ce
-	-- moment ; les smashes partent après `charge` ticks. Rien n'est jugé : aucune image serveur ne passe.
-	local function strikeTogether(server, a, first: string, b, second: string, charge: number?)
+	-- moment. Rien n'est jugé : aucune image serveur ne passe.
+	local function strikeTogether(server, a, first: string, b, second: string)
 		local kit = server.Characters.Novice.moves
-		-- Cette méthode permet de donner les ticks entre le départ d'un coup et sa première frappe.
-		local function delay(slot: string): number
-			return kit[slot].startup + (if kit[slot].chargeable then charge or 0 else 0)
-		end
-		local longest = math.max(delay(first), delay(second))
+		local longest = math.max(kit[first].startup, kit[second].startup)
 		for tick = 0, longest do
 			for fighter, slot in { [a] = first, [b] = second } do
-				local start = longest - delay(slot)
-				if tick == start then
+				if tick == longest - kit[slot].startup then
 					fighter.send("start", slot, if fighter == a then 1 else -1)
-				end
-				if kit[slot].chargeable and tick == start + (charge or 0) then
-					fighter.send("charge", charge or 0)
 				end
 			end
 			if tick < longest then
@@ -170,22 +162,6 @@ return function(T, Loader)
 			T.expectEqual(a.launches + b.launches, 2, "les deux touchent")
 		end)
 
-		T.it("compte la charge retenue d'un smash, et attend qu'elle soit annoncée", function()
-			for _, case in { { 35, 1 }, { 36, 0 } } do
-				local server, a, b = duel()
-				strikeTogether(server, a, "SmashForward", b, "TiltDown", case[1])
-				server.run(1)
-				T.expectEqual(a.rebounds, case[2], "chargé " .. case[1] .. " ticks")
-				T.expectEqual(b.rebounds, 1)
-			end
-			local server, a, b = duel()
-			a.send("start", "SmashForward", 1)
-			server.wait(12)
-			b.send("start", "GroundNeutral", -1)
-			server.run(6)
-			T.expectEqual(b.rebounds, 0, "en charge, il ne croise pas")
-		end)
-
 		T.it("ne croise plus une attaque interrompue : fin annoncée, coup reçu, blocage, saisie", function()
 			local interruptions = {
 				-- Témoin : sans interruption, le Direct est annulé
@@ -248,7 +224,7 @@ return function(T, Loader)
 
 		T.it("refuse coup et bouclier pendant le recul, pas après, ni une fois tombé du bord", function()
 			local server, a, b = duel()
-			strikeTogether(server, a, "SmashForward", b, "SmashForward", 0)
+			strikeTogether(server, a, "SmashForward", b, "SmashForward")
 			server.run(1)
 			T.expectEqual(a.rebound.hitlag + a.rebound.ticks, 42)
 			server.run(38)
@@ -263,14 +239,14 @@ return function(T, Loader)
 			T.expect(string.find(a.model.attributes.CombatMove, "GroundNeutral") ~= nil, "coup accepté")
 			T.expect(string.find(b.model.attributes.CombatShield, "up") ~= nil, "bouclier accepté")
 			server, a, b = duel()
-			strikeTogether(server, a, "SmashForward", b, "SmashForward", 0)
+			strikeTogether(server, a, "SmashForward", b, "SmashForward")
 			server.run(15)
 			a.y = -4
 			a.send("start", "AirBack", 1)
 			T.expect(string.find(a.model.attributes.CombatMove, "AirBack") ~= nil, "tombé, il a repris la main")
 			-- Reposé plus bas avant la fin prévue du recul, il reste libre
 			server, a, b = duel()
-			strikeTogether(server, a, "SmashForward", b, "SmashForward", 0)
+			strikeTogether(server, a, "SmashForward", b, "SmashForward")
 			server.run(12)
 			a.y = -4
 			server.run(2)
@@ -304,7 +280,6 @@ return function(T, Loader)
 				return {
 					move = move,
 					tick = 15,
-					charge = 0,
 					facing = -1,
 					x = b.x,
 					y = b.y,
@@ -381,21 +356,21 @@ return function(T, Loader)
 			T.expect(a.cancelled ~= nil, "annulée en l'air")
 			T.expectEqual(b.rebound.ticks, 0)
 			T.expectEqual(b.rebound.hitlag, 9)
-			-- Frappe lourde : 17 points sans charge, 18,93 avec 17 ticks, 19,04 avec 18
-			for _, case in { { 17, 1 }, { 18, 0 } } do
+			-- Au sol, un smash passe la fusée à partir de 19 points : la Frappe lourde (17) recule, le Coup de bélier (19) non
+			for _, case in { { "SmashForward", 1 }, { "SmashUp", 0 } } do
+				local slot = case[1]
 				server, a, b = duel(9)
 				local character = table.clone(server.Characters.Novice)
 				character.moves = table.clone(character.moves)
-				character.moves.SmashForward = table.clone(character.moves.SmashForward)
-				character.moves.SmashForward.hitboxes = { { shape = "circle", x = 0, y = 3, radius = 2.5 } }
+				character.moves[slot] = table.clone(character.moves[slot])
+				character.moves[slot].hitboxes = { { shape = "circle", x = 0, y = 3, radius = 2.5 } }
 				b.combatant.character = character
 				a.send("start", "SpecialNeutral", 1)
-				b.send("start", "SmashForward", -1)
-				server.run(case[1])
-				b.send("charge", case[1])
+				server.run(23 - character.moves[slot].startup)
+				b.send("start", slot, -1)
 				server.run(24)
-				T.expect(a.cancelled ~= nil, "annulée")
-				T.expectEqual(b.rebounds, case[2], "chargé " .. case[1] .. " ticks")
+				T.expect(a.cancelled ~= nil, "annulée par " .. slot)
+				T.expectEqual(b.rebounds, case[2], slot)
 			end
 		end)
 

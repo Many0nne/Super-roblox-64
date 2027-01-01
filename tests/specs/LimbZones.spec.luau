@@ -20,8 +20,6 @@ return function(T, Loader)
 		return Hurtbox.bodyAt(character, {
 			move = move,
 			tick = tick,
-			charge = 0,
-			charging = false,
 			riposting = false,
 			flags = { air = move.air },
 		})
@@ -107,7 +105,6 @@ return function(T, Loader)
 							local target = { id = "B", x = x, y = 0, hurtbox = hurtbox }
 							for _, strike in Fighter.detectHits(state, character, { target }) do
 								for _, late in { -12, 0, 12 } do
-									local charge = if move.chargeable then 0 else nil
 									local from, to = Moves.window(move, move.hitboxes[strike.hitbox])
 									local ok, reason = HitValidation.checkHit(
 										move,
@@ -118,8 +115,7 @@ return function(T, Loader)
 										0,
 										x,
 										0,
-										hurtbox,
-										charge
+										hurtbox
 									)
 									T.expect(
 										ok,

@@ -34,7 +34,8 @@ Décisions de l'utilisateur (2026-12-06) :
   rien tenu). Manette : stick gauche ou croix déplacer, A ou Y sauter, stick ou croix vers le bas descendre ;
   X attaque ; L1/R1 bouclier et esquive aérienne ; R2/L2 saisie (L1/R1 + X aussi) ; B spécial.
 - **Smash (issue #28, 2026-12-06) :** pas de bouton d'attaque forte. Direction tapée et attaque dans la même courte
-  fenêtre (quelques images) donnent le smash, tenu il se charge ; sinon c'est un tilt. Manette : stick gauche donné
+  fenêtre (quelques images) donnent le smash, qui part aussitôt, touche tenue ou non (la charge du 2026-12-06 est retirée,
+  décision du 2026-12-30, issue #143) ; sinon c'est un tilt. Manette : stick gauche donné
   d'un coup, ou stick droit. Attaque en pleine course : dash attack. Détail dans `docs/combat.md`, « Entrées ».
 - **Mouvement du premier personnage :** marche, course, saut court ou haut selon la durée d'appui, double saut, chute
   rapide, traversée des plateformes par le bas et descente avec la touche bas. Accroche au rebord et esquive viennent
@@ -47,7 +48,7 @@ Décisions de l'utilisateur (2026-12-06) :
 - **Rig basique identique pour tous :** le personnage du joueur est remplacé par un rig commun, pas son avatar (ni
   ses vêtements, ni ses proportions). Plus simple pour les animations et les hitbox. Remplacé le 2026-12-28 par des
   modèles propres à chaque personnage (voir plus bas) ; reste en place tant que ces modèles sont des prototypes.
-- **Première passe de combat** (issue #17) : kit « coups de base », sans coup spécial ni coup chargé : au sol neutre,
+- **Première passe de combat** (issue #17) : kit « coups de base », sans coup spécial : au sol neutre,
   avant, haut, bas ; en l'air neutre, avant, arrière, haut, bas. 3 vies par joueur, le dernier en jeu gagne, puis la
   partie recommence. Puis le bouclier (issue #18, au sol seulement, `docs/combat.md`), puis roulade, esquive
   aérienne, saisie et projections avant et arrière (issue #30) ; puis l'accroche au rebord (issue #22).
@@ -143,7 +144,7 @@ Choix techniques qui en découlent :
   - Éjection : celle de Super Smash Bros. (Nintendo 64), choix de l'utilisateur du 2026-12-30 après comparaison en jeu (issue #112). La
     force croît avec le pourcentage de la cible et les dégâts du coup, et décroît avec le poids de la cible. Elle part vite puis
     freine, étourdie d'autant plus longtemps, et la direction tenue n'y change rien. Un coup faible la fait glisser au sol. Une cible
-    inerte sort du centre à 65 % sur un Coup d'élan, 135 % sur un Montant, 27 % sur une Frappe lourde (8 % à charge pleine), comme dans la référence.
+    inerte sort du centre à 65 % sur un Coup d'élan, 135 % sur un Montant, 27 % sur une Frappe lourde, comme dans la référence.
     Remplace une formule propre à ce jeu, qui sortait bien plus tard (117, 202 et 81 %). Un coup assez fort met à terre (issue
     #103) : la cible culbute jusqu'au sol, s'écrase, reste allongée, puis se relève (haut ou bouclier), roule (côté) ou attaque. Bouclier pressé juste avant le sol : elle se rattrape.
     Allongée, elle ne se touche plus que par des coups bas, mais de plus loin : sa boîte est basse et longue (issue #109). Détail
@@ -151,8 +152,8 @@ Choix techniques qui en découlent :
   - Coups au sol, attaque en course, attaques de remontée et de relevé, smashes, saisie et projections (issues #125 et #128, consigne de l'utilisateur du 2026-12-30 : « tu fais
     pareil que Smash ») : durées, portées, dégâts et avance du corps de Super Smash Bros. (Nintendo 64), les mêmes pour les deux personnages. Ils
     touchent presque deux fois plus loin et plus longtemps, contre une ouverture plus longue une fois ratés. La saisie, elle, ne coûte presque plus rien ratée, et la
-    projection arrière fait tournoyer la cible, dont le corps frappe les autres. Pas de réglage à comparer. La charge des smashes, absente de l'original, est gardée pour
-    l'instant. Détail dans `docs/combat.md`, « Zones posées sur les membres ».
+    projection arrière fait tournoyer la cible, dont le corps frappe les autres. Pas de réglage à comparer. La charge des smashes, absente de l'original, est retirée
+    (issue #143). Détail dans `docs/combat.md`, « Zones posées sur les membres ».
   - Coups aériens (issue #128, lot 3, même consigne) : ceux de la référence aussi. Ils durent environ 40 images au lieu de 25, touchent
     presque deux fois plus loin, forts au début puis plus faibles. Le Talon plongeant devient huit coups de 3 points : il ne tue plus sous le
     stage, il entraîne sa cible. La chute rapide ne se lance plus pendant une attaque aérienne ; lancée avant, elle continue. Détail dans
@@ -168,7 +169,7 @@ Choix techniques qui en découlent :
     Détail dans `docs/combat.md`, « Usure des coups ».
   - Vie perdue hors limites, retour sur un socle, invulnérable 2 s après l'avoir quitté ; éliminé sans vie ; fin de partie puis relance 5 s après.
   - Pause à l'impact (issue #105, règle de Super Smash Bros. sur Nintendo 64) : l'attaquant et la cible se figent 5 images plus un
-    tiers des dégâts infligés (5 pour un Direct, 13 pour un Coup de bélier à charge pleine), sauf sur une projection. Pendant ce temps,
+    tiers des dégâts infligés (5 pour un Direct, 11 pour un Coup de bélier), sauf sur une projection. Pendant ce temps,
     la cible peut se décaler : chaque coup sec d'une direction la déplace de 1,95 stud. Se décaler vers l'attaquant fait survivre
     un peu plus longtemps. Se décaler vers le bas contre le sol empêche de décoller un coup qui ne met pas à terre (issue #118) ; un coup plus
     fort éjecte quand même. Choisi le 2026-12-30 pour la fidélité à la référence, ressenti non confirmé par l'utilisateur. Détail dans

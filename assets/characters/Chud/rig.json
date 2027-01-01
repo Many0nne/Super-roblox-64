@@ -337,63 +337,6 @@
 				1.505
 			]
 		},
-		"ChipsBJoint": {
-			"part": "ChipsB",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.164,
-				1.078,
-				1.573
-			]
-		},
-		"ChipsCJoint": {
-			"part": "ChipsC",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.12,
-				2.305,
-				1.95
-			]
-		},
-		"ChipsDJoint": {
-			"part": "ChipsD",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.172,
-				2.278,
-				1.222
-			]
-		},
 		"ChipsBurstJoint": {
 			"part": "ChipsBurst",
 			"parent": "HumanoidRootPart",
@@ -622,63 +565,6 @@
 				1.184
 			]
 		},
-		"RiseBJoint": {
-			"part": "RiseB",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				2.494,
-				1.447
-			]
-		},
-		"RiseCJoint": {
-			"part": "RiseC",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				3.66,
-				1.565
-			]
-		},
-		"RiseDJoint": {
-			"part": "RiseD",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				4.379,
-				1.965
-			]
-		},
 		"SurgeJoint": {
 			"part": "Surge",
 			"parent": "HumanoidRootPart",
@@ -696,25 +582,6 @@
 				0.104,
 				5.351,
 				3.823
-			]
-		},
-		"SurgeFullJoint": {
-			"part": "SurgeFull",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				5.911,
-				4.194
 			]
 		},
 		"DropAJoint": {
@@ -736,63 +603,6 @@
 				1.184
 			]
 		},
-		"DropBJoint": {
-			"part": "DropB",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				2.494,
-				1.447
-			]
-		},
-		"DropCJoint": {
-			"part": "DropC",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				3.66,
-				1.565
-			]
-		},
-		"DropDJoint": {
-			"part": "DropD",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				4.379,
-				1.965
-			]
-		},
 		"CrashJoint": {
 			"part": "Crash",
 			"parent": "HumanoidRootPart",
@@ -812,25 +622,6 @@
 				3.343
 			]
 		},
-		"CrashFullJoint": {
-			"part": "CrashFull",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				3.393,
-				3.726
-			]
-		},
 		"CrashBackJoint": {
 			"part": "CrashBack",
 			"parent": "HumanoidRootPart",
@@ -848,25 +639,6 @@
 				0.104,
 				2.833,
 				3.343
-			]
-		},
-		"CrashBackFullJoint": {
-			"part": "CrashBackFull",
-			"parent": "HumanoidRootPart",
-			"pivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"fromParentPivot": [
-				0.0,
-				0.0,
-				-0.0
-			],
-			"size": [
-				0.104,
-				3.393,
-				3.726
 			]
 		},
 		"TubeJoint": {
@@ -1403,149 +1175,13 @@
 		}
 	},
 	"props": {
-		"comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses intervalles d'images (première, dernière). chargeLevels : pièce visible à partir de fromTick ticks de charge (et avant untilTick, s'il est donné), pendant la charge et jusqu'à la fin de la frappe. replaces : pièces du corps cachées quand la pièce redessinée se montre. leads : piste jouée à l'entrée d'un état, selon celui d'avant (* : n'importe lequel).",
-		"chargeLevels": [
-			{
-				"fromTick": 0,
-				"part": "ChipsA"
-			},
-			{
-				"fromTick": 15,
-				"part": "ChipsB"
-			},
-			{
-				"fromTick": 30,
-				"part": "ChipsC"
-			},
-			{
-				"fromTick": 45,
-				"part": "ChipsD"
-			},
-			{
-				"fromTick": 0,
-				"untilTick": 15,
-				"part": "RiseA"
-			},
-			{
-				"fromTick": 15,
-				"untilTick": 30,
-				"part": "RiseB"
-			},
-			{
-				"fromTick": 30,
-				"untilTick": 45,
-				"part": "RiseC"
-			},
-			{
-				"fromTick": 45,
-				"untilTick": 61,
-				"part": "RiseD"
-			},
-			{
-				"fromTick": 0,
-				"untilTick": 15,
-				"part": "DropA"
-			},
-			{
-				"fromTick": 15,
-				"untilTick": 30,
-				"part": "DropB"
-			},
-			{
-				"fromTick": 30,
-				"untilTick": 45,
-				"part": "DropC"
-			},
-			{
-				"fromTick": 45,
-				"untilTick": 61,
-				"part": "DropD"
-			},
-			{
-				"fromTick": 0,
-				"untilTick": 30,
-				"part": "Surge"
-			},
-			{
-				"fromTick": 30,
-				"untilTick": 61,
-				"part": "SurgeFull"
-			},
-			{
-				"fromTick": 0,
-				"untilTick": 30,
-				"part": "Crash"
-			},
-			{
-				"fromTick": 30,
-				"untilTick": 61,
-				"part": "CrashFull"
-			},
-			{
-				"fromTick": 0,
-				"untilTick": 30,
-				"part": "CrashBack"
-			},
-			{
-				"fromTick": 30,
-				"untilTick": 61,
-				"part": "CrashBackFull"
-			}
-		],
+		"comment": "Pièces masquables, cachées par défaut. visible : pour chaque pièce, les pistes où elle existe et ses intervalles d'images (première, dernière). replaces : pièces du corps cachées quand la pièce redessinée se montre. leads : piste jouée à l'entrée d'un état, selon celui d'avant (* : n'importe lequel).",
 		"visible": {
 			"ChipsA": {
-				"SmashForwardCharge": [
-					[
-						0,
-						59
-					]
-				],
 				"SmashForward": [
 					[
 						0,
 						26
-					]
-				]
-			},
-			"ChipsB": {
-				"SmashForwardCharge": [
-					[
-						15,
-						59
-					]
-				],
-				"SmashForward": [
-					[
-						0,
-						40
-					]
-				]
-			},
-			"ChipsC": {
-				"SmashForwardCharge": [
-					[
-						30,
-						59
-					]
-				],
-				"SmashForward": [
-					[
-						0,
-						26
-					]
-				]
-			},
-			"ChipsD": {
-				"SmashForwardCharge": [
-					[
-						45,
-						59
-					]
-				],
-				"SmashForward": [
-					[
-						0,
-						40
 					]
 				]
 			},
@@ -1662,54 +1298,6 @@
 				]
 			},
 			"RiseA": {
-				"SmashUpCharge": [
-					[
-						0,
-						14
-					]
-				],
-				"SmashUp": [
-					[
-						0,
-						14
-					]
-				]
-			},
-			"RiseB": {
-				"SmashUpCharge": [
-					[
-						15,
-						29
-					]
-				],
-				"SmashUp": [
-					[
-						0,
-						14
-					]
-				]
-			},
-			"RiseC": {
-				"SmashUpCharge": [
-					[
-						30,
-						44
-					]
-				],
-				"SmashUp": [
-					[
-						0,
-						14
-					]
-				]
-			},
-			"RiseD": {
-				"SmashUpCharge": [
-					[
-						45,
-						59
-					]
-				],
 				"SmashUp": [
 					[
 						0,
@@ -1725,75 +1313,7 @@
 					]
 				]
 			},
-			"SurgeFull": {
-				"SmashUp": [
-					[
-						15,
-						29
-					]
-				]
-			},
 			"DropA": {
-				"SmashDownCharge": [
-					[
-						0,
-						14
-					]
-				],
-				"SmashDown": [
-					[
-						0,
-						7
-					],
-					[
-						16,
-						19
-					]
-				]
-			},
-			"DropB": {
-				"SmashDownCharge": [
-					[
-						15,
-						29
-					]
-				],
-				"SmashDown": [
-					[
-						0,
-						7
-					],
-					[
-						16,
-						19
-					]
-				]
-			},
-			"DropC": {
-				"SmashDownCharge": [
-					[
-						30,
-						44
-					]
-				],
-				"SmashDown": [
-					[
-						0,
-						7
-					],
-					[
-						16,
-						19
-					]
-				]
-			},
-			"DropD": {
-				"SmashDownCharge": [
-					[
-						45,
-						59
-					]
-				],
 				"SmashDown": [
 					[
 						0,
@@ -1813,23 +1333,7 @@
 					]
 				]
 			},
-			"CrashFull": {
-				"SmashDown": [
-					[
-						8,
-						15
-					]
-				]
-			},
 			"CrashBack": {
-				"SmashDown": [
-					[
-						20,
-						32
-					]
-				]
-			},
-			"CrashBackFull": {
 				"SmashDown": [
 					[
 						20,

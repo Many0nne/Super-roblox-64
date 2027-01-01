@@ -7,14 +7,12 @@ import math
 
 import chud_attacks as attacks
 import chud_states as states
-from chud_rig import CHARGE_MAX, EFFORT, FALLING, FEET, RIG, SPIN_AT, STANCE, but, engine_setting, game_stats, spun, swapped
+from chud_rig import FALLING, FEET, RIG, SPIN_AT, STANCE, but, engine_setting, game_stats, spun, swapped
 
 
 STARTUP, ACTIVE, RECOVERY = (attacks.MOVES["SmashForward"][key] for key in ("startup", "active", "recovery"))
 SMASH_FRAMES = STARTUP + ACTIVE + RECOVERY
 RUN_SPEED = 24
-# Charge : tick où chaque étage de la pile apparaît
-LEVELS = ((0, "ChipsA"), (15, "ChipsB"), (30, "ChipsC"), (45, "ChipsD"))
 
 
 # Repos : il s'affaisse (épaules, puis tête, bras qui pendent), puis se redresse d'un soupir. Une respiration, aucun geste
@@ -217,78 +215,12 @@ RUN_START = [
 ]
 
 
-# Cette méthode permet de placer toute la pile d'un coup lorsqu'elle tient encore debout dans les bras.
-def pile(f, h, r=0.0, sway=0.0):
-    pose = {}
-    for level, (_, prop) in enumerate(LEVELS):
-        # Les étages du plan de devant penchent un peu plus que ceux de derrière
-        pose.update({prop + "_f": f, prop + "_h": h, prop + "_r": r + sway * (level % 2), prop + "_on": 1})
-    return pose
-
-
-# Cette méthode permet de placer des jetons un par un : pièce -> (avance, hauteur, bascule). Deux étages d'un même plan (1 et
-# 3, 2 et 4) ne doivent pas se croiser : leurs couleurs se mêleraient.
+# Cette méthode permet de placer des jetons : pièce -> (avance, hauteur, bascule).
 def place(**props):
     pose = {}
     for prop, (f, h, r) in props.items():
         pose.update({prop + "_f": f, prop + "_h": h, prop + "_r": r, prop + "_on": 1})
     return pose
-
-
-# Cette méthode permet de retirer les étages que la charge n'a pas atteints lorsqu'un smash part après `ticks` de charge.
-def at_level(pose, ticks):
-    missing = {prop + "_on": 0 for start, prop in LEVELS if ticks < start}
-    return {**pose, **missing}
-
-
-# Cette méthode permet de poser la pile sur les mains lorsqu'il la porte : le coin arrière du bas suit les poignets, la pile
-# bascule de `r` degrés (positif : vers lui).
-def carried(pose, r):
-    world = RIG.solve(pose)
-    hands = (world["RightHand"].translation + world["LeftHand"].translation) / 2
-    c, s = math.cos(math.radians(r)), math.sin(math.radians(r))
-    return {**pose, **pile(hands.y + 0.94 * c, hands.z - 0.04 + 0.94 * s, r)}
-
-
-# Charge : une piste de 60 images, la durée maximale dans le jeu. Pieds plantés, il alterne entre « il porte » et « il
-# plie » ; à chaque palier la pile grandit, il plie davantage et change de dessin un peu plus vite.
-HUG = {
-    **FEET,
-    "pf": -0.28, "pz": 1.27, "plean": -4, "clean": -2, "hnod": -2,
-    "ra_sw": 12, "ra_el": 74, "ra_wr": 8, "la_sw": 20, "la_el": 68, "la_wr": 8,
-    "rf_f": -0.76, "lf_f": 0.32,
-}
-
-
-# Cette méthode permet de plier le corps sous la pile : bassin qui descend (`sink`, studs) et recule, dos qui s'arrondit
-# (`hunch`, degrés), tête rentrée dans les épaules (`duck`, studs), pile qui penche (`tilt`, degrés, positif : vers lui).
-def strain(sink, hunch, duck, tilt):
-    return carried(but(HUG, pz=1.27 - sink, pf=-0.28 - 0.25 * sink, clean=-2 + hunch, hnod=-2 + 0.7 * hunch, h_in=duck), tilt)
-
-
-# Dessins du corps, palier par palier : il porte, puis il plie. Dosage choisi par l'utilisateur le 2026-12-29
-BODIES = (
-    (strain(0.0, 0, 0.0, 0), strain(0.15, 2.5, 0.03, -0.5)),
-    (strain(0.05, 0, 0.02, 1), strain(0.32, 10, 0.08, -2.5)),
-    (strain(0.08, -2, 0.03, 2.5), strain(0.41, 18, 0.16, -4.5)),
-    (strain(0.08, -5, 0.04, 4), strain(0.41, 27, 0.24, -7)),
-)
-
-
-# Cette méthode permet de lister les dessins du corps pendant la charge : (premier tick, palier, pose), un sur deux plié.
-def charge_drawings():
-    at, result = 0, []
-    for index, (ticks, step) in enumerate(EFFORT):
-        result.append((at, step, BODIES[step][index % 2]))
-        at += ticks
-    return result
-
-
-# Cette méthode permet de monter la piste de charge : un étage de jetons apparaît à son tick, même au milieu d'une tenue.
-def charge_track():
-    drawn = charge_drawings()
-    edges = sorted({at for at, _, _ in drawn} | {tick for tick, _ in LEVELS} | {CHARGE_MAX})
-    return [(b - a, at_level([pose for at, _, pose in drawn if at <= a][-1], a)) for a, b in zip(edges, edges[1:])]
 
 
 # Préparation : la pile hissée loin derrière la tête, corps cambré, jambe avant lancée
@@ -297,7 +229,7 @@ HOIST = {
     "pf": -0.42, "pz": 1.12, "plean": -24, "clean": -36, "hnod": -26,
     "ra_sw": -142, "ra_el": 10, "ra_wr": 0, "la_sw": -132, "la_el": 10, "la_wr": 0,
     "rf_f": -0.76, "rf_p": 0, "lf_f": 0.32, "lf_p": 18,
-    **pile(-2.10, 2.98, 34, 0),
+    **place(ChipsA=(-2.10, 2.98, 34)),
 }
 # Impact : la plus grande fente possible, bras tendus, toute la pile devant. Figé jusqu'à la fin de la tenue
 SHOVE = {
@@ -305,7 +237,7 @@ SHOVE = {
     "pf": 0.60, "pz": 0.86, "plean": 46, "clean": 64, "hnod": -20,
     "ra_sw": 101, "ra_el": 0, "la_sw": 110, "la_el": 0, "ra_wr": 40, "la_wr": 40, "ra_st": 0.16, "la_st": 0.16,
     "rf_f": -0.76, "rf_p": -38, "lf_f": 1.56, "lf_p": 0,
-    **pile(3.28, 1.72, -8), **place(ChipsBurst=(3.28, 1.72, -8)),
+    **place(ChipsA=(3.28, 1.72, -8), ChipsBurst=(3.28, 1.72, -8)),
 }
 # Effondrement : à genoux devant ses jetons, dos rond, tête pendante, mains au sol ; le seul dessin qui pleure
 BROKE = {
@@ -313,7 +245,7 @@ BROKE = {
     "pf": 0.62, "pz": 0.84, "plean": 30, "clean": 52, "hnod": 50, "Tear_on": 1,
     "ra_sw": 14, "ra_el": 0, "la_sw": 26, "la_el": 0, "ra_wr": 30, "la_wr": 30,
     "rf_y": 0.53, "rf_z": 0.25, "rf_p": -172, "lf_y": 0.63, "lf_z": 0.25, "lf_p": -172,
-    **place(ChipsB=(1.20, 0.80, -90), ChipsD=(1.24, 1.25, -90), ChipsFloor=(3.10, 0.0, 0)),
+    **place(ChipsFloor=(3.10, 0.0, 0)),
 }
 # Pieds : le droit recule d'un pas à l'armé et ne bouge plus, la pile et le buste font la portée (issue #144) ; il finit à genoux, sur place
 SMASH = [(STARTUP, HOIST), (ACTIVE + 12, SHOVE), (RECOVERY - 12, BROKE)]
@@ -321,14 +253,14 @@ SMASH = [(STARTUP, HOIST), (ACTIVE + 12, SHOVE), (RECOVERY - 12, BROKE)]
 TRACKS = {
     "Idle": IDLE, "Walk": WALK, "Run": RUN, "Skid": SKID, "JumpSquat": JUMP_SQUAT, "Jump": JUMP, "JumpBack": JUMP_BACK, "AirJump": AIR_JUMP, "AirJumpBack": AIR_JUMP_BACK, "Fall": FALL, "FastFall": FAST_FALL, "Land": LAND,
     "RunStart": RUN_START, "SkidRecover": SKID_RECOVER, "LandRecover": LAND_RECOVER,
-    "SmashForwardCharge": charge_track(), "SmashForward": SMASH,
+    "SmashForward": SMASH,
     **attacks.TRACKS, **states.TRACKS,
 }
 # Nombre de dessins différents par piste (au moins, au plus) : peu pour un coup, assez pour un déplacement
 DRAWINGS = {
     "Idle": (3, 4), "Walk": (8, 8), "Run": (8, 8), "Skid": (1, 2), "JumpSquat": (1, 1), "Jump": (3, 4), "JumpBack": (6, 8), "AirJump": (6, 8), "AirJumpBack": (6, 8), "Fall": (4, 8), "FastFall": (1, 3), "Land": (1, 3),
     "RunStart": (1, 3), "SkidRecover": (1, 3), "LandRecover": (1, 3),
-    "SmashForwardCharge": (8, 12), "SmashForward": (3, 4),
+    "SmashForward": (3, 4),
     **attacks.DRAWINGS, **states.DRAWINGS,
 }
 # Pistes dont le jeu fixe la durée : nom de la stat (ticks)

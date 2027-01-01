@@ -140,7 +140,7 @@ export type Pose = { [string]: { number } }
 -- Shared.Combat.BodyPose, qui en tire les articulations.
 export type BodyPose = { [string]: number }
 
--- Pose clé d'un geste : atteinte au tick `at` (1 = premier tick du coup, charge non comprise). `ease` règle l'arrivée
+-- Pose clé d'un geste : atteinte au tick `at` (1 = premier tick du coup). `ease` règle l'arrivée
 -- sur elle depuis la précédente (Shared.Combat.MoveAnimation.EASES, "smooth" par défaut).
 export type PoseKey = {
 	at: number,
@@ -153,8 +153,6 @@ export type MoveAnimation = {
 	-- Jambes de toutes ses poses : "ground" (pieds placés par rapport au sol) ou "air" (angles libres)
 	legs: string,
 	keys: { PoseKey },
-	-- Coup chargeable : poses clés de la charge, `at` en ticks de charge ; le geste part de celle où elle s'arrête
-	charge: { PoseKey }?,
 	-- Ticks pour quitter ce que le corps faisait avant, et derniers ticks où il rend la main à l'animation de fond
 	-- (Shared.Combat.MoveAnimation.ENTER_TICKS et LEAVE_TICKS par défaut). Geste d'un état : ticks que met le corps à le quitter
 	-- quand rien ne le remplace (INTERRUPT_TICKS au moins)
@@ -249,11 +247,6 @@ export type Move = {
 	-- Saisie : distance (studs) entre les pieds du teneur et ceux de la cible tenue, et le petit coup du maintien
 	holdDistance: number?,
 	pummel: Pummel?,
-	-- Vrai : coup chargeable (smash). Une phase de charge, tenue par l'attaque, précède la préparation ; elle
-	-- multiplie les dégâts (CombatConfig.SMASH_CHARGE_*). Les ticks des zones (`from`, `to`) se comptent sans elle.
-	chargeable: boolean?,
-	-- Pose tenue pendant la charge (coup chargeable sans `animation` seulement)
-	chargePose: Pose?,
 	-- Spéciaux (issue #29). `anywhere` : utilisable au sol comme en l'air ; en l'air il garde l'élan et dérive, au
 	-- sol il glisse sur l'élan ; passer de l'un à l'autre ne l'interrompt pas, sauf `landingLag` donné (il s'arrête
 	-- alors à l'atterrissage, avec cette récupération)
