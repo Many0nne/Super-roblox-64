@@ -75,7 +75,8 @@ return function(T, Loader)
 			end
 			local image = MoveAnimation.fade(fade, slot, target, animation.enter or MoveAnimation.ENTER_TICKS, 1)
 			if animation.contact then
-				image = MoveAnimation.onGround(image, 0, animation.contact, 0)
+				local rise = MoveAnimation.sample(animation, tick).rise
+				image = MoveAnimation.onGround(image, 0, animation.contact, rise)
 			elseif not move.air and animation.legs == "air" then
 				image = MoveAnimation.aboveGround(image, 0, animation.whole)
 			end

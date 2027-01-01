@@ -104,6 +104,16 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("décrit en jambes libres une pose aux pieds posés sans rien bouger", function()
+			local pose =
+				{ py = -0.5, px = 0.3, hip = 15, hipy = 40, lf = 0.9, rf = -0.6, rp = -30, rh = 0.1, rlx = 0.2 }
+			local planted = Body.place(BodyPose.solve(pose, "ground"), Body.ROOT)
+			for index, frame in Body.place(BodyPose.solve(BodyPose.freed(pose), "air"), Body.ROOT) do
+				near((frame.Position - planted[index].Position).Magnitude, 0, 0.001, "pièce " .. index)
+			end
+			T.expectEqual(pose.lf, 0.9, "la pose donnée reste intacte")
+		end)
+
 		T.it("pose les pieds où la pose le demande, bassin tourné ou non", function()
 			for _, hipy in { 0, 40 } do
 				local pose = { py = -0.5, px = 0.3, hip = 15, hipy = hipy, lf = 0.9, rf = -0.6, rp = -30, rh = 0.1 }

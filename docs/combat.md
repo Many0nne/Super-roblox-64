@@ -183,7 +183,7 @@ Les 13 coups :
 | Montant | au sol + haut | Anti-aérien : devant lui deux images, puis au-dessus de la tête et un peu derrière ; envoie à la verticale. Il saute sur place | 4 / 12 / 25 | 10 | 86° | 135 % | 8 |
 | Balayage | au sol + bas | Au ras du sol, accroupi sur un pied planté ; la cible décolle bas, vers l'avant | 7 / 8 / 15 | 11 | 30° | 69 % | 8 |
 | Ruée | en pleine course | Glissade basse qui traverse 11,7 studs, dangereuse presque tout du long ; plus faible après 4 images (10 dégâts, sort à 82 %) | 7 / 21 / 12 | 12 | auto | 61 % | 9 (fin : 8) |
-| Frappe lourde | smash avant | Deux grands pas, puis les poings : le coup du Novice qui tue le plus tôt à l'horizontale, à 9,7 studs ; lent, longue récupération | 15 / 5 / 33 | 17 | auto | 27 % | 10 |
+| Frappe lourde | smash avant | Un pas court, puis tout le corps derrière le poing droit : le coup du Novice qui tue le plus tôt à l'horizontale, à 9,4 studs, et qui touche aussi au contact ; lent, longue récupération | 15 / 5 / 33 | 17 | auto | 27 % | 10 |
 | Coup de bélier | smash haut | Sort vite : les deux poings passent de derrière à devant par-dessus la tête, il envoie à la verticale. Raté, 44 images d'ouverture | 6 / 9 / 44 | 19 | 85° | 73 % | 11 |
 | Grand balayage | smash bas | En appui sur les mains : les deux jambes devant (8 à 12), puis derrière (19 à 22, 14 points, sort à 62 %) ; rien entre les deux. La cible part de son côté | 7 / 15 / 27 | 16 | 60° | 52 % | 10 |
 | Toupie | en l'air, sans direction | Touche tout autour presque tout un saut : le coup aérien sûr. Forte 8 images, puis 11 dégâts (sort à 85 %) | 2 / 34 / 13 | 14 | auto | 51 % | 9 (fin : 8) |
@@ -192,7 +192,7 @@ Les 13 coups :
 | Percée | en l'air + haut | Part à la 2e image et fauche en arc, de devant lui à derrière en passant au-dessus. Forte 3 images, puis 9 dégâts à 70° (sort à 135 %) | 1 / 10 / 28 | 12 | 80° | 149 % | 9 (fin : 8) |
 | Talon plongeant | en l'air + bas | Martèle devant et sous ses pieds, 8 coups, un toutes les 3 images : la cible l'accompagne, elle n'est pas envoyée sous le stage | 9 / 23 / 6 | 8 × 3 | −70°, force fixe | jamais | 8 × 6 |
 | Attaque de remontée | depuis le rebord, attaque | En appui sur les mains, les deux pieds partent devant et vers le haut ; avance de 4,5 studs. Met toujours à terre, sans sortir | 4 / 6 / 28 | 6 | auto | jamais | 7 |
-| Attaque de relevé | allongé, attaque | Derrière lui (images 20 et 21), puis devant (25 et 26). Met toujours à terre, sans sortir | 19 / 7 / 23 | 6 | auto | jamais | 7 |
+| Attaque de relevé | allongé, attaque | Deux coups de tête : derrière lui (images 20 et 21), puis devant (25 et 26). Met toujours à terre, sans sortir | 19 / 7 / 23 | 6 | auto | jamais | 7 |
 
 Récupération à l'atterrissage des coups aériens : Toupie 14, Ruade 15, Fauchée 30, Talon plongeant 35, Percée 40 ticks, seulement
 posé pendant que le coup touche, et évitée par le bouclier (« Atterrir pendant une attaque aérienne »).
@@ -511,7 +511,7 @@ du dépôt. Choix de l'agent, laissés par l'utilisateur.
 | Incliné haut | Mario, sans son avance | Uppercut sauté ; il saute sur place | Ness | Les deux mains levées au-dessus de lui, tenues |
 | Incliné bas | Captain Falcon | Balayage de la jambe, accroupi sur l'autre | Link | Lame rasante, le corps ne bouge pas : le fil fait la portée |
 | Attaque en course | Mario | Glissade sur la hanche | Pikachu | Tête la première, puis étalé par terre |
-| Smash avant | Mario | Les poings loin devant ; il y va en deux pas | Samus | Une masse poussée à bout de bras, qui éclate |
+| Smash avant | Mario | Un poing loin devant, le corps presque sur place | Samus | Une masse poussée à bout de bras, qui éclate |
 | Smash haut | Mario | Tout le corps jaillit vers le haut | Donkey Kong | Les deux mains au-dessus de la tête, pieds plantés, une frappe énorme et brève |
 | Smash bas | Captain Falcon | Un coup de pied devant, un derrière | Link | Lame devant puis derrière, sur les mêmes appuis |
 
@@ -525,7 +525,7 @@ géant prêterait une allonge qui n'est pas celle de son geste. Durées, dégât
 
 | | Préparation | Durée | Dégâts | Portée devant | Sort le plus tôt |
 |---|---|---|---|---|---|
-| Novice | 55 images | 318 | 100 | 61,5 studs | Frappe lourde, 27 % |
+| Novice | 55 images | 318 | 100 | 61,2 studs | Frappe lourde, 27 % |
 | Chud | 72 | 341 | 109 | 63,4 | It's over, 24 % |
 
 Le Chud part 2 images plus tard en moyenne et frappe un peu plus fort. Son neutre part à la 6e image, celui du Novice à la 2e : de près, le Novice prend
@@ -595,7 +595,7 @@ boîtes ; « en jeu » : sur la nôtre, le Novice pour les deux personnages. Por
 | Montant (Mario) | bras 1,7, tronc | 80 → 83 | 17 → 11 | 18 → 9 | −2,4 à 7,1 | −3,0 à 5,7 | −2,7 à 6,0 |
 | Balayage (Captain Falcon) | jambe 2,0, jambe 0,4 | 75 → 76 | 15 → 10 | 9 → 7 | −1,3 à 5,4 | −1,3 à 5,4 | −1,0 à 5,0 |
 | Ruée (Mario) | jambe 0,2 | 89 → 80 | 7 → 16 | 7 → 9 | 2,2 à 13,9 | 2,0 à 13,8 | 1,8 à 13,9 |
-| Frappe lourde (Mario) | bras 1,0, tronc | 85 → 78 | 9 → 18 | 9 → 19 | −0,5 à 9,4 | 0,4 à 9,3 | 1,3 à 9,7 |
+| Frappe lourde (Mario) | bras 2,0, tronc | 85 → 87 | 9 → 11 | 9 → 13 | −0,5 à 9,4 | 0,4 à 9,3 | 0,2 à 9,4 |
 | Coup de bélier (Mario) | bras 1,0 | 90 → 92 | 8 → 7 | 9 → 9 | −3,8 à 6,0 | −3,8 à 6,0 | −3,0 à 6,2 |
 | Grand balayage (Captain Falcon) | jambe 2,0, jambe 0,0 | 88 → 85 | 10 → 6 | 10 → 6 | −6,5 à 7,2 | −6,3 à 7,2 | −6,3 à 6,8 |
 | Toupie (Mario) | jambe droite 0,6, jambe gauche 1,6, jambe 0,0 | 85 → 89 | 7 → 4 | 6 → 5 | −3,4 à 4,3 | −3,3 à 4,3 | −4,0 à 5,4 |
@@ -605,7 +605,7 @@ boîtes ; « en jeu » : sur la nôtre, le Novice pour les deux personnages. Por
 | Talon plongeant (Mario) | jambe 2,0, jambe 1,0 | 79 → 84 | 13 → 13 | 13 → 11 | −2,4 à 8,1 | −2,8 à 6,4 | −2,8 à 7,9 |
 | Saisie (Mario) | bras 1,1 | 65 → 100 | 35 → 0 | 2 → 18 | 0,0 à 5,3 | 0,0 à 5,3 | 0,1 à 5,3 |
 | Attaque de remontée (Mario) | jambe 1,1, tronc | 76 → 78 | 23 → 22 | 22 → 21 | −0,5 à 7,2 | 0,4 à 7,5 | 0,1 à 7,9 |
-| Attaque de relevé (Mario) | jambe 1,8 | 83 → 72 | 15 → 26 | 15 → 27 | −6,7 à 6,1 | −6,7 à 6,1 | −6,0 à 7,8 |
+| Attaque de relevé (Mario) | tête | 83 → 89 | 15 → 6 | 15 → 6 | −6,7 à 6,1 | −6,7 à 6,1 | −6,7 à 7,4 |
 | Coup de souris (Link) | objet 0,62, bras 1,0 | 79 → 88 | 14 → 10 | 13 → 9 | −0,6 à 6,8 | −0,7 à 6,7 | −1,2 à 6,9 |
 | Clavier (Link) | objet 0,5, bras 1,7 | 90 → 80 | 7 → 19 | 6 → 18 | −3,5 à 7,2 | −3,5 à 7,2 | −2,3 à 7,4 |
 | Écran (Ness) | objet 0,57 | 87 → 86 | 13 → 14 | 14 → 15 | −3,8 à 3,7 | −3,8 à 3,7 | −2,1 à 3,4 |
@@ -626,16 +626,32 @@ boîtes ; « en jeu » : sur la nôtre, le Novice pour les deux personnages. Por
 **La part commune ne monte pas partout, et c'est le prix de la règle.** Les anciennes zones étaient calées librement sur cette mesure, y compris là où rien n'était
 dessiné. Posées sur le membre, elles ne vont que là où va notre geste :
 
-- **Le corps avance d'un pas ou se penche** quand celui de l'original reste en arrière : Frappe lourde (épaule à 4,7 studs au lieu de 1,9), Attaque de relevé (les
-  jambes au lieu de la tête). Une cible collée ou dans le dos est manquée.
+- **Le corps avance d'un pas ou frappe d'un autre membre** quand l'original reste en arrière : c'était le cas de la Frappe lourde et de l'Attaque de relevé, gestes refaits à
+  l'issue #170 (ci-dessous).
 - **Le membre passe plus haut ou plus bas** : Coup d'élan (pied à 2,7 studs de haut au lieu de 3,3), Balayage et Grand balayage (à 0,8 au lieu de 0,1).
 - **Un seul dessin tient toute la fenêtre** chez le Chud quand la lame ou le poing de l'original tourne : Clavier, 29 ans, Charbon, Coup de boule.
 - **Deux mains, un seul objet** : Écran et We're so back n'ont qu'une zone au milieu quand l'original en a une par main, à 1,3 stud l'une de l'autre.
 
 Pour rapprocher un coup, retoucher son geste ou son dessin, jamais décaler sa zone.
 
+**Gestes refaits d'après l'original (issue #170)** : Frappe lourde et Attaque de relevé. Images actives, dégâts, angles et durées inchangés.
+
+| | Manquées en jeu | Tronc à la frappe | Portée | Surface touchable |
+|---|---|---|---|---|
+| Frappe lourde | 19 → 13 % | 4,0 → 2,1 studs devant ses pieds (épaule : 4,7 → 3,5 ; original 1,9) | 1,3 à 9,7 → 0,2 à 9,4 | 8,8 → 13,2 studs² (original 16,6) |
+| Attaque de relevé | 27 → 6 % | | −6,0 à 7,8 → −6,7 à 7,4 | 7,6 → 6,9 studs² (original 11,4) |
+
+- **L'épaule porte loin sans que le corps avance** : buste penché de 36°, bassin et buste tournés, l'épaule droite passe 2 studs devant les hanches. Plus couché, la même
+  rotation l'abaisse au lieu de l'avancer : à 72°, le coup s'arrêtait à 7,8 studs.
+- **Écarté, un bras très allongé** : à 1,4 stud au lieu de 0,45, il ne gagnait qu'un point de cibles manquées, et le coude s'ouvre à l'écran dès 0,85.
+- **Écartés, les deux poings en un seul pas** : sans rotation du buste, 22 % de cibles manquées et 8,9 studs.
+- **Ce qui manque encore à la Frappe lourde** : une cible qui n'offre que son corps entre 8 et 9,5 studs. Le poing géant de l'original y va, le nôtre a la taille de sa main.
+- **Un bras allongé de 0,45 et tout droit montre déjà une fente au coude** à l'écran, sur l'image de frappe : 12° de pli la ferment presque (poing à la même place).
+- **Vérifié en jeu** (Studio, 2027-01-01, seul, touches simulées) : Frappe lourde touchée à 0,5 et 9,1 studs, ratée à 10,6. Attaque de relevé, sur le ventre : tête du
+  mannequin relevée à chaque image, à 0,04 stud au plus de sa place calculée aux quatre images de frappe. Non vérifié en jeu : départ sur le dos, deux joueurs, manette.
+
 - **Portée devant qui baisse** : Balayage 5,4 → 5,1, Grand balayage 7,2 → 6,9 (Novice), Écran 3,7 → 3,5, Fil de souris 8,1 → 7,9 (Chud). Rien d'autre ne perd.
-- **Portée devant qui monte d'un stud ou plus** : Coup d'élan, Fauchée, Toupie, Ruade, Percée, Talon plongeant, Attaque de relevé ; Chaise à roulettes, All in, Chaise
+- **Portée devant qui monte d'un stud ou plus** : Coup d'élan, Fauchée, Toupie, Ruade, Percée, Talon plongeant, Attaque de relevé (1,3) ; Chaise à roulettes, All in, Chaise
   tournante, 29 ans, Charbon, Clavier rasant, Clavier au sol. Pour l'essentiel, c'est le bras de garde de la cible, qui se touche maintenant : sur la cible de la
   référence, ces coups gagnent 0,7 stud au plus, sauf 29 ans et Clavier rasant, dont l'objet est loin devant l'ancienne zone.
 - **Dans le dos** : le Talon plongeant ne recule plus ; We're so back, Écran, Clavier et 29 ans touchent 1,1 à 2,3 studs moins loin derrière.
@@ -906,7 +922,7 @@ basse : sa posture est entre les deux, à un demi-stud près en moyenne. La cibl
 | Montant ; Écran | 17,9 → 11,6 | 19,4 → 9,2 | 12,5 |
 | Balayage ; Fil de souris | 13,3 → 8,3 | 13,0 → 9,5 | - |
 | Ruée ; Chaise à roulettes | 12,8 → 9,1 | 21,7 → 9,8 | 8,6 |
-| Frappe lourde ; All in | 13,0 → 8,8 | 13,3 → 9,9 | 16,6 |
+| Frappe lourde ; All in | 13,0 → 13,2 | 13,3 → 9,9 | 16,6 |
 | Coup de bélier ; We're so back | 13,3 → 7,4 | 15,9 → 9,3 | 10,4 |
 | Grand balayage ; It's over | 13,6 → 7,9 | 13,9 → 9,7 | - |
 | Toupie ; Chaise tournante | 15,5 → 11,1 | 14,6 → 8,4 | 11,2 |
@@ -916,7 +932,7 @@ basse : sa posture est entre les deux, à un demi-stud près en moyenne. La cibl
 | Talon plongeant ; Charbon | 16,0 → 9,7 | 17,2 → 9,6 | 10,4 |
 | Saisie ; Canne à pêche | 10,6 → 8,8 | 11,8 → 9,4 | 9,7 |
 | Attaque de remontée ; Clavier rasant | 11,2 → 7,2 | 18,7 → 9,3 | 12,1 |
-| Attaque de relevé ; Clavier au sol | 11,0 → 7,6 | 18,3 → 9,7 | 11,4 |
+| Attaque de relevé ; Clavier au sol | 11,0 → 6,9 | 18,3 → 9,7 | 11,4 |
 
 **Jusqu'où un coup touche un adversaire de face**, au repos puis pendant qu'il frappe (studs entre les pieds à cet instant), chacun contre son semblable :
 
@@ -962,7 +978,7 @@ un corps couché n'est plus un bloc.
 | Montant | −2,7 à 6,0 | −2,2 à −1,8 | 1,2 à 1,7 | −1,7 à 0,7 * | −1,3 à 2,4 * |
 | Balayage | −1,0 à 5,1 | −2,4 à 7,3 | −3,2 à 6,2 | −3,1 à 6,0 | −2,1 à 7,1 |
 | Ruée | 1,8 à 13,9 | 0,8 à 16,1 | 0,2 à 15,5 | 0,3 à 14,9 | 1,4 à 15,9 |
-| Frappe lourde | 1,3 à 9,7 | 0,4 à 10,6 | −0,3 à 9,2 | −0,5 à 9,6 | 0,9 à 10,6 |
+| Frappe lourde | 0,2 à 9,5 | −1,0 à 10,2 | −1,9 à 9,1 | −2,4 à 9,1 | −0,9 à 10,2 |
 | Coup de bélier | −2,9 à 6,3 | 0,2 à 0,8 | 4,0 à 4,6 | 0,5 à 3,7 * | 1,1 à 3,9 * |
 | Grand balayage | −6,4 à 6,9 | −7,3 à 9,0 | −8,0 à 8,3 | −7,9 à 7,9 | −6,9 à 8,9 |
 | Toupie | −3,9 à 5,4 | −4,6 à 6,0 | −5,8 à 4,7 | −5,8 à 5,0 | −4,8 à 6,0 |
@@ -976,7 +992,7 @@ un corps couché n'est plus un bloc.
 | Saisie | 0,1 à 5,3 | 1,9 à 6,9 | −1,7 à 3,3 | −2,0 à 4,2 | 1,0 à 7,1 |
 | Projection arrière | −6,8 à 8,6 | −7,8 à 8,7 | −8,9 à 7,6 | −8,8 à 7,3 | −7,7 à 8,5 |
 | Attaque de remontée | 0,1 à 8,0 | −0,3 à 8,0 * | −1,4 à 6,5 * | −0,5 à 5,6 | 0,6 à 6,0 |
-| Attaque de relevé | −6,1 à 7,8 * | −6,6 à 7,7 * | −7,7 à 6,5 * | −6,8 à 5,7 * | −5,7 à 6,8 * |
+| Attaque de relevé | −6,7 à 7,4 * | −7,2 à 7,4 * | −8,4 à 6,0 * | −7,5 à 5,1 * | −6,4 à 5,5 * |
 
 | Coup (Chud) | Debout, de face | Ventre, de face | Ventre, de dos | Dos, de face | Dos, de dos |
 |---|---|---|---|---|---|
@@ -1109,9 +1125,9 @@ zones se touchent avant que l'un des deux écrans ait vu un contact. Entre paren
 | Ruée contre Direct | 100 % (32) | 100 % (37) | 100 % (32) |
 | Ruée contre Ruée | 100 % (51) | 100 % (55) | 100 % (53) |
 | Grand balayage contre Balayage | 100 % (25) | 100 % (33) | 100 % (34) |
-| Frappe lourde contre Coup d'élan | 100 % (12) | 100 % (15) | 100 % (11) |
+| Frappe lourde contre Coup d'élan | 100 % (11) | 100 % (9) | 100 % (16) |
 
-Nettement pas croisées, jugées croisées à tort : 2 sur 272. Avant l'issue #135, ces rencontres n'étaient bien jugées qu'à 50 % (Directs), 61 % (Ruée contre
+Nettement pas croisées, jugées croisées à tort : 2 sur 271. Avant l'issue #135, ces rencontres n'étaient bien jugées qu'à 50 % (Directs), 61 % (Ruée contre
 Direct) et 0 % (deux Ruées) à 0 ms.
 
 **Le Grand balayage ne croise plus le Coup d'élan** : sa zone au ras du sol passe sous le coup de pied haut (aucun croisement sur 493 départs essayés, de 5 à 13
@@ -2333,7 +2349,7 @@ zone. En studs, avant → après (`lune run tools/preview-moves.luau`) :
 | Montant | Ramassé au sol, uppercut droit qui part de devant lui, l'arrache du sol et finit au-dessus de la tête ; il retombe à sa place | 0 | 1,42 |
 | Balayage | Assis sur le talon gauche, planté ; la jambe droite passe sous lui et file au ras du sol | 0,21 | 0,88 |
 | Ruée | Glissade sur la hanche, jambe droite devant, l'autre repliée, une main qui traîne, tenue 21 images | 0 | dépasse de 0,43 |
-| Frappe lourde | Un pas du gauche, un grand pas du droit, les deux poings par-dessus la tête, abattus loin devant ; il se rassoit sur ses appuis, puis revient en deux pas | 0,03 | 1,45 |
+| Frappe lourde | Assis sur la jambe arrière, le poing droit loin dans le dos, le gauche qui vise ; un pas court du gauche, et tout se déroule, l'épaule droite devant, le poing un peu montant puis plongeant ; le pied arrière décolle, puis tout revient sur lui | 0 | 1,20 |
 | Coup de bélier | Accroupi, bras derrière ; les poings passent derrière la tête puis au-dessus et devant, le corps décolle ; il retombe plié en deux et y reste | 0 | 1,99 |
 | Grand balayage | Jeté sur les mains, posées là où il était, les deux jambes partent devant ; tout le corps tourne autour des mains, puis se détend derrière | 0,54 | 1,71 |
 | Toupie | Coup de pied de haie tenu 34 images : jambe droite devant et vers le bas, gauche ouverte derrière. L'ancienne vrille n'aurait montré sa jambe qu'une image sur deux | 0 | 0,56 |
@@ -2342,12 +2358,12 @@ zone. En studs, avant → après (`lune run tools/preview-moves.luau`) :
 | Percée | Renversé sur sa trajectoire, le pied droit part de devant lui et passe au-dessus en 10 images, le corps suit et finit son tour | 0,19 | 1,58 |
 | Talon plongeant | Couché en arrière derrière ses talons, il martèle d'une jambe tendue pendant que l'autre se replie, genou haut ; elles s'inversent à chaque appui, toutes les 3 images. Bras écartés | 0,36 | 2,14 |
 | Attaque de remontée | Mains au sol, au même endroit de la 4e à la 12e image, tête en bas, les deux pieds passent par-dessus et partent devant ; un tour complet le remet debout | 0,43 | 1,35 |
-| Attaque de relevé | Appui sur les mains, dos au sol, les deux jambes tendues à hauteur de hanche, derrière puis devant | 0,37 | 1,47 |
+| Attaque de relevé | Accroupi, il se jette en arrière la tête la première, en planche sur ses talons ; ramassé, il bondit tête en avant, les pieds quittent le sol, et retombe en garde. Il ne se retourne pas | 0 | 0,42 |
 | Saisie | Bras armés aux hanches, puis jetés devant ; il se redresse aussitôt | 0,08 | 0,64 |
 | Projection arrière | Il passe sous la cible, l'arrache du sol et tourne deux fois et demie, elle à l'horizontale au bout de ses bras, puis la hisse et la lâche dans son dos | 0 à 0,70 (corps de la cible ; 1,72 à l'image 28) | |
 
 Une seule valeur pour les coups refaits à l'issue #128, dont les zones ont changé (`preview-moves.luau` donne le détail). Un bras fait 1,8 stud, une jambe 2. La référence comble cet écart en grossissant le membre qui frappe et en faisant plonger le corps. Ici, le bassin n'avance
-(`px`) que de ce que permettent des pieds plantés : 1,1 stud en fente, 3 après deux pas (Frappe lourde). Le membre s'allonge (`rax`, `lax`, `rlx`, `llx`, 0,45 stud
+(`px`) que de ce que permettent des pieds plantés : 1,1 stud en fente, 1,45 quand le pied arrière décolle (Frappe lourde). Le membre s'allonge (`rax`, `lax`, `rlx`, `llx`, 0,45 stud
 au plus : au-delà, le coude s'ouvre à l'écran). Boîtes touchées et zones de coup suivent ce corps (« Boîtes touchées », « Zones posées sur les membres »).
 
 **Fusée** (lot 3, 2026-12-29), d'après le tir chargé de Samus et le laser de Fox : il hisse le lance-fusée (tick 4), se laisse
@@ -2397,7 +2413,7 @@ d'après les annonces existantes. **Un personnage sans `animations` garde ses `p
 | Petit coup | Le buste claque (−28°), les pieds restent, retour en garde | `Damaged 1` et `3` |
 | Gros coup | Le corps se casse à 56° ou plus, puis culbute : en arrière, vrille debout vers le haut | `Damaged 2`, `Damage Fly X`, `Damage Fly Top` |
 | Écrasement, allongé | À plat, il rebondit bras et jambes à la traîne, retombe, puis immobile ; il respire. Dos : genou levé, pieds devant. Ventre : tête et bras devant | `Down Bounce`, `Stun Land U` |
-| Relevé, roulades au sol, attaque | Assis ou à quatre pattes, accroupi, debout ; boule ; ramassé bas à l'opposé de la frappe (sur le dos : assis en boule ; sur le ventre : à genoux, buste rentré), puis balaie devant et derrière | `Down Stand`, `Down Forward`, `Down Back`, `Down Attack` |
+| Relevé, roulades au sol, attaque | Assis ou à quatre pattes, accroupi, debout ; boule ; attaque : assis ou à genoux, puis accroupi sur ses pieds, et deux coups de tête | `Down Stand`, `Down Forward`, `Down Back`, `Down Attack` |
 | Rattrapages | Appui renversé sur les mains ; ou boule | `Tech`, `Tech F`, `Tech B` |
 | Bouclier | Ramassé derrière les avant-bras, il respire ; un coup bloqué le repousse | `Shield On` |
 | Recul d'une attaque annulée | Renversé sur le talon, tassé poings devant pendant la glisse, relevé ; attend sur sa première image pendant la pause | `Clang Recoil` |
