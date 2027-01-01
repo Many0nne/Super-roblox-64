@@ -246,7 +246,7 @@ return function(T, Loader)
 			local safe = 0
 			while state.moveId do
 				safe += if Fighter.isIntangible(state, NOVICE) then 1 else 0
-				for _, target in { { id = "devant", x = 2 }, { id = "derrière", x = -2 } } :: { any } do
+				for _, target in { { id = "devant", x = 3 }, { id = "derrière", x = -3 } } :: { any } do
 					target.x += state.body.x
 					target.y, target.hurtbox = 0, Hitboxes.hurtbox(NOVICE.hurtboxes)
 					for _, strike in Fighter.detectHits(state, NOVICE, { target }) do

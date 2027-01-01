@@ -43,7 +43,7 @@ ZONES = {"Novice": {
     "AirDown": [([(L, TIP)], 2.04, 10, 32), ([(L, ROOT)], 2.04, 10, 32)],
     "Grab": [([(A, (.5, 2))], 1.69, 6, 6)],
     "LedgeAttack": [([(L, TIP)], 1.63, 5, 10), ([(L, ROOT), (T, None)], .87, 5, 10)],
-    "GetUpAttack": [([(L, TIP)], 1.16, 20, 26)],
+    "GetUpAttack": [([(H, None)], 1.16, 20, 26)],
 }, "Chud": {
     "GroundNeutral": [([FAR], .95, 6, 9), ([NEAR, (A, TIP)], .69, 6, 9)],
     "TiltForward": [([FAR], 1.12, 15, 20), ([NEAR, (A, TIP)], .77, 15, 20)],

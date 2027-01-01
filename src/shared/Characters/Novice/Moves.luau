@@ -90,7 +90,7 @@ local Moves: Types.MoveSet = {
 		),
 		animation = MoveAnimations.DashAttack,
 	},
-	-- Frappe lourde : le smash avant. Préparation lente, deux grands pas, et les poings s'abattent à 9,3 studs : le coup du Novice qui tue le plus tôt
+	-- Frappe lourde : le smash avant. Préparation lente, un pas court, et le poing droit part à 9,4 studs : le coup du Novice qui tue le plus tôt
 	-- à l'horizontale.
 	SmashForward = {
 		id = "SmashForward",
@@ -418,7 +418,7 @@ local Moves: Types.MoveSet = {
 		hitboxes = ReferenceMoves.hitboxes("Novice.LedgeAttack"),
 		animation = MoveAnimations.LedgeAttack,
 	},
-	-- Attaque de relevé (issue #103) : allongé, il frappe derrière lui puis devant, comme dans la référence. Intangible au début
+	-- Attaque de relevé (issue #103) : allongé, il frappe de la tête derrière lui puis devant, comme dans la référence. Intangible au début
 	-- (Shared.DownConfig).
 	GetUpAttack = {
 		id = "GetUpAttack",

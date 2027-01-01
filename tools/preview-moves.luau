@@ -198,10 +198,11 @@ local function render(
 	end
 	local result = background
 	if animation then
-		local pose = BodyPose.solve(MoveAnimation.sample(animation, tick), animation.legs)
+		local sampled = MoveAnimation.sample(animation, tick)
+		local pose = BodyPose.solve(sampled, animation.legs)
 		if animation.contact then
 			-- Corps couché ou en appui sur les mains : posé sur le sol, comme en jeu
-			pose = MoveAnimation.onGround(pose, 0, animation.contact)
+			pose = MoveAnimation.onGround(pose, 0, animation.contact, sampled.rise)
 		end
 		local share = MoveAnimation.weight(animation, tick, Moves.duration(move))
 		result = {}
