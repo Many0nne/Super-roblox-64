@@ -280,6 +280,50 @@ return function(T, Loader)
 			T.expect(turned, "il finit par se retourner")
 		end)
 
+		T.it(
+			"ne lance pas de loin sa Ruée sur une cible qu'il devrait deviner, sauf si elle s'éloigne (#176)",
+			function()
+				local Movement = loader:require("src/shared/Movement")
+				local character = loader:require("src/shared/Characters").Novice
+				local level = { reaction = 0, eager = 1, guard = 0, wander = 0, aim = 0, pause = { 0, 0 } }
+				local world = { character = character, stage = Arena.stage, tick = 0 }
+				local start = floor.left + 5
+				local state = Fighter.newState(start, 0, 1, character, Arena.stage)
+				state.body.ground = Movement.States.Run
+
+				-- Cette méthode permet de savoir si un bot en course attaque, face à une cible à `gap` studs qui bouge de `step` par tick.
+				local function attacks(gap: number, step: number): boolean
+					local memory = Brain.newMemory(1)
+					for tick = 0, 40 do
+						local sight = {
+							id = "cible",
+							x = start + gap + step * (tick % 8),
+							y = 0,
+							facing = -1,
+							character = character,
+							moveSeq = 0,
+							shielding = false,
+							invulnerable = false,
+							down = false,
+							hanging = false,
+							percent = 0,
+						}
+						local input = { moveX = 0, run = false, jump = false, down = false }
+						Brain.think(memory, state, input, { sight }, world, level)
+						-- La vitesse se lit sur quelques ticks : il n'en juge qu'une fois établie
+						if tick % 8 >= BotConfig.FIGHT.speedTicks and input.attackPressed then
+							return true
+						end
+					end
+					return false
+				end
+
+				T.expect(attacks(7, 0), "contact proche")
+				T.expect(not attacks(12, 0), "contact tardif, cible immobile")
+				T.expect(attacks(11.5, 0.05), "contact tardif, cible qui s'éloigne")
+			end
+		)
+
 		T.it("rejoue la même partie avec la même graine", function()
 			local places = {}
 			for try = 1, 2 do
@@ -330,7 +374,7 @@ return function(T, Loader)
 						end)
 						local seen = Reach.hits(strike, -1, function()
 							return 2, 1
-						end, target)
+						end, target) ~= nil
 						T.expectEqual(seen, want, string.format("%s, %s à %.2f", slot, posture, x))
 						found[want] += 1
 					end

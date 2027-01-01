@@ -81,6 +81,10 @@ function Reach.of(move: CombatTypes.Move): Strike
 			sweep(strike, move, hitbox, farthestTick)
 		end
 	end
+	-- Dans l'ordre du temps : le premier contact trouvé est le premier qui arrive
+	table.sort(strike.zones, function(a, b)
+		return a.at < b.at
+	end)
 	cache[move] = strike
 	return strike
 end
@@ -108,9 +112,9 @@ function Reach.target(hurtbox: CombatTypes.Hurtbox, at: (number) -> (number, num
 	return target
 end
 
--- Cette méthode permet de savoir si un coup toucherait lorsqu'un bot l'envisage. `mine` : où il sera au tick donné. Même règle que pour un
+-- Cette méthode permet de savoir à quel tick un coup toucherait lorsqu'un bot l'envisage, nil s'il ne toucherait pas. `mine` : où il sera au tick donné. Même règle que pour un
 -- coup porté (Hitboxes.struck), vue depuis les pieds de la cible ; une zone trop loin de tout son corps est écartée sans regarder ses boîtes.
-function Reach.hits(strike: Strike, facing: number, mine: (number) -> (number, number), target: Target): boolean
+function Reach.hits(strike: Strike, facing: number, mine: (number) -> (number, number), target: Target): number?
 	for _, zone in strike.zones do
 		local x, y = mine(zone.at)
 		local targetX, targetY = target.at(zone.at)
@@ -127,10 +131,10 @@ function Reach.hits(strike: Strike, facing: number, mine: (number) -> (number, n
 		local placed = table.clone(shape)
 		placed.x, placed.y = x, y
 		if Hitboxes.struck(placed, target.rects) then
-			return true
+			return zone.at
 		end
 	end
-	return false
+	return nil
 end
 
 return Reach

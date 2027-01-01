@@ -129,6 +129,8 @@ local BotConfig = {
 		finishPercent = 70,
 		finishWeight = 2.2,
 		earlyWeight = 0.45,
+		-- Ticks au-delà desquels il ne se fie plus au contact prévu d'un coup qui avance, sur une cible qui ne s'éloigne pas (issue #176)
+		trustTicks = 13,
 		-- Attaque vue venir : hauteur et marges (studs) où elle le vise, dos toléré ; ticks de bouclier en plus ; avant et après l'arrivée d'un
 		-- objet ; chances de contrer plutôt que bloquer ; réserve sous laquelle il ne bloque plus
 		threatHeight = 6,
