@@ -83,7 +83,8 @@ avance chacun tout droit depuis, comme on anticipe.
 2. Une attaque vue venir, ou un adversaire trop proche : bouclier, parfois ; le Chud s'y sert aussi de son contre.
 3. Un coup qui toucherait : il compare chaque coup possible, zone par zone et au bon tick, aux boîtes de sa cible à sa place prévue (mêmes formes et
    même règle que pour un coup porté, membres compris). Il préfère ce qui
-   fait mal, évite ses quatre derniers coups, garde ses smashes pour une cible à 70 % et plus.
+   fait mal, évite ses quatre derniers coups, garde ses smashes pour une cible à 70 % et plus. Un coup qui avance (la Ruée) dont le contact
+   est prévu à plus de 13 ticks (`FIGHT.trustTicks`) n'est lancé que sur une cible qui s'éloigne : sinon sa place est à deviner (issue #176).
 4. Sinon il s'approche, saute, tire, attend ou recule, sans jamais marcher vers le vide.
 
 Portées, durées et avances viennent du kit (`Reach.of`) : un coup modifié ou un personnage de plus ne demande rien ici.
@@ -130,10 +131,25 @@ Niveaux entre eux, sans Studio (`tools/measure-bots.luau`, 6 combats de 60 s, de
 Aucun ne s'est jeté dans le vide. Refait avec les kits de l'issue #144 ; un test vérifie que le bot de chaque personnage touche avec chacun de ses huit coups
 au sol.
 
+Attaques en course (issues #171 et #176, `tools/measure-dash.luau 60 96`, mêmes graines, chaque personnage contre lui-même). La portée
+compte l'avance du corps (Ruée du Novice vue à 12,7 studs devant au lieu de 8,5, attaque de remontée à 5,8 au lieu de 5,5), et un
+contact tardif n'est plus tenté.
+
+| Ruées : lancées, part qui touche (nombre) | Avant #171 | Portée juste seule | Avec la règle du contact tardif |
+|---|---|---|---|
+| Novice, moyen | 56, 54 % (30) | 119, 43 % (51) | 60, 60 % (36) |
+| Novice, difficile | 89, 57 % (51) | 157, 34 % (53) | 95, 59 % (56) |
+| Chud, moyen | 154, 47 % (72) | 162, 44 % (72) | 103, 62 % (64) |
+| Chud, difficile | 199, 50 % (100) | 211, 48 % (101) | 160, 59 % (95) |
+
+Contre le bot d'avant #171, dégâts par minute (nouveau contre ancien) : Novice 144,5 contre 142,0 en moyen et 159,9 contre 156,7 en
+difficile, Chud 157,1 contre 155,9 en difficile (1 000 combats d'une minute chacun) ; Chud 142,6 contre 141,6 en moyen (4 000 combats).
+
 ## Régler, vérifier
 
 - `lune run tools/measure-bots.luau [secondes] [combats]` fait jouer les niveaux entre eux sans Studio (`tests/lib/Arena.luau`), en
   quelques secondes. À relancer quand les kits changent. L'arène n'a ni l'usure, ni les attaques qui se croisent.
+- `lune run tools/measure-dash.luau [secondes] [combats]` relève les attaques en course : écart au départ et part qui touche.
 - Même graine, même partie : un comportement étrange se rejoue.
 - Attribut `BotProbe` de `Workspace` à vrai, côté serveur : temps pris par les bots, toutes les 600 images.
 
@@ -143,6 +159,10 @@ au sol.
   plongeant (12 ticks de préparation). D'où `eager` : une occasion se laisse passer, d'autant plus que le coup est peu tentant.
 - **On ne bloque pas un Direct par réflexe** : il frappe avant n'importe quel temps de réaction. Un bot qui n'aurait que ses réflexes ne se
   protégeait jamais (0 blocage par minute) ; il lève donc aussi son bouclier d'avance quand on est tout près.
+- **Une portée juste fait tirer de trop loin** : la Ruée voyant loin, le bot la lançait sur une place devinée et ratait (34 % en difficile).
+  La vitesse de la cible ne suffit pas à trier : vue immobile, un contact à plus de 18 ticks ne touchait qu'à 34 à 39 % (issue #176).
+- **Une zone peut bouger sans bouger sur le corps** : un coup qui avance la porte. La relire d'après son seul membre gardait la Ruée du Novice
+  à sa première place (issue #171).
 - **L'annonce d'une attaque reste écrite après sa fin** (`CombatMove`) : seule son arrivée compte, et la première lue peut dater.
 - **Recréer l'état d'un combattant ne dit rien au combat** : posé ailleurs pendant qu'il pend au rebord ou qu'on le tient, il gardait le rebord
   occupé et restait affiché pendu. `ServerFighter` le fait oublier d'abord (`CombatService.reset`).
