@@ -324,8 +324,13 @@ local function tryAttack(
 			local safe = not body.grounded
 				or strike.advance <= 1
 				or Footing.room(world.stage, body.x, facing) > strike.advance + FIGHT.walkMargin
-			if safe and Reach.hits(strike, facing, mine, aimed) then
-				weights[slot] = weightOf(memory, slot, move, target.sight)
+			local contact = if safe then Reach.hits(strike, facing, mine, aimed) else nil
+			if contact then
+				-- Un coup qui avance et touche tard vise une place qu'il faut deviner : il ne s'y fie que si la cible s'éloigne
+				local guess = strike.advance ~= 0 and contact > FIGHT.trustTicks and target.vx * side <= 0
+				if not guess then
+					weights[slot] = weightOf(memory, slot, move, target.sight)
+				end
 			end
 		end
 	end

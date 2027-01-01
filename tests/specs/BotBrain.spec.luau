@@ -313,6 +313,50 @@ return function(T, Loader)
 			T.expect(turned, "il finit par se retourner")
 		end)
 
+		T.it(
+			"ne lance pas de loin sa Ruée sur une cible qu'il devrait deviner, sauf si elle s'éloigne (#176)",
+			function()
+				local Movement = loader:require("src/shared/Movement")
+				local character = loader:require("src/shared/Characters").Novice
+				local level = { reaction = 0, eager = 1, guard = 0, wander = 0, aim = 0, pause = { 0, 0 } }
+				local world = { character = character, stage = Arena.stage, tick = 0 }
+				local start = floor.left + 5
+				local state = Fighter.newState(start, 0, 1, character, Arena.stage)
+				state.body.ground = Movement.States.Run
+
+				-- Cette méthode permet de savoir si un bot en course attaque, face à une cible à `gap` studs qui bouge de `step` par tick.
+				local function attacks(gap: number, step: number): boolean
+					local memory = Brain.newMemory(1)
+					for tick = 0, 40 do
+						local sight = {
+							id = "cible",
+							x = start + gap + step * (tick % 8),
+							y = 0,
+							facing = -1,
+							character = character,
+							moveSeq = 0,
+							shielding = false,
+							invulnerable = false,
+							down = false,
+							hanging = false,
+							percent = 0,
+						}
+						local input = { moveX = 0, run = false, jump = false, down = false }
+						Brain.think(memory, state, input, { sight }, world, level)
+						-- La vitesse se lit sur quelques ticks : il n'en juge qu'une fois établie
+						if tick % 8 >= BotConfig.FIGHT.speedTicks and input.attackPressed then
+							return true
+						end
+					end
+					return false
+				end
+
+				T.expect(attacks(7, 0), "contact proche")
+				T.expect(not attacks(12, 0), "contact tardif, cible immobile")
+				T.expect(attacks(11.5, 0.05), "contact tardif, cible qui s'éloigne")
+			end
+		)
+
 		T.it("rejoue la même partie avec la même graine", function()
 			local places = {}
 			for try = 1, 2 do
@@ -363,13 +407,63 @@ return function(T, Loader)
 						end)
 						local seen = Reach.hits(strike, -1, function()
 							return 2, 1
-						end, target)
+						end, target) ~= nil
 						T.expectEqual(seen, want, string.format("%s, %s à %.2f", slot, posture, x))
 						found[want] += 1
 					end
 				end
 			end
 			T.expect(found[true] > 100 and found[false] > 100, "des deux")
+		end)
+
+		T.it("compte l'avance du corps : porte aussi loin que le coup joué par la simulation (#171)", function()
+			local Characters = loader:require("src/shared/Characters")
+			local Hurtbox = loader:require("src/shared/Combat/Hurtbox")
+			local start = floor.left + 5
+			local input =
+				{ moveX = 0, run = false, jump = false, down = false, jumpPressed = false, downPressed = false }
+			local checked = 0
+			for _, id in { "Novice", "Chud" } do
+				local character = Characters[id]
+				local hurtbox = Hurtbox.of(character, nil, -1)
+				for slot, move in character.moves do
+					local strike = Reach.of(move)
+					if not Moves.strikes(move) or move.air or strike.advance == 0 then
+						continue
+					end
+					-- Le plus loin qu'une cible immobile est touchée quand le coup est vraiment joué
+					local state = Fighter.newState(start, 0, 1, character, Arena.stage)
+					state.moveId, state.moveSeq = slot, 1
+					local far = 0
+					for _ = 1, Moves.duration(move) do
+						state = Fighter.step(state, input, character, Arena.stage)
+						for gap = far, 30, 0.1 do
+							local target = { id = "T", x = start + gap, y = 0, hurtbox = hurtbox }
+							if #Fighter.detectHits(state, character, { target }) > 0 then
+								far = gap
+							end
+						end
+					end
+					-- Le plus loin que le bot le croit, à la tolérance près de sa relecture des zones
+					local believed = 0
+					for gap = 0, 30, 0.1 do
+						local target = Reach.target(hurtbox, function()
+							return start + gap, 0
+						end)
+						if Reach.hits(strike, 1, function()
+							return start, 0
+						end, target) then
+							believed = gap
+						end
+					end
+					T.expect(
+						math.abs(far - believed) <= 0.4,
+						string.format("%s, %s : touche à %.1f studs, le bot le croit à %.1f", id, slot, far, believed)
+					)
+					checked += 1
+				end
+			end
+			T.expect(checked >= 3, "coups qui avancent : " .. checked)
 		end)
 
 		T.it("touche avec chacun de ses coups au sol, quel que soit son personnage (#144)", function()
