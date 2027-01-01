@@ -152,18 +152,25 @@ return function(T, Loader)
 			T.expectEqual(world.respawns, 0)
 		end)
 
-		T.it("garde la touche de Studio immédiate, et absente du jeu publié", function()
-			T.expectEqual(newService(false).handlers.DebugCharacter, nil)
-			local world, player = newService(true), newPlayer()
+		T.it("au menu : publié dès l'arrivée, changé librement, sans apparition", function()
+			local world, player = newService(false), newPlayer()
+			world.service.settle(player)
+			T.expectEqual(player.attributes.CharacterPlayed, "Novice")
+			world.situation.outside, world.situation.inPlay = true, false
+			world.handlers.CharacterChoice(player, "Chud")
+			T.expectEqual(player.attributes.CharacterPlayed, "Chud")
+			T.expectEqual(player.attributes.CharacterRequested, nil)
+			T.expectEqual(world.respawns, 0)
+		end)
+
+		T.it("de retour au menu, une demande retenue devient son personnage", function()
+			local world, player = newService(false), newPlayer()
 			world.service.take(player)
 			world.situation.engaged = true
-			world.situation.grounded = false
-			world.handlers.DebugCharacter(player, "Chud")
-			T.expectEqual(world.appeared, "Chud", "en plein combat")
-			world.situation.inPlay = false
-			world.handlers.DebugCharacter(player, "Novice")
-			T.expectEqual(world.respawns, 1, "hors jeu : à la prochaine apparition")
-			T.expectEqual(player.attributes.CharacterRequested, "Novice")
+			world.handlers.CharacterChoice(player, "Chud")
+			world.service.settle(player)
+			T.expectEqual(player.attributes.CharacterPlayed, "Chud")
+			T.expectEqual(player.attributes.CharacterHeld, nil)
 		end)
 	end)
 

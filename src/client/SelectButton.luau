@@ -1,5 +1,5 @@
--- Bouton Select de la manette, le seul que le combat laisse libre : appui bref, personnage suivant (Client.CharacterPicker) ; tenu,
--- panneau des bots (Client.BotPanel). Voir docs/combat.md, « Choix du personnage », et docs/bots.md.
+-- Bouton Select de la manette, le seul que le combat laisse libre : appui bref, sélection du personnage
+-- (Client.Menus.MenuController) ; tenu, panneau des bots (Client.BotPanel). Voir docs/interface.md, « Menus », et docs/bots.md.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

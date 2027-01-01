@@ -9,6 +9,7 @@ local BotService = require(script.Parent.Bots.BotService)
 local CombatService = require(script.Parent.CombatService)
 local EffectsService = require(script.Parent.EffectsService)
 local FighterSpawner = require(script.Parent.FighterSpawner)
+local FigureService = require(script.Parent.FigureService)
 local MatchService = require(script.Parent.MatchService)
 local PresetService = require(script.Parent.Debug.PresetService)
 local StageBuilder = require(script.Parent.StageBuilder)
@@ -17,6 +18,7 @@ local TestDummy = require(script.Parent.Debug.TestDummy)
 local stage = Stages[GameConfig.DEFAULT_STAGE]
 
 StageBuilder.build(stage)
+FigureService.start()
 -- La partie et le combat d'abord : l'apparition des combattants s'y inscrit
 MatchService.start()
 EffectsService.start()

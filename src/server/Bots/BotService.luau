@@ -1,11 +1,13 @@
 -- Bots d'entraînement (issue #145), dans le jeu publié comme dans Studio : le serveur reçoit les demandes du joueur, les juge
--- (Shared.Bots.BotRules), crée et retire les bots (Server.ServerFighter), et publie l'état que l'interface affiche. Un bot ne fait que
+-- (Shared.Bots.BotRules), retient les bots choisis, les met en jeu tant que leur joueur est dans la partie (Server.ServerFighter), et publie
+-- l'état que l'interface affiche. Un bot ne fait que
 -- remplir des entrées (Shared.Bots.Drills, Shared.Bots.Brain) : le reste est la simulation de tout le monde. Voir docs/bots.md.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local AttendanceConfig = require(ReplicatedStorage.Shared.AttendanceConfig)
 local BotConfig = require(ReplicatedStorage.Shared.Bots.BotConfig)
 local BotRules = require(ReplicatedStorage.Shared.Bots.BotRules)
 local Brain = require(ReplicatedStorage.Shared.Bots.Brain)
@@ -25,12 +27,17 @@ local BotService = {}
 
 local Actions, Behaviors, Modes = BotConfig.Actions, BotConfig.Behaviors, BotRules.Modes
 
--- Bot en jeu : son combattant, son point d'apparition, son entrée publiée, et ce qu'il retient pour décider
+-- Bot choisi par un joueur : sa place, son nom, son personnage, son niveau, son entrée publiée. `fighter` : son combattant, absent tant
+-- que son corps se charge ou que le joueur est au menu ; `body` : numéro du corps attendu ; et ce qu'il retient pour décider
 type Bot = {
-	fighter: ServerFighter.ServerFighter,
+	id: string,
 	slot: number,
 	name: string,
+	character: CharacterTypes.Character,
+	level: string,
 	entry: Configuration,
+	fighter: ServerFighter.ServerFighter?,
+	body: number,
 	drill: Drills.Memory,
 	brain: Brain.Memory,
 }
@@ -38,11 +45,15 @@ type Bot = {
 local folder: Folder? = nil
 local currentStage: StageTypes.Stage? = nil
 local bots: { [string]: Bot } = {}
--- Points d'apparition réservés aux bots en cours de création, et noms qu'ils porteront
-local reserved: { [number]: string } = {}
--- Change quand tous les bots sont retirés : un bot dont la création avait commencé avant n'entre pas en jeu
-local session = 0
+-- Joueur qui les a choisis : ils ne sont en jeu que tant qu'il y est
+local owner: Player? = nil
+-- Joueur seul dans la partie qui a choisi « Entraînement »
+local trainee: Player? = nil
+-- Ce que chaque joueur a choisi au menu, et celui dont le choix règle la partie en ce moment
+local intents: { [Player]: string } = {}
+local host: Player? = nil
 local behavior: string = BotConfig.DEFAULT_BEHAVIOR
+-- Niveau du prochain bot : le dernier choisi
 local level: string = BotConfig.DEFAULT_LEVEL
 -- Pourcentage rendu aux bots à chaque réapparition, à l'entraînement
 local chosenPercent = 0
@@ -53,29 +64,49 @@ local sights: { Types.Sight } = {}
 -- Sonde de debug : temps passé (secondes) et images depuis le dernier relevé écrit
 local spent, frames, worst = 0, 0, 0
 
--- Cette méthode permet de compter les entrées d'une table lorsqu'on cherche combien de bots sont en jeu ou en création.
-local function countOf(entries: { [any]: any }): number
-	local count = 0
-	for _ in entries do
-		count += 1
+-- Cette méthode permet de compter les bots choisis lorsqu'on juge une demande ou qu'on cherche quelle partie se joue.
+local function count(): number
+	local total = 0
+	for _ in bots do
+		total += 1
 	end
-	return count
+	return total
+end
+
+-- Cette méthode permet de savoir si un joueur peut avoir des bots lorsqu'il en demande : aucun autre n'est dans la partie, ni n'a
+-- déjà préparé les siens.
+local function isAlone(player: Player): boolean
+	return FighterSpawner.othersInside(player) == 0 and (owner == nil or owner == player)
+end
+
+-- Cette méthode permet de savoir si les bots choisis doivent être en jeu : leur joueur est dans la partie.
+local function areWanted(): boolean
+	return owner ~= nil and FighterSpawner.isPlaying(owner)
 end
 
 -- Cette méthode permet de publier les réglages en cours lorsqu'ils changent : l'interface ne lit que ces attributs.
 local function publish()
 	local state = folder :: Folder
-	state:SetAttribute(BotConfig.COUNT_ATTRIBUTE, countOf(bots))
+	state:SetAttribute(BotConfig.COUNT_ATTRIBUTE, count())
 	state:SetAttribute(BotConfig.BEHAVIOR_ATTRIBUTE, behavior)
-	state:SetAttribute(BotConfig.LEVEL_ATTRIBUTE, level)
 	state:SetAttribute(BotConfig.PERCENT_ATTRIBUTE, chosenPercent)
-	state:SetAttribute(BotConfig.AVAILABLE_ATTRIBUTE, #Players:GetPlayers() == 1)
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute(BotConfig.ALLOWED_ATTRIBUTE, isAlone(player))
+	end
 end
 
--- Cette méthode permet de changer de partie lorsque les bots en jeu ou leur comportement changent : à l'entraînement personne ne perd
--- de vie ; contre des bots qui se battent, une vraie partie commence, vies pleines.
+-- Cette méthode permet de publier l'entrée d'un bot lorsqu'il est choisi ou modifié.
+local function publishBot(bot: Bot)
+	bot.entry:SetAttribute(BotConfig.NAME_ATTRIBUTE, bot.name)
+	bot.entry:SetAttribute(BotConfig.CHARACTER_ATTRIBUTE, bot.character.id)
+	bot.entry:SetAttribute(BotConfig.SEAT_ATTRIBUTE, bot.slot)
+	bot.entry:SetAttribute(BotConfig.LEVEL_ATTRIBUTE, bot.level)
+end
+
+-- Cette méthode permet de changer de partie lorsque les bots choisis, leur comportement ou la présence de leur joueur changent : à
+-- l'entraînement personne ne perd de vie ; contre des bots qui se battent, une vraie partie commence, vies pleines.
 local function applyMode()
-	local following = BotRules.modeOf(countOf(bots), behavior)
+	local following = BotRules.modeOf(if areWanted() then count() else 0, behavior, trainee ~= nil)
 	if following == mode then
 		return
 	end
@@ -93,12 +124,11 @@ local function applyMode()
 end
 
 -- Cette méthode permet de remplir les entrées d'un bot lorsqu'un tick va être simulé.
-local function think(bot: Bot, input: Types.Input, tick: number)
-	local fighter = bot.fighter
+local function think(bot: Bot, fighter: ServerFighter.ServerFighter, input: Types.Input, tick: number)
 	local world = { character = fighter.character, stage = currentStage :: StageTypes.Stage, tick = tick }
 	local others = BotSight.others(sights, fighter.id)
 	if behavior == Behaviors.Fight then
-		Brain.think(bot.brain, fighter.state, input, others, world, BotConfig.LEVELS[level])
+		Brain.think(bot.brain, fighter.state, input, others, world, BotConfig.LEVELS[bot.level])
 	else
 		Drills.think(behavior, bot.drill, fighter.state, input, others, world)
 	end
@@ -110,9 +140,6 @@ local function usedSlots(player: Player): { [number]: boolean }
 	for _, bot in bots do
 		used[bot.slot] = true
 	end
-	for slot in reserved do
-		used[slot] = true
-	end
 	return used
 end
 
@@ -122,107 +149,169 @@ local function takenNames(): { [string]: boolean }
 	for _, bot in bots do
 		taken[bot.name] = true
 	end
-	for _, name in reserved do
-		taken[name] = true
-	end
 	return taken
 end
 
--- Cette méthode permet de faire entrer un bot en jeu lorsque le joueur en demande un. Le chargement de son corps attend le réseau : si
--- tout a été retiré ou qu'un autre joueur est arrivé entre-temps, il n'entre pas.
-local function add(player: Player, character: CharacterTypes.Character)
+-- Cette méthode permet de mettre un bot en jeu lorsque son joueur est dans la partie. Le chargement de son corps attend le réseau : s'il
+-- a été retiré ou changé entre-temps, ou que son joueur est parti, ce corps n'entre pas.
+local function deploy(bot: Bot)
 	local stage = currentStage :: StageTypes.Stage
-	local slot = BotRules.freeSlot(usedSlots(player), #stage.spawnPoints)
-	if not slot then
-		return
-	end
-	local id, name = BotConfig.ID_PREFIX .. slot, BotRules.nameOf(character.id, takenNames())
-	local color, started = FighterSpawner.slotColor(slot), session
-	reserved[slot] = name
-	local bot: Bot
-	local fighter = ServerFighter.new({
-		id = id,
-		name = name,
-		modelName = id,
-		color = color,
-		order = BotConfig.HUD_ORDER + slot,
+	bot.body += 1
+	local body = bot.body
+	local fighter: ServerFighter.ServerFighter?
+	fighter = ServerFighter.new({
+		id = bot.id,
+		name = bot.name,
+		modelName = bot.id,
+		color = FighterSpawner.slotColor(bot.slot),
+		order = BotConfig.HUD_ORDER + bot.slot,
 		stage = stage,
-		spawn = stage.spawnPoints[slot],
-		character = character,
-		think = function(_, input, tick)
-			think(bot, input, tick)
+		spawn = stage.spawnPoints[bot.slot],
+		character = bot.character,
+		think = function(self, input, tick)
+			think(bot, self, input, tick)
 		end,
 		-- À l'entraînement, le joueur peut le frapper dès qu'il quitte son socle
 		leavesBare = function()
 			return mode == Modes.Training
 		end,
 		onPlaced = function()
-			local seed = os.clock() * 1000 + slot
+			local seed = os.clock() * 1000 + bot.slot
 			bot.drill, bot.brain = Drills.newMemory(seed), Brain.newMemory(seed)
 			if mode ~= Modes.Match then
-				MatchService.setPercent(id, chosenPercent)
+				MatchService.setPercent(bot.id, chosenPercent)
 			end
 		end,
 	})
-	if started ~= session then
-		-- Sa place a déjà été rendue, et peut servir à un autre
+	if bots[bot.id] ~= bot or bot.body ~= body then
 		if fighter then
 			ServerFighter.destroy(fighter)
 		end
 		return
-	end
-	reserved[slot] = nil
-	if not fighter then
+	elseif not fighter then
+		bots[bot.id] = nil
+		bot.entry:Destroy()
+		if count() == 0 then
+			owner = nil
+		end
+		applyMode()
+		publish()
 		return
 	end
+	bot.fighter = fighter
+	-- Il a des vies comme un joueur ; l'entraînement les met de côté pour tout le monde
+	ServerFighter.join(fighter, true)
+end
+
+-- Cette méthode permet de retirer un bot du jeu lorsqu'il n'est plus voulu ou que son joueur est sorti ; un corps en chargement est
+-- oublié.
+local function withdraw(bot: Bot)
+	bot.body += 1
+	local fighter = bot.fighter
+	if fighter then
+		bot.fighter = nil
+		ServerFighter.destroy(fighter)
+	end
+end
+
+-- Cette méthode permet de sortir tous les bots du jeu lorsque leur joueur le quitte ou n'est plus seul : ils restent choisis.
+local function withdrawAll()
+	-- D'abord l'entraînement : retirer les bots un à un ne doit pas désigner un vainqueur
+	local training, before = mode == Modes.Training, mode
+	for _, bot in bots do
+		if bot.fighter and not training then
+			training = true
+			MatchService.setTraining(true)
+		end
+		withdraw(bot)
+	end
+	mode = Modes.Solo
+	if training or before ~= Modes.Solo then
+		MatchService.setTraining(false)
+	end
+end
+
+-- Cette méthode permet de choisir un bot de plus lorsque le joueur le demande, à la place `wanted` si elle est libre ; il entre en jeu si
+-- le joueur y est.
+local function add(player: Player, character: CharacterTypes.Character, wanted: number?)
+	local slot = BotRules.freeSlot(usedSlots(player), #(currentStage :: StageTypes.Stage).spawnPoints, wanted)
+	if not slot then
+		return
+	end
+	local id = BotConfig.ID_PREFIX .. slot
 	local entry = Instance.new("Configuration")
 	entry.Name = id
-	entry:SetAttribute(BotConfig.CHARACTER_ATTRIBUTE, character.id)
-	entry:SetAttribute(BotConfig.COLOR_ATTRIBUTE, color)
-	bot = {
-		fighter = fighter,
+	local bot: Bot = {
+		id = id,
 		slot = slot,
-		name = name,
+		name = BotRules.nameOf(character.id, takenNames()),
+		character = character,
+		level = level,
 		entry = entry,
+		body = 0,
 		drill = Drills.newMemory(slot),
 		brain = Brain.newMemory(slot),
 	}
 	bots[id] = bot
-	-- Il a des vies comme un joueur ; l'entraînement les met de côté pour tout le monde
-	ServerFighter.join(fighter, true)
+	owner = player
+	publishBot(bot)
 	entry.Parent = folder
 	applyMode()
-	publish()
+	if areWanted() then
+		task.spawn(deploy, bot)
+	end
 end
 
--- Cette méthode permet de retirer un bot du jeu lorsqu'on le demande.
-local function drop(id: string)
-	local bot = bots[id]
-	if bot then
+-- Cette méthode permet d'oublier tous les bots lorsque le joueur le demande, s'en va ou n'est plus seul.
+local function clear()
+	withdrawAll()
+	for id, bot in table.clone(bots) do
 		bots[id] = nil
-		ServerFighter.destroy(bot.fighter)
 		bot.entry:Destroy()
 	end
+	owner = nil
+	chosenPercent = 0
+	applyMode()
 end
 
--- Cette méthode permet de retirer tous les bots lorsque le joueur le demande ou n'est plus seul, ceux en création compris.
-local function clear()
-	if mode == Modes.Solo and countOf(reserved) == 0 then
+-- Cette méthode permet de retirer un bot lorsque le joueur le demande.
+local function drop(id: string)
+	local bot = bots[id]
+	if not bot then
 		return
 	end
-	session += 1
-	table.clear(reserved)
-	-- D'abord l'entraînement : retirer les bots un à un ne doit pas désigner un vainqueur
-	if countOf(bots) > 0 then
-		MatchService.setTraining(true)
+	bots[id] = nil
+	withdraw(bot)
+	bot.entry:Destroy()
+	if count() == 0 then
+		clear()
 	end
-	for id in table.clone(bots) do
-		drop(id)
+end
+
+-- Cette méthode permet de changer le personnage d'un bot lorsque le joueur le demande. En pleine partie, une autre commence : un
+-- adversaire neuf n'arrive pas au milieu.
+local function change(id: string, character: CharacterTypes.Character)
+	local bot = bots[id]
+	if not bot or bot.character == character then
+		return
 	end
-	mode = Modes.Solo
-	chosenPercent = 0
-	MatchService.setTraining(false)
-	publish()
+	bot.character = character
+	bots[id] = nil
+	bot.name = BotRules.nameOf(character.id, takenNames())
+	bots[id] = bot
+	publishBot(bot)
+	if areWanted() then
+		local fights = mode == Modes.Match
+		if fights then
+			MatchService.setTraining(true)
+		end
+		withdraw(bot)
+		if fights then
+			MatchService.setTraining(false)
+			MatchService.startOver()
+		end
+		task.spawn(deploy, bot)
+	end
 end
 
 -- Cette méthode permet de changer ce que font les bots lorsque le joueur le demande.
@@ -248,34 +337,60 @@ local function setPercent(percent: number)
 	end
 end
 
--- Cette méthode permet de traiter la demande d'un client lorsqu'elle arrive : trop nombreuse, insensée ou interdite, elle est ignorée.
-local function onRequest(player: Player, action: unknown, value: unknown)
-	local allowance, passes = BotRules.spend(allowances[player], os.clock())
-	allowances[player] = allowance
-	if not passes or not BotRules.isValid(action, value) then
+-- Cette méthode permet d'appliquer ce qu'un joueur a choisi au menu lorsqu'il est seul dans la partie : ses bots se battront, ou non, et
+-- l'entraînement ne compte pas les vies. Une fois par joueur : le panneau peut ensuite changer ce qu'ils font.
+local function follow(player: Player)
+	if host == player then
 		return
 	end
-	local situation = { players = #Players:GetPlayers(), bots = countOf(bots), loading = countOf(reserved) }
-	if not BotRules.isAllowed(action :: string, situation) then
+	host = player
+	local trains = intents[player] == AttendanceConfig.Intents.Training
+	trainee = if trains then player else nil
+	setBehavior(BotRules.behaviorFor(trains, behavior))
+	applyMode()
+end
+
+-- Cette méthode permet de rendre la partie à celui qui s'y retrouve seul lorsqu'une nouvelle commence ou qu'il choisit un bot.
+local function followRemaining()
+	for _, player in Players:GetPlayers() do
+		if FighterSpawner.isPlaying(player) and FighterSpawner.othersInside(player) == 0 then
+			follow(player)
+		end
+	end
+end
+
+-- Cette méthode permet de traiter la demande d'un client lorsqu'elle arrive : trop nombreuse, insensée ou interdite, elle est ignorée.
+local function onRequest(player: Player, action: unknown, value: unknown, detail: unknown)
+	local allowance, passes = BotRules.spend(allowances[player], os.clock())
+	allowances[player] = allowance
+	if not passes or not BotRules.isValid(action, value, detail) then
+		return
+	end
+	if not BotRules.isAllowed(action :: string, { alone = isAlone(player), bots = count() }) then
 		return
 	end
 	if action == Actions.Add then
-		add(player, CharacterRegistry.find(value) :: CharacterTypes.Character)
-		return
+		if not FighterSpawner.slotOf(player) then
+			-- Son jeu charge encore : sa place n'est pas connue, un bot pourrait la prendre
+			return
+		end
+		followRemaining()
+		add(player, CharacterRegistry.find(value) :: CharacterTypes.Character, detail :: number?)
+	elseif action == Actions.Character then
+		change(detail :: string, CharacterRegistry.find(value) :: CharacterTypes.Character)
 	elseif action == Actions.Remove then
 		drop(value :: string)
-		-- Un autre se charge encore : il entrera, seule la partie change en attendant
-		if countOf(bots) == 0 and countOf(reserved) == 0 then
-			clear()
-		else
-			applyMode()
-		end
 	elseif action == Actions.Clear then
 		clear()
 	elseif action == Actions.Behavior then
 		setBehavior(value :: string)
 	elseif action == Actions.Level then
+		local bot = bots[detail :: string]
 		level = value :: string
+		if bot then
+			bot.level = level
+			publishBot(bot)
+		end
 	elseif action == Actions.Percent then
 		setPercent(value :: number)
 	elseif action == Actions.Reset then
@@ -285,12 +400,49 @@ local function onRequest(player: Player, action: unknown, value: unknown)
 	publish()
 end
 
--- Cette méthode permet de rendre la place aux joueurs lorsqu'un autre arrive : les bots partent, avec un message.
-local function onPlayerAdded()
-	if #Players:GetPlayers() > 1 and countOf(bots) + countOf(reserved) > 0 then
-		clear()
+-- Cette méthode permet de rendre la place aux joueurs lorsqu'un autre entre dans la partie : les bots partent, avec un message.
+local function evict()
+	local had = count() > 0
+	trainee, host = nil, nil
+	clear()
+	if had then
 		local state = folder :: Folder
 		state:SetAttribute(BotConfig.EVICTED_ATTRIBUTE, (state:GetAttribute(BotConfig.EVICTED_ATTRIBUTE) :: number) + 1)
+	end
+end
+
+-- Cette méthode permet de suivre un joueur qui entre dans la partie ou s'y inscrit (`intent`), avant qu'il y soit, ou qui vient d'en
+-- sortir (nil). Il entre seul : la partie de son choix. Il n'est pas seul : plus de bots, ni les siens, ni ceux d'un autre.
+local function onCrowd(player: Player, intent: string?)
+	if not intent then
+		if host == player then
+			trainee, host = nil, nil
+		end
+		if owner == player then
+			withdrawAll()
+		end
+		applyMode()
+	else
+		intents[player] = intent
+		if not isAlone(player) then
+			evict()
+		end
+		if FighterSpawner.othersInside(player) == 0 then
+			follow(player)
+		end
+	end
+	publish()
+end
+
+-- Cette méthode permet de mettre en jeu les bots d'un joueur lorsqu'il vient d'entrer dans la partie.
+local function onEntered(player: Player)
+	applyMode()
+	if owner == player then
+		for _, bot in table.clone(bots) do
+			if not bot.fighter then
+				task.spawn(deploy, bot)
+			end
+		end
 	end
 	publish()
 end
@@ -308,7 +460,7 @@ local function probe(elapsed: number)
 		print(
 			string.format(
 				"[bots] %d en jeu : %.3f ms par image, pire %.2f ms",
-				countOf(bots),
+				count(),
 				spent / frames * 1000,
 				worst * 1000
 			)
@@ -332,21 +484,24 @@ function BotService.start(stage: StageTypes.Stage)
 	remote.OnServerEvent:Connect(onRequest)
 	remote.Parent = ReplicatedStorage
 
-	Players.PlayerAdded:Connect(onPlayerAdded)
+	FighterSpawner.onCrowd(onCrowd)
+	FighterSpawner.onEntered(onEntered)
+	Players.PlayerAdded:Connect(publish)
 	Players.PlayerRemoving:Connect(function(player)
 		allowances[player] = nil
-		-- Il compte encore pendant cet événement
-		task.defer(function()
-			if #Players:GetPlayers() == 0 then
-				clear()
-			end
-			publish()
-		end)
+		intents[player] = nil
+		if owner == player then
+			clear()
+		end
+		publish()
 	end)
 
 	MatchService.onRestart(function()
+		followRemaining()
 		for _, bot in bots do
-			ServerFighter.respawn(bot.fighter, false)
+			if bot.fighter then
+				ServerFighter.respawn(bot.fighter, false)
+			end
 		end
 	end)
 
@@ -358,7 +513,9 @@ function BotService.start(stage: StageTypes.Stage)
 		local started = os.clock()
 		sights = BotSight.all()
 		for _, bot in bots do
-			ServerFighter.update(bot.fighter, dt)
+			if bot.fighter then
+				ServerFighter.update(bot.fighter, dt)
+			end
 		end
 		probe(os.clock() - started)
 		debug.profileend()

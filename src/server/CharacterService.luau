@@ -1,4 +1,4 @@
--- Personnage choisi par chaque joueur (issue #83) : le serveur reçoit les demandes des boutons, les juge
+-- Personnage choisi par chaque joueur (issue #83) : le serveur reçoit les demandes de l'écran de sélection, les juge
 -- (Shared.CharacterChoice), les applique ou les retient, et publie l'état en attributs du Player. Le choix dure tant que le
 -- joueur reste connecté. Server.FighterSpawner lit ici le personnage à faire apparaître. Voir docs/combat.md, « Choix du
 -- personnage ».
@@ -8,7 +8,6 @@ local RunService = game:GetService("RunService")
 local CharacterChoice = require(ReplicatedStorage.Shared.CharacterChoice)
 local CharacterRegistry = require(ReplicatedStorage.Shared.CharacterRegistry)
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
-local DebugConfig = require(ReplicatedStorage.Shared.DebugConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local SelectionConfig = require(ReplicatedStorage.Shared.SelectionConfig)
 
@@ -57,6 +56,12 @@ function CharacterService.take(player: Player): CharacterTypes.Character
 	return CharacterRegistry.find(choice.played) :: CharacterTypes.Character
 end
 
+-- Cette méthode permet de publier le choix d'un joueur lorsqu'il arrive au menu ou y revient : rien ne le retient plus, sa demande en
+-- attente devient son personnage.
+function CharacterService.settle(player: Player)
+	store(player, CharacterChoice.appear(choiceOf(player)))
+end
+
 -- Cette méthode permet d'oublier le choix d'un joueur lorsqu'il quitte le jeu.
 function CharacterService.forget(player: Player)
 	choices[player] = nil
@@ -68,21 +73,6 @@ local function onRequest(player: Player, id: unknown)
 	local character = CharacterRegistry.find(id)
 	if character and player.Parent and spawner then
 		apply(player, CharacterChoice.request(choiceOf(player), character.id, spawner.situation(player)))
-	end
-end
-
--- Cette méthode permet de changer de personnage sans passer par les règles lorsque la touche de Studio le demande : tout de
--- suite s'il est en jeu, sinon à sa prochaine apparition.
-local function onForced(player: Player, id: unknown)
-	local character = CharacterRegistry.find(id)
-	if not character or not player.Parent or not spawner then
-		return
-	end
-	local situation = spawner.situation(player)
-	if not situation.loading then
-		local choice = { played = choiceOf(player).played, requested = character.id, waiting = false }
-		apply(player, choice, situation.inPlay)
-		print(string.format("[personnage] %s joue %s", player.Name, character.id))
 	end
 end
 
@@ -102,22 +92,13 @@ local function settleAll()
 	end
 end
 
--- Cette méthode permet de créer un RemoteEvent et de l'écouter lorsque le service démarre.
-local function listen(name: string, callback: (Player, unknown) -> ())
-	local remote = Instance.new("RemoteEvent")
-	remote.Name = name
-	remote.OnServerEvent:Connect(callback)
-	remote.Parent = ReplicatedStorage
-end
-
--- Cette méthode permet d'ouvrir le choix du personnage lorsque le serveur démarre ; la touche de debug n'existe que dans
--- Studio.
+-- Cette méthode permet d'ouvrir le choix du personnage lorsque le serveur démarre.
 function CharacterService.start(source: Spawner)
 	spawner = source
-	listen(SelectionConfig.REMOTE, onRequest)
-	if RunService:IsStudio() then
-		listen(DebugConfig.CHARACTER_REMOTE, onForced)
-	end
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = SelectionConfig.REMOTE
+	remote.OnServerEvent:Connect(onRequest)
+	remote.Parent = ReplicatedStorage
 	RunService.Heartbeat:Connect(settleAll)
 end
 

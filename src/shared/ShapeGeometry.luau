@@ -26,6 +26,8 @@ local TRIANGLE_RADIUS = TRIANGLE_HEIGHT / (1 + 2 * math.sqrt(0.25 + TRIANGLE_HEI
 local TRIANGLE_CENTER = TRIANGLE_TOP + TRIANGLE_HEIGHT - TRIANGLE_RADIUS
 -- Demi-hauteur d'un hexagone de largeur 1
 local HEXAGON_HALF = math.sqrt(3) / 4
+-- Les deux moitiés d'un triangle se recouvrent d'autant (points) : bord à bord, un trait de fond passerait entre elles
+local SEAM = 0.75
 
 -- Cette méthode permet de savoir de combien une bande de cette hauteur se décale entre son bas et son haut.
 function ShapeGeometry.lean(height: number): number
@@ -51,6 +53,132 @@ function ShapeGeometry.band(width: number, height: number, grow: number?): { Pie
 			clip = { x = (width - wide) / 2, y = -edge, width = wide, height = tall },
 		},
 	}
+end
+
+-- Cette méthode permet de décrire une flèche pleine lorsqu'on montre un sens, centrée sur l'origine : deux moitiés, chacune un grand carré
+-- tourné que découpe un cadre droit. `rotation` : 0 vers la droite, puis de 90 en 90 (un cadre qui découpe ne tourne pas).
+function ShapeGeometry.arrow(size: number, rotation: number): { Piece }
+	local angle = math.rad(rotation)
+	local alongX, alongY = math.round(math.cos(angle)), math.round(math.sin(angle))
+	local tipX, tipY = alongX * size * 0.4, alongY * size * 0.4
+	local side = 2 * size
+	local pieces = {}
+	for _, half in { -1, 1 } do
+		local cornerX = -tipX - alongY * half * size / 2
+		local cornerY = -tipY + alongX * half * size / 2
+		local edgeX, edgeY = tipX - cornerX, tipY - cornerY
+		local length = math.sqrt(edgeX * edgeX + edgeY * edgeY)
+		-- Perpendiculaire au bord, tournée vers l'axe de la flèche
+		local normalX, normalY = edgeY / length, -edgeX / length
+		if normalX * -cornerX + normalY * -cornerY < 0 then
+			normalX, normalY = -normalX, -normalY
+		end
+		table.insert(pieces, {
+			x = (cornerX + tipX) / 2 + normalX * side / 2,
+			y = (cornerY + tipY) / 2 + normalY * side / 2,
+			width = side,
+			height = side,
+			rotation = math.deg(math.atan2(edgeY, edgeX)),
+			clip = {
+				x = math.min(cornerX, tipX, -tipX),
+				y = math.min(cornerY, tipY, -tipY),
+				width = math.max(cornerX, tipX, -tipX) - math.min(cornerX, tipX, -tipX),
+				height = math.max(cornerY, tipY, -tipY) - math.min(cornerY, tipY, -tipY),
+			},
+		})
+	end
+	return pieces
+end
+
+-- Cette méthode permet de décrire un grand champ biaisé lorsqu'on coupe l'écran : bords gauche et droit en haut (`y` = 0), sur `height`
+-- points de haut. Il dépasse en haut et en bas de `beyond` : ce qui ne doit pas se voir est caché par autre chose, ou hors de l'écran.
+function ShapeGeometry.field(left: number, right: number, height: number, beyond: number): Piece
+	local angle = math.rad(InterfaceConfig.SLANT)
+	return {
+		x = (left + right) / 2 - ShapeGeometry.lean(height) / 2,
+		y = height / 2,
+		width = (right - left) * math.cos(angle),
+		-- Tourné, un champ large perd ses coins : il s'allonge d'autant
+		height = (height + 2 * beyond) / math.cos(angle) + (right - left) * math.sin(angle),
+		rotation = InterfaceConfig.SLANT,
+	}
+end
+
+-- Cette méthode permet de garder la part d'un trait qui se voit dans un champ biaisé lorsqu'on le dessine : ses deux bouts, ou nil s'il n'y
+-- passe pas. Aucun cadre tourné ne découpe : le calcul s'en charge.
+local function inField(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	left: number,
+	right: number,
+	height: number
+): (number?, number, number, number)
+	local slope = ShapeGeometry.lean(1)
+	local from, to = 0, 1
+	-- Abscisse ramenée en haut de l'écran le long du biais : le champ y devient droit
+	local u1, u2 = x1 + y1 * slope, x2 + y2 * slope
+	for _, side in { { u1 - left, u2 - left }, { right - u1, right - u2 }, { y1, y2 }, { height - y1, height - y2 } } do
+		local before, after = side[1], side[2]
+		if before < 0 and after < 0 then
+			return nil, 0, 0, 0
+		elseif before < 0 then
+			from = math.max(from, before / (before - after))
+		elseif after < 0 then
+			to = math.min(to, before / (before - after))
+		end
+	end
+	if from >= to then
+		return nil, 0, 0, 0
+	end
+	local dx, dy = x2 - x1, y2 - y1
+	return x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to
+end
+
+-- Cette méthode permet de décrire les traits d'encre qui partent d'un point lorsqu'on remplit le champ d'un personnage dessiné : `count`
+-- traits, à `radius` au moins du point (`x`, `y`), larges de `width` en moyenne, coupés aux bords du champ. Même graine, mêmes traits.
+function ShapeGeometry.rays(
+	origin: { x: number, y: number, count: number, radius: number, width: number },
+	left: number,
+	right: number,
+	height: number,
+	seed: number
+): { Piece }
+	local state = seed
+	-- Cette méthode permet de tirer un nombre de 0 à 1, toujours dans le même ordre.
+	local function draw(): number
+		state = state * 16807 % 2147483647
+		return state / 2147483647
+	end
+	local reach = 4 * (height + right - left)
+	local pieces = {}
+	for index = 0, origin.count - 1 do
+		local angle = (index + draw() * 0.5) / origin.count * 2 * math.pi
+		local start = origin.radius * (1 + draw() * 0.45)
+		local width = origin.width * (0.5 + draw() * 1.5)
+		local dx, dy = math.cos(angle), math.sin(angle)
+		local x1, y1, x2, y2 = inField(
+			origin.x + dx * start,
+			origin.y + dy * start,
+			origin.x + dx * reach,
+			origin.y + dy * reach,
+			left,
+			right,
+			height
+		)
+		-- Un bout plus court que large ne serait qu'une tache
+		if x1 and (x2 - x1) ^ 2 + (y2 - y1) ^ 2 > (3 * width) ^ 2 then
+			table.insert(pieces, {
+				x = (x1 + x2) / 2,
+				y = (y1 + y2) / 2,
+				width = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2),
+				height = width,
+				rotation = math.deg(angle),
+			})
+		end
+	end
+	return pieces
 end
 
 -- Un dessin par forme : côté, élargissement
@@ -85,9 +213,9 @@ function EMBLEMS.Triangle(size, grow)
 			height = side,
 			rotation = -half * math.deg(slope),
 			clip = {
-				x = size / 2 + (if half < 0 then -width / 2 else 0),
+				x = size / 2 + (if half < 0 then -width / 2 else -SEAM),
 				y = top,
-				width = width / 2,
+				width = width / 2 + SEAM,
 				height = height,
 			},
 		})

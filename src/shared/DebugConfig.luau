@@ -57,9 +57,6 @@ local DebugConfig = {
 	BOT_PROBE_ATTRIBUTE = "BotProbe",
 	-- RemoteEvent de ReplicatedStorage : le client demande le préréglage suivant d'un groupe de Shared.CombatPresets
 	PRESET_REMOTE = "DebugPreset",
-	-- RemoteEvent de ReplicatedStorage : le client demande à jouer tout de suite un personnage (clé de Shared.Characters), sans
-	-- les règles des boutons (Server.CharacterService)
-	CHARACTER_REMOTE = "DebugCharacter",
 
 	-- Attribut booléen de Workspace : vrai, le client écrit dans la console les mesures du mouvement affiché
 	-- (Client.Debug.MovementProbe)

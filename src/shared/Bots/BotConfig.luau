@@ -8,11 +8,14 @@ local BotConfig = {
 	-- RemoteEvent de ReplicatedStorage : le client demande une action (Actions) et sa valeur
 	REMOTE = "TrainingBotRequest",
 	Actions = table.freeze({
-		-- Ajouter un bot (valeur : personnage), en retirer un (valeur : son identifiant), les retirer tous
+		-- Ajouter un bot (valeur : personnage ; détail : sa place, sinon la première libre), en changer un (valeur : personnage ; détail : son identifiant), en retirer un (valeur : son
+		-- identifiant), les retirer tous
 		Add = "add",
+		Character = "character",
 		Remove = "remove",
 		Clear = "clear",
-		-- Changer ce que font tous les bots (Behaviors), le niveau de ceux qui se battent (Levels), leur pourcentage (PERCENTS)
+		-- Changer ce que font tous les bots (Behaviors), le niveau d'un bot qui se bat (Levels ; détail : son identifiant), leur
+		-- pourcentage (PERCENTS)
 		Behavior = "behavior",
 		Level = "level",
 		Percent = "percent",
@@ -27,15 +30,16 @@ local BotConfig = {
 	FOLDER = "TrainingBots",
 	COUNT_ATTRIBUTE = "Count",
 	BEHAVIOR_ATTRIBUTE = "Behavior",
-	LEVEL_ATTRIBUTE = "Level",
 	PERCENT_ATTRIBUTE = "Percent",
-	-- Vrai tant que le joueur est seul sur le serveur : sinon, ni bouton ni bot
-	AVAILABLE_ATTRIBUTE = "Available",
+	-- Attribut du Player : vrai tant qu'aucun autre joueur n'est dans la partie. Sinon, ni bouton ni bot
+	ALLOWED_ATTRIBUTE = "BotsAllowed",
 	-- Compte les retraits dus à l'arrivée d'un autre joueur : chaque changement montre le message
 	EVICTED_ATTRIBUTE = "Evicted",
-	-- Attributs d'une entrée : personnage, couleur
+	-- Attributs d'une entrée : nom, personnage, place (1 à 4), niveau
+	NAME_ATTRIBUTE = "DisplayName",
 	CHARACTER_ATTRIBUTE = "Character",
-	COLOR_ATTRIBUTE = "Color",
+	SEAT_ATTRIBUTE = "Seat",
+	LEVEL_ATTRIBUTE = "Level",
 
 	-- Identifiant de combattant d'un bot : ce préfixe suivi de son point d'apparition ; rang au HUD, après les joueurs
 	ID_PREFIX = "Bot",

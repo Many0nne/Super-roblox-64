@@ -19,13 +19,16 @@ return function(T, Loader)
 				{ Actions.Add, nil },
 				{ Actions.Remove, 1 },
 				{ Actions.Behavior, "Danse" },
-				{ Actions.Level, "Impossible" },
+				{ Actions.Level, "Impossible", "Bot2" },
+				{ Actions.Level, "Hard" },
+				{ Actions.Character, "Inconnu", "Bot2" },
+				{ Actions.Character, "Chud", 2 },
 				{ Actions.Percent, 999 },
 				{ Actions.Percent, "50" },
 				{ Actions.Percent, 0 / 0 },
 			}
 			for index, request in wrong do
-				T.expect(not BotRules.isValid(request[1], request[2]), "demande " .. index)
+				T.expect(not BotRules.isValid(request[1], request[2], request[3]), "demande " .. index)
 			end
 			for _, request in
 				{
@@ -33,26 +36,26 @@ return function(T, Loader)
 					{ Actions.Remove, "Bot2" },
 					{ Actions.Clear },
 					{ Actions.Behavior, "Fight" },
-					{ Actions.Level, "Hard" },
+					{ Actions.Level, "Hard", "Bot2" },
+					{ Actions.Character, "Chud", "Bot2" },
 					{ Actions.Percent, 150 },
 					{ Actions.Reset },
 				}
 			do
-				T.expect(BotRules.isValid(request[1], request[2]), request[1])
+				T.expect(BotRules.isValid(request[1], request[2], request[3]), request[1])
 			end
 		end)
 
 		T.it("n'accepte rien d'un joueur qui n'est pas seul", function()
 			for _, action in Actions do
-				T.expect(not BotRules.isAllowed(action, { players = 2, bots = 0, loading = 0 }), action)
+				T.expect(not BotRules.isAllowed(action, { alone = false, bots = 0 }), action)
 			end
 		end)
 
-		T.it("limite à trois bots, ceux en cours de création compris", function()
-			T.expect(BotRules.isAllowed(Actions.Add, { players = 1, bots = 2, loading = 0 }))
-			T.expect(not BotRules.isAllowed(Actions.Add, { players = 1, bots = 3, loading = 0 }))
-			T.expect(not BotRules.isAllowed(Actions.Add, { players = 1, bots = 1, loading = 2 }))
-			T.expect(BotRules.isAllowed(Actions.Clear, { players = 1, bots = 3, loading = 0 }))
+		T.it("limite à trois bots", function()
+			T.expect(BotRules.isAllowed(Actions.Add, { alone = true, bots = 2 }))
+			T.expect(not BotRules.isAllowed(Actions.Add, { alone = true, bots = 3 }))
+			T.expect(BotRules.isAllowed(Actions.Clear, { alone = true, bots = 3 }))
 		end)
 
 		T.it("laisse passer une rafale puis un débit limité", function()
@@ -75,11 +78,23 @@ return function(T, Loader)
 		T.it("choisit la place, le nom et la partie", function()
 			T.expectEqual(BotRules.freeSlot({ true, [3] = true }, 4), 2)
 			T.expectEqual(BotRules.freeSlot({ true, true, true, true }, 4), nil)
+			T.expectEqual(BotRules.freeSlot({ true }, 4, 4), 4, "celle qu'on a touchée")
+			for _, wanted in { 1, 0, 9, 2.5, 0 / 0 } do
+				T.expectEqual(BotRules.freeSlot({ true }, 4, wanted), nil, "prise ou absente : rien")
+			end
 			T.expectEqual(BotRules.nameOf("Novice", {}), "Bot Novice")
 			T.expectEqual(BotRules.nameOf("Novice", { ["Bot Novice"] = true }), "Bot Novice 2")
-			T.expectEqual(BotRules.modeOf(0, "Fight"), BotRules.Modes.Solo)
-			T.expectEqual(BotRules.modeOf(2, "Walk"), BotRules.Modes.Training)
-			T.expectEqual(BotRules.modeOf(1, "Fight"), BotRules.Modes.Match)
+			T.expectEqual(BotRules.modeOf(0, "Fight", false), BotRules.Modes.Solo)
+			T.expectEqual(BotRules.modeOf(0, "Idle", false), BotRules.Modes.Solo)
+			T.expectEqual(BotRules.modeOf(0, "Idle", true), BotRules.Modes.Training, "seul à l'entraînement")
+			T.expectEqual(BotRules.modeOf(2, "Walk", false), BotRules.Modes.Training)
+			T.expectEqual(BotRules.modeOf(1, "Fight", true), BotRules.Modes.Match)
+		end)
+
+		T.it("en combat ils se battent ; à l'entraînement, ils gardent leur geste", function()
+			T.expectEqual(BotRules.behaviorFor(false, "Walk"), "Fight")
+			T.expectEqual(BotRules.behaviorFor(true, "Fight"), "Idle")
+			T.expectEqual(BotRules.behaviorFor(true, "Jump"), "Jump")
 		end)
 
 		T.it("offre un point d'apparition à chacun : trois bots et le joueur", function()
@@ -91,76 +106,98 @@ return function(T, Loader)
 	T.describe("Bots : panneau", function()
 		-- Cette méthode permet de décrire l'état publié lorsqu'un test veut les lignes du panneau.
 		local function state(count: number, behavior: string)
-			local bots = {}
-			for index = 1, count do
-				table.insert(bots, { id = "Bot" .. index, character = "Novice" })
-			end
-			return { bots = bots, behavior = behavior, level = "Medium", percent = 50 }
+			return { count = count, behavior = behavior, percent = 50 }
 		end
 
-		T.it("n'envoie que des demandes que le serveur connaît", function()
+		T.it("n'envoie que des demandes que le serveur connaît, et mène à la sélection", function()
 			for count = 0, 3 do
 				for _, behavior in BotConfig.BEHAVIOR_ORDER do
-					for _, row in BotMenu.rows(state(count, behavior), { "Novice", "Chud" }) do
+					local openers = 0
+					for _, row in BotMenu.rows(state(count, behavior)) do
 						for _, item in row.items do
-							T.expect(BotRules.isValid(item.action, item.value), row.title .. " : " .. item.text)
+							openers += if item.opens then 1 else 0
+							T.expect(
+								item.opens or BotRules.isValid(item.action, item.value),
+								row.title .. " : " .. item.text
+							)
 						end
 					end
+					T.expectEqual(openers, 1)
 				end
 			end
 		end)
 
-		T.it("éteint l'ajout au troisième bot et ne montre le niveau que pour « se bat »", function()
-			local rows = BotMenu.rows(state(3, "Idle"), { "Novice", "Chud" })
-			T.expectEqual(#rows, 3)
-			T.expectEqual(rows[1].items[1].enabled, false)
-			T.expectEqual(#rows[1].items, 2 + 3 + 1)
-			T.expectEqual(BotMenu.rows(state(1, "Fight"), { "Novice" })[3].title, "Niveau")
-		end)
-
 		T.it("montre le réglage en cours, et lui seul", function()
-			for _, row in BotMenu.rows(state(1, "Shield"), { "Novice" }) do
+			for _, row in BotMenu.rows(state(1, "Shield")) do
 				local selected = {}
 				for _, item in row.items do
 					if item.selected then
 						table.insert(selected, item.text)
 					end
 				end
-				local expected = ({ Bots = "", Action = "Se protège", ["Dégâts"] = "50 %" })[row.title]
+				local expected = ({ ACTION = "Se protège", ["DÉGÂTS"] = "50 %" })[row.title]
 				T.expectEqual(table.concat(selected, ","), expected, row.title)
 			end
+			T.expectEqual(
+				BotMenu.rows(state(0, "Idle"))[2].items[2].enabled,
+				false,
+				"sans bot, pas de dégâts à donner"
+			)
 		end)
 
 		T.it("se parcourt à la croix sans jamais viser un bouton absent", function()
-			local rows = BotMenu.rows(state(3, "Fight"), { "Novice", "Chud" })
+			local rows = BotMenu.rows(state(3, "Fight"))
 			local focus = { row = 1, item = 6 }
 			for index = 1, 60 do
 				focus = BotMenu.move(rows, focus, if index % 3 == 0 then 1 else 0, if index % 3 == 0 then 0 else 1)
 				T.expect(rows[focus.row] and rows[focus.row].items[focus.item], "pas " .. index)
 			end
 			T.expectEqual(BotMenu.move(rows, { row = 1, item = 1 }, -1, 0).item, 6, "la ligne boucle")
-			local fewer = BotMenu.clamp(BotMenu.rows(state(0, "Idle"), { "Novice" }), { row = 4, item = 5 })
-			T.expectEqual(fewer.row, 3)
+			T.expectEqual(BotMenu.clamp(rows, { row = 4, item = 9 }).item, 6)
+		end)
+
+		T.it("tient dans sa bande et sur un petit téléphone, avec des boutons de 44 points", function()
+			local lean = loader:require("src/shared/ShapeGeometry").lean
+			for _, compact in { false, true } do
+				local rows = BotMenu.rows(state(3, "Fight"))
+				local layout = BotMenu.layout(rows, compact)
+				for index, line in layout.items do
+					local before = layout.titles[index].x
+					for rank, place in line do
+						T.expect(place.x > before, "dans l'ordre")
+						T.expect(
+							not compact or (place.height >= 44 and place.width - lean(place.height) >= 44),
+							rows[index].items[rank].text
+						)
+						local edge = layout.band.width - lean(place.y)
+						T.expect(place.x + place.width < edge, rows[index].items[rank].text .. " : dehors")
+						before = place.x + place.width - 2 * lean(place.height)
+					end
+				end
+				if compact then
+					T.expect(layout.band.width <= 697, "largeur " .. layout.band.width)
+					T.expect(layout.band.height <= 106, "hauteur " .. layout.band.height)
+				end
+			end
 		end)
 	end)
 
 	T.describe("Barre du haut", function()
-		T.it("tient toujours dans sa largeur, bouton des bots compris", function()
+		T.it("tient toujours dans sa largeur, les deux boutons séparés", function()
 			for width = 120, 1900, 7 do
-				for _, extra in { 0, 34 } do
-					local layout = TopbarLayout.fit(width, 52, 2, extra)
-					local used = 2 * TopbarLayout.EDGE_MARGIN + extra + 3 * layout.height + 2 * TopbarLayout.BUTTON_GAP
-					used += if layout.named then 2 * TopbarLayout.NAME_WIDTH else 0
-					used += if layout.botsNamed then TopbarLayout.BOTS_NAME_WIDTH else 0
-					T.expect(used <= width, width .. " : " .. used)
-				end
+				local layout = TopbarLayout.fit(width, 52)
+				local used = 2 * TopbarLayout.EDGE_MARGIN + TopbarLayout.BUTTON_GAP + layout.bots + layout.change
+				T.expect(used <= width, width .. " : " .. used)
 			end
 		end)
 
-		T.it("donne les noms sur un grand écran", function()
-			local layout = TopbarLayout.fit(1500, 52, 2, 0)
-			T.expect(layout.named and layout.botsNamed)
+		T.it("donne les noms sur un grand écran, des vignettes de 44 points au moins sur un téléphone", function()
+			local layout = TopbarLayout.fit(1500, 52)
+			T.expectEqual(layout.named, true)
 			T.expectEqual(layout.height, 44)
+			local small = TopbarLayout.fit(330, 52)
+			T.expectEqual(small.named, false)
+			T.expect(small.bots >= 44 and small.change >= 44)
 		end)
 	end)
 end

@@ -96,9 +96,17 @@ Décisions de l'utilisateur (2026-12-06) :
   avant et pendant la partie. Le changement est immédiat si le joueur ne risque rien (vie intacte, au sol et libre, ou partie
   finie ou pas commencée). Demandé en l'air ou pendant un geste, il s'applique à l'atterrissage tant que la vie reste intacte ;
   après un coup donné ou reçu, il vaut pour la prochaine apparition et peut être annulé d'ici là. Un vrai écran de sélection
-  viendra plus tard. Manette : `Select` passe au personnage suivant. Détail dans `docs/combat.md`, « Choix du personnage ».
+  viendra plus tard. Détail dans `docs/combat.md`, « Choix du personnage ». Boutons remplacés par l'écran de sélection le 2026-12-31 (ci-dessous).
 - **Bots d'entraînement** (issue #145, demande de l'utilisateur du 2026-12-30) : un joueur seul ajoute jusqu'à trois adversaires depuis
   l'écran. Immobiles ou répétant un geste, ils se jouent hors partie ; « Se bat » lance une vraie partie. Détail dans `docs/bots.md`.
+- **Menu et sélection** (issue #161, 2026-12-31). Décidé par l'utilisateur : un joueur qui arrive voit le menu (Combat, Entraînement, Commandes) ; l'écran de
+  sélection remplace les boutons de personnage. Retenu pour la réalisation, à confirmer en jeu :
+  - au menu, on n'est pas dans la partie ; « Combat » et « Entraînement » mènent à la sélection, puis « Jouer » ;
+  - Combat : les bots se battent ; seul et sans bot, le stage. Entraînement : ils ne se battent pas, et on n'y perd pas de vie, même sans bot ;
+  - les bots et leur niveau, un par bot, se choisissent dans la sélection ; l'action et les dégâts, dans le panneau en jeu ;
+  - `Changer` (`C`, `Select` bref) ouvre la sélection en pleine partie ; on y reste vulnérable ;
+  - quitter une partie disputée la perd : on attend la suivante, et le dernier adversaire en vie gagne aussitôt.
+  Détail dans `docs/interface.md`, « Menus », et `docs/combat.md`, « Entrer dans la partie, la quitter ».
 
 Choix techniques qui en découlent :
 
@@ -191,6 +199,6 @@ Choix techniques qui en découlent :
    et prises (fait, issue #30) ; accroche au rebord (fait, issue #22) ; spéciaux (fait, issue #29), dont le
    spécial haut qui sert de récupération.
 5. Personnages : format de kit en données, deuxième personnage.
-6. Partie : sélection du personnage, règles, HUD, fin de partie.
+6. Partie : menu, sélection du personnage, règles et HUD (faits) ; écran de fin de partie.
 7. Bots, puis partie avec des joueurs au hasard (matchmaking).
 8. Animations originales, sons, habillage des stages.

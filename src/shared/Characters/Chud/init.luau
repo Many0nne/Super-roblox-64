@@ -22,6 +22,11 @@ local stances = BodyBoxes.drawn(Drawings.Chud)
 local Chud: Types.Character = {
 	id = "Chud",
 	portrait = require(ReplicatedStorage.Shared.Characters.Chud.Portrait),
+	-- Clavier levé (incliné avant), puis bras croisés (son contre)
+	showcase = {
+		menu = { track = "TiltForward", at = 1, mirrored = true },
+		selection = { track = "CounterStance", at = 6 },
+	},
 	movement = Novice.movement,
 	-- Noir et blanc, sans cheveux ni accessoire du catalogue : on le distingue du Novice au premier coup d'œil
 	appearance = {

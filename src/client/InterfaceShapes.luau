@@ -75,6 +75,11 @@ function InterfaceShapes.band(
 	return draw(parent, ShapeGeometry.band(width, height, grow), x, y, color)
 end
 
+-- Cette méthode permet de dessiner des pièces déjà décrites (Shared.ShapeGeometry) lorsqu'un écran a les siennes.
+function InterfaceShapes.pieces(parent: Instance, pieces: { ShapeGeometry.Piece }, color: Color3): Shape
+	return draw(parent, pieces, 0, 0, color)
+end
+
 -- Cette méthode permet de dessiner la forme d'un joueur lorsqu'on crée son emblème ; `grow` : son contour, dessiné à part.
 function InterfaceShapes.emblem(
 	parent: Instance,

@@ -14,12 +14,13 @@ export type Choice = {
 }
 
 -- Ce que le serveur sait d'un joueur au moment de juger. `inPlay` : son personnage est en jeu (ni sorti des limites, ni
--- éliminé) ; `sinceSpawn` : secondes depuis son apparition ; `engaged` : un coup ou une prise, donné ou reçu, dans cette
+-- éliminé) ; `outside` : il est au menu, hors de la partie ; `sinceSpawn` : secondes depuis son apparition ; `engaged` : un coup ou une prise, donné ou reçu, dans cette
 -- vie ; `occupation` : ce qui l'empêche de bouger librement ; `grounded` : posé sur un bloc.
 export type Situation = {
 	phase: string,
 	loading: boolean,
 	inPlay: boolean,
+	outside: boolean?,
 	sinceSpawn: number,
 	percent: number,
 	engaged: boolean,
@@ -71,9 +72,11 @@ local function judge(choice: Choice, id: string, situation: Situation): (Choice,
 end
 
 -- Cette méthode permet de traiter la demande d'un personnage connu (`id`) lorsqu'elle arrive : celui qu'il joue annule la
--- demande en attente, une demande répétée ne change rien, une autre remplace la précédente.
+-- demande en attente, une demande répétée ne change rien, une autre remplace la précédente. Au menu, il change librement.
 function CharacterChoice.request(choice: Choice, id: string, situation: Situation): (Choice, boolean)
-	if id == choice.requested then
+	if situation.outside then
+		return CharacterChoice.new(id), false
+	elseif id == choice.requested then
 		return choice, false
 	elseif id == choice.played then
 		return if choice.requested then CharacterChoice.new(choice.played) else choice, false
@@ -120,12 +123,6 @@ function CharacterChoice.clicked(id: string, played: string, requested: string?)
 		return nil
 	end
 	return id
-end
-
--- Cette méthode permet de donner la demande à envoyer lorsque le bouton de la manette est pressé : le personnage qui suit
--- celui demandé (ou joué) dans `ids` ; revenir sur celui qu'il joue annule.
-function CharacterChoice.following(ids: { string }, played: string, requested: string?): string
-	return ids[(table.find(ids, requested or played) or 0) % #ids + 1]
 end
 
 return CharacterChoice

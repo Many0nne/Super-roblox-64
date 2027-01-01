@@ -69,7 +69,7 @@ défaut de Roblox. Un combattant en jeu porte le tag `Fighter` (`GameConfig.FIGH
 
 | Moment | Personnage | Limites d'éjection |
 |---|---|---|
-| Client pas encore prêt, ou jeu pas fini de charger (`Player.Presence`, publicité de lancement comprise) | aucun : le joueur n'est pas dans la partie | rien à juger |
+| Client pas encore prêt, ou jeu pas fini de charger (`Player.Presence`, publicité de lancement comprise) ; puis au menu, jusqu'à « Jouer » (`docs/combat.md`, « Entrer dans la partie, la quitter ») | aucun : le joueur n'est pas dans la partie | rien à juger |
 | Apparu, son client ne le pilote pas encore | ancré par le serveur sur son point d'apparition ; il peut être touché | pas jugées |
 | Son client annonce qu'il pilote **ce** modèle | libéré, propriété réseau donnée au client | jugées tout de suite, sans délai ; sur son socle, dès qu'il l'a quitté |
 | Rien d'annoncé après `GameConfig.DRIVE_TIMEOUT` (30 s) | | une vie perdue, comme une sortie ; le délai repart à la réapparition |

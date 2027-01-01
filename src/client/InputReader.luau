@@ -36,9 +36,10 @@ local pressed = {
 	side = 0,
 }
 local stickWasDown = false
--- Vrai pendant qu'un panneau se parcourt à la manette : la croix et A ne doivent pas aussi faire bouger le combattant. `releasing` :
--- panneau fermé, mais le bouton qui l'a fermé est encore tenu
+-- Vrai pendant qu'un écran ou un panneau a les touches : elles ne doivent pas aussi faire bouger le combattant. `blockers` : qui les a ;
+-- `releasing` : tout est fermé, mais la touche qui l'a fait est encore tenue
 local blocked, releasing = false, false
+local blockers: { [string]: boolean } = {}
 -- Direction que donnent les touches de côté
 local sideKeys = KeyDirection.new()
 
@@ -122,15 +123,22 @@ function InputReader.clear()
 	pressed.tapX, pressed.tapUp, pressed.tapDown, pressed.side = 0, false, false, 0
 end
 
--- Cette méthode permet de rendre le combattant sourd aux touches lorsqu'un panneau se parcourt à la manette, puis de les lui rendre
--- une fois tous les boutons relâchés : celui qui ferme le panneau ne lance rien.
-function InputReader.setBlocked(value: boolean)
-	releasing = not value and (blocked or releasing)
-	blocked = value
+-- Cette méthode permet de rendre le combattant sourd aux touches lorsqu'un écran ou un panneau les prend (`source` : lequel), puis de les
+-- lui rendre une fois toutes relâchées : celle qui le ferme ne lance rien.
+function InputReader.setBlocked(value: boolean, source: string?)
+	blockers[source or ""] = value or nil :: any
+	local before = blocked
+	blocked = next(blockers) ~= nil
+	releasing = not blocked and (before or releasing)
 end
 
--- Cette méthode permet de savoir si un bouton de combat de la manette est encore tenu lorsqu'un panneau vient de se fermer.
+-- Cette méthode permet de savoir si une touche de combat est encore tenue lorsqu'un écran ou un panneau vient de se fermer.
 local function anyCombatButtonDown(): boolean
+	for _, keys in KEYBOARD_KEYS do
+		if anyKeyDown(keys) then
+			return true
+		end
+	end
 	for _, buttons in GAMEPAD_BUTTONS do
 		if anyButtonDown(buttons) then
 			return true
@@ -191,7 +199,7 @@ function InputReader.start()
 end
 
 -- Cette méthode permet de lire les entrées du joueur lorsqu'un tick de simulation va être calculé ; les appuis
--- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat) ni pendant qu'un panneau se parcourt à la manette.
+-- retenus sont consommés. Rien n'est lu pendant la saisie d'un texte (chat) ni pendant qu'un écran ou un panneau a les touches.
 function InputReader.read(): Input
 	local jumpPressed, downPressed, attackPressed, grabPressed =
 		pressed.jump, pressed.down, pressed.attack, pressed.grab

@@ -7,8 +7,8 @@ local CharacterRegistry = require(ReplicatedStorage.Shared.CharacterRegistry)
 
 -- Demandes encore permises à un joueur, et heure (secondes) de la dernière mise à jour
 export type Allowance = { left: number, at: number }
--- Ce que le serveur sait au moment de juger : joueurs présents (en chargement compris), bots en jeu, bots en cours de création
-export type Situation = { players: number, bots: number, loading: number }
+-- Ce que le serveur sait au moment de juger : si aucun autre joueur n'est dans la partie ni n'a préparé de bots, et les bots du joueur
+export type Situation = { alone: boolean, bots: number }
 
 local BotRules = {}
 
@@ -19,16 +19,18 @@ BotRules.Modes = table.freeze({ Solo = "Solo", Training = "Training", Match = "M
 local Modes = BotRules.Modes
 
 -- Cette méthode permet de savoir si une demande a un sens lorsqu'elle arrive d'un client, qui peut envoyer n'importe quoi : action
--- connue, valeur du bon type et parmi celles proposées.
-function BotRules.isValid(action: unknown, value: unknown): boolean
+-- connue, valeur du bon type et parmi celles proposées. `detail` : le bot concerné.
+function BotRules.isValid(action: unknown, value: unknown, detail: unknown): boolean
 	if action == Actions.Add then
-		return CharacterRegistry.find(value) ~= nil
+		return CharacterRegistry.find(value) ~= nil and (detail == nil or type(detail) == "number")
+	elseif action == Actions.Character then
+		return CharacterRegistry.find(value) ~= nil and type(detail) == "string"
 	elseif action == Actions.Remove then
 		return type(value) == "string"
 	elseif action == Actions.Behavior then
 		return table.find(BotConfig.BEHAVIOR_ORDER, value :: any) ~= nil
 	elseif action == Actions.Level then
-		return table.find(BotConfig.LEVEL_ORDER, value :: any) ~= nil
+		return table.find(BotConfig.LEVEL_ORDER, value :: any) ~= nil and type(detail) == "string"
 	elseif action == Actions.Percent then
 		return table.find(BotConfig.PERCENTS, value :: any) ~= nil
 	end
@@ -36,12 +38,12 @@ function BotRules.isValid(action: unknown, value: unknown): boolean
 end
 
 -- Cette méthode permet de savoir si une demande sensée est permise lorsque le serveur la juge : le joueur est seul, et un bot de plus
--- ne dépasse pas la limite, ceux en cours de création compris.
+-- ne dépasse pas la limite.
 function BotRules.isAllowed(action: string, situation: Situation): boolean
-	if situation.players ~= 1 then
+	if not situation.alone then
 		return false
 	end
-	return action ~= Actions.Add or situation.bots + situation.loading < BotConfig.MAX_BOTS
+	return action ~= Actions.Add or situation.bots < BotConfig.MAX_BOTS
 end
 
 -- Cette méthode permet de compter une demande lorsqu'elle arrive (`now` en secondes) : retourne ce qui reste permis au joueur, et vrai
@@ -56,8 +58,12 @@ function BotRules.spend(allowance: Allowance?, now: number): (Allowance, boolean
 end
 
 -- Cette méthode permet de donner le premier point d'apparition libre lorsqu'un bot est créé (`used` : ceux du joueur et des autres
--- bots) ; nil s'ils sont tous pris.
-function BotRules.freeSlot(used: { [number]: boolean }, count: number): number?
+-- bots) ; nil s'ils sont tous pris. `wanted` : celui demandé, ou rien : un double clic ne doit pas en ajouter deux.
+function BotRules.freeSlot(used: { [number]: boolean }, count: number, wanted: number?): number?
+	if wanted then
+		local exists = wanted % 1 == 0 and wanted >= 1 and wanted <= count
+		return if exists and not used[wanted] then wanted else nil
+	end
 	for slot = 1, count do
 		if not used[slot] then
 			return slot
@@ -66,12 +72,22 @@ function BotRules.freeSlot(used: { [number]: boolean }, count: number): number?
 	return nil
 end
 
--- Cette méthode permet de donner la partie qui se joue lorsque le nombre de bots ou leur comportement change.
-function BotRules.modeOf(count: number, behavior: string): string
+-- Cette méthode permet de donner la partie qui se joue lorsque le nombre de bots ou leur comportement change. `trains` : le joueur a
+-- choisi « Entraînement » ; sans bot non plus, il n'y perd pas de vie.
+function BotRules.modeOf(count: number, behavior: string, trains: boolean): string
 	if count == 0 then
-		return Modes.Solo
+		return if trains and behavior ~= Behaviors.Fight then Modes.Training else Modes.Solo
 	end
 	return if behavior == Behaviors.Fight then Modes.Match else Modes.Training
+end
+
+-- Cette méthode permet de donner ce que font les bots lorsque le joueur entre dans la partie : ils se battent en combat ; à
+-- l'entraînement, ils gardent le dernier geste choisi.
+function BotRules.behaviorFor(trains: boolean, behavior: string): string
+	if not trains then
+		return Behaviors.Fight
+	end
+	return if behavior == Behaviors.Fight then BotConfig.DEFAULT_BEHAVIOR else behavior
 end
 
 -- Cette méthode permet de nommer un bot lorsqu'il entre en jeu : son personnage, avec un numéro si un autre porte déjà ce nom.

@@ -1,4 +1,5 @@
--- Apparition des joueurs sur les points du stage, et réapparition après une sortie des limites ou une mort.
+-- Entrée des joueurs dans la partie et sortie vers le menu (Shared.Attendance), apparition sur les points du stage, et réapparition après une
+-- sortie des limites ou une mort.
 -- Tous les joueurs reçoivent le même rig R15 en blocs (pas leur avatar), habillé selon l'apparence de leur personnage ;
 -- seul le haut du corps prend la couleur de leur point d'apparition.
 -- Sortir des limites coûte une vie (Server.MatchService) : le joueur revient d'en haut, sur un socle (Server.RebirthService), ou
@@ -9,6 +10,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Attendance = require(ReplicatedStorage.Shared.Attendance)
+local AttendanceConfig = require(ReplicatedStorage.Shared.AttendanceConfig)
 local CharacterChoice = require(ReplicatedStorage.Shared.CharacterChoice)
 local CharacterRegistry = require(ReplicatedStorage.Shared.CharacterRegistry)
 local CharacterTypes = require(ReplicatedStorage.Shared.Characters.Types)
@@ -43,6 +46,16 @@ local spawnedAt: { [Player]: number } = {}
 local driven: { [Player]: Model } = {}
 -- Joueurs dont le client s'est annoncé prêt à piloter
 local ready: { [Player]: boolean } = {}
+-- Où en est chaque joueur dont le jeu est chargé : au menu, en attente, dans la partie. `wishes` : ce qu'un autre a demandé trop tôt ;
+-- `deserted` : partie disputée quittée en se déconnectant, par UserId
+local records: { [Player]: Attendance.Record } = {}
+local wishes: { [Player]: string } = {}
+local deserted: { [number]: number } = {}
+-- Compte les séjours de chaque joueur dans la partie : un chargement commencé dans le précédent ne compte plus
+local visits: { [Player]: number } = {}
+-- Appelées avant qu'un joueur entre dans la partie ou s'y inscrive (avec son intention), et quand il vient d'en sortir (sans)
+local crowdListeners: { (Player, string?) -> () } = {}
+local enteredListeners: { (Player) -> () } = {}
 -- Regard de chaque joueur quand il a perdu sa dernière vie (il revient tourné pareil), et heure (os.clock) depuis laquelle il est
 -- posé sur un bloc
 local exitFacing: { [Player]: number } = {}
@@ -57,23 +70,44 @@ local function combatantId(player: Player): string
 	return CombatConfig.PLAYER_ID_PREFIX .. player.UserId
 end
 
--- Cette méthode permet d'attribuer à un joueur le premier point d'apparition libre lorsqu'il rejoint la partie ;
--- au-delà du nombre de points, les joueurs se partagent les points à tour de rôle.
+-- Cette méthode permet de donner son point d'apparition à un joueur lorsqu'il arrive au menu, puis lorsqu'il entre dans la partie : le
+-- même, sauf si un autre y joue déjà.
 local function claimSlot(player: Player, stage: Types.Stage): number
-	local used = {}
-	for _, slot in slots do
-		used[slot] = true
-	end
-	local count = #stage.spawnPoints
-	local slot = (#Players:GetPlayers() - 1) % count + 1
-	for index = 1, count do
-		if not used[index] then
-			slot = index
-			break
+	local playing, present = {}, {}
+	for other, slot in slots do
+		if other ~= player then
+			present[slot] = true
+			playing[slot] = playing[slot] or fighters[other] ~= nil
 		end
 	end
+	local slot = Attendance.seat(slots[player], playing, present, #stage.spawnPoints, #Players:GetPlayers())
 	slots[player] = slot
+	player:SetAttribute(AttendanceConfig.SEAT_ATTRIBUTE, slot)
 	return slot
+end
+
+-- Cette méthode permet de compter les autres joueurs qui occupent la partie (ou l'attendent) lorsqu'on cherche si un joueur est seul.
+function FighterSpawner.othersInside(player: Player): number
+	local count = 0
+	for other, record in records do
+		count += if other ~= player and Attendance.isInside(record) then 1 else 0
+	end
+	return count
+end
+
+-- Cette méthode permet de savoir si un joueur est dans la partie lorsqu'on y met ses bots.
+function FighterSpawner.isPlaying(player: Player): boolean
+	return fighters[player] ~= nil
+end
+
+-- Cette méthode permet à un module de suivre les entrées et les sorties lorsqu'elles changent sa part de la partie.
+function FighterSpawner.onCrowd(callback: (Player, string?) -> ())
+	table.insert(crowdListeners, callback)
+end
+
+-- Cette méthode permet à un module d'agir lorsqu'un joueur vient d'entrer dans la partie, avant l'arrivée de son personnage.
+function FighterSpawner.onEntered(callback: (Player) -> ())
+	table.insert(enteredListeners, callback)
 end
 
 -- Cette méthode permet de donner le point d'apparition d'un joueur lorsqu'un autre combattant en cherche un libre ; nil s'il n'est pas
@@ -162,6 +196,7 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, reborn: boolea
 		return
 	end
 	loading[player] = true
+	local visit = visits[player]
 	local slot = slots[player] or claimSlot(player, stage)
 	local played = CharacterService.take(player)
 	local appearance = played.appearance
@@ -172,6 +207,17 @@ function FighterSpawner.spawn(player: Player, stage: Types.Stage, reborn: boolea
 		return
 	end
 	local character = player.Character
+	if visits[player] ~= visit then
+		-- Il a quitté la partie pendant le chargement ; revenu depuis, il lui faut un corps d'aujourd'hui
+		if character then
+			player.Character = nil
+			character:Destroy()
+		end
+		if fighters[player] then
+			FighterSpawner.spawn(player, stage)
+		end
+		return
+	end
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not ok or not character or not humanoid or not root or not root:IsA("BasePart") then
@@ -251,6 +297,7 @@ local function situationOf(player: Player): CharacterChoice.Situation
 		phase = MatchService.phase(),
 		loading = loading[player] == true or (model ~= nil and driven[player] ~= model),
 		inPlay = model ~= nil,
+		outside = not Attendance.isInside(records[player]),
 		sinceSpawn = now - (spawnedAt[player] or now),
 		percent = MatchService.percent(id),
 		engaged = CombatService.isEngaged(id),
@@ -273,12 +320,13 @@ local function respawnAs(player: Player, stage: Types.Stage)
 	end
 end
 
--- Cette méthode permet de faire entrer un joueur dans la partie et dans le combat lorsqu'il rejoint le jeu, puis de
+-- Cette méthode permet de faire entrer un joueur dans la partie et dans le combat lorsqu'il a demandé à jouer, puis de
 -- le faire apparaître. Déjà entré, seule l'apparition est tentée.
 local function addPlayer(player: Player, stage: Types.Stage)
 	local id = combatantId(player)
-	if not slots[player] then
+	if not fighters[player] then
 		local slot = claimSlot(player, stage)
+		visits[player] = (visits[player] or 0) + 1
 		MatchService.join(id, player.DisplayName, slotColor(slot), true)
 		local fighter: CombatService.Combatant = {
 			id = id,
@@ -327,6 +375,9 @@ local function addPlayer(player: Player, stage: Types.Stage)
 		}
 		fighters[player] = fighter
 		CombatService.register(fighter, player)
+		for _, callback in enteredListeners do
+			callback(player)
+		end
 	end
 	FighterSpawner.spawn(player, stage)
 end
@@ -337,12 +388,104 @@ local function isConnected(player: Player): boolean
 	return (player :: any).Presence == (Enum :: any).PlayerPresence.Connected
 end
 
--- Cette méthode permet de faire entrer un joueur dans la partie lorsque son client s'annonce prêt et que son appareil a fini de
--- charger le jeu (publicité de lancement comprise), dans n'importe quel ordre. Avant, il ne pourrait pas prendre la main : il
--- n'est pas dans la partie, personne ne l'attend et il n'a rien à y perdre.
-local function admit(player: Player, stage: Types.Stage)
-	if ready[player] and isConnected(player) and not fighters[player] then
+-- Cette méthode permet de retenir et de publier où en est un joueur lorsque cela change.
+local function record(player: Player, value: Attendance.Record)
+	records[player] = value
+	player:SetAttribute(AttendanceConfig.STATE_ATTRIBUTE, value.state)
+end
+
+-- Cette méthode permet de décrire la partie en cours lorsqu'on juge une entrée ou une sortie.
+local function sceneFor(player: Player): Attendance.Scene
+	local others = 0
+	for other in fighters do
+		others += if other ~= player then 1 else 0
+	end
+	return {
+		round = MatchService.round(),
+		contested = MatchService.phase() == CharacterChoice.Phases.Contested,
+		others = others,
+	}
+end
+
+-- Cette méthode permet de prévenir les modules abonnés lorsqu'un joueur entre dans la partie (`intent`) ou en sort (nil).
+local function tellCrowd(player: Player, intent: string?)
+	for _, callback in crowdListeners do
+		callback(player, intent)
+	end
+end
+
+-- Cette méthode permet de traiter un joueur qui demande à jouer lorsque sa demande arrive : dans la partie, ou à la suivante s'il a
+-- quitté celle-ci. Son jeu charge encore : la demande attend.
+local function play(player: Player, intent: string, stage: Types.Stage)
+	local before = records[player]
+	if not before then
+		wishes[player] = intent
+		return
+	elseif Attendance.isInside(before) then
+		return
+	end
+	local after = Attendance.play(before, sceneFor(player))
+	record(player, after)
+	tellCrowd(player, intent)
+	if after.state == Attendance.States.Playing then
 		addPlayer(player, stage)
+	end
+end
+
+-- Cette méthode permet de sortir un joueur de la partie lorsqu'il revient au menu ou se déconnecte (`gone`) : son combattant disparaît.
+-- Le dernier parti, la partie est remise à neuf ; abandonnée à un seul adversaire, il la gagne.
+local function leave(player: Player, gone: boolean)
+	local before = records[player]
+	if not before or (not gone and not Attendance.isInside(before)) then
+		return
+	end
+	local scene, id, inside = sceneFor(player), combatantId(player), fighters[player] ~= nil
+	local after = Attendance.quit(before, scene)
+	fighters[player] = nil
+	visits[player] = (visits[player] or 0) + 1
+	respawning[player], driven[player], spawnedAt[player] = nil, nil, nil
+	exitFacing[player], groundedSince[player] = nil, nil
+	RebirthService.forget(id)
+	if gone then
+		records[player] = nil
+		deserted[player.UserId] = after.left
+	else
+		record(player, after)
+		CharacterService.settle(player)
+		local character = player.Character
+		if character then
+			CollectionService:RemoveTag(character, GameConfig.FIGHTER_TAG)
+			player.Character = nil
+			character:Destroy()
+		end
+	end
+	if inside then
+		CombatService.unregister(id, player)
+	end
+	-- Avant de quitter la partie : retirer ses bots ne doit pas désigner un vainqueur
+	tellCrowd(player, nil)
+	if inside then
+		MatchService.leave(id, scene.others > 0)
+		if scene.others == 0 then
+			MatchService.startOver()
+		end
+	end
+end
+
+-- Cette méthode permet d'accueillir un joueur au menu lorsque son client s'annonce prêt et que son appareil a fini de charger le jeu
+-- (publicité de lancement comprise), dans n'importe quel ordre. Avant, il ne pourrait pas prendre la main d'un combattant : ce qu'il
+-- demande attend.
+local function admit(player: Player, stage: Types.Stage)
+	if not ready[player] or not isConnected(player) or records[player] then
+		return
+	end
+	claimSlot(player, stage)
+	record(player, Attendance.new(deserted[player.UserId]))
+	CharacterService.settle(player)
+	local wish = wishes[player]
+	wishes[player] = nil
+	if wish then
+		play(player, wish, stage)
 	end
 end
 
@@ -425,6 +568,24 @@ function FighterSpawner.start(stage: Types.Stage)
 	end)
 	remote.Parent = ReplicatedStorage
 
+	local attendance = Instance.new("RemoteEvent")
+	attendance.Name = AttendanceConfig.REMOTE
+	attendance.OnServerEvent:Connect(function(player: Player, action: unknown, intent: unknown)
+		if not player.Parent then
+			return
+		elseif action == AttendanceConfig.Actions.Leave then
+			wishes[player] = nil
+			leave(player, false)
+		elseif
+			action == AttendanceConfig.Actions.Play
+			and type(intent) == "string"
+			and AttendanceConfig.Intents[intent]
+		then
+			play(player, intent, stage)
+		end
+	end)
+	attendance.Parent = ReplicatedStorage
+
 	-- Cette méthode permet de suivre le chargement du jeu chez un joueur lorsqu'il arrive.
 	local function watch(player: Player)
 		(player :: any):GetPropertyChangedSignal("Presence"):Connect(function()
@@ -433,33 +594,34 @@ function FighterSpawner.start(stage: Types.Stage)
 	end
 	Players.PlayerAdded:Connect(watch)
 	Players.PlayerRemoving:Connect(function(player)
-		local id = combatantId(player)
+		leave(player, true)
 		slots[player] = nil
-		respawning[player] = nil
 		loading[player] = nil
-		spawnedAt[player] = nil
-		driven[player] = nil
 		ready[player] = nil
-		exitFacing[player] = nil
-		groundedSince[player] = nil
-		fighters[player] = nil
-		RebirthService.forget(id)
+		wishes[player] = nil
+		visits[player] = nil
 		CharacterService.forget(player)
-		CombatService.unregister(id, player)
-		MatchService.leave(id)
 	end)
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end
 
 	MatchService.onRestart(function()
-		-- Pas ceux qui chargent encore le jeu : ils entreront une fois prêts (admit)
-		for player in fighters do
+		table.clear(deserted)
+		-- Pas ceux qui sont au menu
+		for player in table.clone(fighters) do
 			CombatService.startLife(combatantId(player))
 			RebirthService.forget(combatantId(player))
 			-- Son retour prévu est oublié avec lui : il ne le rend plus au jeu
 			respawning[player] = nil
 			task.spawn(FighterSpawner.spawn, player, stage)
+		end
+		for player, value in table.clone(records) do
+			local after = Attendance.restart(value)
+			record(player, after)
+			if after.state ~= value.state then
+				task.spawn(addPlayer, player, stage)
+			end
 		end
 	end)
 
